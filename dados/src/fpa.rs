@@ -258,8 +258,8 @@ async fn serie_mensal(pool: &SqlitePool, cliente_id: i64, ate: &str, meses: usiz
     // lê o agregado mensal mantido por gatilhos (migração 0011), não os lançamentos
     sqlx::query_as(
         "SELECT a.competencia,
-                ROUND(COALESCE(SUM(CASE WHEN a.tipo = 'receita' THEN a.valor END), 0.0), 2),
-                ROUND(COALESCE(SUM(CASE WHEN a.tipo = 'despesa' THEN a.valor END), 0.0), 2)
+                ROUND(COALESCE(SUM(CASE WHEN a.tipo = 'receita' THEN a.centavos END), 0) / 100.0, 2),
+                ROUND(COALESCE(SUM(CASE WHEN a.tipo = 'despesa' THEN a.centavos END), 0) / 100.0, 2)
          FROM agregado_mensal a LEFT JOIN categorias c ON c.id = a.categoria_id
          WHERE a.cliente_id = ? AND a.competencia >= ? AND a.competencia <= ? AND a.qtd > 0
            AND COALESCE(c.grupo_dre, '') <> 'nao_operacional'
@@ -286,8 +286,8 @@ async fn saldos_fim_de_mes(pool: &SqlitePool, cliente_id: i64, meses: &[String])
     }
     let (inicio, fim) = intervalo(primeiro, ultimo).unwrap_or_default();
     let base: f64 = sqlx::query_scalar(
-        "SELECT (SELECT COALESCE(SUM(saldo_inicial), 0.0) FROM contas_bancarias WHERE cliente_id = ?1)
-              + (SELECT COALESCE(SUM(CASE WHEN tipo = 'credito' THEN valor ELSE -valor END), 0.0)
+        "SELECT (SELECT COALESCE(SUM(CAST(ROUND(saldo_inicial * 100) AS INTEGER)), 0) / 100.0 FROM contas_bancarias WHERE cliente_id = ?1)
+              + (SELECT COALESCE(SUM(CASE WHEN tipo = 'credito' THEN CAST(ROUND(valor * 100) AS INTEGER) ELSE -CAST(ROUND(valor * 100) AS INTEGER) END), 0) / 100.0
                  FROM movimentos_bancarios WHERE cliente_id = ?1 AND data < ?2)",
     )
     .bind(cliente_id)
@@ -295,7 +295,7 @@ async fn saldos_fim_de_mes(pool: &SqlitePool, cliente_id: i64, meses: &[String])
     .fetch_one(pool)
     .await?;
     let liquidos: HashMap<String, f64> = sqlx::query_as::<_, (String, f64)>(
-        "SELECT substr(data, 1, 7), SUM(CASE WHEN tipo = 'credito' THEN valor ELSE -valor END)
+        "SELECT substr(data, 1, 7), SUM(CASE WHEN tipo = 'credito' THEN CAST(ROUND(valor * 100) AS INTEGER) ELSE -CAST(ROUND(valor * 100) AS INTEGER) END) / 100.0
          FROM movimentos_bancarios WHERE cliente_id = ? AND data >= ? AND data < ? GROUP BY 1",
     )
     .bind(cliente_id)
@@ -306,12 +306,14 @@ async fn saldos_fim_de_mes(pool: &SqlitePool, cliente_id: i64, meses: &[String])
     .into_iter()
     .collect();
     // acumula mês a mês, inclusive meses sem movimento entre o primeiro e o último
-    let mut saldo = base;
+    // acumula em centavos inteiros: 36 meses de soma não acumulam erro
+    let centavos = |v: f64| (v * 100.0).round() as i64;
+    let mut saldo = centavos(base);
     let mut por_mes: HashMap<String, f64> = HashMap::new();
     let mut c = primeiro.clone();
     while c <= *ultimo {
-        saldo += liquidos.get(&c).copied().unwrap_or(0.0);
-        por_mes.insert(c.clone(), arred2(saldo));
+        saldo += liquidos.get(&c).copied().map(centavos).unwrap_or(0);
+        por_mes.insert(c.clone(), saldo as f64 / 100.0);
         match somar_meses(&c, 1) {
             Some(prox) => c = prox,
             None => break,
@@ -324,7 +326,7 @@ async fn saldos_fim_de_mes(pool: &SqlitePool, cliente_id: i64, meses: &[String])
 /// Duas partes indexadas por (cliente, data_pagamento): não pagos + pagos depois.
 async fn em_aberto(pool: &SqlitePool, cliente_id: i64, tipo: &str, data: &str) -> Result<f64, sqlx::Error> {
     sqlx::query_scalar(
-        "SELECT COALESCE(SUM(valor), 0.0) FROM (
+        "SELECT COALESCE(SUM(CAST(ROUND(valor * 100) AS INTEGER)), 0) / 100.0 FROM (
             SELECT valor FROM lancamentos WHERE cliente_id = ?1 AND data_pagamento IS NULL
               AND tipo = ?2 AND status <> 'cancelado' AND data_competencia <= ?3
             UNION ALL

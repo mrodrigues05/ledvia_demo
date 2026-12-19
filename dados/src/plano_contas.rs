@@ -59,7 +59,7 @@ pub async fn listar(pool: &SqlitePool, cliente_id: i64) -> Result<Vec<ContaGeren
         "SELECT MIN(c.id), c.nome, c.tipo, MAX(c.grupo_dre), MAX(c.grupo_dre_manual),
                 (SELECT COUNT(*) FROM lancamentos l JOIN categorias c2 ON c2.id = l.categoria_id
                   WHERE c2.cliente_id = c.cliente_id AND c2.nome = c.nome AND c2.tipo = c.tipo AND l.status <> 'cancelado'),
-                (SELECT COALESCE(ROUND(SUM(l.valor), 2), 0.0) FROM lancamentos l JOIN categorias c2 ON c2.id = l.categoria_id
+                (SELECT COALESCE(SUM(CAST(ROUND(l.valor * 100) AS INTEGER)), 0) / 100.0 FROM lancamentos l JOIN categorias c2 ON c2.id = l.categoria_id
                   WHERE c2.cliente_id = c.cliente_id AND c2.nome = c.nome AND c2.tipo = c.tipo AND l.status <> 'cancelado')
          FROM categorias c WHERE c.cliente_id = ?
          GROUP BY c.nome, c.tipo

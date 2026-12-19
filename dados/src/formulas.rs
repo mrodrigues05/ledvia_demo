@@ -22,6 +22,15 @@ pub struct Formula {
 }
 
 pub const FORMULAS: &[Formula] = &[
+    // ── Base de tudo ───────────────────────────────────────────────────
+    Formula {
+        id: "centavos",
+        grupo: "Base dos números",
+        nome: "Dinheiro em centavos exatos",
+        formula: "Σ valores = (Σ arredonda(valor × 100)) ÷ 100, com a soma feita em inteiros",
+        detalhes: "Cada valor é gravado arredondado ao centavo e todas as somas de dinheiro (agregado mensal, DRE, caixa, vencidos, saldos) são feitas em centavos inteiros. Inteiro não acumula erro, então o total de 1 milhão de lançamentos é exato ao centavo. A conversão para reais acontece só na hora de mostrar.",
+        codigo: "dados/src/agregado.rs::reconstruir",
+    },
     // ── DRE e resultado ────────────────────────────────────────────────
     Formula {
         id: "receita",

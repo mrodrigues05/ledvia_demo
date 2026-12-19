@@ -277,7 +277,7 @@ pub async fn qualidade(pool: &SqlitePool, cliente_id: Option<i64>) -> Result<Val
         (
             "lancamentos_sem_categoria",
             "Lançamentos não cancelados sem categoria (entram como não classificados na DRE)",
-            "SELECT l.cliente_id, COUNT(*) AS qtd, ROUND(SUM(l.valor), 2) AS valor,
+            "SELECT l.cliente_id, COUNT(*) AS qtd, SUM(CAST(ROUND(l.valor * 100) AS INTEGER)) / 100.0 AS valor,
                     group_concat(l.descricao || ' (' || l.data_competencia || ')', '; ') AS exemplos
              FROM lancamentos l WHERE l.categoria_id IS NULL AND l.status <> 'cancelado'
                AND (?1 IS NULL OR l.cliente_id = ?1) GROUP BY l.cliente_id",
@@ -285,7 +285,7 @@ pub async fn qualidade(pool: &SqlitePool, cliente_id: Option<i64>) -> Result<Val
         (
             "movimentos_nao_conciliados",
             "Movimentos do extrato sem lançamento correspondente",
-            "SELECT m.cliente_id, COUNT(*) AS qtd, ROUND(SUM(m.valor), 2) AS valor,
+            "SELECT m.cliente_id, COUNT(*) AS qtd, SUM(CAST(ROUND(m.valor * 100) AS INTEGER)) / 100.0 AS valor,
                     group_concat(m.data || ' ' || m.tipo || ' ' || m.valor || ' ' || COALESCE(m.descricao, ''), '; ') AS exemplos
              FROM movimentos_bancarios m WHERE m.lancamento_id IS NULL
                AND (?1 IS NULL OR m.cliente_id = ?1) GROUP BY m.cliente_id",
@@ -293,7 +293,7 @@ pub async fn qualidade(pool: &SqlitePool, cliente_id: Option<i64>) -> Result<Val
         (
             "duplicidades_suspeitas",
             "Lançamentos com mesmo tipo, valor, data de competência e contraparte",
-            "SELECT cliente_id, SUM(n - 1) AS qtd, ROUND(SUM((n - 1) * valor), 2) AS valor,
+            "SELECT cliente_id, SUM(n - 1) AS qtd, SUM((n - 1) * CAST(ROUND(valor * 100) AS INTEGER)) / 100.0 AS valor,
                     group_concat(data_competencia || ' ' || valor || ' ' || COALESCE(descricao, ''), '; ') AS exemplos
              FROM (SELECT cliente_id, tipo, valor, data_competencia, contraparte_id, MAX(descricao) AS descricao, COUNT(*) AS n
                    FROM lancamentos WHERE status <> 'cancelado' AND (?1 IS NULL OR cliente_id = ?1)
@@ -303,7 +303,7 @@ pub async fn qualidade(pool: &SqlitePool, cliente_id: Option<i64>) -> Result<Val
         (
             "quitados_sem_conta",
             "Títulos quitados sem conta bancária informada",
-            "SELECT cliente_id, COUNT(*) AS qtd, ROUND(SUM(valor), 2) AS valor,
+            "SELECT cliente_id, COUNT(*) AS qtd, SUM(CAST(ROUND(valor * 100) AS INTEGER)) / 100.0 AS valor,
                     group_concat(descricao || ' (' || data_pagamento || ')', '; ') AS exemplos
              FROM lancamentos WHERE status = 'quitado' AND conta_bancaria_id IS NULL
                AND (?1 IS NULL OR cliente_id = ?1) GROUP BY cliente_id",
@@ -311,7 +311,7 @@ pub async fn qualidade(pool: &SqlitePool, cliente_id: Option<i64>) -> Result<Val
         (
             "titulos_vencidos",
             "Títulos em aberto com vencimento já passado (hoje)",
-            "SELECT cliente_id, COUNT(*) AS qtd, ROUND(SUM(valor), 2) AS valor,
+            "SELECT cliente_id, COUNT(*) AS qtd, SUM(CAST(ROUND(valor * 100) AS INTEGER)) / 100.0 AS valor,
                     group_concat(tipo || ' ' || COALESCE(contraparte, '?') || ' ' || valor || ' venc. ' || data_vencimento, '; ') AS exemplos
              FROM vw_titulos_abertos WHERE dias_atraso > 0 AND (?1 IS NULL OR cliente_id = ?1) GROUP BY cliente_id",
         ),
