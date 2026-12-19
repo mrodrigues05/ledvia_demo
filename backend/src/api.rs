@@ -151,6 +151,11 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/escritorio/configuracao", get(obter_configuracao).put(salvar_configuracao))
         .route("/api/clientes/{id}/fechamentos/{competencia}/explicacao", put(editar_explicacao))
         .route("/api/clientes/{id}/fechamentos/{competencia}/edicoes", get(listar_edicoes))
+        .route("/api/clientes/{id}/sugestoes/categorias", get(sugestoes_categoria))
+        .route("/api/clientes/{id}/sugestoes/categorias/aceitar", post(aceitar_categorias))
+        .route("/api/clientes/{id}/sugestoes/conciliacao", get(sugestoes_conciliacao))
+        .route("/api/clientes/{id}/conciliacao", post(conciliar_manual))
+        .route("/api/clientes/{id}/conciliacao/{movimento}", delete(desfazer_conciliacao))
         .route("/api/chat", post(chat))
         .route("/api/configuracao-inicial", post(acesso::configuracao_inicial))
         .route("/api/login", post(acesso::login))
@@ -523,6 +528,62 @@ async fn editar_explicacao(
 async fn listar_edicoes(State(e): State<AppEstado>, Path((id, competencia)): Path<(i64, String)>) -> Resultado<Vec<ia::fila::Edicao>> {
     exigir_cliente(&e.pool, id).await?;
     Ok(Json(ia::fila::edicoes(&e.pool, id, &competencia).await?))
+}
+
+async fn sugestoes_categoria(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<Vec<dados::higiene::SugestaoCategoria>> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(dados::higiene::sugestoes_categoria(&e.pool, id, 300).await?))
+}
+
+#[derive(Deserialize)]
+struct PedidoAceite {
+    itens: Vec<dados::higiene::Aceite>,
+}
+
+/// Aplica as categorias aceitas pelo escritório (marcadas como manuais).
+async fn aceitar_categorias(State(e): State<AppEstado>, Path(id): Path<i64>, Json(p): Json<PedidoAceite>) -> Resultado<Value> {
+    exigir_cliente(&e.pool, id).await?;
+    if p.itens.len() > 1000 {
+        return Err(ErroApi::requisicao("no máximo 1000 lançamentos por vez"));
+    }
+    let n = dados::higiene::aplicar_categorias(&e.pool, id, &p.itens).await?;
+    Ok(Json(json!({"aplicados": n})))
+}
+
+async fn sugestoes_conciliacao(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<Vec<dados::higiene::SugestaoConciliacao>> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(dados::higiene::sugestoes_conciliacao(&e.pool, id, 100).await?))
+}
+
+#[derive(Deserialize)]
+struct PedidoConciliacao {
+    movimento_id: i64,
+    lancamento_id: i64,
+}
+
+impl From<dados::higiene::ErroConciliacao> for ErroApi {
+    fn from(e: dados::higiene::ErroConciliacao) -> Self {
+        match e {
+            dados::higiene::ErroConciliacao::Invalido(m) if m.contains("não encontrado") => ErroApi::nao_encontrado(m),
+            dados::higiene::ErroConciliacao::Invalido(m) => ErroApi { status: StatusCode::CONFLICT, mensagem: m },
+            dados::higiene::ErroConciliacao::Banco(b) => b.into(),
+        }
+    }
+}
+
+async fn conciliar_manual(State(e): State<AppEstado>, Path(id): Path<i64>, Json(p): Json<PedidoConciliacao>) -> Result<StatusCode, ErroApi> {
+    exigir_cliente(&e.pool, id).await?;
+    dados::higiene::conciliar_manual(&e.pool, id, p.movimento_id, p.lancamento_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn desfazer_conciliacao(State(e): State<AppEstado>, Path((id, movimento)): Path<(i64, i64)>) -> Result<StatusCode, ErroApi> {
+    exigir_cliente(&e.pool, id).await?;
+    if dados::higiene::desfazer_conciliacao(&e.pool, id, movimento).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ErroApi::nao_encontrado("movimento não encontrado ou não conciliado"))
+    }
 }
 
 async fn listar_avisos(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<Vec<dados::avisos::Aviso>> {

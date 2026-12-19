@@ -635,3 +635,6 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
 .historico-edicoes { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
 .historico-edicoes del { color: var(--critico); }
 .historico-edicoes ins { color: var(--bom); text-decoration: none; }
+.lista-conciliacao { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.lista-conciliacao > li { padding: 12px; border-radius: 12px; background: var(--superficie-2); display: flex; flex-direction: column; gap: 8px; }
+.lista-conciliacao .mov { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }

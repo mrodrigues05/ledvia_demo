@@ -149,6 +149,29 @@ export interface LinhaDre {
 
 export type Explicacao = Fechamento["explicacao"];
 
+export interface SugestaoCategoria {
+  lancamento_id: number;
+  data: string;
+  tipo: "receita" | "despesa";
+  descricao: string | null;
+  contraparte: string | null;
+  valor: number;
+  categoria_id: number;
+  categoria: string;
+  confianca: number;
+  base: number;
+  motivo: string;
+}
+
+export interface SugestaoConciliacao {
+  movimento_id: number;
+  data: string;
+  tipo: "credito" | "debito";
+  valor: number;
+  descricao: string | null;
+  candidatos: { lancamento_id: number; descricao: string | null; contraparte: string | null; valor: number; data_pagamento: string; pontos: number; motivos: string[] }[];
+}
+
 export interface ItemFila {
   cliente_id: number;
   cliente: string;
@@ -472,6 +495,13 @@ export const api = {
     req<Fechamento>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, { method: "DELETE" }),
 
   carteira: () => req<LinhaCarteira[]>("/api/carteira"),
+  sugestoesCategoria: (id: number) => req<SugestaoCategoria[]>(`/api/clientes/${id}/sugestoes/categorias`),
+  aceitarCategorias: (id: number, itens: { lancamento_id: number; categoria_id: number }[]) =>
+    req<{ aplicados: number }>(`/api/clientes/${id}/sugestoes/categorias/aceitar`, json("POST", { itens })),
+  sugestoesConciliacao: (id: number) => req<SugestaoConciliacao[]>(`/api/clientes/${id}/sugestoes/conciliacao`),
+  conciliar: (id: number, movimento_id: number, lancamento_id: number) =>
+    req<void>(`/api/clientes/${id}/conciliacao`, json("POST", { movimento_id, lancamento_id })),
+  desfazerConciliacao: (id: number, movimento: number) => req<void>(`/api/clientes/${id}/conciliacao/${movimento}`, { method: "DELETE" }),
   filaFechamentos: (competencia?: string) =>
     req<{ competencia: string; itens: ItemFila[] }>(`/api/fechamentos/fila${competencia ? `?competencia=${competencia}` : ""}`),
   gerarLote: (competencia: string) => req<LoteFechamento>("/api/fechamentos/lote", json("POST", { competencia })),

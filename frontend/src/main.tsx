@@ -13,6 +13,7 @@ import { PlanoContas } from "./pages/PlanoContas";
 import { Carteira } from "./pages/Carteira";
 import { Conta } from "./pages/Conta";
 import { FilaFechamentos } from "./pages/FilaFechamentos";
+import { Pendencias } from "./pages/Pendencias";
 import { Portao } from "./components/Acesso";
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource/ibm-plex-mono/400.css";
@@ -36,6 +37,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="carteira" element={<Carteira />} />
           <Route path="conta" element={<Conta />} />
           <Route path="fila" element={<FilaFechamentos />} />
+          <Route path="pendencias" element={<Pendencias />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

@@ -252,6 +252,23 @@ pub const FORMULAS: &[Formula] = &[
         detalhes: "Crítico: prejuízo no mês; vencidos a receber acima de 30% da receita; fonte com erro. Atenção: margem abaixo de 5%; vencidos acima de 10% da receita; fonte desatualizada; fechamento não gerado ou não revisado; pendências de dados.",
         codigo: "dados/src/carteira.rs::sinais",
     },
+    // ── Higiene dos dados (sugestões com aprovação) ─────────────────────
+    Formula {
+        id: "sugestao_categoria",
+        grupo: "Higiene dos dados",
+        nome: "Sugestão de categoria",
+        formula: "Categoria mais frequente no histórico da mesma contraparte (ou, sem contraparte, das duas primeiras palavras da descrição); confiança = lançamentos nessa categoria ÷ histórico",
+        detalhes: "Só sugere com pelo menos 2 lançamentos de histórico e confiança de 60% ou mais. Nada é aplicado sem o aceite do escritório; a categoria aceita fica marcada como manual e a sincronização seguinte não a desfaz.",
+        codigo: "dados/src/higiene.rs::sugestoes_categoria",
+    },
+    Formula {
+        id: "sugestao_conciliacao",
+        grupo: "Higiene dos dados",
+        nome: "Sugestão de conciliação",
+        formula: "Pontos = valor (exato 50 · até 1% 30 · até 5% 10) + data do pagamento (até 3 dias 30 · até 10 dias 20 · até 30 dias 5) + contraparte citada no extrato 20",
+        detalhes: "Só entram lançamentos quitados do mesmo sentido (crédito ↔ receita, débito ↔ despesa) ainda não ligados; aparecem os 3 melhores com 50 pontos ou mais. A conciliação automática continua exigindo valor exato e até 3 dias. Um par desfeito pelo escritório não volta a ser ligado.",
+        codigo: "dados/src/higiene.rs::pontuar",
+    },
 ];
 
 #[cfg(test)]

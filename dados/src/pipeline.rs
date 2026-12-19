@@ -563,7 +563,8 @@ async fn gravar_padronizados(
                      ON CONFLICT (fonte_id, id_externo) DO UPDATE SET
                         tipo = excluded.tipo, descricao = excluded.descricao, valor = excluded.valor, valor_pago = excluded.valor_pago,
                         data_competencia = excluded.data_competencia, data_vencimento = excluded.data_vencimento,
-                        data_pagamento = excluded.data_pagamento, status = excluded.status, categoria_id = excluded.categoria_id,
+                        data_pagamento = excluded.data_pagamento, status = excluded.status,
+                        categoria_id = CASE WHEN lancamentos.categoria_manual = 1 THEN lancamentos.categoria_id ELSE excluded.categoria_id END,
                         conta_bancaria_id = excluded.conta_bancaria_id, contraparte_id = excluded.contraparte_id,
                         documento = excluded.documento, bruto_id = excluded.bruto_id
                      RETURNING id",
@@ -674,6 +675,7 @@ pub async fn conciliar(pool: &SqlitePool, cliente_id: i64) -> Result<i64, sqlx::
                AND ABS(COALESCE(l.valor_pago, l.valor) - ?) <= 0.011
                AND ABS(julianday(l.data_pagamento) - julianday(?)) <= 3
                AND NOT EXISTS (SELECT 1 FROM movimentos_bancarios m2 WHERE m2.lancamento_id = l.id)
+               AND NOT EXISTS (SELECT 1 FROM conciliacoes_rejeitadas r WHERE r.movimento_id = ? AND r.lancamento_id = l.id)
              ORDER BY ABS(julianday(l.data_pagamento) - julianday(?)), l.id
              LIMIT 1",
         )
@@ -681,6 +683,7 @@ pub async fn conciliar(pool: &SqlitePool, cliente_id: i64) -> Result<i64, sqlx::
         .bind(tipo_lanc)
         .bind(valor)
         .bind(&data)
+        .bind(mov_id)
         .bind(&data)
         .fetch_optional(&mut *tx)
         .await?;

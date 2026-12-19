@@ -16,6 +16,7 @@ pub mod agregado;
 pub mod avisos;
 pub mod calculadora;
 pub mod formulas;
+pub mod higiene;
 pub mod lgpd;
 pub mod fpa;
 pub mod fontes;

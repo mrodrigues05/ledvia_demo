@@ -15,6 +15,7 @@ const NAV: { para: string; rotulo: string; icone: string; soSocio?: boolean; soE
   { para: "/fpa", rotulo: "FP&A", icone: "fpa" },
   { para: "/fontes", rotulo: "Fontes de dados", icone: "fontes" },
   { para: "/plano-contas", rotulo: "Plano de contas", icone: "plano", soEscritorio: true },
+  { para: "/pendencias", rotulo: "Pendências de dados", icone: "alerta", soEscritorio: true },
   { para: "/formulas", rotulo: "Como calculamos", icone: "formula" },
   { para: "/equipe", rotulo: "Equipe e acesso", icone: "equipe", soSocio: true },
 ];
