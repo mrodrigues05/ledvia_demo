@@ -6,7 +6,7 @@ import { useAssincrono } from "../hooks";
 import { competencia, competenciaLonga, moeda, pct, variacao } from "../format";
 import { Icone } from "../components/Icone";
 import { PrecisaCliente } from "../components/PrecisaCliente";
-import { Badge, CaixaErro, Cartao, Modal, SeletorCompetencia, Skeleton, type Tom } from "../components/ui";
+import { Badge, CaixaErro, Cartao, Modal, SeletorCompetencia, Skeleton, Spinner, type Tom } from "../components/ui";
 
 export const PERGUNTAS_FPA = [
   "Por que o resultado ficou abaixo do esperado?",
@@ -282,6 +282,24 @@ export function Fpa() {
   const [salvo, setSalvo] = useState<LeituraFpa | null>(null);
   const id = cliente?.id ?? null;
   const res = useAssincrono(id !== null ? () => api.fpa(id, comp || undefined) : null, [id, comp]);
+  const [importando, setImportando] = useState(false);
+  const [avisoImport, setAvisoImport] = useState<{ ok: boolean; texto: string } | null>(null);
+
+  async function importar(arquivo: File) {
+    if (id === null) return;
+    setImportando(true);
+    setAvisoImport(null);
+    try {
+      const r = await api.importarOrcamento(id, arquivo);
+      setAvisoImport({ ok: true, texto: `Orçamento importado: ${r.linhas} linhas em ${r.meses.length} ${r.meses.length === 1 ? "mês" : "meses"} (${r.meses.map(competencia).join(", ")}).` });
+      setSalvo(null);
+      res.recarregar();
+    } catch (e) {
+      setAvisoImport({ ok: false, texto: textoErro(e) });
+    } finally {
+      setImportando(false);
+    }
+  }
 
   if (selecao === "todos") return <PrecisaCliente titulo="FP&A" />;
   if (!cliente) return null;
@@ -301,8 +319,31 @@ export function Fpa() {
           <button type="button" className="btn btn-sec" disabled={!l} onClick={() => setEditando(true)}>
             Editar orçamento
           </button>
+          <label className={`btn btn-sec${importando ? " desabilitado" : ""}`}>
+            {importando ? <Spinner rotulo="Importando…" /> : <><Icone nome="planilha" tamanho={15} /> Importar planilha</>}
+            <input
+              type="file"
+              className="sr-only"
+              accept=".csv,.xlsx,.xls"
+              disabled={importando}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) importar(f);
+              }}
+            />
+          </label>
         </div>
       </header>
+
+      {avisoImport && (
+        <div className={`aviso-import ${avisoImport.ok ? "ok" : "erro"}`} role="status">
+          {avisoImport.texto}
+          {!avisoImport.ok && (
+            <small> Formatos aceitos: colunas competência, grupo e valor; ou grupo na primeira coluna e um mês por coluna (jan/2027, 2027-01…).</small>
+          )}
+        </div>
+      )}
 
       <div className="chips" aria-label="Perguntas rápidas">
         <span className="chips-rotulo">
@@ -332,14 +373,22 @@ export function Fpa() {
               titulo="Orçado x realizado"
               className="fpa-orcado"
               acao={
-                <Badge tom={l.orcamento_origem === "manual" ? "bom" : "neutro"} semIcone>
-                  {l.orcamento_origem === "manual" ? "orçamento carregado" : "referência: média de 3 meses"}
-                </Badge>
+                <span className="selos">
+                  <Badge tom={l.orcamento_origem === "manual" ? "bom" : "neutro"} semIcone>
+                    {l.orcamento_origem === "manual" ? "orçamento carregado" : "referência: média de 3 meses"}
+                  </Badge>
+                  <Badge tom={l.realizado_origem === "fechamento_revisado" ? "bom" : "neutro"} semIcone>
+                    {l.realizado_origem === "fechamento_revisado" ? "realizado: fechamento revisado" : "realizado: base atual"}
+                  </Badge>
+                </span>
               }
             >
               <TabelaOrcamento l={l} />
             </Cartao>
-            <Cartao titulo="Projeção · próximos 3 meses">
+            <Cartao
+              titulo="Projeção · próximos 3 meses"
+              acao={l.sazonal ? <Badge tom="info" semIcone>com sazonalidade</Badge> : undefined}
+            >
               <Projecao l={l} />
             </Cartao>
           </div>

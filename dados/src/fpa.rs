@@ -127,11 +127,15 @@ pub struct LeituraFpa {
     pub competencia: String,
     /// "manual" (orçamento carregado) ou "referencia_automatica" (média dos 3 meses anteriores).
     pub orcamento_origem: &'static str,
+    /// "fechamento_revisado" (DRE congelada pelo contador) ou "base" (dados atuais).
+    pub realizado_origem: &'static str,
     pub orcado_vs_realizado: Vec<LinhaOrcamento>,
     pub totais: Totais,
     /// Até 6 meses de histórico seguidos do horizonte projetado.
     pub projecao: Vec<PontoProjecao>,
     pub metodo_projecao: String,
+    /// true quando a projeção aplicou índices sazonais (24+ meses de histórico).
+    pub sazonal: bool,
     pub indicadores: Indicadores,
     /// Leitura em um parágrafo (modo regras; a IA pode reescrever no chat).
     pub resumo: String,
@@ -332,6 +336,231 @@ async fn em_aberto(pool: &SqlitePool, cliente_id: i64, tipo: &str, data: &str) -
     .await
 }
 
+/// Índices sazonais por mês do calendário (1..=12): média do mês ÷ média geral.
+/// Só com 24+ meses na série (cada mês visto ao menos duas vezes) e média positiva.
+fn indices_sazonais(serie: &[(String, f64)]) -> Option<[f64; 12]> {
+    if serie.len() < 24 {
+        return None;
+    }
+    let media = serie.iter().map(|x| x.1).sum::<f64>() / serie.len() as f64;
+    if media <= 0.0 {
+        return None;
+    }
+    let mut soma = [0.0; 12];
+    let mut n = [0usize; 12];
+    for (c, v) in serie {
+        let (_, m) = parse_competencia(c)?;
+        soma[(m - 1) as usize] += v;
+        n[(m - 1) as usize] += 1;
+    }
+    if n.iter().any(|k| *k < 2) {
+        return None;
+    }
+    let mut idx = [1.0; 12];
+    for i in 0..12 {
+        let f = soma[i] / n[i] as f64 / media;
+        idx[i] = if f > 0.05 { f } else { 1.0 };
+    }
+    Some(idx)
+}
+
+/// Projeção com sazonalidade quando há histórico (24+ meses): dessazonaliza,
+/// projeta os últimos 12 com `projetar` e reaplica o índice do mês projetado.
+/// Sem histórico suficiente, é a projeção simples. Devolve (pontos, usou_sazonalidade).
+fn projetar_sazonal(serie: &[(String, f64)], competencia: &str, horizonte: usize) -> (Vec<(f64, f64)>, bool) {
+    let ultimos: Vec<&(String, f64)> = serie.iter().rev().take(12).rev().collect();
+    let Some(idx) = indices_sazonais(serie) else {
+        return (projetar(&ultimos.iter().map(|x| x.1).collect::<Vec<_>>(), horizonte), false);
+    };
+    let mes = |c: &str| parse_competencia(c).map(|(_, m)| (m - 1) as usize).unwrap_or(0);
+    let dessaz: Vec<f64> = ultimos.iter().map(|(c, v)| v / idx[mes(c)]).collect();
+    let base = projetar(&dessaz, horizonte);
+    let pontos = base
+        .into_iter()
+        .enumerate()
+        .map(|(k, (v, f))| {
+            let i = idx[mes(&somar_meses(competencia, k as i32 + 1).unwrap_or_default())];
+            (arred2(v * i), arred2(f * i))
+        })
+        .collect();
+    (pontos, true)
+}
+
+/// DRE congelada do fechamento revisado do mês, se houver.
+pub async fn realizado_revisado(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<Option<HashMap<String, f64>>, sqlx::Error> {
+    let metricas: Option<String> =
+        sqlx::query_scalar("SELECT metricas FROM fechamentos WHERE cliente_id = ? AND competencia = ? AND status = 'revisado'")
+            .bind(cliente_id)
+            .bind(competencia)
+            .fetch_optional(pool)
+            .await?;
+    let Some(m) = metricas.and_then(|m| serde_json::from_str::<serde_json::Value>(&m).ok()) else { return Ok(None) };
+    let mapa: HashMap<String, f64> = m["dre"]
+        .as_array()
+        .map(|linhas| {
+            linhas
+                .iter()
+                .filter_map(|l| Some((l["grupo"].as_str()?.to_string(), l["valor"].as_f64()?)))
+                .filter(|(_, v)| *v != 0.0)
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(Some(mapa))
+}
+
+// ---------------------------------------------------------------- orçamento por planilha
+
+/// Uma linha de orçamento lida da planilha.
+#[derive(Debug, Clone, Serialize)]
+pub struct LinhaImportada {
+    pub competencia: String,
+    pub grupo: String,
+    pub valor: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ResultadoImportacao {
+    pub meses: Vec<String>,
+    pub linhas: usize,
+}
+
+/// "2027-01", "01/2027", "1/27", "jan/2027", "janeiro 2027", "2027-01-01" → "2027-01".
+fn competencia_flexivel(s: &str) -> Option<String> {
+    let bruto = s.trim();
+    if bruto.len() >= 7 && bruto.is_char_boundary(7) && parse_competencia(&bruto[..7]).is_some() {
+        return Some(bruto[..7].to_string());
+    }
+    const M: [&str; 12] = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+    // normalizar_texto troca pontuação por espaço: "01/2027" → "01 2027"
+    let t = crate::util::normalizar_texto(bruto);
+    let partes: Vec<&str> = t.split(' ').filter(|p| !p.is_empty()).collect();
+    let (m, a) = match partes[..] {
+        [a, m, ..] if a.len() == 4 && a.chars().all(|c| c.is_ascii_digit()) => (m, a),
+        [m, a] => (m, a),
+        _ => return None,
+    };
+    let mes: u32 = match m.parse::<u32>() {
+        Ok(n) => n,
+        Err(_) => M.iter().position(|x| m.starts_with(x))? as u32 + 1,
+    };
+    let mut ano: i32 = a.parse().ok()?;
+    if ano < 100 {
+        ano += 2000;
+    }
+    let c = format!("{ano:04}-{mes:02}");
+    parse_competencia(&c).map(|_| c)
+}
+
+/// Grupo da DRE pelo id ou pelo rótulo (sem acento, sem caixa), com sinônimos comuns.
+fn grupo_flexivel(s: &str) -> Option<&'static str> {
+    let t = crate::util::normalizar_texto(s).replace(['_', '-'], " ");
+    let t = t.trim();
+    for (g, r) in linhas_dre() {
+        if t == g.replace('_', " ") || t == crate::util::normalizar_texto(r) {
+            return Some(g);
+        }
+    }
+    let sinonimos: &[(&str, &str)] = &[
+        ("receita", "receita_bruta"),
+        ("faturamento", "receita_bruta"),
+        ("vendas", "receita_bruta"),
+        ("deducoes", "deducoes"),
+        ("impostos sobre vendas", "deducoes"),
+        ("cmv", "custos"),
+        ("csp", "custos"),
+        ("custo", "custos"),
+        ("despesas", "despesas_operacionais"),
+        ("despesas administrativas", "despesas_operacionais"),
+        ("irpj", "impostos_sobre_lucro"),
+        ("irpj e csll", "impostos_sobre_lucro"),
+    ];
+    sinonimos.iter().find(|(k, _)| t == *k).map(|(_, g)| *g)
+}
+
+/// Lê o orçamento de uma planilha (linhas já separadas em células). Aceita dois formatos:
+/// - longo: colunas competência, grupo, valor (em qualquer ordem, com cabeçalho);
+/// - largo: primeira coluna o grupo, demais colunas um mês cada (cabeçalho com os meses).
+pub fn ler_orcamento(linhas: &[Vec<String>]) -> Result<Vec<LinhaImportada>, String> {
+    let mut it = linhas.iter().filter(|l| l.iter().any(|c| !c.trim().is_empty()));
+    let cab = it.next().ok_or("planilha vazia")?;
+    let cabn: Vec<String> = cab.iter().map(|c| crate::util::normalizar_texto(c)).collect();
+    let achar = |nomes: &[&str]| cabn.iter().position(|c| nomes.iter().any(|n| c.starts_with(n)));
+    let mut saida = Vec::new();
+    let mut erros = Vec::new();
+    let valor = |s: &str, onde: String, erros: &mut Vec<String>| -> Option<f64> {
+        if s.trim().is_empty() {
+            return None;
+        }
+        match crate::util::parse_valor(s) {
+            Some(v) if v.is_finite() && v >= 0.0 => Some(v),
+            _ => {
+                erros.push(format!("{onde}: valor '{s}' inválido"));
+                None
+            }
+        }
+    };
+    if let (Some(ic), Some(ig), Some(iv)) = (achar(&["competencia", "mes", "periodo"]), achar(&["grupo", "conta", "linha"]), achar(&["valor", "orcado", "orcamento"])) {
+        for (n, l) in it.enumerate() {
+            let cel = |i: usize| l.get(i).map(String::as_str).unwrap_or("");
+            let onde = format!("linha {}", n + 2);
+            let Some(c) = competencia_flexivel(cel(ic)) else {
+                erros.push(format!("{onde}: competência '{}' inválida", cel(ic)));
+                continue;
+            };
+            let Some(g) = grupo_flexivel(cel(ig)) else {
+                erros.push(format!("{onde}: grupo '{}' não reconhecido", cel(ig)));
+                continue;
+            };
+            if let Some(v) = valor(cel(iv), onde, &mut erros) {
+                saida.push(LinhaImportada { competencia: c, grupo: g.to_string(), valor: v });
+            }
+        }
+    } else {
+        let meses: Vec<(usize, String)> = cab.iter().enumerate().skip(1).filter_map(|(i, c)| Some((i, competencia_flexivel(c)?))).collect();
+        if meses.is_empty() {
+            return Err("cabeçalho não reconhecido: use as colunas competência, grupo e valor, ou o grupo na primeira coluna e um mês por coluna (ex.: 2027-01)".into());
+        }
+        for (n, l) in it.enumerate() {
+            let nome = l.first().map(String::as_str).unwrap_or("");
+            let Some(g) = grupo_flexivel(nome) else {
+                if !crate::util::normalizar_texto(nome).starts_with("total") && !nome.trim().is_empty() {
+                    erros.push(format!("linha {}: grupo '{nome}' não reconhecido", n + 2));
+                }
+                continue;
+            };
+            for (i, c) in &meses {
+                let onde = format!("linha {}, {c}", n + 2);
+                if let Some(v) = valor(l.get(*i).map(String::as_str).unwrap_or(""), onde, &mut erros) {
+                    saida.push(LinhaImportada { competencia: c.clone(), grupo: g.to_string(), valor: v });
+                }
+            }
+        }
+    }
+    if !erros.is_empty() {
+        let mais = if erros.len() > 5 { format!(" (e mais {})", erros.len() - 5) } else { String::new() };
+        return Err(format!("{}{mais}", erros.into_iter().take(5).collect::<Vec<_>>().join("; ")));
+    }
+    if saida.is_empty() {
+        return Err("nenhum valor de orçamento encontrado".into());
+    }
+    Ok(saida)
+}
+
+/// Grava o orçamento importado: cada mês presente na planilha é substituído;
+/// grupos repetidos no mesmo mês são somados.
+pub async fn importar_orcamento(pool: &SqlitePool, cliente_id: i64, linhas: &[LinhaImportada]) -> Result<ResultadoImportacao, String> {
+    let mut por_mes: std::collections::BTreeMap<String, HashMap<String, f64>> = Default::default();
+    for l in linhas {
+        *por_mes.entry(l.competencia.clone()).or_default().entry(l.grupo.clone()).or_default() += l.valor;
+    }
+    let mut total = 0;
+    for (c, grupos) in &por_mes {
+        let entrada: Vec<LinhaOrcamentoEntrada> = grupos.iter().map(|(g, v)| LinhaOrcamentoEntrada { grupo: g.clone(), valor: *v }).collect();
+        total += salvar_orcamento(pool, cliente_id, c, &entrada).await?;
+    }
+    Ok(ResultadoImportacao { meses: por_mes.into_keys().collect(), linhas: total })
+}
+
 // ---------------------------------------------------------------- leitura
 
 /// Leitura completa de FP&A para o mês `competencia`.
@@ -340,7 +569,10 @@ pub async fn leitura(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> R
     let fim = fim_do_mes(competencia).map(iso).unwrap_or_default();
 
     // 1. orçado x realizado
-    let realizado: HashMap<String, f64> = dre_mes(pool, cliente_id, competencia).await?.into_iter().collect();
+    let (realizado, realizado_origem) = match realizado_revisado(pool, cliente_id, competencia).await? {
+        Some(r) => (r, "fechamento_revisado"),
+        None => (dre_mes(pool, cliente_id, competencia).await?.into_iter().collect::<HashMap<_, _>>(), "base"),
+    };
     let manual = orcamento_manual(pool, cliente_id, competencia).await?;
     let (orcado, origem) = if manual.is_empty() {
         let anterior = competencia_anterior(competencia).unwrap_or_default();
@@ -390,14 +622,18 @@ pub async fn leitura(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> R
     };
 
     // 2. projeção
-    let serie = serie_mensal(pool, cliente_id, competencia, 12).await?;
+    let longa = serie_mensal(pool, cliente_id, competencia, 36).await?;
+    let serie: Vec<(String, f64, f64)> = longa.iter().rev().take(12).rev().cloned().collect();
     let receitas: Vec<f64> = serie.iter().map(|s| s.1).collect();
     let despesas: Vec<f64> = serie.iter().map(|s| s.2).collect();
-    let (pr, pd) = (projetar(&receitas, HORIZONTE), projetar(&despesas, HORIZONTE));
+    let rec_longa: Vec<(String, f64)> = longa.iter().map(|s| (s.0.clone(), s.1)).collect();
+    let des_longa: Vec<(String, f64)> = longa.iter().map(|s| (s.0.clone(), s.2)).collect();
+    let res_longa: Vec<(String, f64)> = longa.iter().map(|s| (s.0.clone(), s.1 - s.2)).collect();
+    let (pr, sazonal) = projetar_sazonal(&rec_longa, competencia, HORIZONTE);
+    let (pd, _) = projetar_sazonal(&des_longa, competencia, HORIZONTE);
     // A faixa vem da própria série do resultado: receita e despesa andam juntas,
     // e somar as incertezas das duas como independentes a exageraria.
-    let resultados: Vec<f64> = serie.iter().map(|s| s.1 - s.2).collect();
-    let pres = projetar(&resultados, HORIZONTE);
+    let pres = projetar(&res_longa.iter().rev().take(12).rev().map(|x| x.1).collect::<Vec<_>>(), HORIZONTE);
     let historico: Vec<&(String, f64, f64)> = serie.iter().rev().take(6).rev().collect();
     let mut meses_caixa: Vec<String> = historico.iter().map(|h| h.0.clone()).collect();
     if meses_caixa.last().map(String::as_str) != Some(competencia) {
@@ -467,12 +703,21 @@ pub async fn leitura(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> R
     Ok(LeituraFpa {
         competencia: competencia.to_string(),
         orcamento_origem: origem,
+        realizado_origem,
         orcado_vs_realizado: linhas,
         totais,
         projecao,
-        metodo_projecao: "Média móvel ponderada dos 3 últimos meses (pesos 3-2-1) somada a metade da tendência linear dos últimos 6; \
-                          faixa = desvio-padrão dos resíduos da série de resultado, crescente no horizonte. Caixa projetado = saldo atual + resultado projetado."
-            .into(),
+        metodo_projecao: format!(
+            "Média móvel ponderada dos 3 últimos meses (pesos 3-2-1) somada a metade da tendência linear dos últimos 6; \
+             faixa = desvio-padrão dos resíduos da série de resultado, crescente no horizonte. Caixa projetado = saldo atual + resultado projetado.{}",
+            if sazonal {
+                " Com 24+ meses de histórico, a série é dessazonalizada (índice de cada mês = média do mês ÷ média geral) \
+                 antes da projeção e o índice do mês projetado é reaplicado."
+            } else {
+                ""
+            }
+        ),
+        sazonal,
         indicadores,
         resumo,
         insights,
@@ -625,6 +870,53 @@ mod testes {
         // nunca negativa; sem histórico, zero
         assert!(projetar(&[10.0, 5.0, 0.0, 0.0, 0.0, 0.0], 3).iter().all(|(v, _)| *v >= 0.0));
         assert_eq!(projetar(&[], 2), vec![(0.0, 0.0), (0.0, 0.0)]);
+    }
+
+    #[test]
+    fn sazonalidade_com_dois_anos() {
+        // dezembro vale o dobro nos dois anos: a projeção de dezembro também
+        let mut serie = Vec::new();
+        for ano in [2024, 2025] {
+            for m in 1..=12 {
+                serie.push((format!("{ano}-{m:02}"), if m == 12 { 200.0 } else { 100.0 }));
+            }
+        }
+        let (p, sazonal) = projetar_sazonal(&serie, "2025-11", 3);
+        // a série termina em 2025-12, mas a projeção começa no mês seguinte à competência pedida
+        assert!(sazonal);
+        assert!(p[0].0 > p[1].0 * 1.5, "dezembro projetado acima de janeiro: {p:?}");
+        // com menos de 24 meses, sem sazonalidade
+        let (_, s2) = projetar_sazonal(&serie[..20], "2025-08", 3);
+        assert!(!s2);
+    }
+
+    #[test]
+    fn orcamento_em_planilha_longa_e_larga() {
+        let cel = |v: &[&[&str]]| v.iter().map(|l| l.iter().map(|c| c.to_string()).collect()).collect::<Vec<Vec<String>>>();
+        let longa = ler_orcamento(&cel(&[
+            &["Competência", "Grupo", "Valor"],
+            &["01/2027", "Receita bruta", "100.000,00"],
+            &["jan/27", "CMV", "40.000"],
+            &["2027-02", "despesas_operacionais", "12.500,50"],
+        ]))
+        .unwrap();
+        assert_eq!(longa.len(), 3);
+        assert_eq!(longa[0].competencia, "2027-01");
+        assert_eq!(longa[1].grupo, "custos");
+        assert_eq!(longa[2].valor, 12500.5);
+
+        let larga = ler_orcamento(&cel(&[
+            &["Grupo", "jan/2027", "fev/2027"],
+            &["Faturamento", "100.000", "110.000"],
+            &["Despesas operacionais", "30.000", ""],
+            &["Total", "130.000", "110.000"],
+        ]))
+        .unwrap();
+        assert_eq!(larga.len(), 3);
+        assert!(larga.iter().any(|l| l.competencia == "2027-02" && l.grupo == "receita_bruta" && l.valor == 110000.0));
+
+        let erro = ler_orcamento(&cel(&[&["Competência", "Grupo", "Valor"], &["13/2027", "Receita", "1"], &["01/2027", "Xpto", "1"]])).unwrap_err();
+        assert!(erro.contains("linha 2") && erro.contains("linha 3"), "{erro}");
     }
 
     #[tokio::test]

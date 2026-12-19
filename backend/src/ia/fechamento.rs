@@ -55,6 +55,11 @@ pub struct Fechamento {
     pub explicacao: serde_json::Value,
     /// Conferência dos números citados na explicação contra as métricas do motor.
     pub verificacao: Option<serde_json::Value>,
+    /// "rascunho" (gerado pelo motor + IA) ou "revisado" (congelado pelo contador).
+    pub status: String,
+    pub revisado_por: Option<String>,
+    pub revisado_em: Option<String>,
+    pub nota_revisao: Option<String>,
 }
 
 /// Todo o texto da explicação, para a conferência de números.
@@ -300,6 +305,17 @@ pub async fn gerar(
     let cliente = dados::pipeline::obter_cliente(pool, cliente_id)
         .await?
         .ok_or_else(|| ErroApi::nao_encontrado("cliente não encontrado"))?;
+    let status: Option<String> = sqlx::query_scalar("SELECT status FROM fechamentos WHERE cliente_id = ? AND competencia = ?")
+        .bind(cliente_id)
+        .bind(competencia)
+        .fetch_optional(pool)
+        .await?;
+    if status.as_deref() == Some("revisado") {
+        return Err(ErroApi {
+            status: axum::http::StatusCode::CONFLICT,
+            mensagem: "este fechamento já foi revisado; reabra-o antes de gerar de novo".into(),
+        });
+    }
     let metricas = dados::metricas::fechamento(pool, cliente_id, competencia).await?;
     let regime = cliente.regime_tributario.clone().unwrap_or_else(|| "não informado".into());
 
@@ -334,12 +350,19 @@ pub async fn gerar(
     Ok(listar(pool, cliente_id).await?.into_iter().find(|f| f.id == id).expect("acabou de ser gravado"))
 }
 
+/// Fechamentos do cliente, do mais recente. `so_revisados` = visão do cliente final.
 pub async fn listar(pool: &SqlitePool, cliente_id: i64) -> Result<Vec<Fechamento>, sqlx::Error> {
+    listar_filtrado(pool, cliente_id, false).await
+}
+
+pub async fn listar_filtrado(pool: &SqlitePool, cliente_id: i64, so_revisados: bool) -> Result<Vec<Fechamento>, sqlx::Error> {
     let linhas = sqlx::query(
-        "SELECT id, competencia, gerado_por, gerado_em, metricas, explicacao, verificacao FROM fechamentos
-         WHERE cliente_id = ? ORDER BY competencia DESC, id DESC",
+        "SELECT id, competencia, gerado_por, gerado_em, metricas, explicacao, verificacao,
+                status, revisado_por, revisado_em, nota_revisao FROM fechamentos
+         WHERE cliente_id = ? AND (? = 0 OR status = 'revisado') ORDER BY competencia DESC, id DESC",
     )
     .bind(cliente_id)
+    .bind(so_revisados)
     .fetch_all(pool)
     .await?;
     Ok(linhas
@@ -352,6 +375,47 @@ pub async fn listar(pool: &SqlitePool, cliente_id: i64) -> Result<Vec<Fechamento
             metricas: serde_json::from_str(&r.get::<String, _>(4)).unwrap_or_default(),
             explicacao: serde_json::from_str(&r.get::<String, _>(5)).unwrap_or_default(),
             verificacao: r.get::<Option<String>, _>(6).and_then(|v| serde_json::from_str(&v).ok()),
+            status: r.get(7),
+            revisado_por: r.get(8),
+            revisado_em: r.get(9),
+            nota_revisao: r.get(10),
         })
         .collect())
+}
+
+/// Marca o fechamento como revisado (congela) ou o reabre como rascunho.
+pub async fn definir_revisao(
+    pool: &SqlitePool,
+    cliente_id: i64,
+    competencia: &str,
+    revisor: Option<(&str, Option<&str>)>,
+) -> Result<Fechamento, crate::api::ErroApi> {
+    let afetadas = match revisor {
+        Some((nome, nota)) => sqlx::query(
+            "UPDATE fechamentos SET status = 'revisado', revisado_por = ?, revisado_em = datetime('now'), nota_revisao = ?
+             WHERE cliente_id = ? AND competencia = ?",
+        )
+        .bind(nome)
+        .bind(nota.map(str::trim).filter(|n| !n.is_empty()))
+        .bind(cliente_id)
+        .bind(competencia)
+        .execute(pool)
+        .await?,
+        None => sqlx::query(
+            "UPDATE fechamentos SET status = 'rascunho', revisado_por = NULL, revisado_em = NULL, nota_revisao = NULL
+             WHERE cliente_id = ? AND competencia = ?",
+        )
+        .bind(cliente_id)
+        .bind(competencia)
+        .execute(pool)
+        .await?,
+    };
+    if afetadas.rows_affected() == 0 {
+        return Err(crate::api::ErroApi::nao_encontrado("fechamento não encontrado; gere-o primeiro"));
+    }
+    Ok(listar(pool, cliente_id)
+        .await?
+        .into_iter()
+        .find(|f| f.competencia == competencia)
+        .expect("acabou de ser atualizado"))
 }

@@ -16,6 +16,7 @@ pub mod lgpd;
 pub mod fpa;
 pub mod fontes;
 pub mod metricas;
+pub mod plano_contas;
 pub mod modelo;
 pub mod pipeline;
 pub mod util;

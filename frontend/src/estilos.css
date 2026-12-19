@@ -562,3 +562,28 @@ details[open] > summary .passo-chevron { transform: rotate(90deg); }
 .btn-perigo:hover:not(:disabled) { filter: brightness(0.92); }
 .rolagem-tabela { max-height: 420px; overflow: auto; }
 .direita { text-align: right; }
+
+/* ---------- bloco contábil ↔ FP&A ---------- */
+.nota-pagina { margin: 0 0 16px; max-width: 760px; color: var(--texto-2); font-size: 14px; line-height: 1.55; }
+.segmentado { display: inline-flex; border: 1px solid var(--borda); border-radius: 999px; padding: 2px; gap: 2px; }
+.segmentado button { border: 0; background: transparent; border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; color: inherit; }
+.segmentado button.ativo { background: var(--pri); color: var(--pri-texto); }
+.sel-grupo { font: inherit; font-size: 13px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--borda); background: var(--superficie); color: inherit; min-width: 210px; }
+.origem-conta { display: inline-flex; align-items: center; gap: 8px; }
+button.link { background: none; border: 0; padding: 0; cursor: pointer; font-size: 12px; }
+.plano-contas td { vertical-align: middle; }
+.revisao { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; margin: 0 0 18px; font-size: 14px; line-height: 1.5; }
+.revisao > div { flex: 1; }
+.revisao.rascunho { background: var(--superficie-2); border: 1px dashed var(--borda-forte); }
+.revisao.revisado { background: var(--bom-suave); border: 1px solid var(--bom-suave); color: var(--bom); }
+.revisao .nota-revisao { margin: 6px 0 0; font-style: italic; }
+.revisao .nota-campo { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.revisao .nota-campo input { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--borda); background: var(--superficie); color: inherit; }
+.aviso-import { padding: 10px 14px; border-radius: 10px; margin: 0 0 14px; font-size: 14px; }
+.aviso-import.ok { background: var(--bom-suave); color: var(--bom); }
+.aviso-import.erro { background: var(--critico-suave); color: var(--critico); }
+.aviso-import small { display: block; margin-top: 4px; opacity: .85; }
+.btn.desabilitado { opacity: .6; pointer-events: none; }
+.selos { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+@media print { .revisao.revisado .btn { display: none; } }
+.plano-contas td.mono, .plano-contas td.direita { white-space: nowrap; }

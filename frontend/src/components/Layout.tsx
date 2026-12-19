@@ -6,12 +6,13 @@ import { CaixaErro, Spinner } from "./ui";
 import { Assinatura } from "./Marca";
 import { useAcesso } from "./Acesso";
 
-const NAV = [
+const NAV: { para: string; rotulo: string; icone: string; soSocio?: boolean; soEscritorio?: boolean }[] = [
   { para: "/", rotulo: "Painel", icone: "painel" },
   { para: "/assistente", rotulo: "Assistente", icone: "assistente" },
   { para: "/fechamento", rotulo: "Fechamento", icone: "fechamento" },
   { para: "/fpa", rotulo: "FP&A", icone: "fpa" },
   { para: "/fontes", rotulo: "Fontes de dados", icone: "fontes" },
+  { para: "/plano-contas", rotulo: "Plano de contas", icone: "plano", soEscritorio: true },
   { para: "/formulas", rotulo: "Como calculamos", icone: "formula" },
   { para: "/equipe", rotulo: "Equipe e acesso", icone: "equipe", soSocio: true },
 ];
@@ -78,7 +79,7 @@ export function Layout() {
         </label>
 
         <nav className="nav" aria-label="Principal">
-          {NAV.filter((n) => !n.soSocio || usuario.papel === "socio").map((n) => (
+          {NAV.filter((n) => (!n.soSocio || usuario.papel === "socio") && (!n.soEscritorio || !ehCliente)).map((n) => (
             <NavLink key={n.para} to={n.para} end={n.para === "/"} className={({ isActive }) => `nav-item${isActive ? " ativo" : ""}`}>
               <Icone nome={n.icone} />
               <span>{n.rotulo}</span>

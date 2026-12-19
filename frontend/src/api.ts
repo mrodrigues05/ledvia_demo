@@ -148,6 +148,10 @@ export interface Fechamento {
   gerado_por: string; // "regras" ou id do modelo
   gerado_em: string;
   verificacao?: Verificacao | null;
+  status: "rascunho" | "revisado";
+  revisado_por: string | null;
+  revisado_em: string | null;
+  nota_revisao: string | null;
   metricas: {
     dre: LinhaDre[];
     resultado: number;
@@ -198,6 +202,8 @@ export interface PontoProjecao {
 export interface LeituraFpa {
   competencia: string;
   orcamento_origem: "manual" | "referencia_automatica";
+  realizado_origem: "fechamento_revisado" | "base";
+  sazonal: boolean;
   orcado_vs_realizado: LinhaOrcamento[];
   totais: {
     receita_orcada: number;
@@ -288,6 +294,23 @@ export async function mensagemDeErro(res: Response): Promise<string> {
   }
 }
 
+export interface ContaGerencial {
+  id: number;
+  nome: string;
+  tipo: "receita" | "despesa";
+  grupo: string;
+  rotulo_grupo: string;
+  manual: boolean;
+  sugerido: string;
+  lancamentos: number;
+  total: number;
+}
+
+export interface PlanoContas {
+  grupos: { grupo: string; rotulo: string }[];
+  contas: ContaGerencial[];
+}
+
 async function req<T>(caminho: string, init?: RequestInit): Promise<T> {
   let res: Response;
   const headers = new Headers(init?.headers);
@@ -365,6 +388,19 @@ export const api = {
   fechamentos: (id: number) => req<Fechamento[]>(`/api/clientes/${id}/fechamentos`),
   gerarFechamento: (id: number, competencia: string) =>
     req<Fechamento>(`/api/clientes/${id}/fechamentos`, json("POST", { competencia })),
+  revisarFechamento: (id: number, competencia: string, nota?: string) =>
+    req<Fechamento>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, json("POST", { nota: nota ?? null })),
+  reabrirFechamento: (id: number, competencia: string) =>
+    req<Fechamento>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, { method: "DELETE" }),
+
+  planoContas: (id: number) => req<PlanoContas>(`/api/clientes/${id}/plano-contas`),
+  reclassificar: (id: number, categoria: number, grupo: string | null) =>
+    req<ContaGerencial>(`/api/clientes/${id}/plano-contas/${categoria}`, json("PUT", { grupo })),
+  importarOrcamento: (id: number, arquivo: File) => {
+    const fd = new FormData();
+    fd.append("arquivo", arquivo);
+    return req<{ meses: string[]; linhas: number }>(`/api/clientes/${id}/orcamento/importar`, { method: "POST", body: fd });
+  },
 };
 
 export function textoErro(e: unknown): string {

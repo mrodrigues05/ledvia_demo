@@ -17,7 +17,7 @@ use dados::cofre::Cofre;
 use dados::fontes::{self, Entrada};
 use dados::pipeline::{self, ErroPipeline};
 use futures::Stream;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use tokio::sync::mpsc;
@@ -134,6 +134,10 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/fechamentos", get(listar_fechamentos).post(gerar_fechamento))
         .route("/api/clientes/{id}/fpa", get(fpa))
         .route("/api/clientes/{id}/orcamento", put(salvar_orcamento))
+        .route("/api/clientes/{id}/orcamento/importar", post(importar_orcamento))
+        .route("/api/clientes/{id}/plano-contas", get(plano_contas))
+        .route("/api/clientes/{id}/plano-contas/{categoria}", put(reclassificar))
+        .route("/api/clientes/{id}/fechamentos/{competencia}/revisao", post(revisar_fechamento).delete(reabrir_fechamento))
         .route("/api/chat", post(chat))
         .route("/api/configuracao-inicial", post(acesso::configuracao_inicial))
         .route("/api/login", post(acesso::login))
@@ -399,9 +403,101 @@ async fn gerar_fechamento(
     Ok(Json(ia::fechamento::gerar(&e.pool, e.ia.as_ref(), id, p.competencia.trim()).await?))
 }
 
-async fn listar_fechamentos(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<Vec<ia::fechamento::Fechamento>> {
+async fn listar_fechamentos(
+    State(e): State<AppEstado>,
+    Extension(u): Extension<Usuario>,
+    Path(id): Path<i64>,
+) -> Resultado<Vec<ia::fechamento::Fechamento>> {
     exigir_cliente(&e.pool, id).await?;
-    Ok(Json(ia::fechamento::listar(&e.pool, id).await?))
+    // o cliente final só vê o número oficial: fechamentos revisados pelo escritório
+    Ok(Json(ia::fechamento::listar_filtrado(&e.pool, id, u.e_cliente()).await?))
+}
+
+#[derive(Deserialize, Default)]
+struct PedidoRevisao {
+    nota: Option<String>,
+}
+
+async fn revisar_fechamento(
+    State(e): State<AppEstado>,
+    Extension(u): Extension<Usuario>,
+    Path((id, competencia)): Path<(i64, String)>,
+    corpo: Option<Json<PedidoRevisao>>,
+) -> Resultado<ia::fechamento::Fechamento> {
+    exigir_cliente(&e.pool, id).await?;
+    let nota = corpo.map(|Json(p)| p.nota).unwrap_or_default();
+    Ok(Json(ia::fechamento::definir_revisao(&e.pool, id, &competencia, Some((&u.nome, nota.as_deref()))).await?))
+}
+
+async fn reabrir_fechamento(
+    State(e): State<AppEstado>,
+    Path((id, competencia)): Path<(i64, String)>,
+) -> Resultado<ia::fechamento::Fechamento> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(ia::fechamento::definir_revisao(&e.pool, id, &competencia, None).await?))
+}
+
+impl From<dados::plano_contas::ErroPlano> for ErroApi {
+    fn from(e: dados::plano_contas::ErroPlano) -> Self {
+        match e {
+            dados::plano_contas::ErroPlano::Invalido(m) => ErroApi::requisicao(m),
+            dados::plano_contas::ErroPlano::NaoEncontrada => ErroApi::nao_encontrado("categoria não encontrada"),
+            dados::plano_contas::ErroPlano::Banco(b) => b.into(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct PlanoContas {
+    grupos: Vec<serde_json::Value>,
+    contas: Vec<dados::plano_contas::ContaGerencial>,
+}
+
+async fn plano_contas(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<PlanoContas> {
+    exigir_cliente(&e.pool, id).await?;
+    let grupos = dados::plano_contas::grupos_validos().into_iter().map(|(g, r)| json!({"grupo": g, "rotulo": r})).collect();
+    Ok(Json(PlanoContas { grupos, contas: dados::plano_contas::listar(&e.pool, id).await? }))
+}
+
+#[derive(Deserialize)]
+struct PedidoReclassificar {
+    /// null = voltar para a classificação automática.
+    grupo: Option<String>,
+}
+
+async fn reclassificar(
+    State(e): State<AppEstado>,
+    Path((id, categoria)): Path<(i64, i64)>,
+    Json(p): Json<PedidoReclassificar>,
+) -> Resultado<dados::plano_contas::ContaGerencial> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(dados::plano_contas::reclassificar(&e.pool, id, categoria, p.grupo.as_deref()).await?))
+}
+
+/// Orçamento por planilha (.csv, .xlsx ou .xls no campo `arquivo`).
+async fn importar_orcamento(
+    State(e): State<AppEstado>,
+    Path(id): Path<i64>,
+    mut multipart: Multipart,
+) -> Resultado<dados::fpa::ResultadoImportacao> {
+    exigir_cliente(&e.pool, id).await?;
+    let mut arquivo: Option<(String, Vec<u8>)> = None;
+    while let Some(campo) = multipart.next_field().await.map_err(|err| ErroApi::requisicao(format!("multipart inválido: {err}")))? {
+        if campo.name() == Some("arquivo") {
+            let nome = campo.file_name().unwrap_or("orcamento.csv").to_lowercase();
+            let bytes = campo.bytes().await.map_err(|err| ErroApi::requisicao(format!("falha ao ler o arquivo: {err}")))?;
+            arquivo = Some((nome, bytes.to_vec()));
+        }
+    }
+    let (nome, bytes) = arquivo.ok_or_else(|| ErroApi::requisicao("envie a planilha no campo 'arquivo'"))?;
+    let linhas = if nome.ends_with(".xlsx") || nome.ends_with(".xls") {
+        fontes::planilha::ler_xlsx(&bytes)
+    } else {
+        fontes::planilha::ler_csv(&bytes)
+    }
+    .map_err(|err| ErroApi::requisicao(err.to_string()))?;
+    let orcamento = dados::fpa::ler_orcamento(&linhas).map_err(ErroApi::requisicao)?;
+    Ok(Json(dados::fpa::importar_orcamento(&e.pool, id, &orcamento).await.map_err(ErroApi::requisicao)?))
 }
 
 #[derive(Deserialize)]

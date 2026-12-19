@@ -89,7 +89,78 @@ async function copiar(texto: string): Promise<void> {
   ta.remove();
 }
 
-function Relatorio({ f, cliente }: { f: TFechamento; cliente: Cliente }) {
+/** Faixa de revisão: o rascunho vira o número oficial quando o contador revisa. */
+function Revisao({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Cliente; aoAtualizar: (f: TFechamento) => void }) {
+  const ehCliente = useAcesso().usuario.papel === "cliente";
+  const [abrindo, setAbrindo] = useState(false);
+  const [nota, setNota] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  async function executar(acao: () => Promise<TFechamento>) {
+    setOcupado(true);
+    setErro(null);
+    try {
+      aoAtualizar(await acao());
+      setAbrindo(false);
+      setNota("");
+    } catch (e) {
+      setErro(textoErro(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  if (f.status === "revisado") {
+    return (
+      <div className="revisao revisado">
+        <Icone nome="conferido" tamanho={16} />
+        <div>
+          <strong>Revisado por {f.revisado_por}</strong> em {dataHora(f.revisado_em)}. Este é o número oficial do mês:
+          o FP&amp;A usa esta DRE como realizado{ehCliente ? "" : " e o cliente já pode ver o fechamento"}.
+          {f.nota_revisao && <p className="nota-revisao">“{f.nota_revisao}”</p>}
+        </div>
+        {!ehCliente && (
+          <button type="button" className="btn btn-sec btn-sm nao-imprimir" disabled={ocupado} onClick={() => executar(() => api.reabrirFechamento(cliente.id, f.competencia))}>
+            Reabrir
+          </button>
+        )}
+        {erro && <CaixaErro mensagem={erro} />}
+      </div>
+    );
+  }
+  if (ehCliente) return null;
+  return (
+    <div className="revisao rascunho nao-imprimir">
+      <Icone nome="info" tamanho={16} />
+      <div>
+        <strong>Rascunho.</strong> Confira os números e a explicação. Ao marcar como revisado, o fechamento fica congelado,
+        passa a alimentar o FP&amp;A e aparece para o cliente.
+        {abrindo && (
+          <label className="campo nota-campo">
+            <span>Nota da revisão (opcional)</span>
+            <input value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Ex.: conferido com o extrato e as NF-e" maxLength={500} />
+          </label>
+        )}
+      </div>
+      {abrindo ? (
+        <div className="acoes-linha">
+          <button type="button" className="btn btn-sec btn-sm" onClick={() => setAbrindo(false)} disabled={ocupado}>Cancelar</button>
+          <button type="button" className="btn btn-pri btn-sm" disabled={ocupado} onClick={() => executar(() => api.revisarFechamento(cliente.id, f.competencia, nota))}>
+            {ocupado ? <Spinner rotulo="Salvando…" /> : "Confirmar revisão"}
+          </button>
+        </div>
+      ) : (
+        <button type="button" className="btn btn-pri btn-sm" onClick={() => setAbrindo(true)}>
+          <Icone nome="conferido" tamanho={15} /> Marcar como revisado
+        </button>
+      )}
+      {erro && <CaixaErro mensagem={erro} />}
+    </div>
+  );
+}
+
+function Relatorio({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Cliente; aoAtualizar: (f: TFechamento) => void }) {
   const [copiado, setCopiado] = useState<"" | "ok" | "erro">("");
   const m = f.metricas;
   const e = f.explicacao;
@@ -133,6 +204,7 @@ function Relatorio({ f, cliente }: { f: TFechamento; cliente: Cliente }) {
           </button>
         </div>
       </header>
+      <Revisao f={f} cliente={cliente} aoAtualizar={aoAtualizar} />
 
       {e.resumo_executivo && (
         <section className="rel-secao rel-resumo">
@@ -406,13 +478,17 @@ export function Fechamento() {
             </>
           )}
           {lista.erro && <CaixaErro mensagem={lista.erro} aoTentar={lista.recarregar} />}
-          {lista.dados && fechamentos.length === 0 && <p className="suave">Nenhum fechamento gerado ainda.</p>}
+          {lista.dados && fechamentos.length === 0 && (
+            <p className="suave">{ehCliente ? "Nenhum fechamento revisado pelo escritório ainda." : "Nenhum fechamento gerado ainda."}</p>
+          )}
           <ul>
             {fechamentos.map((f) => (
               <li key={f.id}>
                 <button type="button" className={`fech-item${atual?.id === f.id ? " ativo" : ""}`} onClick={() => setSelId(f.id)}>
                   <span>{competencia(f.competencia)}</span>
-                  <small>{rotuloModelo(f.gerado_por)} · {dataHora(f.gerado_em)}</small>
+                  <small>
+                    {f.status === "revisado" ? "Revisado" : "Rascunho"} · {rotuloModelo(f.gerado_por)} · {dataHora(f.gerado_em)}
+                  </small>
                 </button>
               </li>
             ))}
@@ -421,13 +497,23 @@ export function Fechamento() {
 
         <div className="fech-conteudo">
           {atual ? (
-            <Relatorio f={atual} cliente={cliente} />
+            <Relatorio
+              f={atual}
+              cliente={cliente}
+              aoAtualizar={(n) => lista.definir((l) => (l ?? []).map((x) => (x.id === n.id ? n : x)))}
+            />
           ) : (
             !lista.carregando &&
             !lista.erro && (
-              <Vazio titulo="Gere o primeiro fechamento" icone="fechamento">
-                <p>Escolha a competência e clique em “Gerar fechamento”. A IA explica o mês em linguagem simples, aponta alertas e sugere perguntas para o cliente.</p>
-              </Vazio>
+              ehCliente ? (
+                <Vazio titulo="Ainda não há fechamento revisado" icone="fechamento">
+                  <p>O escritório publica aqui cada fechamento mensal depois de revisar os números.</p>
+                </Vazio>
+              ) : (
+                <Vazio titulo="Gere o primeiro fechamento" icone="fechamento">
+                  <p>Escolha a competência e clique em “Gerar fechamento”. A IA explica o mês em linguagem simples, aponta alertas e sugere perguntas para o cliente.</p>
+                </Vazio>
+              )
             )
           )}
         </div>
