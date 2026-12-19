@@ -126,7 +126,7 @@ export type StatusIngestao = "executando" | "sucesso" | "erro";
 
 export interface EtapaImportacao {
   etapa: string;
-  /** "ia" | "regras" | "motor" | "aviso" */
+  /** "ia" | "regras" | "memoria" | "motor" | "aviso" */
   por: string;
   detalhe: string;
 }
@@ -181,6 +181,59 @@ export interface Importacao {
   observacoes: string[];
   descartes: { local: string; motivo: string; conteudo: string }[];
   empresas: EmpresaImportada[];
+  ignoradas?: string[];
+}
+
+export interface EmpresaPrevia {
+  nome: string;
+  lancamentos: number;
+  entradas: number;
+  saidas: number;
+  confere: boolean;
+  de: string | null;
+  ate: string | null;
+  sugestao: { nome: string; atividade?: string | null; anexo_simples?: string | null; regime?: string | null } | null;
+  /** Cliente existente sugerido; null = cliente novo. */
+  destino: { cliente_id: number; nome: string } | null;
+}
+export interface ContaPrevia {
+  chave: string;
+  rotulo: string;
+  exemplos: string[];
+  qtd: number;
+  total: number;
+  tipo: "receita" | "despesa";
+  categoria: string;
+  grupo: string;
+  origem: "contador" | "memoria" | "ia" | "regras";
+}
+export interface PreviaImportacao {
+  arquivo: string;
+  arquivo_id: number;
+  leitura_por: "ia" | "regras" | "memoria";
+  classificacao_por: "ia" | "regras" | "memoria";
+  observacoes: string[];
+  descartes: { local: string; motivo: string; conteudo: string }[];
+  empresas: EmpresaPrevia[];
+  contas: ContaPrevia[];
+}
+export type EstadoImportacao = "lendo" | "revisao" | "gravando" | "concluida" | "erro" | "descartada";
+export interface RegistroImportacao {
+  id: number;
+  nome: string;
+  estado: EstadoImportacao;
+  cliente_id: number | null;
+  etapas: EtapaImportacao[];
+  previa: PreviaImportacao | null;
+  resultado: Importacao | null;
+  erro: string | null;
+  criada_em: string;
+  atualizada_em: string;
+}
+export interface DecisaoImportacao {
+  empresas: { nome: string; cliente_id?: number; novo_nome?: string; ignorar?: boolean }[];
+  contas: { chave: string; grupo: string; categoria?: string }[];
+  fechamento: boolean;
 }
 
 export interface Ingestao {
@@ -713,6 +766,16 @@ export const api = {
     if (clienteId !== undefined) fd.append("cliente_id", String(clienteId));
     return req<Importacao>("/api/importar", { method: "POST", body: fd });
   },
+  /** Lê e devolve a prévia para revisão; nada entra na base. */
+  previaImportacao: (arquivo: File, clienteId?: number) => {
+    const fd = new FormData();
+    fd.append("arquivo", arquivo);
+    if (clienteId !== undefined) fd.append("cliente_id", String(clienteId));
+    return req<RegistroImportacao>("/api/importar/previa", { method: "POST", body: fd });
+  },
+  importacao: (id: number) => req<RegistroImportacao>(`/api/importacoes/${id}`),
+  confirmarImportacao: (id: number, d: DecisaoImportacao) => req<RegistroImportacao>(`/api/importacoes/${id}/confirmar`, json("POST", d)),
+  descartarImportacao: (id: number) => req<void>(`/api/importacoes/${id}/descartar`, { method: "POST" }),
 
   fpa: (id: number, competencia?: string) =>
     req<LeituraFpa>(`/api/clientes/${id}/fpa${competencia ? `?competencia=${encodeURIComponent(competencia)}` : ""}`),

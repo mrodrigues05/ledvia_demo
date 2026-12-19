@@ -184,7 +184,7 @@ pub async fn fonte_por_estrutura(
 
 // ---------- ingestões ----------
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 pub struct Ingestao {
     pub id: i64,
     pub fonte_id: i64,

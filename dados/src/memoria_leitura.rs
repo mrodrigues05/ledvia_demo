@@ -153,6 +153,24 @@ pub async fn lembrar_classes(pool: &SqlitePool, escritorio_id: i64, itens: &[(St
     tx.commit().await
 }
 
+/// O contador ajustou a classe de uma conta na prévia da importação: vale
+/// para os próximos envios e prevalece sobre a IA.
+pub async fn lembrar_classe_do_contador(pool: &SqlitePool, escritorio_id: i64, chave: &str, categoria: Option<&str>, grupo: &str, tipo: &str) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO classes_memorizadas (escritorio_id, chave, categoria, grupo, tipo, origem) VALUES (?, ?, ?, ?, ?, 'contador')
+         ON CONFLICT (escritorio_id, chave) DO UPDATE SET categoria = excluded.categoria, grupo = excluded.grupo, tipo = excluded.tipo,
+            origem = 'contador', atualizada_em = datetime('now')",
+    )
+    .bind(escritorio_id)
+    .bind(chave)
+    .bind(categoria)
+    .bind(grupo)
+    .bind(tipo)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 /// Correções do contador por NOME de conta (normalizado) → grupo.
 pub async fn grupos_do_contador(pool: &SqlitePool, escritorio_id: i64) -> Result<HashMap<String, String>, sqlx::Error> {
     let r: Vec<(String, String)> = sqlx::query_as("SELECT substr(chave, 5), grupo FROM classes_memorizadas WHERE escritorio_id = ? AND chave LIKE 'cat:%'")

@@ -1,17 +1,26 @@
-// Versão com servidor: envie a planilha de qualquer empresa, do jeito que ela
-// estiver. A IA do servidor entende a estrutura e classifica as contas; o
-// motor aplica a leitura a todas as linhas, confere a soma ao centavo, grava
-// pelo pipeline (bruto → padronizado → SQL) e gera o fechamento.
+// Versão com servidor: uma área de envio só. Planilha de qualquer formato
+// passa por LEITURA → REVISÃO → GRAVAÇÃO: a IA do servidor entende a
+// estrutura e sugere as contas; o motor aplica a leitura a todas as linhas e
+// confere a soma ao centavo; o contador revisa empresas, destino e contas e
+// só então o pipeline grava (bruto → padronizado → SQL) e gera o fechamento.
+// Extrato OFX e XML de NF-e têm layout fixo e vão direto para o cliente.
 
-import { useRef, useState, type DragEvent } from "react";
+import { useMemo, useRef, useState, type DragEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, textoErro, type EtapaImportacao, type Importacao } from "../api";
+import { api, textoErro, type DecisaoImportacao, type EtapaImportacao, type Importacao, type PreviaImportacao, type RegistroImportacao } from "../api";
 import { useEstado } from "../estado";
 import { moeda, numero } from "../format";
+import { ROTULO_GRUPO } from "../grupos";
+import { useAcesso } from "./Acesso";
 import { Icone } from "./Icone";
 import { Badge, CaixaErro, Cartao, Spinner } from "./ui";
 
-const ACEITOS = ".xlsx,.xlsm,.xls,.xlsb,.ods,.csv,.txt";
+const PLANILHAS = [".xlsx", ".xlsm", ".xls", ".xlsb", ".ods", ".csv", ".txt"];
+const LAYOUT_FIXO = [".ofx", ".xml"];
+
+function extensao(nome: string) {
+  return nome.includes(".") ? nome.slice(nome.lastIndexOf(".")).toLowerCase() : "";
+}
 
 function rotuloPor(por: string) {
   if (por === "ia") return "IA";
@@ -20,6 +29,13 @@ function rotuloPor(por: string) {
   if (por === "memoria") return "memória do escritório";
   return "código (motor)";
 }
+
+const ORIGEM_CONTA: Record<string, { rotulo: string; tom: "ia" | "info" | "neutro" | "bom" }> = {
+  contador: { rotulo: "decisão do contador", tom: "bom" },
+  memoria: { rotulo: "já conhecida", tom: "info" },
+  ia: { rotulo: "IA", tom: "ia" },
+  regras: { rotulo: "palavras-chave", tom: "neutro" },
+};
 
 function Etapas({ etapas }: { etapas: EtapaImportacao[] }) {
   return (
@@ -42,35 +58,332 @@ function Etapas({ etapas }: { etapas: EtapaImportacao[] }) {
   );
 }
 
-// o último resultado sobrevive à troca de tela (ex.: boas-vindas → fontes)
-let ultimo: Importacao | null = null;
+function Descartes({ descartes }: { descartes: PreviaImportacao["descartes"] }) {
+  if (!descartes.length) return null;
+  return (
+    <details className="avisos">
+      <summary>
+        <Icone nome="info" tamanho={13} /> {descartes.length} {descartes.length === 1 ? "linha ignorada" : "linhas ignoradas"} (com o motivo)
+      </summary>
+      <ul>
+        {descartes.slice(0, 50).map((d, i) => (
+          <li key={i}>
+            <strong>{d.local}</strong>: {d.motivo} <span className="suave">({d.conteudo})</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
 
-export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number; aoImportar?: (r: Importacao) => void }) {
-  const { recarregarClientes, selecionar } = useEstado();
+// ---------- revisão ----------
+
+type Escolha = { modo: "novo"; nome: string } | { modo: "existente"; id: number } | { modo: "ignorar" };
+
+function Revisao({
+  registro,
+  restrito,
+  aoGravar,
+  aoDescartar,
+}: {
+  registro: RegistroImportacao;
+  restrito: boolean;
+  aoGravar: (r: RegistroImportacao) => void;
+  aoDescartar: () => void;
+}) {
+  const { clientes } = useEstado();
+  const p = registro.previa!;
+  const [escolhas, setEscolhas] = useState<Record<string, Escolha>>(() =>
+    Object.fromEntries(p.empresas.map((e): [string, Escolha] => [e.nome, e.destino ? { modo: "existente", id: e.destino.cliente_id } : { modo: "novo", nome: e.nome }])),
+  );
+  const [grupos, setGrupos] = useState<Record<string, string>>({});
+  const [fechamento, setFechamento] = useState(true);
+  const [soNovas, setSoNovas] = useState(false);
+  const [gravando, setGravando] = useState(false);
+  const [erro, setErro] = useState<string | null>(registro.erro);
+
+  const contas = useMemo(() => {
+    const ordem = [...p.contas].sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
+    // "só as novas": o que não veio de decisão anterior do contador nem da memória
+    return soNovas ? ordem.filter((c) => c.origem === "ia" || c.origem === "regras" || c.grupo === "nao_classificado") : ordem;
+  }, [p.contas, soNovas]);
+  const alteradas = Object.entries(grupos).filter(([k, g]) => p.contas.find((c) => c.chave === k)?.grupo !== g);
+  const semGrupo = p.contas.filter((c) => (grupos[c.chave] ?? c.grupo) === "nao_classificado").length;
+  const gruposDisponiveis = Object.entries(ROTULO_GRUPO).filter(([g]) => g !== "nao_classificado");
+
+  async function gravar() {
+    setGravando(true);
+    setErro(null);
+    const d: DecisaoImportacao = {
+      empresas: p.empresas.map((e) => {
+        const x = escolhas[e.nome];
+        if (x.modo === "ignorar") return { nome: e.nome, ignorar: true };
+        if (x.modo === "existente") return { nome: e.nome, cliente_id: x.id };
+        return { nome: e.nome, novo_nome: x.nome.trim() || e.nome };
+      }),
+      contas: alteradas.map(([chave, grupo]) => ({ chave, grupo })),
+      fechamento,
+    };
+    try {
+      aoGravar(await api.confirmarImportacao(registro.id, d));
+    } catch (e) {
+      setErro(textoErro(e));
+    } finally {
+      setGravando(false);
+    }
+  }
+
+  async function descartar() {
+    try {
+      await api.descartarImportacao(registro.id);
+    } finally {
+      aoDescartar();
+    }
+  }
+
+  return (
+    <div className="imp-resultado">
+      <div className="imp-etapa-cab">
+        <Badge tom="atencao">Prévia: nada foi gravado ainda</Badge>
+        <span className="suave">Confira onde cada empresa entra e o grupo de cada conta. O que você mudar vale também para os próximos envios.</span>
+      </div>
+
+      <details className="imp-detalhe">
+        <summary>Como a planilha foi lida ({registro.etapas.length} etapas)</summary>
+        <Etapas etapas={registro.etapas} />
+      </details>
+
+      {p.observacoes.length > 0 && (
+        <div>
+          <h3>O que a IA percebeu</h3>
+          <ul>
+            {p.observacoes.map((o, i) => <li key={i}>{o}</li>)}
+          </ul>
+        </div>
+      )}
+
+      <div>
+        <h3>{p.empresas.length === 1 ? "Empresa encontrada" : `${p.empresas.length} empresas encontradas`}</h3>
+        <div className="imp-resultados">
+          {p.empresas.map((e) => {
+            const x = escolhas[e.nome];
+            const valor = x.modo === "existente" ? `c:${x.id}` : x.modo;
+            return (
+              <div key={e.nome} className={`imp-empresa${x.modo === "ignorar" ? " imp-ignorada" : ""}`}>
+                <div className="imp-etapa-cab">
+                  <strong>{e.nome}</strong>
+                  {e.confere ? <Badge tom="bom">soma confere ao centavo</Badge> : <Badge tom="critico">soma não confere</Badge>}
+                </div>
+                <p className="suave">
+                  {numero(e.lancamentos)} lançamentos{e.de && ` · ${e.de === e.ate ? e.de : `${e.de} a ${e.ate}`}`} · entradas {moeda(e.entradas)} · saídas {moeda(e.saidas)}
+                  {e.sugestao?.atividade && ` · ${e.sugestao.atividade}`}
+                </p>
+                {!restrito && (
+                  <div className="imp-destino">
+                    <label className="campo">
+                      <span>Gravar em</span>
+                      <select
+                        value={valor}
+                        onChange={(ev) => {
+                          const v = ev.target.value;
+                          const nova: Escolha = v === "novo" ? { modo: "novo", nome: e.nome } : v === "ignorar" ? { modo: "ignorar" } : { modo: "existente", id: Number(v.slice(2)) };
+                          setEscolhas((s) => ({ ...s, [e.nome]: nova }));
+                        }}
+                      >
+                        <option value="novo">Cliente novo</option>
+                        {clientes.length > 0 && (
+                          <optgroup label="Cliente existente">
+                            {clientes.map((c) => (
+                              <option key={c.id} value={`c:${c.id}`}>{c.nome}</option>
+                            ))}
+                          </optgroup>
+                        )}
+                        <option value="ignorar">Não gravar esta empresa</option>
+                      </select>
+                    </label>
+                    {x.modo === "novo" && (
+                      <label className="campo">
+                        <span>Nome do cliente</span>
+                        <input value={x.nome} onChange={(ev) => setEscolhas((s) => ({ ...s, [e.nome]: { modo: "novo", nome: ev.target.value } }))} />
+                      </label>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div>
+        <div className="imp-etapa-cab">
+          <h3>Contas ({p.contas.length})</h3>
+          <label className="imp-filtro">
+            <input type="checkbox" checked={soNovas} onChange={(e) => setSoNovas(e.target.checked)} /> só as novas (IA e palavras-chave)
+          </label>
+          {semGrupo > 0 && <Badge tom="atencao">{semGrupo} sem grupo</Badge>}
+        </div>
+        <div className="tabela-rolagem imp-contas">
+          <table className="tabela tabela-compacta">
+            <thead>
+              <tr>
+                <th>Conta</th>
+                <th className="num">Lanç.</th>
+                <th className="num">Total</th>
+                <th>Grupo da DRE</th>
+                <th>Por</th>
+              </tr>
+            </thead>
+            <tbody>
+              {contas.map((c) => {
+                const g = grupos[c.chave] ?? c.grupo;
+                const o = g !== c.grupo ? ORIGEM_CONTA.contador : ORIGEM_CONTA[c.origem];
+                return (
+                  <tr key={c.chave}>
+                    <td>
+                      <strong>{c.categoria}</strong>
+                      {c.categoria !== c.rotulo && <small className="suave bloco">na planilha: {c.rotulo}</small>}
+                      {c.exemplos[0] && c.exemplos[0] !== c.rotulo && <small className="suave bloco">ex.: {c.exemplos.slice(0, 2).join("; ")}</small>}
+                    </td>
+                    <td className="num">{numero(c.qtd)}</td>
+                    <td className="num">{moeda(c.total)}</td>
+                    <td>
+                      <select aria-label={`Grupo de ${c.categoria}`} value={g} onChange={(e) => setGrupos((s) => ({ ...s, [c.chave]: e.target.value }))}>
+                        {g === "nao_classificado" && <option value="nao_classificado">{ROTULO_GRUPO.nao_classificado}</option>}
+                        {gruposDisponiveis.map(([id, r]) => (
+                          <option key={id} value={id}>{r}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td><Badge tom={o.tom} semIcone>{o.rotulo}</Badge></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <Descartes descartes={p.descartes} />
+      {erro && <CaixaErro mensagem={erro} />}
+
+      <div className="acoes-linha">
+        <label className="imp-filtro">
+          <input type="checkbox" checked={fechamento} onChange={(e) => setFechamento(e.target.checked)} /> gerar o fechamento do último mês
+        </label>
+        <span className="imp-acoes-dir">
+          <button type="button" className="btn btn-sec" onClick={descartar} disabled={gravando}>Descartar</button>
+          <button type="button" className="btn btn-pri" onClick={gravar} disabled={gravando}>
+            {gravando ? <Spinner rotulo="Gravando…" /> : alteradas.length ? `Gravar com ${alteradas.length} ajuste(s)` : "Gravar na base"}
+          </button>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+// ---------- resultado ----------
+
+function Resultado({ r }: { r: Importacao }) {
+  const { selecionar } = useEstado();
   const navegar = useNavigate();
+  function abrir(id: number, para: string) {
+    selecionar(id);
+    navegar(para);
+  }
+  return (
+    <div className="imp-resultado">
+      <Etapas etapas={r.etapas} />
+      {r.empresas.map((e) => (
+        <div key={e.cliente_id} className="imp-empresa">
+          <div className="imp-etapa-cab">
+            <strong>{e.nome}</strong>
+            {e.cliente_novo ? <Badge tom="info" semIcone>cliente novo</Badge> : <Badge tom="neutro" semIcone>cliente existente</Badge>}
+            {e.conferencia.confere ? <Badge tom="bom">soma confere ao centavo</Badge> : <Badge tom="critico">soma não confere</Badge>}
+            {e.duplicidades > 0 && <Badge tom="atencao">{e.duplicidades} possível(is) duplicidade(s) com outras fontes</Badge>}
+          </div>
+          <p className="suave">
+            {numero(e.conferencia.linhas)} lançamentos · entradas {moeda(e.conferencia.entradas)} · saídas {moeda(e.conferencia.saidas)} ·{" "}
+            {numero(e.ingestao.brutos_novos)} linhas novas na base, {numero(e.ingestao.brutos_iguais)} já existiam
+            {e.fechamento && (e.fechamento.erro ? ` · fechamento de ${e.fechamento.competencia}: ${e.fechamento.erro}` : ` · fechamento de ${e.fechamento.competencia} gerado (${e.fechamento.gerado_por === "regras" ? "texto por regras" : "texto da IA conferido"})`)}
+          </p>
+          <div className="acoes-linha">
+            <button type="button" className="btn btn-pri btn-sm" onClick={() => abrir(e.cliente_id, "/")}>Abrir painel</button>
+            <button type="button" className="btn btn-sec btn-sm" onClick={() => abrir(e.cliente_id, "/fechamento")}>Fechamento</button>
+            <button type="button" className="btn btn-sec btn-sm" onClick={() => abrir(e.cliente_id, "/plano-contas")}>Plano de contas</button>
+          </div>
+        </div>
+      ))}
+      {r.ignoradas && r.ignoradas.length > 0 && <p className="suave">Não gravadas, por decisão sua: {r.ignoradas.join(", ")}.</p>}
+    </div>
+  );
+}
+
+// ---------- área de envio ----------
+
+type Envio = { arquivo: string; ok: boolean; msg: string };
+
+// o último estado sobrevive à troca de tela (ex.: boas-vindas → fontes)
+let ultimo: RegistroImportacao | null = null;
+
+/** `aoImportar` recebe o resultado da planilha gravada, ou `null` depois de OFX/XML. */
+export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number; aoImportar?: (r: Importacao | null) => void }) {
+  const { recarregarClientes } = useEstado();
+  const { usuario } = useAcesso();
+  const restrito = usuario.papel === "cliente";
   const input = useRef<HTMLInputElement>(null);
   const [arrastando, setArrastando] = useState(false);
   const [enviando, setEnviando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  const [r, setR] = useState<Importacao | null>(() => ultimo);
+  const [registro, setRegistro] = useState<RegistroImportacao | null>(() => ultimo);
+  const [envios, setEnvios] = useState<Envio[]>([]);
+
+  function guardar(r: RegistroImportacao | null) {
+    ultimo = r;
+    setRegistro(r);
+  }
 
   async function enviar(arquivos: FileList | File[]) {
-    const a = Array.from(arquivos)[0];
-    if (!a) return;
-    setEnviando(a.name);
+    const lista = Array.from(arquivos);
+    if (!lista.length) return;
     setErro(null);
-    setR(null);
-    try {
-      const res = await api.importar(a, clienteId);
-      ultimo = res;
-      setR(res);
-      await recarregarClientes();
-      aoImportar?.(res);
-    } catch (e) {
-      setErro(textoErro(e));
-    } finally {
-      setEnviando(null);
+    const planilhas = lista.filter((a) => PLANILHAS.includes(extensao(a.name)));
+    const fixos = lista.filter((a) => LAYOUT_FIXO.includes(extensao(a.name)));
+    const novos: Envio[] = lista
+      .filter((a) => !planilhas.includes(a) && !fixos.includes(a))
+      .map((a) => ({ arquivo: a.name, ok: false, msg: `Formato ${extensao(a.name) || "desconhecido"} não suportado.` }));
+
+    // OFX e XML de NF-e: layout fixo, vão direto para o cliente
+    if (fixos.length && clienteId === undefined) {
+      novos.push(...fixos.map((a) => ({ arquivo: a.name, ok: false, msg: "Extrato OFX e XML de NF-e entram num cliente: escolha o cliente e envie de novo." })));
+    } else if (clienteId !== undefined && fixos.length) {
+      for (const a of fixos) {
+        setEnviando(a.name);
+        try {
+          const ing = await api.enviarArquivo(clienteId, a);
+          const total = Object.values(ing.padronizados ?? {}).reduce((s, n) => s + n, 0);
+          novos.push({ arquivo: a.name, ok: ing.status !== "erro", msg: ing.status === "erro" ? (ing.erro ?? "Falha na ingestão.") : `${numero(ing.brutos_novos)} registros novos, ${numero(total)} padronizados.` });
+        } catch (e) {
+          novos.push({ arquivo: a.name, ok: false, msg: textoErro(e) });
+        }
+      }
+      aoImportar?.(null);
     }
+
+    // planilha: uma por vez, cada uma com a sua revisão
+    const [planilha, ...demais] = planilhas;
+    novos.push(...demais.map((a) => ({ arquivo: a.name, ok: false, msg: "Envie uma planilha por vez: cada uma tem a sua revisão." })));
+    setEnvios(novos);
+    if (planilha) {
+      setEnviando(planilha.name);
+      guardar(null);
+      try {
+        guardar(await api.previaImportacao(planilha, clienteId));
+      } catch (e) {
+        setErro(textoErro(e));
+      }
+    }
+    setEnviando(null);
   }
 
   function soltar(e: DragEvent) {
@@ -79,17 +392,20 @@ export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number
     void enviar(e.dataTransfer.files);
   }
 
-  function abrir(id: number, para: string) {
-    selecionar(id);
-    navegar(para);
+  async function gravado(r: RegistroImportacao) {
+    guardar(r);
+    await recarregarClientes();
+    if (r.resultado) aoImportar?.(r.resultado);
   }
 
+  const aceitos = [...PLANILHAS, ...(clienteId !== undefined ? LAYOUT_FIXO : [])].join(",");
+
   return (
-    <Cartao titulo="Planilha de qualquer formato">
+    <Cartao titulo="Enviar arquivos">
       <p className="suave">
-        Livro caixa, extrato, contas a pagar e receber, DRE mês a mês, várias empresas no mesmo arquivo. A IA entende onde está cada informação e
-        classifica as contas; o motor aplica a leitura a todas as linhas, confere a soma ao centavo e faz todas as contas.
-        {clienteId === undefined && " Cada empresa encontrada vira um cliente (ou atualiza o que já existe com o mesmo nome)."}
+        Planilha de qualquer formato: livro caixa, extrato, contas a pagar e receber, DRE mês a mês, várias empresas no mesmo arquivo. A IA entende onde
+        está cada informação e sugere as contas; o motor aplica a leitura a todas as linhas, confere a soma ao centavo e faz todas as contas. Você revisa
+        antes de gravar.{clienteId !== undefined && " Extrato OFX e XML de NF-e também entram por aqui, direto no cliente."}
       </p>
       <div
         className={`zona-drop${arrastando ? " arrastando" : ""}`}
@@ -103,22 +419,23 @@ export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number
         }}
         onDragLeave={() => setArrastando(false)}
         onDrop={soltar}
-        aria-label="Enviar planilha de qualquer formato"
+        aria-label="Enviar arquivos"
       >
         {enviando ? (
-          <Spinner rotulo={`Lendo ${enviando}: a IA olha a estrutura e o motor aplica a todas as linhas…`} />
+          <Spinner rotulo={LAYOUT_FIXO.includes(extensao(enviando)) ? `Processando ${enviando}…` : `Lendo ${enviando}: a IA olha a estrutura e o motor aplica a todas as linhas…`} />
         ) : (
           <>
             <Icone nome="upload" tamanho={26} />
-            <strong>Arraste a planilha aqui ou clique para escolher</strong>
-            <small className="suave">xlsx, xls, ods, csv · do jeito que o cliente mandou</small>
+            <strong>Arraste o arquivo aqui ou clique para escolher</strong>
+            <small className="suave">xlsx, xls, ods, csv{clienteId !== undefined && ", ofx, xml"} · do jeito que o cliente mandou</small>
           </>
         )}
         <input
           ref={input}
           type="file"
           hidden
-          accept={ACEITOS}
+          multiple={clienteId !== undefined}
+          accept={aceitos}
           onChange={(e) => {
             if (e.target.files) void enviar(e.target.files);
             e.target.value = "";
@@ -126,53 +443,25 @@ export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number
         />
       </div>
       {erro && <CaixaErro mensagem={erro} />}
-      {r && (
-        <div className="imp-resultado">
-          <Etapas etapas={r.etapas} />
-          {r.observacoes.length > 0 && (
-            <div>
-              <h3>O que a IA percebeu</h3>
-              <ul>
-                {r.observacoes.map((o, i) => <li key={i}>{o}</li>)}
-              </ul>
-            </div>
-          )}
-          {r.empresas.map((e) => (
-            <div key={e.cliente_id} className="imp-empresa">
-              <div className="imp-etapa-cab">
-                <strong>{e.nome}</strong>
-                {e.cliente_novo ? <Badge tom="info" semIcone>cliente novo</Badge> : <Badge tom="neutro" semIcone>cliente existente</Badge>}
-                {e.conferencia.confere ? <Badge tom="bom">soma confere ao centavo</Badge> : <Badge tom="critico">soma não confere</Badge>}
-                {e.duplicidades > 0 && <Badge tom="atencao">{e.duplicidades} possível(is) duplicidade(s) com outras fontes</Badge>}
-              </div>
-              <p className="suave">
-                {numero(e.conferencia.linhas)} lançamentos · entradas {moeda(e.conferencia.entradas)} · saídas {moeda(e.conferencia.saidas)} ·{" "}
-                {numero(e.ingestao.brutos_novos)} linhas novas na base, {numero(e.ingestao.brutos_iguais)} já existiam
-                {e.fechamento && (e.fechamento.erro ? ` · fechamento de ${e.fechamento.competencia}: ${e.fechamento.erro}` : ` · fechamento de ${e.fechamento.competencia} gerado (${e.fechamento.gerado_por === "regras" ? "texto por regras" : "texto da IA conferido"})`)}
-              </p>
-              <div className="acoes-linha">
-                <button type="button" className="btn btn-pri btn-sm" onClick={() => abrir(e.cliente_id, "/")}>Abrir painel</button>
-                <button type="button" className="btn btn-sec btn-sm" onClick={() => abrir(e.cliente_id, "/fechamento")}>Fechamento</button>
-                <button type="button" className="btn btn-sec btn-sm" onClick={() => abrir(e.cliente_id, "/plano-contas")}>Plano de contas</button>
-              </div>
-            </div>
+      {envios.length > 0 && (
+        <ul className="resultados-envio">
+          {envios.map((r, i) => (
+            <li key={i}>
+              {r.ok ? <Badge tom="bom">Enviado</Badge> : <Badge tom="critico">Falhou</Badge>} <strong>{r.arquivo}</strong> — {r.msg}
+            </li>
           ))}
-          {r.descartes.length > 0 && (
-            <details className="avisos">
-              <summary>
-                <Icone nome="info" tamanho={13} /> {r.descartes.length} {r.descartes.length === 1 ? "linha ignorada" : "linhas ignoradas"} (com o motivo)
-              </summary>
-              <ul>
-                {r.descartes.slice(0, 50).map((d, i) => (
-                  <li key={i}>
-                    <strong>{d.local}</strong>: {d.motivo} <span className="suave">({d.conteudo})</span>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
+        </ul>
+      )}
+      {registro?.estado === "erro" && (
+        <div className="imp-resultado">
+          <Etapas etapas={registro.etapas} />
+          <CaixaErro mensagem={registro.erro ?? "Não foi possível ler a planilha."} />
         </div>
       )}
+      {registro?.estado === "revisao" && registro.previa && (
+        <Revisao key={registro.id} registro={registro} restrito={restrito} aoGravar={gravado} aoDescartar={() => guardar(null)} />
+      )}
+      {registro?.estado === "concluida" && registro.resultado && <Resultado r={registro.resultado} />}
     </Cartao>
   );
 }

@@ -85,9 +85,9 @@ Prioridade = 3 × críticos + 1 × atenção (regras em `dados/src/carteira.rs::
 - `POST /api/clientes/:id/arquivos` multipart (`arquivo`, opcional `tipo`; sem tipo, detecta pela extensão:
   .csv/.xlsx → planilha, .ofx → ofx, .xml → nfe_xml). Cria a fonte do arquivo se não existir → `Ingestao`
 - `POST /api/importar` multipart (`arquivo`; opcional `cliente_id`; `fechamento=nao` para pular o fechamento) →
-  `{arquivo, leitura_por: "ia"|"regras", classificacao_por, etapas: [{etapa, por: "ia"|"regras"|"motor"|"aviso", detalhe}],
+  `{arquivo, arquivo_id, leitura_id, leitura_por: "ia"|"regras"|"memoria", classificacao_por, etapas: [{etapa, por: "ia"|"regras"|"memoria"|"motor"|"aviso", detalhe}],
   observacoes: [str], mapeamento, descartes: [{local, motivo, conteudo}], empresas: [{cliente_id, nome, cliente_novo,
-  conferencia: {linhas, soma_lida, soma_no_livro, entradas, saidas, confere}, ingestao: Ingestao, fechamento}]}`.
+  conferencia: {linhas, soma_lida, soma_no_livro, entradas, saidas, confere}, ingestao: Ingestao, fechamento, duplicidades}], ignoradas}`.
   Planilha de QUALQUER formato (todas as abas, várias empresas): a IA do servidor devolve o mapeamento e a
   classificação das contas (não calcula); o motor aplica a todas as linhas, confere a soma ao centavo e grava
   pela fonte `planilha_lida` (camada bruta com a célula de origem → padronizada). Cada empresa vira cliente do
@@ -97,6 +97,21 @@ Prioridade = 3 × críticos + 1 × atenção (regras em `dados/src/carteira.rs::
   ou alterada na planilha sai da base (`padronizados.removidos`; a camada bruta guarda o histórico). Sem IA configurada,
   as regras leem e classificam. Acesso de cliente: sempre a própria empresa. `empresas[].duplicidades` = pares
   suspeitos com outras fontes.
+- Prévia e confirmação (o que a tela usa): ler e gravar são duas fases; nada entra na base antes do "Gravar".
+  - `POST /api/importar/previa` multipart (`arquivo`; opcional `cliente_id`) → `Registro` =
+    `{id, nome, estado: "lendo"|"revisao"|"gravando"|"concluida"|"erro"|"descartada", cliente_id, etapas, previa,
+    resultado, erro, criada_em, atualizada_em}`. `previa` = `{arquivo, arquivo_id, leitura_por, classificacao_por,
+    observacoes, descartes, empresas: [{nome, lancamentos, entradas, saidas, confere, de, ate, sugestao,
+    destino: {cliente_id, nome}|null}], contas: [{chave, rotulo, exemplos, qtd, total, tipo, categoria, grupo,
+    origem: "contador"|"memoria"|"ia"|"regras"}]}`. `destino` null = cliente novo.
+  - `GET /api/importacoes/:id` → `Registro` (as etapas são gravadas enquanto acontecem).
+  - `POST /api/importacoes/:id/confirmar` `{empresas: [{nome, cliente_id? | novo_nome? | ignorar?}],
+    contas: [{chave, grupo, categoria?}], fechamento: bool}` → `Registro` com `resultado: Importacao`. Só em
+    `revisao` (senão 409). Empresa sem escolha segue o `destino` da prévia. Conta ajustada vira decisão do contador
+    para os próximos envios (o grupo manda no tipo). Grupo inválido → 400 e a importação continua em revisão. A
+    gravação relê o arquivo guardado com o mesmo mapeamento: o que foi revisado é o que entra.
+  - `POST /api/importacoes/:id/descartar` → 204.
+  - `POST /api/importar` continua fazendo as duas fases de uma vez, aceitando a prévia (para integrações).
 - Memória da leitura (por escritório): a 1ª vez que uma ESTRUTURA de planilha chega, a leitura (mapeamento) e a
   classificação das contas ficam guardadas; o mesmo relatório no mês seguinte é lido pelo motor direto, sem chamar a
   IA (`leitura_por: "memoria"`). Só as contas novas vão à IA. Reclassificar uma conta no plano de contas

@@ -7,6 +7,7 @@ import { empresa, empresas, gravarLivro, hoje, carregarNoMotor, type EmpresaLoca
 import { chatLocal } from "./chat";
 import { editar, gerarFechamento, reabrir, revisar } from "./fechamento";
 import { estadoIa, obterIa, GRUPOS } from "./ia";
+import { ROTULO_GRUPO } from "../grupos";
 import { chamar, ErroMotor, prepararMotor } from "./motor";
 
 export const LOCAL = import.meta.env.VITE_LOCAL === "1";
@@ -25,19 +26,6 @@ function resposta(status: number, corpo: unknown): Response {
   return new Response(JSON.stringify(corpo), { status, headers: { "content-type": "application/json" } });
 }
 
-const ROTULO_GRUPO: Record<string, string> = {
-  receita_bruta: "Receita bruta",
-  deducoes: "Deduções da receita",
-  custos: "Custos (CMV/CSP)",
-  despesas_operacionais: "Despesas operacionais",
-  receitas_financeiras: "Receitas financeiras",
-  despesas_financeiras: "Despesas financeiras",
-  impostos_sobre_lucro: "IRPJ e CSLL",
-  outras_receitas: "Outras receitas",
-  outras_despesas: "Outras despesas",
-  nao_operacional: "Não operacional",
-  nao_classificado: "Não classificado",
-};
 
 function cliente(e: EmpresaLocal) {
   return { id: e.id, nome: e.nome, cnpj: null, regime_tributario: e.livro.empresa.regime_tributario ?? null, segmento: e.atividade };

@@ -340,3 +340,93 @@ async fn correcao_do_contador_vale_para_o_proximo_envio_e_arquivo_pode_ser_relid
     assert_eq!(json(&app, "DELETE", &format!("/api/leituras/{leitura}"), json!({})).await, StatusCode::NO_CONTENT);
     assert_eq!(get(&app, "/api/leituras").await.as_array().unwrap().len(), 0);
 }
+
+async fn json_corpo(app: &Router, metodo: &str, uri: &str, corpo: Value) -> (StatusCode, Value) {
+    let req = Request::builder().method(metodo).uri(uri).header("content-type", "application/json").body(Body::from(corpo.to_string())).unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let s = resp.status();
+    (s, serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap_or(Value::Null))
+}
+
+#[tokio::test]
+async fn previa_nao_grava_nada_e_o_contador_decide_destino_e_contas() {
+    let (app, _d) = app(None).await;
+    // já existe um cliente com outro nome: o contador quer a planilha nele
+    let (s, c) = json_corpo(&app, "POST", "/api/clientes", json!({"nome": "Padaria do Bairro"})).await;
+    assert!(s.is_success(), "{c}");
+    let destino = c["id"].as_i64().unwrap();
+
+    let (s, p) = enviar_para(&app, "/api/importar/previa", ARQUIVO, &csv()).await;
+    assert_eq!(s, StatusCode::OK, "{p}");
+    assert_eq!(p["estado"], "revisao", "{p}");
+    let id = p["id"].as_i64().unwrap();
+    let previa = &p["previa"];
+    assert_eq!(previa["empresas"][0]["nome"], "Padaria Pão LTDA");
+    assert_eq!(previa["empresas"][0]["lancamentos"], 12);
+    assert_eq!(previa["empresas"][0]["confere"], true);
+    assert!(previa["empresas"][0]["destino"].is_null(), "nenhum cliente com esse nome: sugere cliente novo");
+    assert!(p["etapas"].as_array().unwrap().iter().any(|e| e["etapa"] == "prévia pronta"));
+    // nada entrou na base: só o cliente que já existia
+    assert_eq!(get(&app, "/api/clientes").await.as_array().unwrap().len(), 1);
+
+    // o contador muda o aluguel para "custos" (ocupação da loja, por exemplo)
+    let aluguel = previa["contas"].as_array().unwrap().iter().find(|c| c["rotulo"].as_str().unwrap().to_lowercase().contains("aluguel")).unwrap().clone();
+    assert_ne!(aluguel["grupo"], "custos");
+    // grupo inválido é recusado e a importação volta para a revisão
+    let (s, _) = json_corpo(&app, "POST", &format!("/api/importacoes/{id}/confirmar"), json!({"contas": [{"chave": aluguel["chave"], "grupo": "inventado"}]})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert_eq!(get(&app, &format!("/api/importacoes/{id}")).await["estado"], "revisao");
+
+    let decisao = json!({
+        "empresas": [{"nome": "Padaria Pão LTDA", "cliente_id": destino}],
+        "contas": [{"chave": aluguel["chave"], "grupo": "custos", "categoria": "Aluguel da loja"}],
+        "fechamento": false
+    });
+    let (s, r) = json_corpo(&app, "POST", &format!("/api/importacoes/{id}/confirmar"), decisao).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert_eq!(r["estado"], "concluida");
+    let e = &r["resultado"]["empresas"][0];
+    assert_eq!(e["cliente_id"], destino);
+    assert_eq!(e["cliente_novo"], false);
+    assert!(e["fechamento"].is_null());
+    assert_eq!(get(&app, "/api/clientes").await.as_array().unwrap().len(), 1, "não criou cliente");
+    let plano = get(&app, &format!("/api/clientes/{destino}/plano-contas")).await;
+    assert_eq!(grupo_de(&plano, "aluguel da loja"), "custos");
+
+    // confirmar de novo não grava duas vezes
+    let (s, _) = json_corpo(&app, "POST", &format!("/api/importacoes/{id}/confirmar"), json!({})).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+
+    // o ajuste vira memória do contador: a próxima prévia já vem com "custos"
+    let (_, p2) = enviar_para(&app, "/api/importar/previa", "outro nome.csv", &csv()).await;
+    let a2 = p2["previa"]["contas"].as_array().unwrap().iter().find(|c| c["chave"] == aluguel["chave"]).unwrap().clone();
+    assert_eq!(a2["grupo"], "custos", "{a2}");
+    assert_eq!(a2["origem"], "contador");
+    assert_eq!(a2["categoria"], "Aluguel da loja");
+
+    // descartar: nada é gravado e não dá para confirmar depois
+    let id2 = p2["id"].as_i64().unwrap();
+    assert_eq!(json(&app, "POST", &format!("/api/importacoes/{id2}/descartar"), json!({})).await, StatusCode::NO_CONTENT);
+    assert_eq!(get(&app, &format!("/api/importacoes/{id2}")).await["estado"], "descartada");
+    let (s, _) = json_corpo(&app, "POST", &format!("/api/importacoes/{id2}/confirmar"), json!({})).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn previa_com_empresa_ignorada_ou_renomeada() {
+    let (app, _d) = app(None).await;
+    let (_, p) = enviar_para(&app, "/api/importar/previa", ARQUIVO, &csv()).await;
+    let id = p["id"].as_i64().unwrap();
+    let (s, r) = json_corpo(&app, "POST", &format!("/api/importacoes/{id}/confirmar"), json!({"empresas": [{"nome": "Padaria Pão LTDA", "ignorar": true}]})).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert_eq!(r["resultado"]["empresas"].as_array().unwrap().len(), 0);
+    assert_eq!(r["resultado"]["ignoradas"][0], "Padaria Pão LTDA");
+    assert_eq!(get(&app, "/api/clientes").await.as_array().unwrap().len(), 0);
+
+    let (_, p) = enviar_para(&app, "/api/importar/previa", ARQUIVO, &csv()).await;
+    let id = p["id"].as_i64().unwrap();
+    let (s, r) = json_corpo(&app, "POST", &format!("/api/importacoes/{id}/confirmar"), json!({"empresas": [{"nome": "Padaria Pão LTDA", "novo_nome": "Pão Quente Comércio"}], "fechamento": false})).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert_eq!(r["resultado"]["empresas"][0]["cliente_novo"], true);
+    assert_eq!(get(&app, "/api/clientes").await[0]["nome"], "Pão Quente Comércio");
+}

@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { api, textoErro, type Fonte, type Ingestao, type Plugin, type SaudeFonte } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
@@ -109,96 +109,6 @@ function ModalConectar({ p, clienteId, aoFechar, aoConectado }: { p: Plugin; cli
   );
 }
 
-function ZonaArquivos({ extensoes, clienteId, aoEnviado }: { extensoes: string[]; clienteId: number; aoEnviado: () => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [arrastando, setArrastando] = useState(false);
-  const [enviando, setEnviando] = useState<string | null>(null);
-  const [resultados, setResultados] = useState<{ arquivo: string; ok: boolean; msg: string }[]>([]);
-
-  async function enviar(arquivos: FileList | File[]) {
-    const lista = Array.from(arquivos);
-    if (!lista.length) return;
-    const novos: typeof resultados = [];
-    for (const a of lista) {
-      const ext = a.name.includes(".") ? a.name.slice(a.name.lastIndexOf(".")).toLowerCase() : "";
-      if (extensoes.length && !extensoes.includes(ext)) {
-        novos.push({ arquivo: a.name, ok: false, msg: `Formato ${ext || "desconhecido"} não suportado.` });
-        continue;
-      }
-      setEnviando(a.name);
-      try {
-        const ing = await api.enviarArquivo(clienteId, a);
-        const total = Object.values(ing.padronizados ?? {}).reduce((s, n) => s + n, 0);
-        novos.push({
-          arquivo: a.name,
-          ok: ing.status !== "erro",
-          msg: ing.status === "erro" ? (ing.erro ?? "Falha na ingestão.") : `${inteiro(ing.brutos_novos)} registros novos, ${inteiro(total)} padronizados.`,
-        });
-      } catch (e) {
-        novos.push({ arquivo: a.name, ok: false, msg: textoErro(e) });
-      }
-    }
-    setEnviando(null);
-    setResultados(novos);
-    aoEnviado();
-  }
-
-  function soltar(e: DragEvent) {
-    e.preventDefault();
-    setArrastando(false);
-    void enviar(e.dataTransfer.files);
-  }
-
-  return (
-    <div>
-      <div
-        className={`zona-drop${arrastando ? " arrastando" : ""}`}
-        role="button"
-        tabIndex={0}
-        onClick={() => !enviando && input.current?.click()}
-        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && input.current?.click()}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setArrastando(true);
-        }}
-        onDragLeave={() => setArrastando(false)}
-        onDrop={soltar}
-        aria-label="Enviar arquivos"
-      >
-        {enviando ? (
-          <Spinner rotulo={`Processando ${enviando}…`} />
-        ) : (
-          <>
-            <Icone nome="upload" tamanho={26} />
-            <strong>Arraste arquivos aqui ou clique para escolher</strong>
-            <small className="suave">{extensoes.length ? extensoes.join(", ") : "planilhas, extratos OFX, XML de NF-e"} · o tipo é detectado pela extensão</small>
-          </>
-        )}
-        <input
-          ref={input}
-          type="file"
-          multiple
-          hidden
-          accept={extensoes.join(",")}
-          onChange={(e) => {
-            if (e.target.files) void enviar(e.target.files);
-            e.target.value = "";
-          }}
-        />
-      </div>
-      {resultados.length > 0 && (
-        <ul className="resultados-envio">
-          {resultados.map((r, i) => (
-            <li key={i}>
-              {r.ok ? <Badge tom="bom">Enviado</Badge> : <Badge tom="critico">Falhou</Badge>} <strong>{r.arquivo}</strong> — {r.msg}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
 function LinhaIngestao({ i }: { i: Ingestao }) {
   const pads = Object.entries(i.padronizados ?? {});
   return (
@@ -275,7 +185,7 @@ export function Fontes() {
         </header>
         <ImportarPlanilha />
         <LeiturasLembradas />
-        <Cartao titulo="Conectores, envios no layout padrão e histórico">
+        <Cartao titulo="Conectores, extratos OFX, NF-e e histórico">
           <p className="suave">São por cliente. Escolha um:</p>
           <div className="chips">
             {clientes.map((c) => (
@@ -292,7 +202,6 @@ export function Fontes() {
   const plugins = catalogo.dados ?? [];
   const arquivos = plugins.filter((p) => p.modo === "arquivo");
   const apis = plugins.filter((p) => p.modo === "api");
-  const extensoes = Array.from(new Set(arquivos.flatMap((p) => p.extensoes.map((e) => e.toLowerCase()))));
   const modoPorTipo = new Map(plugins.map((p) => [p.tipo, p.modo]));
 
   function atualizar() {
@@ -351,11 +260,7 @@ export function Fontes() {
         <LeiturasLembradas key={`lei-${ingestoes.dados?.[0]?.id ?? 0}`} />
       </div>
 
-      <div className="grade-2 grade-fontes">
-        <Cartao titulo="Enviar arquivos no layout padrão (planilha modelo, OFX, XML)">
-          {catalogo.carregando && !catalogo.dados ? <Skeleton altura={120} /> : <ZonaArquivos extensoes={extensoes} clienteId={id} aoEnviado={atualizar} />}
-        </Cartao>
-
+      <div>
         <Cartao titulo="Fontes conectadas" acao={<button type="button" className="btn-icone" onClick={atualizar} aria-label="Atualizar"><Icone nome="sync" tamanho={16} /></button>}>
           {fontes.erro && <CaixaErro mensagem={fontes.erro} aoTentar={fontes.recarregar} />}
           {erroSync && <CaixaErro mensagem={erroSync} />}

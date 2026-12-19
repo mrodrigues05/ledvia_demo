@@ -72,7 +72,7 @@ export function BoasVindas() {
 
       <ImportarPlanilha
         aoImportar={(r) => {
-          if (r.empresas[0]) selecionar(r.empresas[0].cliente_id);
+          if (r?.empresas[0]) selecionar(r.empresas[0].cliente_id);
           navegar("/fontes");
         }}
       />

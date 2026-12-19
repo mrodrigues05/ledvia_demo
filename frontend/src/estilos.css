@@ -759,3 +759,10 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .dup-lado { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 @media (max-width: 720px) { .dup-par { grid-template-columns: 1fr; } }
 .btn-link { background: none; border: 0; padding: 0; color: var(--primaria, #3b2bf0); text-decoration: underline; cursor: pointer; font: inherit; }
+.imp-destino { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.imp-destino .campo { flex: 1 1 200px; margin: 0; }
+.imp-ignorada { opacity: .6; }
+.imp-filtro { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--texto-2); }
+.imp-contas { max-height: 420px; overflow-y: auto; border: 1px solid var(--borda); border-radius: var(--raio); }
+.imp-contas thead th { position: sticky; top: 0; background: var(--superficie); }
+.imp-contas select { max-width: 220px; }
