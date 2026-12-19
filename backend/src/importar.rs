@@ -366,7 +366,7 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
 
 // ---------- gravação ----------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DestinoEmpresa {
     /// Nome da empresa como aparece na prévia.
     pub nome: String,
@@ -381,7 +381,7 @@ pub struct DestinoEmpresa {
     pub ignorar: bool,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ContaAjustada {
     pub chave: String,
     pub grupo: String,
@@ -394,7 +394,7 @@ fn sim() -> bool {
 }
 
 /// O que o contador decidiu na revisão. Vazio = aceitar a prévia como está.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Decisao {
     #[serde(default)]
     pub empresas: Vec<DestinoEmpresa>,
@@ -452,6 +452,25 @@ async fn cliente_por_nome(e: &AppEstado, escritorio_id: i64, nome: &str, sugesta
     let c = pipeline::criar_cliente(&e.pool, nome, None, regime, segmento).await?;
     sqlx::query("UPDATE clientes SET escritorio_id = ? WHERE id = ?").bind(escritorio_id).bind(c.id).execute(&e.pool).await?;
     Ok((c.id, true))
+}
+
+/// Confere a decisão antes de aceitar (erros voltam na hora, não no segundo plano).
+async fn validar_decisao(pool: &SqlitePool, escritorio_id: i64, previa: &Previa, d: &Decisao) -> Result<(), ErroApi> {
+    for a in &d.contas {
+        let rotulo = previa.contas.iter().find(|c| c.chave == a.chave).map(|c| c.rotulo.as_str()).unwrap_or(&a.chave);
+        if !grupo_valido(&a.grupo) || a.grupo == "nao_classificado" {
+            return Err(ErroApi::requisicao(format!("grupo inválido para '{rotulo}': {}", a.grupo)));
+        }
+    }
+    for x in &d.empresas {
+        if let Some(c) = x.cliente_id
+            && !x.ignorar
+            && cliente_do_escritorio(pool, escritorio_id, c).await?.is_none()
+        {
+            return Err(ErroApi::nao_encontrado("cliente de destino não encontrado"));
+        }
+    }
+    Ok(())
 }
 
 /// Fase 2: grava o que o contador aprovou. `restrito` = acesso de cliente
@@ -622,7 +641,7 @@ async fn criar_registro(pool: &SqlitePool, escritorio_id: i64, u: &Usuario, clie
 async fn marcar(pool: &SqlitePool, id: i64, estado: &str, coluna: Option<(&str, String)>) -> Result<(), sqlx::Error> {
     match coluna {
         Some((c, v)) => {
-            // `c` vem de uma lista fixa interna (previa | resultado | erro)
+            // `c` vem de uma lista fixa interna (previa | resultado | erro | decisao)
             sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE importacoes SET estado = ?, {c} = ?, atualizada_em = datetime('now') WHERE id = ?")))
                 .bind(estado)
                 .bind(v)
@@ -727,29 +746,65 @@ async fn preparar(e: &AppEstado, u: &Usuario, envio: &Envio) -> Result<(i64, Opt
 }
 
 /// `POST /api/importar/previa` (multipart `arquivo`, opcional `cliente_id`):
-/// lê e devolve a prévia para revisão. Nada entra na base.
-pub async fn rota_previa(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, multipart: Multipart) -> Result<Json<Registro>, ErroApi> {
+/// guarda o arquivo e devolve na hora (202) o registro em `lendo`; a leitura
+/// roda em segundo plano e as etapas aparecem em `GET /api/importacoes/:id`.
+/// Nada entra na base antes da confirmação.
+pub async fn rota_previa(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, multipart: Multipart) -> Result<(StatusCode, Json<Registro>), ErroApi> {
     let envio = ler_multipart(multipart).await?;
     let (id, cliente_id, arquivo_id) = preparar(&e, &u, &envio).await?;
-    let _ = executar_leitura(&e, id, u.escritorio_id, cliente_id, arquivo_id, &envio.nome, &envio.bytes).await;
-    Ok(Json(registro_do_usuario(&e.pool, &u, id).await?.0))
+    limpar_antigas(&e.pool).await;
+    segundo_plano::ler(e.clone(), id, u.escritorio_id, cliente_id, arquivo_id, envio.nome, envio.bytes);
+    Ok((StatusCode::ACCEPTED, Json(registro_do_usuario(&e.pool, &u, id).await?.0)))
 }
 
 pub async fn rota_obter(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Path(id): Path<i64>) -> Result<Json<Registro>, ErroApi> {
     Ok(Json(registro_do_usuario(&e.pool, &u, id).await?.0))
 }
 
-/// `POST /api/importacoes/:id/confirmar` com a `Decisao` da revisão.
-pub async fn rota_confirmar(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Path(id): Path<i64>, Json(d): Json<Decisao>) -> Result<Json<Registro>, ErroApi> {
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct ImportacaoResumida {
+    pub id: i64,
+    pub nome: String,
+    pub estado: String,
+    pub cliente_id: Option<i64>,
+    pub erro: Option<String>,
+    pub criada_em: String,
+    pub atualizada_em: String,
+}
+
+/// `GET /api/importacoes`: as 20 mais recentes do escritório (acesso de cliente: as da própria empresa).
+pub async fn rota_listar(State(e): State<AppEstado>, Extension(u): Extension<Usuario>) -> Result<Json<Vec<ImportacaoResumida>>, ErroApi> {
+    let r = sqlx::query_as::<_, ImportacaoResumida>(
+        "SELECT id, nome, estado, cliente_id, erro, criada_em, atualizada_em FROM importacoes
+         WHERE escritorio_id = ? AND (? IS NULL OR cliente_id = ?) ORDER BY id DESC LIMIT 20",
+    )
+    .bind(u.escritorio_id)
+    .bind(u.cliente_id)
+    .bind(u.cliente_id)
+    .fetch_all(&e.pool)
+    .await?;
+    Ok(Json(r))
+}
+
+/// `POST /api/importacoes/:id/confirmar` com a `Decisao` da revisão: valida,
+/// devolve na hora (202) em `gravando` e grava em segundo plano.
+pub async fn rota_confirmar(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Path(id): Path<i64>, Json(d): Json<Decisao>) -> Result<(StatusCode, Json<Registro>), ErroApi> {
     let (r, restrito) = registro_do_usuario(&e.pool, &u, id).await?;
-    if r.estado != "revisao" {
+    let previa = r.previa.ok_or_else(|| ErroApi { status: StatusCode::CONFLICT, mensagem: format!("a importação está '{}', não em revisão", r.estado) })?;
+    validar_decisao(&e.pool, u.escritorio_id, &previa, &d).await?;
+    // a troca de estado é a trava: dois cliques não gravam duas vezes
+    let trocou = sqlx::query("UPDATE importacoes SET estado = 'gravando', decisao = ?, erro = NULL, atualizada_em = datetime('now') WHERE id = ? AND estado = 'revisao'")
+        .bind(serde_json::to_string(&d).unwrap_or_default())
+        .bind(id)
+        .execute(&e.pool)
+        .await?
+        .rows_affected();
+    if trocou == 0 {
         return Err(ErroApi { status: StatusCode::CONFLICT, mensagem: format!("a importação está '{}', não em revisão", r.estado) });
     }
-    let previa = r.previa.ok_or_else(|| ErroApi::interno("prévia ausente"))?;
-    marcar(&e.pool, id, "gravando", None).await?;
     let restrito = if restrito { r.cliente_id } else { None };
-    executar_gravacao(&e, id, u.escritorio_id, &previa, &d, restrito).await?;
-    Ok(Json(registro_do_usuario(&e.pool, &u, id).await?.0))
+    segundo_plano::gravar(e.clone(), id, u.escritorio_id, previa, d, restrito);
+    Ok((StatusCode::ACCEPTED, Json(registro_do_usuario(&e.pool, &u, id).await?.0)))
 }
 
 pub async fn rota_descartar(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Path(id): Path<i64>) -> Result<StatusCode, ErroApi> {
@@ -772,8 +827,8 @@ async fn importar_direto(e: &AppEstado, u: &Usuario, nome: String, bytes: Vec<u8
     let envio = Envio { nome, bytes, cliente_id, gerar_fechamento };
     let (id, cliente_id, arquivo_id) = preparar(e, u, &envio).await?;
     let previa = executar_leitura(e, id, u.escritorio_id, cliente_id, arquivo_id, &envio.nome, &envio.bytes).await?;
-    marcar(&e.pool, id, "gravando", None).await?;
     let decisao = Decisao { fechamento: envio.gerar_fechamento, ..Default::default() };
+    marcar(&e.pool, id, "gravando", Some(("decisao", serde_json::to_string(&decisao).unwrap_or_default()))).await?;
     executar_gravacao(e, id, u.escritorio_id, &previa, &decisao, u.cliente_id).await
 }
 
@@ -800,4 +855,99 @@ pub async fn arquivos_do_cliente(State(e): State<AppEstado>, Path(id): Path<i64>
 pub async fn reler(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Path(id): Path<i64>) -> Result<Json<Importacao>, ErroApi> {
     let (nome, bytes) = memoria_leitura::obter_arquivo(&e.pool, u.escritorio_id, id).await?.ok_or_else(|| ErroApi::nao_encontrado("arquivo não encontrado"))?;
     Ok(Json(importar_direto(&e, &u, nome, bytes, None, true).await?))
+}
+
+/// Prévias esquecidas há mais de 7 dias saem da revisão (e o conteúdo é apagado).
+async fn limpar_antigas(pool: &SqlitePool) {
+    let r = sqlx::query("UPDATE importacoes SET estado = 'descartada', previa = NULL WHERE estado IN ('revisao', 'erro') AND atualizada_em < datetime('now', '-7 days')")
+        .execute(pool)
+        .await;
+    if let Err(err) = r {
+        tracing::warn!("limpeza de importações antigas: {err}");
+    }
+}
+
+/// Execução em segundo plano, com no máximo `VAGAS` importações ao mesmo tempo
+/// por servidor. O estado fica na tabela `importacoes`: se o servidor reiniciar
+/// no meio, `retomar` recomeça a fase interrompida a partir do arquivo guardado
+/// (gravar de novo é seguro: o pipeline identifica cada linha pelo conteúdo).
+pub mod segundo_plano {
+    use super::*;
+    use tokio::sync::Semaphore;
+
+    const VAGAS: usize = 2;
+    const MAX_TENTATIVAS: i64 = 3;
+    static FILA: Semaphore = Semaphore::const_new(VAGAS);
+
+    /// Roda `tarefa` numa vaga; se ela entrar em pânico, o registro vai para `erro` (não fica preso).
+    fn rodar<F>(pool: SqlitePool, id: i64, voltar_para: &'static str, tarefa: F)
+    where
+        F: std::future::Future<Output = ()> + Send + 'static,
+    {
+        tokio::spawn(async move {
+            let _vaga = FILA.acquire().await;
+            if let Err(err) = tokio::spawn(tarefa).await {
+                tracing::error!("importação {id} falhou: {err}");
+                let _ = marcar(&pool, id, voltar_para, Some(("erro", "falha inesperada no servidor; tente de novo".into()))).await;
+            }
+        });
+    }
+
+    pub fn ler(e: AppEstado, id: i64, escritorio_id: i64, cliente_pedido: Option<i64>, arquivo_id: i64, nome: String, bytes: Vec<u8>) {
+        let pool = e.pool.clone();
+        rodar(pool, id, "erro", async move {
+            let _ = executar_leitura(&e, id, escritorio_id, cliente_pedido, arquivo_id, &nome, &bytes).await;
+        });
+    }
+
+    pub fn gravar(e: AppEstado, id: i64, escritorio_id: i64, previa: Previa, decisao: Decisao, restrito: Option<i64>) {
+        let pool = e.pool.clone();
+        rodar(pool, id, "revisao", async move {
+            let _ = executar_gravacao(&e, id, escritorio_id, &previa, &decisao, restrito).await;
+        });
+    }
+
+    type Interrompida = (i64, i64, Option<i64>, i64, Option<i64>, String, String, Option<String>, Option<String>, i64);
+
+    /// Recomeça as importações que o servidor deixou no meio (chamar ao iniciar).
+    pub async fn retomar(e: AppEstado) -> Result<usize, sqlx::Error> {
+        limpar_antigas(&e.pool).await;
+        let presas: Vec<Interrompida> = sqlx::query_as(
+            "SELECT id, escritorio_id, cliente_id, restrito_cliente, arquivo_id, nome, estado, previa, decisao, tentativas
+             FROM importacoes WHERE estado IN ('lendo', 'gravando') ORDER BY id",
+        )
+        .fetch_all(&e.pool)
+        .await?;
+        let n = presas.len();
+        for (id, escritorio, cliente, restrito, arquivo_id, nome, estado, previa, decisao, tentativas) in presas {
+            sqlx::query("UPDATE importacoes SET tentativas = tentativas + 1 WHERE id = ?").bind(id).execute(&e.pool).await?;
+            if tentativas + 1 > MAX_TENTATIVAS {
+                let volta = if estado == "gravando" { "revisao" } else { "erro" };
+                marcar(&e.pool, id, volta, Some(("erro", "interrompida várias vezes; envie de novo ou confirme outra vez".into()))).await?;
+                continue;
+            }
+            tracing::info!("retomando a importação {id} ({estado})");
+            match estado.as_str() {
+                "lendo" => match arquivo_id {
+                    Some(a) => match memoria_leitura::obter_arquivo(&e.pool, escritorio, a).await? {
+                        Some((_, bytes)) => ler(e.clone(), id, escritorio, cliente, a, nome, bytes),
+                        None => marcar(&e.pool, id, "erro", Some(("erro", "o arquivo original não está mais guardado".into()))).await?,
+                    },
+                    None => marcar(&e.pool, id, "erro", Some(("erro", "o arquivo original não está mais guardado".into()))).await?,
+                },
+                _ => {
+                    let p = previa.and_then(|p| serde_json::from_str::<Previa>(&p).ok());
+                    let d = decisao.and_then(|d| serde_json::from_str::<Decisao>(&d).ok());
+                    match (p, d) {
+                        (Some(p), Some(d)) => {
+                            let restrito = if restrito == 1 { cliente } else { None };
+                            gravar(e.clone(), id, escritorio, p, d, restrito);
+                        }
+                        _ => marcar(&e.pool, id, "erro", Some(("erro", "não foi possível retomar a gravação; envie de novo".into()))).await?,
+                    }
+                }
+            }
+        }
+        Ok(n)
+    }
 }

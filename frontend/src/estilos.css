@@ -766,3 +766,4 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .imp-contas { max-height: 420px; overflow-y: auto; border: 1px solid var(--borda); border-radius: var(--raio); }
 .imp-contas thead th { position: sticky; top: 0; background: var(--superficie); }
 .imp-contas select { max-width: 220px; }
+.imp-andamento { display: grid; gap: 12px; margin-top: 16px; padding: 14px 16px; border: 1px dashed var(--borda-forte); border-radius: var(--raio); }

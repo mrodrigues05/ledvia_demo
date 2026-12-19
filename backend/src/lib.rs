@@ -20,6 +20,17 @@ pub async fn estado_do_ambiente(url_banco: &str) -> anyhow::Result<AppEstado> {
     Ok(Arc::new(Estado { pool, pool_leitura, cofre, ia: ia::Ia::do_ambiente() }))
 }
 
+/// Recomeça as importações que ficaram no meio (servidor reiniciado).
+pub fn retomar_importacoes(estado: AppEstado) {
+    tokio::spawn(async move {
+        match importar::segundo_plano::retomar(estado).await {
+            Ok(0) => {}
+            Ok(n) => tracing::info!("{n} importação(ões) retomada(s)"),
+            Err(err) => tracing::error!("não foi possível retomar as importações: {err}"),
+        }
+    });
+}
+
 /// Agendador das sincronizações: a cada minuto, executa as fontes cuja hora
 /// chegou. Desligue com `AGENDADOR=desligado` (por exemplo, com várias
 /// instâncias e um processo de agendamento separado).

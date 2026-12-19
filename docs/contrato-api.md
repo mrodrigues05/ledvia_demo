@@ -98,16 +98,23 @@ Prioridade = 3 × críticos + 1 × atenção (regras em `dados/src/carteira.rs::
   as regras leem e classificam. Acesso de cliente: sempre a própria empresa. `empresas[].duplicidades` = pares
   suspeitos com outras fontes.
 - Prévia e confirmação (o que a tela usa): ler e gravar são duas fases; nada entra na base antes do "Gravar".
-  - `POST /api/importar/previa` multipart (`arquivo`; opcional `cliente_id`) → `Registro` =
+  Leitura e gravação rodam em SEGUNDO PLANO no servidor (até 2 importações ao mesmo tempo por servidor; as
+  outras esperam a vez): as rotas devolvem 202 na hora e a tela acompanha por `GET /api/importacoes/:id`. O estado
+  fica no banco; se o servidor reiniciar no meio, a fase interrompida recomeça sozinha a partir do arquivo guardado
+  (até 3 tentativas; gravar de novo é seguro porque cada linha é identificada pelo conteúdo). Prévias paradas há
+  mais de 7 dias são descartadas e o conteúdo apagado.
+  - `POST /api/importar/previa` multipart (`arquivo`; opcional `cliente_id`) → 202 `Registro` (estado `lendo`) =
     `{id, nome, estado: "lendo"|"revisao"|"gravando"|"concluida"|"erro"|"descartada", cliente_id, etapas, previa,
     resultado, erro, criada_em, atualizada_em}`. `previa` = `{arquivo, arquivo_id, leitura_por, classificacao_por,
     observacoes, descartes, empresas: [{nome, lancamentos, entradas, saidas, confere, de, ate, sugestao,
     destino: {cliente_id, nome}|null}], contas: [{chave, rotulo, exemplos, qtd, total, tipo, categoria, grupo,
     origem: "contador"|"memoria"|"ia"|"regras"}]}`. `destino` null = cliente novo.
   - `GET /api/importacoes/:id` → `Registro` (as etapas são gravadas enquanto acontecem).
+  - `GET /api/importacoes` → as 20 mais recentes `[{id, nome, estado, cliente_id, erro, criada_em, atualizada_em}]`
+    (a tela usa para retomar a importação em andamento depois de recarregar).
   - `POST /api/importacoes/:id/confirmar` `{empresas: [{nome, cliente_id? | novo_nome? | ignorar?}],
-    contas: [{chave, grupo, categoria?}], fechamento: bool}` → `Registro` com `resultado: Importacao`. Só em
-    `revisao` (senão 409). Empresa sem escolha segue o `destino` da prévia. Conta ajustada vira decisão do contador
+    contas: [{chave, grupo, categoria?}], fechamento: bool}` → 202 `Registro` em `gravando`; ao terminar,
+    `concluida` com `resultado: Importacao` (se falhar, volta a `revisao` com `erro`). Só em `revisao` (senão 409). Empresa sem escolha segue o `destino` da prévia. Conta ajustada vira decisão do contador
     para os próximos envios (o grupo manda no tipo). Grupo inválido → 400 e a importação continua em revisão. A
     gravação relê o arquivo guardado com o mesmo mapeamento: o que foi revisado é o que entra.
   - `POST /api/importacoes/:id/descartar` → 204.

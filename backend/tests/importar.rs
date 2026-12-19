@@ -20,12 +20,18 @@ fn csv() -> Vec<u8> {
 }
 
 async fn app(ia: Option<Ia>) -> (Router, tempfile::TempDir) {
+    let (a, _, d) = app_com_estado(ia).await;
+    (a, d)
+}
+
+async fn app_com_estado(ia: Option<Ia>) -> (Router, backend::AppEstado, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let url = format!("sqlite://{}?mode=rwc", dir.path().join("imp.db").display());
     let pool = dados::conectar(&url).await.unwrap();
     let pool_leitura = dados::conectar_leitura(&url).await.unwrap();
     let cofre = dados::cofre::Cofre::com_chave(&[7; 32]);
-    let base = rotas(Arc::new(Estado { pool, pool_leitura, cofre, ia }));
+    let estado = Arc::new(Estado { pool, pool_leitura, cofre, ia });
+    let base = rotas(estado.clone());
     let req = Request::builder()
         .method("POST")
         .uri("/api/configuracao-inicial")
@@ -41,7 +47,7 @@ async fn app(ia: Option<Ia>) -> (Router, tempfile::TempDir) {
             Ok::<_, std::convert::Infallible>(req)
         }
     }));
-    (app, dir)
+    (app, estado, dir)
 }
 
 async fn enviar(app: &Router, bytes: &[u8]) -> (StatusCode, Value) {
@@ -341,6 +347,34 @@ async fn correcao_do_contador_vale_para_o_proximo_envio_e_arquivo_pode_ser_relid
     assert_eq!(get(&app, "/api/leituras").await.as_array().unwrap().len(), 0);
 }
 
+/// Espera a fase em segundo plano terminar (lendo/gravando → outro estado).
+async fn esperar(app: &Router, id: i64) -> Value {
+    for _ in 0..400 {
+        let r = get(app, &format!("/api/importacoes/{id}")).await;
+        if r["estado"] != "lendo" && r["estado"] != "gravando" {
+            return r;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("importação {id} não terminou");
+}
+
+/// Envia para a prévia e espera a leitura.
+async fn previa(app: &Router, nome: &str, bytes: &[u8]) -> Value {
+    let (s, p) = enviar_para(app, "/api/importar/previa", nome, bytes).await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{p}");
+    esperar(app, p["id"].as_i64().unwrap()).await
+}
+
+/// Confirma e espera a gravação. Devolve o status da confirmação e o registro final.
+async fn confirmar(app: &Router, id: i64, d: Value) -> (StatusCode, Value) {
+    let (s, r) = json_corpo(app, "POST", &format!("/api/importacoes/{id}/confirmar"), d).await;
+    if s != StatusCode::ACCEPTED {
+        return (s, r);
+    }
+    (s, esperar(app, id).await)
+}
+
 async fn json_corpo(app: &Router, metodo: &str, uri: &str, corpo: Value) -> (StatusCode, Value) {
     let req = Request::builder().method(metodo).uri(uri).header("content-type", "application/json").body(Body::from(corpo.to_string())).unwrap();
     let resp = app.clone().oneshot(req).await.unwrap();
@@ -356,24 +390,23 @@ async fn previa_nao_grava_nada_e_o_contador_decide_destino_e_contas() {
     assert!(s.is_success(), "{c}");
     let destino = c["id"].as_i64().unwrap();
 
-    let (s, p) = enviar_para(&app, "/api/importar/previa", ARQUIVO, &csv()).await;
-    assert_eq!(s, StatusCode::OK, "{p}");
+    let p = previa(&app, ARQUIVO, &csv()).await;
     assert_eq!(p["estado"], "revisao", "{p}");
     let id = p["id"].as_i64().unwrap();
-    let previa = &p["previa"];
-    assert_eq!(previa["empresas"][0]["nome"], "Padaria Pão LTDA");
-    assert_eq!(previa["empresas"][0]["lancamentos"], 12);
-    assert_eq!(previa["empresas"][0]["confere"], true);
-    assert!(previa["empresas"][0]["destino"].is_null(), "nenhum cliente com esse nome: sugere cliente novo");
+    let pv = &p["previa"];
+    assert_eq!(pv["empresas"][0]["nome"], "Padaria Pão LTDA");
+    assert_eq!(pv["empresas"][0]["lancamentos"], 12);
+    assert_eq!(pv["empresas"][0]["confere"], true);
+    assert!(pv["empresas"][0]["destino"].is_null(), "nenhum cliente com esse nome: sugere cliente novo");
     assert!(p["etapas"].as_array().unwrap().iter().any(|e| e["etapa"] == "prévia pronta"));
     // nada entrou na base: só o cliente que já existia
     assert_eq!(get(&app, "/api/clientes").await.as_array().unwrap().len(), 1);
 
     // o contador muda o aluguel para "custos" (ocupação da loja, por exemplo)
-    let aluguel = previa["contas"].as_array().unwrap().iter().find(|c| c["rotulo"].as_str().unwrap().to_lowercase().contains("aluguel")).unwrap().clone();
+    let aluguel = pv["contas"].as_array().unwrap().iter().find(|c| c["rotulo"].as_str().unwrap().to_lowercase().contains("aluguel")).unwrap().clone();
     assert_ne!(aluguel["grupo"], "custos");
     // grupo inválido é recusado e a importação volta para a revisão
-    let (s, _) = json_corpo(&app, "POST", &format!("/api/importacoes/{id}/confirmar"), json!({"contas": [{"chave": aluguel["chave"], "grupo": "inventado"}]})).await;
+    let (s, _) = confirmar(&app, id, json!({"contas": [{"chave": aluguel["chave"], "grupo": "inventado"}]})).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     assert_eq!(get(&app, &format!("/api/importacoes/{id}")).await["estado"], "revisao");
 
@@ -382,8 +415,8 @@ async fn previa_nao_grava_nada_e_o_contador_decide_destino_e_contas() {
         "contas": [{"chave": aluguel["chave"], "grupo": "custos", "categoria": "Aluguel da loja"}],
         "fechamento": false
     });
-    let (s, r) = json_corpo(&app, "POST", &format!("/api/importacoes/{id}/confirmar"), decisao).await;
-    assert_eq!(s, StatusCode::OK, "{r}");
+    let (s, r) = confirmar(&app, id, decisao).await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{r}");
     assert_eq!(r["estado"], "concluida");
     let e = &r["resultado"]["empresas"][0];
     assert_eq!(e["cliente_id"], destino);
@@ -394,11 +427,11 @@ async fn previa_nao_grava_nada_e_o_contador_decide_destino_e_contas() {
     assert_eq!(grupo_de(&plano, "aluguel da loja"), "custos");
 
     // confirmar de novo não grava duas vezes
-    let (s, _) = json_corpo(&app, "POST", &format!("/api/importacoes/{id}/confirmar"), json!({})).await;
+    let (s, _) = confirmar(&app, id, json!({})).await;
     assert_eq!(s, StatusCode::CONFLICT);
 
     // o ajuste vira memória do contador: a próxima prévia já vem com "custos"
-    let (_, p2) = enviar_para(&app, "/api/importar/previa", "outro nome.csv", &csv()).await;
+    let p2 = previa(&app, "outro nome.csv", &csv()).await;
     let a2 = p2["previa"]["contas"].as_array().unwrap().iter().find(|c| c["chave"] == aluguel["chave"]).unwrap().clone();
     assert_eq!(a2["grupo"], "custos", "{a2}");
     assert_eq!(a2["origem"], "contador");
@@ -408,25 +441,64 @@ async fn previa_nao_grava_nada_e_o_contador_decide_destino_e_contas() {
     let id2 = p2["id"].as_i64().unwrap();
     assert_eq!(json(&app, "POST", &format!("/api/importacoes/{id2}/descartar"), json!({})).await, StatusCode::NO_CONTENT);
     assert_eq!(get(&app, &format!("/api/importacoes/{id2}")).await["estado"], "descartada");
-    let (s, _) = json_corpo(&app, "POST", &format!("/api/importacoes/{id2}/confirmar"), json!({})).await;
+    let (s, _) = confirmar(&app, id2, json!({})).await;
     assert_eq!(s, StatusCode::CONFLICT);
 }
 
 #[tokio::test]
 async fn previa_com_empresa_ignorada_ou_renomeada() {
     let (app, _d) = app(None).await;
-    let (_, p) = enviar_para(&app, "/api/importar/previa", ARQUIVO, &csv()).await;
+    let p = previa(&app, ARQUIVO, &csv()).await;
     let id = p["id"].as_i64().unwrap();
-    let (s, r) = json_corpo(&app, "POST", &format!("/api/importacoes/{id}/confirmar"), json!({"empresas": [{"nome": "Padaria Pão LTDA", "ignorar": true}]})).await;
-    assert_eq!(s, StatusCode::OK, "{r}");
+    let (s, r) = confirmar(&app, id, json!({"empresas": [{"nome": "Padaria Pão LTDA", "ignorar": true}]})).await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{r}");
     assert_eq!(r["resultado"]["empresas"].as_array().unwrap().len(), 0);
     assert_eq!(r["resultado"]["ignoradas"][0], "Padaria Pão LTDA");
     assert_eq!(get(&app, "/api/clientes").await.as_array().unwrap().len(), 0);
 
-    let (_, p) = enviar_para(&app, "/api/importar/previa", ARQUIVO, &csv()).await;
+    let p = previa(&app, ARQUIVO, &csv()).await;
     let id = p["id"].as_i64().unwrap();
-    let (s, r) = json_corpo(&app, "POST", &format!("/api/importacoes/{id}/confirmar"), json!({"empresas": [{"nome": "Padaria Pão LTDA", "novo_nome": "Pão Quente Comércio"}], "fechamento": false})).await;
-    assert_eq!(s, StatusCode::OK, "{r}");
+    let (s, r) = confirmar(&app, id, json!({"empresas": [{"nome": "Padaria Pão LTDA", "novo_nome": "Pão Quente Comércio"}], "fechamento": false})).await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{r}");
     assert_eq!(r["resultado"]["empresas"][0]["cliente_novo"], true);
     assert_eq!(get(&app, "/api/clientes").await[0]["nome"], "Pão Quente Comércio");
+}
+
+#[tokio::test]
+async fn importacao_interrompida_e_retomada_ao_reiniciar() {
+    let (app, estado, _d) = app_com_estado(None).await;
+
+    // servidor caiu no meio da gravação: a decisão estava guardada
+    let p = previa(&app, ARQUIVO, &csv()).await;
+    let id = p["id"].as_i64().unwrap();
+    sqlx::query("UPDATE importacoes SET estado = 'gravando', decisao = ? WHERE id = ?")
+        .bind(json!({"empresas": [{"nome": "Padaria Pão LTDA", "novo_nome": "Padaria Retomada"}], "fechamento": false}).to_string())
+        .bind(id)
+        .execute(&estado.pool)
+        .await
+        .unwrap();
+    // e no meio de uma leitura
+    let p2 = previa(&app, "outra.csv", &csv()).await;
+    let id2 = p2["id"].as_i64().unwrap();
+    sqlx::query("UPDATE importacoes SET estado = 'lendo', previa = NULL, etapas = '[]' WHERE id = ?").bind(id2).execute(&estado.pool).await.unwrap();
+
+    assert_eq!(backend::importar::segundo_plano::retomar(estado.clone()).await.unwrap(), 2);
+    let r = esperar(&app, id).await;
+    assert_eq!(r["estado"], "concluida", "{r}");
+    assert_eq!(get(&app, "/api/clientes").await[0]["nome"], "Padaria Retomada");
+    let r2 = esperar(&app, id2).await;
+    assert_eq!(r2["estado"], "revisao", "{r2}");
+    assert_eq!(r2["previa"]["empresas"][0]["lancamentos"], 12);
+
+    // a lista mostra as duas, a mais recente primeiro
+    let lista = get(&app, "/api/importacoes").await;
+    assert_eq!(lista[0]["id"], id2);
+    assert_eq!(lista[1]["estado"], "concluida");
+
+    // quem cai sempre no mesmo ponto não fica tentando para sempre
+    sqlx::query("UPDATE importacoes SET estado = 'lendo', tentativas = 3 WHERE id = ?").bind(id2).execute(&estado.pool).await.unwrap();
+    backend::importar::segundo_plano::retomar(estado.clone()).await.unwrap();
+    let r3 = get(&app, &format!("/api/importacoes/{id2}")).await;
+    assert_eq!(r3["estado"], "erro");
+    assert!(r3["erro"].as_str().unwrap().contains("interrompida"));
 }

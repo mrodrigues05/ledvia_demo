@@ -766,7 +766,7 @@ export const api = {
     if (clienteId !== undefined) fd.append("cliente_id", String(clienteId));
     return req<Importacao>("/api/importar", { method: "POST", body: fd });
   },
-  /** Lê e devolve a prévia para revisão; nada entra na base. */
+  /** Guarda o arquivo e começa a leitura em segundo plano (estado "lendo"); nada entra na base. */
   previaImportacao: (arquivo: File, clienteId?: number) => {
     const fd = new FormData();
     fd.append("arquivo", arquivo);
@@ -774,6 +774,7 @@ export const api = {
     return req<RegistroImportacao>("/api/importar/previa", { method: "POST", body: fd });
   },
   importacao: (id: number) => req<RegistroImportacao>(`/api/importacoes/${id}`),
+  importacoes: () => req<{ id: number; nome: string; estado: EstadoImportacao; cliente_id: number | null; erro: string | null; criada_em: string; atualizada_em: string }[]>("/api/importacoes"),
   confirmarImportacao: (id: number, d: DecisaoImportacao) => req<RegistroImportacao>(`/api/importacoes/${id}/confirmar`, json("POST", d)),
   descartarImportacao: (id: number) => req<void>(`/api/importacoes/${id}/descartar`, { method: "POST" }),
 

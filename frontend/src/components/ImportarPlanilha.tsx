@@ -4,8 +4,10 @@
 // confere a soma ao centavo; o contador revisa empresas, destino e contas e
 // só então o pipeline grava (bruto → padronizado → SQL) e gera o fechamento.
 // Extrato OFX e XML de NF-e têm layout fixo e vão direto para o cliente.
+// Leitura e gravação rodam em segundo plano no servidor: a tela acompanha as
+// etapas e pode ser fechada; ao voltar, retoma a importação em andamento.
 
-import { useMemo, useRef, useState, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, textoErro, type DecisaoImportacao, type EtapaImportacao, type Importacao, type PreviaImportacao, type RegistroImportacao } from "../api";
 import { useEstado } from "../estado";
@@ -76,6 +78,19 @@ function Descartes({ descartes }: { descartes: PreviaImportacao["descartes"] }) 
   );
 }
 
+/** Etapas ao vivo de uma fase em segundo plano. `depois` = mostrar só as etapas depois desta. */
+function Andamento({ registro, depois }: { registro: RegistroImportacao; depois?: string }) {
+  const i = depois ? registro.etapas.findIndex((e) => e.etapa === depois) : -1;
+  const etapas = registro.etapas.slice(i + 1);
+  const fase = registro.estado === "lendo" ? `Lendo ${registro.nome}` : "Gravando na base";
+  return (
+    <div className="imp-andamento" aria-live="polite">
+      {etapas.length > 0 && <Etapas etapas={etapas} />}
+      <Spinner rotulo={`${fase}… pode sair desta tela, a importação continua no servidor.`} />
+    </div>
+  );
+}
+
 // ---------- revisão ----------
 
 type Escolha = { modo: "novo"; nome: string } | { modo: "existente"; id: number } | { modo: "ignorar" };
@@ -99,8 +114,10 @@ function Revisao({
   const [grupos, setGrupos] = useState<Record<string, string>>({});
   const [fechamento, setFechamento] = useState(true);
   const [soNovas, setSoNovas] = useState(false);
-  const [gravando, setGravando] = useState(false);
-  const [erro, setErro] = useState<string | null>(registro.erro);
+  const [enviandoDecisao, setEnviandoDecisao] = useState(false);
+  const [erroLocal, setErroLocal] = useState<string | null>(null);
+  const gravando = enviandoDecisao || registro.estado === "gravando";
+  const erro = erroLocal ?? (registro.estado === "revisao" ? registro.erro : null);
 
   const contas = useMemo(() => {
     const ordem = [...p.contas].sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
@@ -112,8 +129,8 @@ function Revisao({
   const gruposDisponiveis = Object.entries(ROTULO_GRUPO).filter(([g]) => g !== "nao_classificado");
 
   async function gravar() {
-    setGravando(true);
-    setErro(null);
+    setEnviandoDecisao(true);
+    setErroLocal(null);
     const d: DecisaoImportacao = {
       empresas: p.empresas.map((e) => {
         const x = escolhas[e.nome];
@@ -127,9 +144,9 @@ function Revisao({
     try {
       aoGravar(await api.confirmarImportacao(registro.id, d));
     } catch (e) {
-      setErro(textoErro(e));
+      setErroLocal(textoErro(e));
     } finally {
-      setGravando(false);
+      setEnviandoDecisao(false);
     }
   }
 
@@ -266,6 +283,7 @@ function Revisao({
 
       <Descartes descartes={p.descartes} />
       {erro && <CaixaErro mensagem={erro} />}
+      {registro.estado === "gravando" && <Andamento registro={registro} depois="prévia pronta" />}
 
       <div className="acoes-linha">
         <label className="imp-filtro">
@@ -274,7 +292,7 @@ function Revisao({
         <span className="imp-acoes-dir">
           <button type="button" className="btn btn-sec" onClick={descartar} disabled={gravando}>Descartar</button>
           <button type="button" className="btn btn-pri" onClick={gravar} disabled={gravando}>
-            {gravando ? <Spinner rotulo="Gravando…" /> : alteradas.length ? `Gravar com ${alteradas.length} ajuste(s)` : "Gravar na base"}
+            {gravando ? <Spinner rotulo="Gravando em segundo plano…" /> : alteradas.length ? `Gravar com ${alteradas.length} ajuste(s)` : "Gravar na base"}
           </button>
         </span>
       </div>
@@ -343,6 +361,51 @@ export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number
     setRegistro(r);
   }
 
+  // ao abrir sem nada na memória da tela: retoma a importação em andamento (ex.: depois de recarregar a página)
+  useEffect(() => {
+    if (ultimo) return;
+    let vivo = true;
+    api
+      .importacoes()
+      .then(async (lista) => {
+        const ativa = lista.find((x) => ["lendo", "revisao", "gravando"].includes(x.estado) && (clienteId === undefined || x.cliente_id === clienteId));
+        if (ativa && vivo) {
+          const r = await api.importacao(ativa.id);
+          if (vivo && !ultimo) guardar(r);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [clienteId]);
+
+  // acompanha a fase em segundo plano até terminar
+  const andando = registro?.estado === "lendo" || registro?.estado === "gravando";
+  useEffect(() => {
+    if (!registro || !andando) return;
+    const id = registro.id;
+    const fase = registro.estado;
+    let vivo = true;
+    const t = setInterval(async () => {
+      try {
+        const r = await api.importacao(id);
+        if (!vivo) return;
+        guardar(r);
+        if (fase === "gravando" && r.estado === "concluida") {
+          await recarregarClientes();
+          if (r.resultado) aoImportar?.(r.resultado);
+        }
+      } catch {
+        /* falha de rede momentânea: tenta no próximo ciclo */
+      }
+    }, 800);
+    return () => {
+      vivo = false;
+      clearInterval(t);
+    };
+  }, [registro?.id, registro?.estado, andando]);
+
   async function enviar(arquivos: FileList | File[]) {
     const lista = Array.from(arquivos);
     if (!lista.length) return;
@@ -392,10 +455,8 @@ export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number
     void enviar(e.dataTransfer.files);
   }
 
-  async function gravado(r: RegistroImportacao) {
-    guardar(r);
-    await recarregarClientes();
-    if (r.resultado) aoImportar?.(r.resultado);
+  function gravando(r: RegistroImportacao) {
+    guardar(r); // estado "gravando": o acompanhamento acima avisa quando terminar
   }
 
   const aceitos = [...PLANILHAS, ...(clienteId !== undefined ? LAYOUT_FIXO : [])].join(",");
@@ -422,7 +483,7 @@ export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number
         aria-label="Enviar arquivos"
       >
         {enviando ? (
-          <Spinner rotulo={LAYOUT_FIXO.includes(extensao(enviando)) ? `Processando ${enviando}…` : `Lendo ${enviando}: a IA olha a estrutura e o motor aplica a todas as linhas…`} />
+          <Spinner rotulo={LAYOUT_FIXO.includes(extensao(enviando)) ? `Processando ${enviando}…` : `Enviando ${enviando}…`} />
         ) : (
           <>
             <Icone nome="upload" tamanho={26} />
@@ -458,8 +519,9 @@ export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number
           <CaixaErro mensagem={registro.erro ?? "Não foi possível ler a planilha."} />
         </div>
       )}
-      {registro?.estado === "revisao" && registro.previa && (
-        <Revisao key={registro.id} registro={registro} restrito={restrito} aoGravar={gravado} aoDescartar={() => guardar(null)} />
+      {registro?.estado === "lendo" && <Andamento registro={registro} />}
+      {(registro?.estado === "revisao" || registro?.estado === "gravando") && registro.previa && (
+        <Revisao key={registro.id} registro={registro} restrito={restrito} aoGravar={gravando} aoDescartar={() => guardar(null)} />
       )}
       {registro?.estado === "concluida" && registro.resultado && <Resultado r={registro.resultado} />}
     </Cartao>

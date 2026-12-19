@@ -24,6 +24,7 @@ async fn main() -> anyhow::Result<()> {
         ia = estado.ia.is_some(),
         "Ledvia iniciado em http://localhost:{porta}"
     );
+    backend::retomar_importacoes(estado.clone());
     backend::iniciar_agendador(estado.clone());
     backend::iniciar_caixa_de_saida(estado.clone());
     let app = backend::rotas(estado);
