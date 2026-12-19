@@ -37,7 +37,7 @@ fn cita(texto: &str, esperado: f64) -> bool {
 
 async fn perguntar(ia: &Ia, pool: &sqlx::SqlitePool, cliente: i64, pergunta: &str) -> (String, Value, Vec<String>) {
     let (tx, mut rx) = mpsc::channel(64);
-    let escopo = Escopo { cliente: Some(cliente), permitidos: vec![cliente] };
+    let escopo = Escopo { cliente: Some(cliente), permitidos: vec![cliente], proponente: None };
     let msgs = vec![MensagemChat { role: "user".into(), content: pergunta.into() }];
     tokio::spawn(agente::conversar(Some(ia.clone()), pool.clone(), pool.clone(), escopo, msgs, tx));
     let (mut texto, mut conf, mut ferramentas) = (String::new(), Value::Null, Vec::new());

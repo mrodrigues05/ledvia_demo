@@ -141,6 +141,9 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/importacoes/{id}/confirmar", post(crate::importar::rota_confirmar))
         .route("/api/importacoes/{id}/descartar", post(crate::importar::rota_descartar))
         .route("/api/importacoes/{id}/responder", post(crate::importar::rota_responder))
+        .route("/api/acoes", get(crate::acoes::listar))
+        .route("/api/acoes/{id}/aprovar", post(crate::acoes::aprovar))
+        .route("/api/acoes/{id}/recusar", post(crate::acoes::recusar))
         .route("/api/leituras", get(crate::importar::listar_leituras))
         .route("/api/leituras/{id}", delete(crate::importar::esquecer_leitura))
         .route("/api/arquivos-enviados/{id}/reler", post(crate::importar::reler))
@@ -1052,7 +1055,8 @@ async fn chat(
                 let _ = tx.send(agente::evento("fim", json!({}))).await;
                 return;
             }
-        let escopo = ia::Escopo { cliente, permitidos };
+        let proponente = (!u.e_cliente()).then(|| ia::Proponente { escritorio_id: u.escritorio_id, email: u.email.clone(), referencia: None });
+        let escopo = ia::Escopo { cliente, permitidos, proponente };
         agente::conversar(estado.ia.clone(), estado.pool.clone(), estado.pool_leitura.clone(), escopo, p.mensagens, tx).await;
     });
     let stream = futures::stream::unfold(rx, |mut rx| async move {

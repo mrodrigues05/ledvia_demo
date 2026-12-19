@@ -24,6 +24,7 @@ testadas. A IA **explica e sugere**; ela não soma, não divide, não projeta.
 | Avaliação contínua: 10 meses × 3 empresas, 100% dos números conferidos | `backend/tests/avaliacoes.rs` (roda no `cargo test`) |
 | Leitura de planilhas medida contra gabarito (12 formatos bagunçados, ao centavo e mês a mês) | `avaliacao/` e `backend/tests/avaliacao_leitura.rs` (roda no `cargo test`) |
 | A leitura da IA é **conferida pelo motor**: sinal de erro (tabela vazia, data ou valor não lidos) volta para a IA corrigir; na dúvida ela **pergunta** ao contador, e a resposta vira leitura confirmada | `motor::planilha::diagnosticar` e `ajustar`, `backend/src/importar.rs` (`autocorrigir`, `rota_responder`) |
+| A IA **propõe** ações (mover conta, pedir ao cliente, tirar duplicado, gerar fechamento); só o contador aprova e o código executa | `backend/src/acoes.rs`, página **Agentes** e cartões no assistente |
 | Cada chamada à IA fica registrada (origem, tempo, parada, ferramentas, tokens, custo, erro) | página **Agentes** e `GET /api/ia/registro` |
 
 ## O que a v1 entrega

@@ -94,6 +94,17 @@ pub const BETA_FALLBACK: &str = "server-side-fallback-2026-07-01";
 pub struct Escopo {
     pub cliente: Option<i64>,
     pub permitidos: Vec<i64>,
+    /// Presente só para usuários do escritório: habilita as ferramentas `propor_*`
+    /// (a IA propõe; o contador aprova; o código executa).
+    pub proponente: Option<Proponente>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Proponente {
+    pub escritorio_id: i64,
+    pub email: String,
+    /// A que as propostas se referem (`conversa:12`).
+    pub referencia: Option<String>,
 }
 
 impl Escopo {

@@ -112,6 +112,10 @@ export function nomeFerramenta(f: string): string {
     listar_lancamentos: "Listou os lançamentos",
     estimar_simples: "Estimou o Simples",
     simular_cenario: "Simulou o cenário",
+    propor_reclassificacao: "Propôs mover uma conta",
+    propor_pedido_ao_cliente: "Propôs um pedido ao cliente",
+    propor_ignorar_duplicidade: "Propôs tirar um duplicado",
+    propor_gerar_fechamento: "Propôs gerar o fechamento",
   };
   if (mapa[f]) return mapa[f];
   const t = f.replace(/_/g, " ").trim();

@@ -90,6 +90,107 @@ pub struct SimularCenario {
     pub ajustes: Vec<AjusteCenario>,
 }
 
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct ProporReclassificacao {
+    /// Id do cliente. Obrigatório só na conversa do escritório todo.
+    pub cliente_id: Option<i64>,
+    /// Id da categoria (tabela categorias) a mover.
+    pub categoria_id: i64,
+    /// Grupo da DRE de destino: receita_bruta, deducoes, custos, despesas_operacionais, receitas_financeiras, despesas_financeiras, impostos_sobre_lucro, outras_receitas, outras_despesas ou nao_operacional.
+    pub grupo: String,
+    /// Por que mover, em uma ou duas frases, citando o que nos dados levou à proposta.
+    pub motivo: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct ProporPedidoAoCliente {
+    /// Id do cliente. Obrigatório só na conversa do escritório todo.
+    pub cliente_id: Option<i64>,
+    /// Assunto curto do pedido (até 140 caracteres).
+    pub assunto: String,
+    /// Texto do pedido ao cliente, cordial e objetivo, listando o que falta.
+    pub corpo: String,
+    /// Por que pedir.
+    pub motivo: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct ProporIgnorarDuplicidade {
+    /// Id do cliente. Obrigatório só na conversa do escritório todo.
+    pub cliente_id: Option<i64>,
+    /// Id do lançamento que sai dos cálculos.
+    pub ignorar: i64,
+    /// Id do lançamento que fica.
+    pub manter: i64,
+    /// Por que parece duplicado (mesmo valor, data próxima, fontes diferentes…).
+    pub motivo: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct ProporGerarFechamento {
+    /// Id do cliente. Obrigatório só na conversa do escritório todo.
+    pub cliente_id: Option<i64>,
+    /// Mês no formato AAAA-MM.
+    pub competencia: String,
+    /// Por que gerar agora.
+    pub motivo: String,
+}
+
+pub const FERRAMENTAS_DE_PROPOSTA: [&str; 4] = ["propor_reclassificacao", "propor_pedido_ao_cliente", "propor_ignorar_duplicidade", "propor_gerar_fechamento"];
+
+/// Entrada de uma ferramenta `propor_*` → (cliente pedido, ação, motivo).
+fn acao_proposta(nome: &str, entrada: &Value) -> Result<(Option<i64>, crate::acoes::Acao, String), String> {
+    use crate::acoes::Acao;
+    let invalida = |e: serde_json::Error| format!("entrada inválida: {e}");
+    Ok(match nome {
+        "propor_reclassificacao" => {
+            let e: ProporReclassificacao = serde_json::from_value(entrada.clone()).map_err(invalida)?;
+            (e.cliente_id, Acao::ReclassificarConta { categoria_id: e.categoria_id, grupo: e.grupo }, e.motivo)
+        }
+        "propor_pedido_ao_cliente" => {
+            let e: ProporPedidoAoCliente = serde_json::from_value(entrada.clone()).map_err(invalida)?;
+            (e.cliente_id, Acao::PedirAoCliente { assunto: e.assunto, corpo: e.corpo }, e.motivo)
+        }
+        "propor_ignorar_duplicidade" => {
+            let e: ProporIgnorarDuplicidade = serde_json::from_value(entrada.clone()).map_err(invalida)?;
+            (e.cliente_id, Acao::IgnorarDuplicidade { ignorar: e.ignorar, manter: e.manter }, e.motivo)
+        }
+        _ => {
+            let e: ProporGerarFechamento = serde_json::from_value(entrada.clone()).map_err(invalida)?;
+            (e.cliente_id, Acao::GerarFechamento { competencia: e.competencia }, e.motivo)
+        }
+    })
+}
+
+async fn propor(pool: &SqlitePool, escopo: &super::Escopo, nome: &str, entrada: &Value) -> Execucao {
+    let Some(p) = &escopo.proponente else {
+        return erro(nome, entrada, "propostas de ação só na conversa de usuários do escritório".into());
+    };
+    let (pedido, acao, motivo) = match acao_proposta(nome, entrada) {
+        Ok(x) => x,
+        Err(m) => return erro(nome, entrada, m),
+    };
+    let cliente = match escopo.resolver(pedido) {
+        Ok(c) => c,
+        Err(m) => return erro(nome, entrada, m),
+    };
+    let origem = crate::acoes::Origem { escritorio_id: p.escritorio_id, origem: "chat", referencia: p.referencia.clone(), criada_por: Some(&p.email) };
+    match crate::acoes::propor(pool, &origem, cliente, &acao, Some(&motivo)).await {
+        Ok(prop) => {
+            let resumo = format!("proposta {} aguardando aprovação: {}", prop.id, prop.resumo);
+            Execucao {
+                para_modelo: json!({"proposta_id": prop.id, "estado": "pendente", "resumo": prop.resumo,
+                    "aviso": "Nada foi executado. O contador precisa aprovar na tela; diga isso na resposta."}).to_string(),
+                erro: false,
+                passo: json!({"ferramenta": nome, "entrada": entrada, "resumo": resumo, "proposta": prop}),
+                sql_executado: None,
+                resumo,
+            }
+        }
+        Err(m) => erro(nome, entrada, format!("proposta recusada pela validação: {m}")),
+    }
+}
+
 pub struct Execucao {
     /// Conteúdo devolvido ao modelo (JSON em texto).
     pub para_modelo: String,
@@ -118,6 +219,9 @@ pub async fn executar(
     nome: &str,
     entrada: &Value,
 ) -> Execucao {
+    if FERRAMENTAS_DE_PROPOSTA.contains(&nome) {
+        return propor(pool, escopo, nome, entrada).await;
+    }
     match nome {
         "consultar_sql" => {
             let Ok(e) = serde_json::from_value::<ConsultarSql>(entrada.clone()) else {

@@ -11,6 +11,7 @@ import { nomeFerramenta } from "../format";
 import { Icone } from "../components/Icone";
 import { Spinner, TabelaDados } from "../components/ui";
 import { Simbolo } from "../components/Marca";
+import { CartaoProposta } from "../components/agentes/Propostas";
 
 interface Turno {
   id: number;
@@ -118,6 +119,11 @@ function Mensagem({ t }: { t: Turno }) {
         {t.passos.length > 0 && (
           <div className="passos" aria-label="Passos do agente">
             {t.passos.map((p, i) => <PassoCard key={i} passo={p} indice={i} />)}
+          </div>
+        )}
+        {t.passos.some((p) => p.proposta) && (
+          <div className="propostas">
+            {t.passos.filter((p) => p.proposta).map((p) => <CartaoProposta key={p.proposta!.id} inicial={p.proposta!} />)}
           </div>
         )}
         {t.emAndamento && !t.texto && (

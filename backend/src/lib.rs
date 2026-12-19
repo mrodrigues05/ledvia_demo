@@ -1,6 +1,7 @@
 //! Ledvia — back-end (axum). Biblioteca para permitir testes HTTP.
 
 pub mod acesso;
+pub mod acoes;
 pub mod avaliacao_leitura;
 pub mod api;
 pub mod contas;

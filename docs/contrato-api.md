@@ -180,6 +180,18 @@ que o usuário enxerga), `calcular_fechamento`, `analisar_fpa`, `verificar_quali
 
 Sem `ANTHROPIC_API_KEY`/credencial: responde `event: erro` explicando como configurar.
 
+## Propostas de ação da IA (aprovação do contador)
+A IA nunca altera a base. No assistente (usuários do escritório), ela tem quatro ferramentas que só **propõem**:
+`propor_reclassificacao`, `propor_pedido_ao_cliente`, `propor_ignorar_duplicidade`, `propor_gerar_fechamento`.
+O código valida os parâmetros contra a base, monta o resumo e grava a proposta pendente; o evento `passo` traz `proposta`.
+- `GET /api/acoes?estado=pendente&cliente_id=` → `[{id, cliente_id, cliente, tipo, parametros, resumo, motivo, origem
+  (chat | preparar_mes | rotina), referencia, estado (pendente | executando | aprovada | recusada | falhou), criada_por,
+  decidida_por, decidida_em, resultado, erro, criada_em}]` (clientes visíveis ao usuário; acesso de cliente não tem).
+- `POST /api/acoes/:id/aprovar` → revalida (a base pode ter mudado) e executa pelas mesmas funções das telas
+  (plano de contas, duplicidades, pedidos em rascunho, fechamento). Devolve a proposta `aprovada` ou `falhou` com o erro.
+  Duas aprovações: a segunda recebe 409.
+- `POST /api/acoes/:id/recusar` → `recusada`, nada executado. A mesma ação pendente não é gravada duas vezes.
+
 ## Fechamento mensal
 - `POST /api/clientes/:id/fechamentos` `{"competencia": "2026-11"}` → `Fechamento`
 - `GET /api/clientes/:id/fechamentos` → `[Fechamento]` (mês mais recente primeiro; um por cliente e mês —

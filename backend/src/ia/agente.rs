@@ -11,7 +11,8 @@ use sqlx::SqlitePool;
 use tokio::sync::mpsc;
 
 use super::ferramentas::{
-    self, AnalisarFpa, Calcular, CalcularFechamento, ConsultarSql, EstimarDas, ListarFontes, SimularCenario, VerificarQualidade,
+    self, AnalisarFpa, Calcular, CalcularFechamento, ConsultarSql, EstimarDas, ListarFontes, ProporGerarFechamento, ProporIgnorarDuplicidade,
+    ProporPedidoAoCliente, ProporReclassificacao, SimularCenario, VerificarQualidade,
 };
 use super::verificador::{self, Referencias};
 use super::{BETA_FALLBACK, Escopo, Ia, limpar_antes_do_fallback, prompt::PROMPT_SISTEMA};
@@ -33,6 +34,22 @@ pub struct Evento {
 
 pub fn evento(nome: &'static str, dados: Value) -> Evento {
     Evento { nome, dados }
+}
+
+/// Ferramentas que só PROPÕEM (gravam uma proposta pendente); para usuários do escritório.
+fn ferramentas_de_proposta() -> Vec<BetaTool> {
+    const AVISO: &str = " Não executa nada: grava uma proposta que o contador aprova ou recusa na tela. Use quando o usuário pedir \
+                         a ação ou quando os dados mostrarem claramente que ela é necessária; antes, confira os ids com consultar_sql.";
+    vec![
+        BetaTool::strict_for_type::<ProporReclassificacao>("propor_reclassificacao")
+            .description(format!("Propõe mover uma conta (categoria) do cliente para outro grupo da DRE.{AVISO}")),
+        BetaTool::strict_for_type::<ProporPedidoAoCliente>("propor_pedido_ao_cliente")
+            .description(format!("Propõe um pedido de pendência ao cliente (documentos, explicações). Fica em rascunho.{AVISO}")),
+        BetaTool::strict_for_type::<ProporIgnorarDuplicidade>("propor_ignorar_duplicidade")
+            .description(format!("Propõe tirar dos cálculos um lançamento duplicado de outro (reversível).{AVISO}")),
+        BetaTool::strict_for_type::<ProporGerarFechamento>("propor_gerar_fechamento")
+            .description(format!("Propõe gerar o rascunho do fechamento de um mês.{AVISO}")),
+    ]
 }
 
 fn ferramentas_disponiveis() -> Vec<BetaTool> {
@@ -209,6 +226,15 @@ async fn conversar_interno(
     for f in ferramentas_disponiveis() {
         params = params.add_tool(f);
     }
+    // propostas: só para o escritório (o acesso de cliente não vê essas ferramentas)
+    let mut escopo = escopo.clone();
+    if let Some(p) = escopo.proponente.as_mut() {
+        p.referencia = conversa.map(|c| format!("conversa:{c}"));
+        for f in ferramentas_de_proposta() {
+            params = params.add_tool(f);
+        }
+    }
+    let escopo = &escopo;
 
     let chamada = super::Chamada {
         origem: "chat",

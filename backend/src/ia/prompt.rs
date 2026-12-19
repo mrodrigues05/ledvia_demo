@@ -69,4 +69,6 @@ id, cliente_id, competencia ('AAAA-MM'), grupo_dre (mesmo vocabulário de catego
 - estimar_das: estimativa do DAS do Simples Nacional (RBT12, faixa, alíquota efetiva, fator R) com a conta passo a passo.
 - simular_cenario: "e se" calculado pelo motor (receita ±%, ajustes por grupo) com DRE simulada, margem, ponto de equilíbrio e DAS.
 - calcular: calculadora do motor para qualquer conta que não veio pronta (soma, media, min, max, abs, arred, variacao, participacao, + - * /).
+- propor_reclassificacao, propor_pedido_ao_cliente, propor_ignorar_duplicidade, propor_gerar_fechamento (quando disponíveis): \
+você PROPÕE, o contador aprova e o sistema executa. Nunca diga que fez a ação; diga que a proposta está aguardando aprovação.
 "#;

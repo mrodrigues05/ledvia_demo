@@ -458,8 +458,30 @@ export interface MensagemChat {
   content: string;
 }
 
+export type EstadoProposta = "pendente" | "executando" | "aprovada" | "recusada" | "falhou";
+export interface Proposta {
+  id: number;
+  cliente_id: number;
+  cliente: string;
+  tipo: "reclassificar_conta" | "pedir_ao_cliente" | "ignorar_duplicidade" | "gerar_fechamento";
+  parametros: Record<string, unknown>;
+  resumo: string;
+  motivo: string | null;
+  origem: string;
+  referencia: string | null;
+  estado: EstadoProposta;
+  criada_por: string | null;
+  decidida_por: string | null;
+  decidida_em: string | null;
+  resultado: string | null;
+  erro: string | null;
+  criada_em: string;
+}
+
 export interface PassoAgente {
   ferramenta: string;
+  /** Ferramentas propor_*: a proposta gravada, aguardando aprovação. */
+  proposta?: Proposta;
   entrada?: unknown;
   resumo?: string;
   sql?: string;
@@ -874,6 +896,9 @@ export const api = {
   responderPedido: (id: number, pedido: number, resposta: string) =>
     req<PedidoPendencia>(`/api/clientes/${id}/pedidos/${pedido}/resposta`, json("POST", { resposta })),
   operacao: () => req<Operacao>("/api/operacao"),
+  acoes: (estado?: EstadoProposta) => req<Proposta[]>(`/api/acoes${estado ? `?estado=${estado}` : ""}`),
+  aprovarAcao: (id: number) => req<Proposta>(`/api/acoes/${id}/aprovar`, { method: "POST" }),
+  recusarAcao: (id: number) => req<Proposta>(`/api/acoes/${id}/recusar`, { method: "POST" }),
   registroIa: (origem?: string) => req<RegistroIa>(`/api/ia/registro${origem ? `?origem=${encodeURIComponent(origem)}` : ""}`),
   planoContas: (id: number) => req<PlanoContas>(`/api/clientes/${id}/plano-contas`),
   reclassificar: (id: number, categoria: number, grupo: string | null) =>

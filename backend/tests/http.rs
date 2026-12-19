@@ -235,7 +235,10 @@ async fn agente_usa_ferramenta_sql_com_escopo() {
     assert_eq!(req["fallbacks"], "default");
     assert_eq!(req["thinking"]["type"], "adaptive");
     assert_eq!(req["output_config"]["effort"], "medium");
-    assert_eq!(req["tools"].as_array().unwrap().len(), 8); // inclui analisar_fpa, calcular, estimar_das e simular_cenario
+    // 8 de leitura (inclui analisar_fpa, calcular, estimar_das e simular_cenario) + 4 que só propõem (usuário do escritório)
+    let nomes: Vec<&str> = req["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert_eq!(nomes.len(), 12, "{nomes:?}");
+    assert!(nomes.contains(&"propor_reclassificacao"));
     // cada chamada à IA fica registrada (tokens para custo)
     let usos: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM uso_ia WHERE origem = 'chat'").fetch_one(&est.pool).await.unwrap();
     assert_eq!(usos, 2);
@@ -255,6 +258,84 @@ async fn agente_usa_ferramenta_sql_com_escopo() {
         .await
         .unwrap();
     assert!(sql.contains("cliente_id = 1"), "{sql}");
+}
+
+#[tokio::test]
+async fn agente_propoe_e_so_o_contador_executa() {
+    let api = MockHttpClient::new();
+    let ia = Ia { cliente: api.client(), modelo: "claude-opus-5-5".into() };
+    let (est, _d) = estado(Some(ia)).await;
+    let app = logado(est.clone()).await;
+    json_de(&app, "POST", "/api/demo", None).await;
+    let (categoria, nome): (i64, String) =
+        sqlx::query_as("SELECT id, nome FROM categorias WHERE cliente_id = 1 AND grupo_dre = 'despesas_operacionais' ORDER BY id LIMIT 1").fetch_one(&est.pool).await.unwrap();
+
+    // a IA propõe mover a conta e, na mesma rodada, uma proposta inválida (grupo inexistente)
+    let boa = BetaToolUseBlockParam::builder()
+        .id("toolu_1")
+        .name("propor_reclassificacao")
+        .input(json!({"cliente_id": null, "categoria_id": categoria, "grupo": "custos", "motivo": "É insumo da produção."}))
+        .build();
+    let ruim = BetaToolUseBlockParam::builder()
+        .id("toolu_2")
+        .name("propor_reclassificacao")
+        .input(json!({"cliente_id": null, "categoria_id": categoria, "grupo": "grupo_inventado", "motivo": "x"}))
+        .build();
+    api.push_message(BetaMessage::mock([boa, ruim]));
+    api.push_message(BetaMessage::mock("Deixei a proposta aguardando a sua aprovação."));
+    let (s, texto) = chamar(&app, "POST", "/api/chat", Some(json!({"cliente_id": 1, "mensagens": [{"role": "user", "content": "Essa conta não é custo?"}]}))).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(texto.contains("\"proposta\""), "{texto}");
+    // a IA ouve o que aconteceu: uma pendente, outra recusada pela validação
+    let resultados = api.requests()[1].json()["messages"].as_array().unwrap().last().unwrap()["content"].clone();
+    assert!(resultados[0]["content"].to_string().contains("Nada foi executado"), "{resultados}");
+    assert_eq!(resultados[1]["is_error"], true);
+    assert!(resultados[1]["content"].to_string().contains("não existe"));
+
+    // nada mudou ainda
+    let grupo = |pool: sqlx::SqlitePool| async move {
+        sqlx::query_scalar::<_, String>("SELECT grupo_dre FROM categorias WHERE id = ?").bind(categoria).fetch_one(&pool).await.unwrap()
+    };
+    assert_eq!(grupo(est.pool.clone()).await, "despesas_operacionais");
+    let (_, lista) = json_de(&app, "GET", "/api/acoes?estado=pendente", None).await;
+    let lista = lista.as_array().unwrap().clone();
+    assert_eq!(lista.len(), 1, "{lista:?}");
+    let p = &lista[0];
+    assert_eq!(p["tipo"], "reclassificar_conta");
+    assert_eq!(p["origem"], "chat");
+    assert!(p["referencia"].as_str().unwrap().starts_with("conversa:"));
+    assert!(p["resumo"].as_str().unwrap().contains(&nome), "{p}");
+    assert_eq!(p["motivo"], "É insumo da produção.");
+
+    let id = p["id"].as_i64().unwrap();
+    // aprovar executa pelas funções de sempre; aprovar de novo é conflito
+    let (s, r) = json_de(&app, "POST", &format!("/api/acoes/{id}/aprovar"), None).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert_eq!(r["estado"], "aprovada", "{r}");
+    assert_eq!(r["decidida_por"], "socia@teste.com.br");
+    assert_eq!(grupo(est.pool.clone()).await, "custos");
+    let (s, _) = json_de(&app, "POST", &format!("/api/acoes/{id}/aprovar"), None).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+
+    // proposta que deixou de valer (a base mudou) falha na aprovação, sem executar
+    let o = backend::acoes::Origem { escritorio_id: 1, origem: "chat", referencia: None, criada_por: None };
+    let volta = backend::acoes::Acao::ReclassificarConta { categoria_id: categoria, grupo: "despesas_operacionais".into() };
+    let p2 = backend::acoes::propor(&est.pool, &o, 1, &volta, None).await.unwrap();
+    let p3 = backend::acoes::propor(&est.pool, &o, 1, &volta, None).await.unwrap();
+    assert_eq!(p2.id, p3.id, "a mesma ação pendente não duplica");
+    sqlx::query("UPDATE categorias SET grupo_dre = 'despesas_operacionais' WHERE id = ?").bind(categoria).execute(&est.pool).await.unwrap();
+    let (_, r) = json_de(&app, "POST", &format!("/api/acoes/{}/aprovar", p2.id), None).await;
+    assert_eq!(r["estado"], "falhou", "{r}");
+    assert!(r["erro"].as_str().unwrap().contains("já está"));
+
+    // recusar não executa
+    let competencia: String = sqlx::query_scalar("SELECT MAX(substr(data_competencia, 1, 7)) FROM lancamentos WHERE cliente_id = 1").fetch_one(&est.pool).await.unwrap();
+    let fech = backend::acoes::Acao::GerarFechamento { competencia: competencia.clone() };
+    let p4 = backend::acoes::propor(&est.pool, &o, 1, &fech, Some("mês fechado")).await.unwrap();
+    let (_, r) = json_de(&app, "POST", &format!("/api/acoes/{}/recusar", p4.id), None).await;
+    assert_eq!(r["estado"], "recusada");
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM fechamentos WHERE cliente_id = 1 AND competencia = ?").bind(&competencia).fetch_one(&est.pool).await.unwrap();
+    assert_eq!(n, 0);
 }
 
 #[tokio::test]
