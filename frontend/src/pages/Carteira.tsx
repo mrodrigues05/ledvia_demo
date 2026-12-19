@@ -2,12 +2,57 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
-import { competencia, moeda, pct } from "../format";
+import { competencia, inteiro, moeda, pct } from "../format";
 import { Icone } from "../components/Icone";
 import { Badge, CaixaErro, Cartao, Skeleton, Vazio } from "../components/ui";
+import { useAcesso } from "../components/Acesso";
+
+/** O que o Ledvia entregou ao escritório (só sócio). Números do motor, premissa explícita. */
+function ValorEntregue() {
+  const op = useAssincrono(() => api.operacao(), []);
+  if (!op.dados) return null;
+  const v = op.dados.valor;
+  const ia = v.ia_30d;
+  const emailsFalhos = op.dados.emails_sistema["falhou"] ?? 0;
+  return (
+    <Cartao titulo="Valor entregue">
+      <div className="ese-cards">
+        <div>
+          <span className="suave">Fechamentos revisados</span>
+          <strong>{inteiro(v.fechamentos_revisados)}</strong>
+          <small className="suave">{v.pct_aprovados_sem_edicao != null ? `${pct(v.pct_aprovados_sem_edicao)} aprovados sem editar o texto` : "nenhum ainda"}</small>
+        </div>
+        <div>
+          <span className="suave">Horas poupadas (estimativa)</span>
+          <strong>{v.horas_poupadas_estimadas.toLocaleString("pt-BR")} h</strong>
+          <small className="suave" title={v.premissa_horas}>{v.premissa_horas.split(" (")[0]}</small>
+        </div>
+        <div>
+          <span className="suave">IA nos últimos 30 dias</span>
+          <strong>{inteiro(ia.chamadas)} chamadas</strong>
+          <small className="suave">
+            {ia.custo_estimado_usd != null ? `≈ US$ ${ia.custo_estimado_usd.toFixed(2).replace(".", ",")} (preço de lista)` : "custo: modelo sem preço cadastrado"}
+          </small>
+        </div>
+        <div>
+          <span className="suave">Correções do verificador</span>
+          <strong>{inteiro(ia.correcoes_do_verificador)}</strong>
+          <small className="suave">vezes que a IA citou número sem origem e refez o texto</small>
+        </div>
+      </div>
+      {(op.dados.fontes.com_erro > 0 || emailsFalhos > 0) && (
+        <p className="suave">
+          {op.dados.fontes.com_erro > 0 && <Badge tom="critico">{op.dados.fontes.com_erro} fonte(s) com erro</Badge>}{" "}
+          {emailsFalhos > 0 && <Badge tom="atencao">{emailsFalhos} e-mail(s) não enviados</Badge>}
+        </p>
+      )}
+    </Cartao>
+  );
+}
 
 /** Carteira do escritório: quem precisa de atenção primeiro, e por quê. */
 export function Carteira() {
+  const ehSocio = useAcesso().usuario.papel === "socio";
   const res = useAssincrono(() => api.carteira(), []);
   const { selecionar } = useEstado();
   const navegar = useNavigate();
@@ -29,6 +74,7 @@ export function Carteira() {
         </div>
       </header>
 
+      {ehSocio && <ValorEntregue />}
       {res.erro && <CaixaErro mensagem={res.erro} aoTentar={res.recarregar} />}
       {res.dados && (
         <div className="carteira-resumo">

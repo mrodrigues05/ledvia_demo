@@ -568,6 +568,29 @@ export interface PedidoPendencia {
   resolvido_em: string | null;
 }
 
+export interface ValorEntregue {
+  fechamentos_revisados: number;
+  aprovados_sem_edicao: number;
+  pct_aprovados_sem_edicao: number | null;
+  horas_poupadas_estimadas: number;
+  premissa_horas: string;
+  ia_30d: {
+    chamadas: number;
+    fechamentos_com_ia: number;
+    correcoes_do_verificador: number;
+    tokens_entrada: number;
+    tokens_saida: number;
+    custo_estimado_usd: number | null;
+  };
+}
+
+export interface Operacao {
+  valor: ValorEntregue;
+  emails_sistema: Record<string, number>;
+  fontes: { total: number; com_erro: number; agendadas: number };
+  avisos_pendentes: number;
+}
+
 export const api = {
   saude: () => req<Saude>("/api/saude"),
   login: (email: string, senha: string, codigo?: string) => req<Sessao>("/api/login", json("POST", { email, senha, codigo })),
@@ -667,6 +690,7 @@ export const api = {
     req<PedidoPendencia>(`/api/clientes/${id}/pedidos/${pedido}/${acao}`, { method: "POST" }),
   responderPedido: (id: number, pedido: number, resposta: string) =>
     req<PedidoPendencia>(`/api/clientes/${id}/pedidos/${pedido}/resposta`, json("POST", { resposta })),
+  operacao: () => req<Operacao>("/api/operacao"),
   planoContas: (id: number) => req<PlanoContas>(`/api/clientes/${id}/plano-contas`),
   reclassificar: (id: number, categoria: number, grupo: string | null) =>
     req<ContaGerencial>(`/api/clientes/${id}/plano-contas/${categoria}`, json("PUT", { grupo })),

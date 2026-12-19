@@ -118,10 +118,35 @@ pub async fn executar_pendentes(pool: &SqlitePool, cofre: &Cofre, agora: NaiveDa
         sqlx::query("UPDATE fontes SET proxima_execucao = ? WHERE id = ?").bind(texto(proxima)).bind(id).execute(pool).await?;
         if status != "sucesso" {
             tracing::warn!(fonte_id = id, erro = ?erro, "sincronização agendada falhou");
+            alertar_falha(pool, id, erro.as_deref()).await?;
         }
         feitas.push(Execucao { fonte_id: id, status, erro, proxima_execucao: texto(proxima) });
     }
     Ok(feitas)
+}
+
+/// Na 1ª e na 5ª falha seguida, avisa os sócios do escritório por e-mail
+/// (sem repetir a cada tentativa: o reagendamento já espaça as novas tentativas).
+async fn alertar_falha(pool: &SqlitePool, fonte_id: i64, erro: Option<&str>) -> Result<(), sqlx::Error> {
+    let info: Option<(String, i64, String, Option<i64>)> = sqlx::query_as(
+        "SELECT f.nome, f.falhas_seguidas, c.nome, c.escritorio_id FROM fontes f JOIN clientes c ON c.id = f.cliente_id WHERE f.id = ?",
+    )
+    .bind(fonte_id)
+    .fetch_optional(pool)
+    .await?;
+    let Some((fonte, falhas, cliente, Some(escritorio))) = info else { return Ok(()) };
+    if falhas != 1 && falhas != 5 {
+        return Ok(());
+    }
+    let assunto = format!("Fonte com erro: {fonte} ({cliente})");
+    let corpo = format!(
+        "A sincronização automática da fonte \"{fonte}\" do cliente {cliente} falhou {} seguida(s).\n\nErro: {}\n\n\
+         O Ledvia tenta de novo com intervalos crescentes. Se for senha ou chave vencida, atualize a fonte em Fontes de dados.",
+        if falhas == 1 { "1 vez".to_string() } else { format!("{falhas} vezes") },
+        erro.unwrap_or("sem detalhe")
+    );
+    crate::emails::alertar_socios(pool, escritorio, &assunto, &corpo).await?;
+    Ok(())
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]

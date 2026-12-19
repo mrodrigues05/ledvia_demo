@@ -816,7 +816,59 @@ async fn operacao(
     } else {
         Value::Null
     };
+    // valor entregue: aprovados sem edição, correções do verificador, horas poupadas (estimativa) e custo da IA
+    let sem_edicao = conta(
+        "SELECT COUNT(*) FROM fechamentos f WHERE f.status = 'revisado' AND f.cliente_id IN (SELECT value FROM json_each(?))
+         AND NOT EXISTS (SELECT 1 FROM fechamento_edicoes e WHERE e.fechamento_id = f.id)",
+    )
+    .await?;
+    let minutos_por_fechamento: f64 = std::env::var("MINUTOS_POUPADOS_POR_FECHAMENTO").ok().and_then(|v| v.parse().ok()).unwrap_or(120.0);
+    let uso: Vec<(String, String, i64, i64, i64, i64, i64)> = sqlx::query_as(
+        "SELECT origem, modelo, COUNT(*), SUM(tokens_entrada), SUM(tokens_saida), SUM(tokens_cache_lido), SUM(tokens_cache_gravado)
+         FROM uso_ia WHERE escritorio_id = ? AND criado_em >= datetime('now', '-30 days') GROUP BY origem, modelo",
+    )
+    .bind(u.escritorio_id)
+    .fetch_all(&e.pool)
+    .await?;
+    let mut custo = Some(0.0_f64);
+    let (mut chamadas, mut correcoes, mut fech_ia) = (0, 0, 0);
+    let (mut t_in, mut t_out) = (0, 0);
+    for (origem, modelo, n, ent, sai, lido, gravado) in &uso {
+        chamadas += n;
+        t_in += ent + lido + gravado;
+        t_out += sai;
+        match origem.as_str() {
+            "fechamento_correcao" => correcoes += n,
+            "fechamento" => fech_ia += n,
+            _ => {}
+        }
+        custo = match (custo, ia::preco_por_mtok(modelo)) {
+            (Some(c), Some((pe, ps, pl, pg))) => Some(c + (*ent as f64 * pe + *sai as f64 * ps + *lido as f64 * pl + *gravado as f64 * pg) / 1e6),
+            _ => None,
+        };
+    }
+    let emails: Vec<(String, i64)> = sqlx::query_as("SELECT status, COUNT(*) FROM emails_sistema WHERE escritorio_id = ? GROUP BY status")
+        .bind(u.escritorio_id)
+        .fetch_all(&e.pool)
+        .await?;
+    let valor = json!({
+        "fechamentos_revisados": revisados,
+        "aprovados_sem_edicao": sem_edicao,
+        "pct_aprovados_sem_edicao": (revisados > 0).then(|| sem_edicao as f64 / revisados as f64),
+        "horas_poupadas_estimadas": (revisados as f64 * minutos_por_fechamento / 60.0 * 10.0).round() / 10.0,
+        "premissa_horas": format!("{minutos_por_fechamento} min poupados por fechamento revisado (ajuste em MINUTOS_POUPADOS_POR_FECHAMENTO)"),
+        "ia_30d": {
+            "chamadas": chamadas,
+            "fechamentos_com_ia": fech_ia,
+            "correcoes_do_verificador": correcoes,
+            "tokens_entrada": t_in,
+            "tokens_saida": t_out,
+            "custo_estimado_usd": custo.map(|c| (c * 100.0).round() / 100.0),
+        },
+    });
     Ok(Json(json!({
+        "valor": valor,
+        "emails_sistema": emails.into_iter().collect::<std::collections::BTreeMap<_, _>>(),
         "versao": env!("CARGO_PKG_VERSION"),
         "no_ar_ha_s": INICIO.get().map(|i| i.elapsed().as_secs()).unwrap_or(0),
         "ia_configurada": e.ia.is_some(),

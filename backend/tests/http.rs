@@ -236,6 +236,9 @@ async fn agente_usa_ferramenta_sql_com_escopo() {
     assert_eq!(req["thinking"]["type"], "adaptive");
     assert_eq!(req["output_config"]["effort"], "medium");
     assert_eq!(req["tools"].as_array().unwrap().len(), 8); // inclui analisar_fpa, calcular, estimar_das e simular_cenario
+    // cada chamada à IA fica registrada (tokens para custo)
+    let usos: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM uso_ia WHERE origem = 'chat'").fetch_one(&est.pool).await.unwrap();
+    assert_eq!(usos, 2);
     // segunda chamada devolve o resultado da ferramenta
     let req2 = api.requests()[1].json();
     let ultimo = req2["messages"].as_array().unwrap().last().unwrap().clone();
@@ -426,6 +429,12 @@ async fn agendamento_e_saude_das_fontes() {
     assert_eq!(feitas[0].status, "erro");
     // falhou: tenta de novo em 1 h, e não executa de novo agora
     assert!(dados::agenda::executar_pendentes(&est.pool, &est.cofre, agora).await.unwrap().is_empty());
+    // o sócio recebe um alerta da falha (uma vez)
+    let alertas: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM emails_sistema WHERE tipo = 'alerta_operacao' AND assunto LIKE 'Fonte com erro: Omie%'")
+        .fetch_one(&est.pool)
+        .await
+        .unwrap();
+    assert_eq!(alertas, 1);
 
     let (_, saude) = json_de(&app, "GET", &format!("/api/clientes/{id}/saude-fontes"), None).await;
     let omie = saude.as_array().unwrap().iter().find(|x| x["fonte_id"] == api_id).unwrap();

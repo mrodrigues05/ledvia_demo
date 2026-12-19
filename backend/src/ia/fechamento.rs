@@ -310,6 +310,7 @@ Seja acionável: destaque o que mudou e por quê importa, gere alertas com sever
 perguntas objetivas para enviar ao cliente e pendências de dados a resolver (categorias, conciliação, duplicidades, NF x receita).";
 
 async fn explicar_com_ia(
+    uso: (&SqlitePool, i64),
     ia: &Ia,
     nome_cliente: &str,
     regime: &str,
@@ -338,24 +339,27 @@ async fn explicar_com_ia(
         .add_beta(BETA_FALLBACK)
         .fallbacks(BetaFallbacksParam::Default);
     let resposta = ia.cliente.beta().messages().parse::<Explicacao>(params).await.map_err(|e| e.to_string())?;
+    let origem = if correcao.is_some() { "fechamento_correcao" } else { "fechamento" };
+    super::registrar_uso(uso.0, Some(uso.1), None, origem, &ia.modelo, &resposta.message.usage).await;
     resposta.parsed_output.map_err(|e| e.to_string())
 }
 
 /// Explicação da IA conferida: uma segunda tentativa se citar número sem origem;
 /// se ainda assim não conferir, a explicação por regras (100% do motor) assume.
 async fn explicar_conferido(
+    uso: (&SqlitePool, i64),
     ia: &Ia,
     nome_cliente: &str,
     regime: &str,
     m: &MetricasFechamento,
     memoria: Option<&Memoria>,
 ) -> Result<Explicacao, String> {
-    let primeira = explicar_com_ia(ia, nome_cliente, regime, m, memoria, None).await?;
+    let primeira = explicar_com_ia(uso, ia, nome_cliente, regime, m, memoria, None).await?;
     let c = conferir_explicacao(&primeira, m);
     if c.ok() {
         return Ok(primeira);
     }
-    let segunda = explicar_com_ia(ia, nome_cliente, regime, m, memoria, Some(&c.nao_verificados)).await?;
+    let segunda = explicar_com_ia(uso, ia, nome_cliente, regime, m, memoria, Some(&c.nao_verificados)).await?;
     let c2 = conferir_explicacao(&segunda, m);
     if c2.ok() {
         Ok(segunda)
@@ -401,7 +405,7 @@ pub async fn gerar(
     };
 
     let (explicacao, gerado_por) = match ia {
-        Some(ia) => match explicar_conferido(ia, &cliente.nome, &regime, &metricas, memoria.as_ref()).await {
+        Some(ia) => match explicar_conferido((pool, cliente_id), ia, &cliente.nome, &regime, &metricas, memoria.as_ref()).await {
             Ok(e) => (e, ia.modelo.clone()),
             Err(erro) => {
                 tracing::warn!("explicação por IA falhou ({erro}); usando regras");

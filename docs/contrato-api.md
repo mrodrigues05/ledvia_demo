@@ -7,7 +7,7 @@ valores monetários em número (reais, 2 casas). Percentuais (`margem`, `variaca
 
 ## Acesso (v1)
 Toda rota de `/api/` exige `Authorization: Bearer <token>`, exceto `GET /api/saude`, `GET /api/formulas`,
-`POST /api/login` e `POST /api/configuracao-inicial`. Sem token ou com sessão vencida: **401**. Papel sem
+`POST /api/login`, `POST /api/configuracao-inicial`, `POST /api/cadastro` e as rotas de senha (`/api/senha/*`). Sem token ou com sessão vencida: **401**. Papel sem
 permissão: **403** (registrado na auditoria). Cliente de outro escritório: **404** (mesma resposta de um id
 inexistente, para não revelar o que existe).
 
@@ -15,10 +15,11 @@ inexistente, para não revelar o que existe).
 |---|---|
 | `socio` | tudo, inclusive equipe, auditoria, operação, exportar e excluir cliente |
 | `analista` | tudo da operação do escritório, menos equipe, auditoria, operação, exportar e excluir |
-| `cliente` | só a própria empresa: painel, FP&A, saúde das fontes, ingestões, fontes, fechamentos **revisados**, orçamento (editar e importar), enviar arquivos, chat |
+| `cliente` | só a própria empresa: painel, FP&A, saúde das fontes, ingestões, fontes, fechamentos **revisados**, orçamento (editar e importar), enviar arquivos, chat, recibo/ponte/Simples/simulação, pedidos de pendência (ler e responder), segundo fator |
 
 - `POST /api/configuracao-inicial` `{escritorio, nome, email, senha}` → `Sessao` (só quando não há usuário; depois 409)
-- `POST /api/login` `{email, senha}` → `Sessao`. 401 se não confere; **429** após 5 falhas (15 min)
+- `POST /api/login` `{email, senha, codigo?}` → `Sessao`. 401 se não confere; **429** após 5 falhas (15 min).
+  Com segundo fator ativo e sem `codigo`: 401 `{segundo_fator: true}` (não conta como falha)
 - `POST /api/logout` → 204 · `GET /api/eu` → `Usuario`
 - `GET /api/usuarios` (sócio) → equipe · `POST /api/usuarios` `{nome, email, senha, papel, cliente_id?}` → 201 ·
   `PATCH /api/usuarios/:id` `{ativo}` (desativar derruba as sessões)
@@ -31,7 +32,9 @@ inexistente, para não revelar o que existe).
 
 ## Saúde e operação
 - `GET /api/saude` → `{"ok": true, "acesso_configurado": bool, "ia_configurada": bool, "modelo": "claude-opus-5-5"}`
-- `GET /api/operacao?conferir=1` (sócio) → `{versao, no_ar_ha_s, ia_configurada, clientes, lancamentos,
+- `GET /api/operacao?conferir=1` (sócio) → `{valor: {fechamentos_revisados, aprovados_sem_edicao,
+  pct_aprovados_sem_edicao, horas_poupadas_estimadas, premissa_horas, ia_30d: {chamadas, fechamentos_com_ia,
+  correcoes_do_verificador, tokens_entrada, tokens_saida, custo_estimado_usd}}, emails_sistema: {status: n}, versao, no_ar_ha_s, ia_configurada, clientes, lancamentos,
   fontes: {total, com_erro, agendadas}, ingestoes_24h: {sucesso, erro}, fechamentos: {revisados, rascunhos},
   avisos_pendentes, sessoes_ativas, agregado: {divergencias, ms} | null}`. Com `conferir=1`, compara o agregado
   mensal com a soma direta dos lançamentos (deve dar 0 divergências).
@@ -185,3 +188,58 @@ Tudo é calculado em SQL/Rust, de forma determinística; a IA só explica (ferra
   "calculado_em_ms": 4.4
 }
 ```
+
+## Contas: convite, senha, segundo fator e cadastro
+- `POST /api/cadastro` `{escritorio, nome, email, senha}` → `Sessao` (201). Só com `CADASTRO_ABERTO=1`; senão 403
+- `POST /api/usuarios` sem `senha` → cria o acesso e envia **convite** por e-mail (link válido por 72 h) ·
+  `POST /api/usuarios/:id/convite` (sócio) reenvia
+- `POST /api/senha/esqueci` `{email}` → **202 sempre** (não revela se o e-mail existe; até 3 pedidos/h; link de 60 min)
+- `GET /api/senha/token?token=` → `{finalidade: "redefinir"|"convite", email, nome}` ou **410** se vencido/usado
+- `POST /api/senha/redefinir` `{token, senha}` → derruba as sessões abertas do usuário
+- `POST /api/2fa/iniciar` → `{segredo, uri}` (otpauth, para QR) · `POST /api/2fa/ativar` `{codigo}` → 204 ·
+  `POST /api/2fa/desativar` `{senha, codigo}` → 204. TOTP (RFC 6238, 30 s, ±1 passo, sem reuso do mesmo código)
+- Com `EXIGIR_2FA_SOCIO=1`, o sócio sem segundo fator recebe **403** `{exige_segundo_fator: true}` em tudo,
+  menos `/api/2fa/*`, `/api/eu` e `/api/logout`
+
+## Fila de fechamentos
+- `GET /api/fechamentos/fila?competencia=` → `{competencia, itens: [{cliente_id, cliente, status: "sem_fechamento"|"rascunho"|"revisado",
+  gerado_por, gerado_em, revisado_por, numeros_sem_origem, alertas, alertas_altos, edicoes}]}` na ordem de trabalho (sem fechamento → rascunho com problema → rascunho → revisado)
+- `POST /api/fechamentos/lote` `{competencia}` → **202** `Lote` (gera todos em segundo plano, 3 por vez; pula revisados;
+  falhas viram alerta por e-mail ao sócio) · `GET /api/fechamentos/lotes` · `GET /api/fechamentos/lotes/:lote`
+- `GET|PUT /api/escritorio/configuracao` `{dia_fechamento_auto: 1..28 | null}` (PUT: sócio) — no dia, o agendador gera os
+  rascunhos do mês anterior sozinho
+- `PUT /api/clientes/:id/fechamentos/:competencia/explicacao` `Explicacao` → `Fechamento` (só rascunho; os números do
+  texto editado passam pela mesma conferência) · `GET .../edicoes` → histórico `[{id, usuario_nome, editado_em, explicacao_antes, explicacao_depois, verificacao}]`
+
+## Higiene dos dados (sempre com aceite)
+- `GET /api/clientes/:id/sugestoes/categorias` → `[{lancamento_id, descricao, valor, categoria_id, categoria, confianca, base, motivo}]` ·
+  `POST .../sugestoes/categorias/aceitar` `{itens: [{lancamento_id, categoria_id}]}` → `{aplicados}` (categoria aceita
+  vira manual: a próxima sincronização não a sobrescreve)
+- `GET /api/clientes/:id/sugestoes/conciliacao` → `[{movimento_id, data, valor, descricao, candidatos: [{lancamento_id, pontos, motivos}]}]`
+- `POST /api/clientes/:id/conciliacao` `{movimento_id, lancamento_id}` → 204 (409 se não compatível) ·
+  `DELETE /api/clientes/:id/conciliacao/:movimento` → 204 (o par desfeito não volta a ser ligado automaticamente)
+
+## Número com recibo, ponte, Simples e cenários
+- `GET /api/clientes/:id/recibo?competencia=&grupo=&limite=` → `{competencia, grupo, rotulo, formula, total, qtd, confere,
+  lancamentos: [{id, data_competencia, descricao, contraparte, categoria, valor, fonte, bruto_id}]}`. `grupo` = grupo da DRE,
+  `receita`, `despesa` ou `nao_classificado_receita|despesa`; `confere` = soma direta == número da DRE
+- `GET /api/clientes/:id/lancamentos/:lanc/origem` → `{lancamento, entidade, id_externo, payload, recebido_em, ingestao_id}`
+  (`payload` = o registro exatamente como veio da fonte)
+- `GET /api/clientes/:id/ponte?competencia=` → `{competencia, competencia_anterior, resultado_anterior, resultado_atual,
+  passos: [{grupo, rotulo, anterior, atual, efeito}], confere}`
+- `GET /api/clientes/:id/simples?competencia=&folha=` → `{rbt12, meses_base, faixa, anexo_configurado, anexo_aplicado,
+  aliquota_nominal, parcela_deduzir, aliquota_efetiva, receita_mes, das_estimado, fator_r, passos, avisos}`;
+  400 se o anexo não foi informado · `PUT /api/clientes/:id/tributacao` (escritório) `{anexo_simples: "I".."V"|null, fator_r}` → 204
+- `POST /api/clientes/:id/simulacao` `{competencia?, cenario: {receita_pct?, custos_acompanham_receita?, ajustes: [{grupo, pct?, valor?}]}}`
+  → `{linhas: [{grupo, rotulo, base, simulado, diferenca}], resultado_base, resultado_simulado, margem_base, margem_simulada,
+  ponto_equilibrio, das_base, das_simulado, premissas}`
+- Agente: ferramentas `estimar_das` e `simular_cenario` chamam as mesmas funções (a IA pede, o motor calcula)
+
+## Pedidos de pendência ao cliente
+- `GET /api/clientes/:id/pedidos/rascunho` (escritório) → `{assunto, corpo, itens: [{tipo: "movimento"|"lancamento", ref_id,
+  data, descricao, valor}], resolvidas_pelo_escritorio}` — só o que depende do cliente (itens com sugestão ficam fora)
+- `POST /api/clientes/:id/pedidos` `{assunto, corpo, itens}` → 201 `Pedido` (rascunho)
+- `POST .../pedidos/:p/enviar` → `Pedido` (um aviso por acesso de cliente ativo na caixa de saída; 409 se não há acesso) ·
+  `POST .../pedidos/:p/resolver` · `POST .../pedidos/:p/descartar` (só rascunho)
+- `GET /api/clientes/:id/pedidos` → lista (o cliente vê só enviados) · `POST .../pedidos/:p/resposta` `{resposta}` (cliente)
+- `Pedido = {id, status: "rascunho"|"enviado"|"respondido"|"resolvido"|"cancelado", assunto, corpo, itens, avisos, resposta, ...}`

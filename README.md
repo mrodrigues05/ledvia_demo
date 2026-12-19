@@ -34,6 +34,19 @@ testadas. A IA **explica e sugere**; ela não soma, não divide, não projeta.
 | IA que não se repete | O fechamento lembra o mês anterior: o que persiste aparece como **recorrente** em vez de repetido; a IA recebe essa memória. **Carteira** do escritório ordena os clientes pelos sinais que pedem atenção |
 | Escala e operação | **Agregado mensal** mantido por gatilhos (até 10× mais rápido em 1 milhão de lançamentos), endpoint de **operação**, **Dockerfile** e **backup** com o servidor no ar |
 
+### Pré-lançamento
+
+| Bloco | O que mudou |
+|---|---|
+| Centavos exatos | Todo valor é gravado arredondado ao centavo e toda soma de dinheiro é feita em **inteiros** (10 mil × R$ 0,10 = R$ 1.000,00 exatos) |
+| Contas | **Convite** por e-mail, **esqueci a senha**, **segundo fator** (aplicativo autenticador, obrigatório para sócio com `EXIGIR_2FA_SOCIO=1`) e **cadastro** de escritório (`CADASTRO_ABERTO=1`); e-mails por caixa de saída com webhook ou arquivo |
+| Fila de fechamentos | **Gerar todos** de uma vez, **dia automático** do mês, fila na ordem de trabalho, **edição do texto** com histórico e nova conferência dos números |
+| Higiene dos dados | **Sugestão de categoria** pelo histórico e **conciliação assistida** com pontuação explicada; nada muda sem aceite |
+| Número com recibo | Cada valor da DRE abre os lançamentos que o compõem e o **registro original** da fonte; **ponte do resultado** mês a mês, fechando ao centavo |
+| Impostos e cenários | **DAS do Simples** estimado (LC 155/2016, fator R) com a conta passo a passo e **simulação "e se"** com ponto de equilíbrio; o agente usa as mesmas funções |
+| Pedidos ao cliente | O motor separa o que só o cliente sabe responder, o escritório edita e **aprova**, o cliente **responde no portal** |
+| Operação | Alerta ao sócio quando uma fonte falha, **valor entregue** (aprovados sem edição, horas poupadas, custo da IA), **restauração de backup** ensaiada e **avaliação com a IA real** |
+
 ## Estrutura
 
 ```
@@ -103,7 +116,11 @@ docker run -p 8080:8080 -v ledvia-dados:/dados \
   -e CHAVE_CREDENCIAIS="$(openssl rand -base64 32)" -e ANTHROPIC_API_KEY=... ledvia
 # backup consistente com o servidor no ar (mantém as 14 últimas cópias):
 docker exec <container> ledvia-backup /dados/ledvia.db /dados/backups 14
+# restaurar (com o servidor PARADO; o banco atual fica guardado como .antes-<data>):
+docker run --rm -v ledvia-dados:/dados ledvia ledvia-restaurar /dados/backups/ledvia-<data>.db /dados/ledvia.db
 ```
+
+Ensaio de backup e restauração: `sh scripts/testar-backup.sh`.
 
 ### Variáveis de ambiente
 
@@ -116,12 +133,23 @@ docker exec <container> ledvia-backup /dados/ledvia.db /dados/backups 14
 | `ANTHROPIC_API_KEY` | — | Ou um perfil do `ant auth login` |
 | `CHAVE_CREDENCIAIS` | gerada em `.chave_credenciais` em dev | Chave (base64, 32 bytes) que cifra as credenciais dos ERPs. **Obrigatória em produção** |
 | `AGENDADOR` | ligado | `desligado` desativa a sincronização agendada |
+| `APP_URL` | `http://localhost:5173` | Endereço público, para os links dos e-mails |
+| `EMAIL_WEBHOOK_URL` / `EMAIL_WEBHOOK_TOKEN` | — | Envio de e-mail por webhook (`POST {para, assunto, texto}`), para ligar ao provedor escolhido |
+| `EMAIL_DIR` | — | Alternativa de desenvolvimento: grava cada e-mail como `.eml` |
+| `CADASTRO_ABERTO` | desligado | `1` permite que um escritório novo se cadastre sozinho |
+| `EXIGIR_2FA_SOCIO` | desligado (`1` na imagem Docker) | Sócio só usa o sistema com segundo fator ativo |
+| `MINUTOS_POUPADOS_POR_FECHAMENTO` | `120` | Premissa do "horas poupadas" na tela da carteira |
 
 ## Testes
 
 ```bash
 cargo test --workspace     # inclui as avaliações (números e repetição) e os testes de acesso
 cd frontend && npm test && npm run build
+sh scripts/testar-backup.sh
+
+# avaliação com a IA de verdade (custa tokens; grava avaliacao-<data>.json):
+ant auth login   # ou export ANTHROPIC_API_KEY=...
+cargo run -p backend --bin avaliar
 ```
 
 ## Desempenho (medido: binário release, SQLite, requisições em sequência)
@@ -142,12 +170,15 @@ está nesta tabela.
 
 - O mapeamento de campos de Omie, Conta Azul e Bling segue a documentação pública e precisa
   ser validado com contas reais.
-- SQLite e valores monetários em ponto flutuante arredondados a 2 casas. Em escala de
+- SQLite; os valores são gravados ao centavo e somados em inteiros. Em escala de
   vários escritórios: Postgres com `NUMERIC`.
-- Um segundo escritório ainda é criado pelo operador da plataforma (não há cadastro público).
-- Avisos por e-mail e WhatsApp ficam na caixa de saída: falta plugar um provedor
-  (implementar `dados::avisos::Enviador`) com as credenciais do escritório.
-- O agente e a explicação pela IA foram testados com o mock do SDK; a latência e a
-  qualidade com credencial real ainda não foram medidas.
+- E-mail sai por webhook ou arquivo: falta escolher o provedor (SES, Postmark, Resend...) e
+  apontar `EMAIL_WEBHOOK_URL`. WhatsApp: hoje é "copiar texto" e "abrir no WhatsApp"; envio
+  automático precisa da API do WhatsApp Business.
+- O agente e a explicação pela IA foram testados com o mock do SDK; a qualidade, a latência e
+  o custo com credencial real se medem com `cargo run -p backend --bin avaliar`, que ainda não
+  foi rodado.
+- O DAS é estimativa gerencial (sem sublimite de ICMS/ISS, segregação de receitas ou retenções).
+- Termos de uso, DPA e política de retenção em `docs/lgpd/` são **minutas** para revisão jurídica.
 - A imagem Docker não foi construída neste ambiente (sem Docker); o binário, o front-end e o
   script de backup foram testados separadamente.

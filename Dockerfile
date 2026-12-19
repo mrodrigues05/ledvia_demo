@@ -27,11 +27,13 @@ RUN apt-get update \
 COPY --from=backend /app/target/release/backend /usr/local/bin/ledvia
 COPY --from=frontend /app/frontend/dist /srv/frontend
 COPY scripts/backup.sh /usr/local/bin/ledvia-backup
+COPY scripts/restaurar.sh /usr/local/bin/ledvia-restaurar
 USER ledvia
 WORKDIR /dados
 ENV DATABASE_URL="sqlite:///dados/ledvia.db?mode=rwc" \
     FRONTEND_DIST=/srv/frontend \
     PORT=8080 \
+    EXIGIR_2FA_SOCIO=1 \
     RUST_LOG=info
 EXPOSE 8080
 VOLUME ["/dados"]

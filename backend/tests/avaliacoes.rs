@@ -191,6 +191,9 @@ async fn operacao_so_para_o_socio() {
     assert!(op["ingestoes_24h"]["sucesso"].as_i64().unwrap() >= 3);
     assert_eq!(op["agregado"]["divergencias"], 0, "o agregado mensal bate com os lançamentos");
     assert_eq!(op["sessoes_ativas"], 1);
+    assert_eq!(op["valor"]["fechamentos_revisados"], 0);
+    assert_eq!(op["valor"]["ia_30d"]["chamadas"], 0);
+    assert_eq!(op["valor"]["ia_30d"]["custo_estimado_usd"], 0.0);
 
     req(
         &app,

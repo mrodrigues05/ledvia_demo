@@ -12,6 +12,46 @@ pub mod verificador;
 use anthropic::types::beta::messages::{BetaContentBlock, BetaMessage};
 
 pub const MODELO_PADRAO: &str = "claude-opus-5-5";
+
+/// Preço de lista por milhão de tokens (US$): entrada, saída, leitura de cache, gravação de cache.
+/// Só para estimar custo na tela de operação; a fatura oficial é a do Console.
+pub fn preco_por_mtok(modelo: &str) -> Option<(f64, f64, f64, f64)> {
+    match modelo {
+        "claude-opus-5-5" => Some((4.0, 20.0, 0.20, 5.0)),
+        "claude-sonnet-5-5" => Some((2.0, 10.0, 0.10, 2.5)),
+        "claude-haiku-5-5" => Some((0.10, 0.50, 0.01, 0.125)),
+        _ => None,
+    }
+}
+
+/// Registra os tokens de uma chamada. `cliente_ref` identifica o escritório
+/// (na conversa do escritório todo, qualquer cliente visível serve).
+pub async fn registrar_uso(
+    pool: &sqlx::SqlitePool,
+    cliente: Option<i64>,
+    cliente_ref: Option<i64>,
+    origem: &str,
+    modelo: &str,
+    u: &anthropic::types::beta::messages::BetaUsage,
+) {
+    let r = sqlx::query(
+        "INSERT INTO uso_ia (escritorio_id, cliente_id, origem, modelo, tokens_entrada, tokens_saida, tokens_cache_lido, tokens_cache_gravado)
+         VALUES ((SELECT escritorio_id FROM clientes WHERE id = ?), ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(cliente_ref.or(cliente))
+    .bind(cliente)
+    .bind(origem)
+    .bind(modelo)
+    .bind(u.input_tokens)
+    .bind(u.output_tokens)
+    .bind(u.cache_read_input_tokens.unwrap_or(0))
+    .bind(u.cache_creation_input_tokens.unwrap_or(0))
+    .execute(pool)
+    .await;
+    if let Err(e) = r {
+        tracing::warn!("não foi possível registrar o uso da IA: {e}");
+    }
+}
 pub const BETA_FALLBACK: &str = "server-side-fallback-2026-07-01";
 
 /// O que uma conversa pode enxergar: um cliente (conversa de cliente) ou

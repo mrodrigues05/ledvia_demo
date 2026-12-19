@@ -371,7 +371,7 @@ svg text { font-family: "Jakarta", sans-serif; }
     <div class="cartao"><div class="rotulo">O código calcula</div>DRE, caixa, vencidos, orçado × realizado, projeção, sazonalidade, ponto de equilíbrio e os sinais da carteira são funções do motor. Mesma base, mesmo número, sempre.</div>
     <div class="cartao"><div class="rotulo">Conta nova vai para o motor</div>Se a IA precisa de uma soma, variação ou participação que não veio pronta, ela usa a ferramenta <code>calcular</code>: a conta roda na calculadora do motor, em Rust, e volta pronta.</div>
     <div class="cartao"><div class="rotulo">Tudo é conferido</div>Um verificador lê cada número do texto da IA (R$, %, “mil”, “milhões”) e procura a origem nos resultados do motor. No chat, número sem origem volta para a IA corrigir; no fechamento, se a segunda versão ainda falhar, o texto por regras assume.</div>
-    <div class="cartao"><div class="rotulo">Tudo é público</div>A tela <strong>Como calculamos</strong> lista as 27 fórmulas, com o arquivo e a função de cada uma. Um teste falha se a função citada deixar de existir.</div>
+    <div class="cartao"><div class="rotulo">Tudo é público</div>A tela <strong>Como calculamos</strong> lista as 36 fórmulas, com o arquivo e a função de cada uma. Um teste falha se a função citada deixar de existir.</div>
   </div>
   <h3>Não repetir o mesmo texto todo mês</h3>
   <ul>
@@ -379,7 +379,14 @@ svg text { font-family: "Jakarta", sans-serif; }
     <li><strong>Avaliação automática:</strong> a cada <code>cargo test</code>, 10 meses seguidos de 3 empresas: <strong>403 de 403 números conferidos</strong>, <strong>0 de 28 alertas repetidos</strong> e 14 pontos marcados como recorrentes.</li>
     <li><strong>Revisão humana:</strong> o fechamento nasce como rascunho. O contador revisa, e só então ele vira o número oficial do mês e chega ao cliente.</li>
   </ul>
-  <p class="nota">Falta medir com a IA real (precisa de credencial): a avaliação atual usa a explicação por regras e o simulador do SDK.</p>
+  <h3>Cada número tem recibo</h3>
+  <ul>
+    <li><strong>Clique no número:</strong> cada valor da DRE abre os lançamentos que o compõem, somados de novo direto da base e conferidos contra a DRE, e cada lançamento leva ao registro exatamente como veio do ERP, da planilha ou do extrato.</li>
+    <li><strong>Ponte do resultado:</strong> do resultado do mês anterior ao deste, grupo a grupo, fechando ao centavo.</li>
+    <li><strong>Impostos e cenários:</strong> o DAS do Simples (LC 155/2016, com fator R) e o “e se” (receita ±%, nova despesa) são funções do motor, com a conta passo a passo. O agente pede a simulação pelas ferramentas <code>estimar_das</code> e <code>simular_cenario</code>; não projeta de cabeça.</li>
+    <li><strong>Dinheiro em centavos:</strong> toda soma é feita em inteiros, então 10 mil lançamentos de R$ 0,10 dão exatamente R$ 1.000,00.</li>
+  </ul>
+  <p class="nota">Falta medir com a IA real (precisa de credencial): o binário <code>cargo run -p backend --bin avaliar</code> faz isso, mas ainda não foi rodado.</p>
 </section>
 
 <!-- 9 -->
@@ -399,14 +406,15 @@ svg text { font-family: "Jakarta", sans-serif; }
   <ul>
     <li><strong>Um binário só, num container.</strong> O <code>Dockerfile</code> compila o front-end e o back-end e entrega uma imagem com o servidor, a interface e o script de backup, rodando sem privilégios de administrador.</li>
     <li><strong>Backup com o servidor no ar:</strong> <code>ledvia-backup</code> usa a cópia online do SQLite, confere a integridade e guarda as últimas 14 cópias.</li>
-    <li><strong>Operação:</strong> <code>GET /api/operacao</code> mostra volumes, ingestões das últimas 24 h, fontes com erro, fechamentos a revisar, avisos na fila e sessões ativas.</li>
+    <li><strong>Restauração ensaiada:</strong> <code>ledvia-restaurar</code> guarda o banco atual antes de trocar; <code>scripts/testar-backup.sh</code> ensaia backup, rodízio e restauração.</li>
+    <li><strong>Operação:</strong> <code>GET /api/operacao</code> mostra volumes, ingestões, fontes com erro, fechamentos a revisar, e-mails na fila e o <strong>valor entregue</strong>: aprovados sem edição, horas poupadas (estimativa), chamadas e custo da IA e correções do verificador. Fonte que falha gera alerta por e-mail ao sócio.</li>
     <li><strong>Banco:</strong> SQLite hoje; Postgres quando houver muitos escritórios. O código usa sqlx e migrações versionadas, então a troca é contida.</li>
-    <li><strong>Configuração por variáveis:</strong> <code>DATABASE_URL</code>, <code>PORT</code>, <code>FRONTEND_DIST</code>, <code>MODELO_IA</code>, <code>ANTHROPIC_API_KEY</code>, <code>AGENDADOR</code> e <code>CHAVE_CREDENCIAIS</code> (obrigatória em produção, cifra as credenciais dos ERPs).</li>
+    <li><strong>Configuração por variáveis:</strong> <code>DATABASE_URL</code>, <code>PORT</code>, <code>FRONTEND_DIST</code>, <code>MODELO_IA</code>, <code>ANTHROPIC_API_KEY</code>, <code>AGENDADOR</code>, <code>CHAVE_CREDENCIAIS</code> (obrigatória em produção, cifra as credenciais dos ERPs), <code>APP_URL</code>, <code>EMAIL_WEBHOOK_URL</code>, <code>CADASTRO_ABERTO</code> e <code>EXIGIR_2FA_SOCIO</code>.</li>
   </ul>
   <h3>Qualidade verificada nesta etapa</h3>
   <table>
     <tr><th>Verificação</th><th>Resultado</th></tr>
-    <tr><td>Testes Rust (dados, back-end, HTTP, acesso, avaliações)</td><td>84 passando</td></tr>
+    <tr><td>Testes Rust (dados, back-end, HTTP, acesso, avaliações)</td><td>104 passando</td></tr>
     <tr><td>Testes do front-end</td><td>17 passando</td></tr>
     <tr><td>Clippy (análise estática Rust) e TypeScript estrito</td><td>sem avisos</td></tr>
     <tr><td>Navegação automatizada (sócio e cliente, todas as telas novas)</td><td>0 erros no console</td></tr>
@@ -431,17 +439,24 @@ svg text { font-family: "Jakarta", sans-serif; }
     <tr><td>v1 · Contábil ↔ FP&amp;A</td><td>Plano de contas editável, fechamento revisado como número oficial (alimenta o FP&amp;A e é o que o cliente vê), orçamento por planilha e sazonalidade.</td></tr>
     <tr><td>v1 · Portal e memória</td><td>Carteira do escritório, memória entre meses, avaliações automáticas e caixa de saída de avisos ao cliente.</td></tr>
     <tr><td>v1 · Escala</td><td>Agregado mensal por gatilhos (até 53× mais rápido que o original em 1 milhão), endpoint de operação, Dockerfile e backup.</td></tr>
+    <tr><td>Pré-lançamento · Base</td><td>Dinheiro em centavos exatos; convite, esqueci a senha, segundo fator e cadastro de escritório.</td></tr>
+    <tr><td>Pré-lançamento · Rotina</td><td>Fila de fechamentos (gerar todos, dia automático, edição do texto com histórico), sugestão de categoria e conciliação assistida, pedidos de pendência aprovados pelo escritório e respondidos no portal.</td></tr>
+    <tr><td>Pré-lançamento · Diferenciais</td><td>Número com recibo até o registro da fonte, ponte do resultado, DAS do Simples e simulação “e se”.</td></tr>
+    <tr><td>Pré-lançamento · Operação</td><td>Alerta de fonte com erro, valor entregue e custo da IA, restauração de backup ensaiada, avaliação com IA real e minutas de LGPD.</td></tr>
   </table>
 
+  <div style="break-inside:avoid">
   <h2 style="margin-top:10mm">Próximos passos</h2>
+  <p>O plano completo está em <code>docs/PLANO-LANCAMENTO.md</code>. O que depende de fora do código:</p>
   <ol>
-    <li><strong>Pilotos com escritórios:</strong> validar os conectores com contas reais de Omie, Conta Azul e Bling.</li>
-    <li><strong>IA real:</strong> rodar a avaliação com a credencial da IA e medir latência e custo por fechamento.</li>
-    <li><strong>Envio dos avisos:</strong> plugar um provedor de e-mail e o WhatsApp Business na caixa de saída.</li>
-    <li><strong>Cadastro de novos escritórios</strong> pela própria plataforma (hoje é feito pelo operador).</li>
-    <li><strong>Postgres</strong> com valores em <code>NUMERIC</code>, quando houver muitos escritórios.</li>
+    <li><strong>Contas reais de Omie, Conta Azul e Bling</strong> para validar os conectores com um escritório piloto.</li>
+    <li><strong>Credencial da IA</strong> para rodar <code>avaliar</code> e medir qualidade, latência e custo.</li>
+    <li><strong>Provedor de e-mail</strong> (e, se pedido, WhatsApp Business) ligado ao <code>EMAIL_WEBHOOK_URL</code>.</li>
+    <li><strong>Advogado</strong> para revisar as minutas de termos, DPA e retenção em <code>docs/lgpd/</code>.</li>
+    <li><strong>2 a 3 escritórios piloto</strong> e a hospedagem com HTTPS, backup diário e ensaio de restauração.</li>
     <li><strong>Marca:</strong> busca no INPI e registro de domínio.</li>
   </ol>
+  </div>
 </section>
 
 </body>
