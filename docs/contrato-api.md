@@ -97,6 +97,17 @@ Prioridade = 3 × críticos + 1 × atenção (regras em `dados/src/carteira.rs::
   ou alterada na planilha sai da base (`padronizados.removidos`; a camada bruta guarda o histórico). Sem IA configurada,
   as regras leem e classificam. Acesso de cliente: sempre a própria empresa. `empresas[].duplicidades` = pares
   suspeitos com outras fontes.
+- Memória da leitura (por escritório): a 1ª vez que uma ESTRUTURA de planilha chega, a leitura (mapeamento) e a
+  classificação das contas ficam guardadas; o mesmo relatório no mês seguinte é lido pelo motor direto, sem chamar a
+  IA (`leitura_por: "memoria"`). Só as contas novas vão à IA. Reclassificar uma conta no plano de contas
+  (`PUT .../plano-contas/:categoria`) vale para os próximos envios do escritório (origem `contador`, prevalece sobre a IA).
+  - `GET /api/leituras` → `[{id, impressao, origem: "ia"|"regras"|"contador", exemplo, usos, criada_em, usada_em, mapeamento}]`
+  - `DELETE /api/leituras/:id` → 204 (o próximo envio dessa estrutura volta a ser lido pela IA)
+- Arquivo original: todo envio a `/api/importar` é guardado como chegou (`importacao.arquivo_id`; o mesmo conteúdo
+  uma vez só). Cada linha bruta aponta para o arquivo e para a leitura usada. Excluir o cliente (LGPD) apaga os
+  arquivos que só alimentavam ele.
+  - `GET /api/clientes/:id/arquivos` → `[{id, nome, tamanho, enviado_por, enviado_em}]`
+  - `POST /api/arquivos-enviados/:id/reler` → `Importacao` (relê com a leitura e a classificação atuais)
 - `GET /api/clientes/:id/duplicidades` → `{pares: [{tipo, a: Lado, b: Lado, sugerido_ignorar}], decisoes: [...],
   dias_de_tolerancia}` — mesmo tipo, mesmo valor ao centavo, datas a até 3 dias, fontes diferentes, sem decisão.
   `Lado = {id, fonte, fonte_tipo, data, descricao, categoria, contraparte, valor, status}`

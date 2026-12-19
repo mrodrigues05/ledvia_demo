@@ -19,6 +19,8 @@ use axum::{Extension, Json};
 use dados::fontes::Entrada;
 use dados::fontes::planilha_lida::Pacote;
 use dados::pipeline;
+use dados::memoria_leitura;
+use motor::classificar::{grupo_valido, tipo_do_grupo};
 use motor::planilha::{self, Classe, Leitura};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -31,7 +33,7 @@ use crate::ia::planilha::EmpresaSugerida;
 #[derive(Debug, Serialize)]
 pub struct Etapa {
     pub etapa: String,
-    /// "ia" | "regras" | "motor" | "aviso"
+    /// "ia" | "regras" | "memoria" | "motor" | "aviso"
     pub por: String,
     pub detalhe: String,
 }
@@ -51,6 +53,10 @@ pub struct EmpresaImportada {
 #[derive(Debug, Serialize)]
 pub struct Importacao {
     pub arquivo: String,
+    /// Arquivo original guardado (para reler).
+    pub arquivo_id: i64,
+    /// Leitura usada (memória do escritório).
+    pub leitura_id: Option<i64>,
     pub leitura_por: String,
     pub classificacao_por: String,
     pub etapas: Vec<Etapa>,
@@ -73,12 +79,24 @@ fn aplicar(arq: &planilha::Arquivo, m: &planilha::Mapeamento) -> Result<Leitura,
     Ok(l)
 }
 
+/// Mapeamento lembrado, com a empresa do arquivo inteiro vinda do título ou
+/// do nome DESTE arquivo (não do arquivo que originou a leitura).
+fn mapeamento_lembrado(v: &Value, regras: &planilha::Mapeamento) -> Option<planilha::Mapeamento> {
+    let mut m: planilha::Mapeamento = serde_json::from_value(v.clone()).ok()?;
+    if m.empresa.is_some() {
+        m.empresa = regras.empresa.clone();
+    }
+    Some(m)
+}
+
 pub struct Pedido {
     pub nome: String,
     pub bytes: Vec<u8>,
     /// Cliente de destino (só quando a planilha é de uma empresa).
     pub cliente_id: Option<i64>,
     pub gerar_fechamento: bool,
+    /// Quem enviou (e-mail), para o histórico do arquivo.
+    pub por: Option<String>,
 }
 
 /// O fluxo completo (também usado pelos testes, com `ia = None`).
@@ -98,40 +116,69 @@ pub async fn importar(e: &AppEstado, escritorio_id: i64, p: Pedido) -> Result<Im
     let impressao = planilha::impressao(&arq);
     let regras = planilha::sugerir(&arq);
 
-    // 2-3. mapeamento: IA corrige a proposta; o motor aplica a todas as linhas
+    // guarda o arquivo original (rastrear e reler depois)
+    let arquivo_id = memoria_leitura::guardar_arquivo(&e.pool, escritorio_id, &p.nome, &p.bytes, &impressao, p.por.as_deref()).await?;
+
+    // 2-3. mapeamento: memória do escritório > IA > regras; o motor aplica a todas as linhas
     let mut empresas_ia: Vec<EmpresaSugerida> = Vec::new();
     let mut leitura_por = "regras";
-    let (mapeamento, leitura) = match &e.ia {
-        Some(ia) => {
-            let amostra = planilha::amostra(&arq, 45);
-            match ia::planilha::mapear(uso, ia, &p.nome, &amostra, &regras).await {
-                Ok(prop) => match aplicar(&arq, &prop.mapeamento) {
-                    Ok(l) => {
-                        leitura_por = "ia";
-                        empresas_ia = prop.empresas;
-                        observacoes = prop.observacoes;
-                        etapa(&mut etapas, "entender a estrutura", "ia", format!("{} tabela(s) mapeada(s)", prop.mapeamento.tabelas.len()));
-                        (prop.mapeamento, l)
-                    }
+    let memoria = memoria_leitura::buscar_leitura(&e.pool, escritorio_id, &impressao).await?;
+    // leitura feita só por regras não impede de pedir à IA, se ela estiver disponível
+    let lembrada = memoria.filter(|m| m.origem != "regras" || e.ia.is_none());
+    let mut leitura_id = None;
+    let (mapeamento, leitura) = if let Some(m) = &lembrada
+        && let Some(map) = mapeamento_lembrado(&m.mapeamento, &regras)
+        && let Ok(l) = aplicar(&arq, &map)
+    {
+        leitura_por = "memoria";
+        leitura_id = Some(m.id);
+        empresas_ia = serde_json::from_value(m.empresas.clone()).unwrap_or_default();
+        memoria_leitura::marcar_uso(&e.pool, m.id).await?;
+        etapa(
+            &mut etapas,
+            "entender a estrutura",
+            "memoria",
+            format!("estrutura já conhecida (lida antes em \"{}\", {}); o motor aplicou a mesma leitura, sem chamar a IA", m.exemplo.clone().unwrap_or_default(), if m.origem == "ia" { "pela IA" } else { &m.origem }),
+        );
+        (map, l)
+    } else {
+        match &e.ia {
+            Some(ia) => {
+                let amostra = planilha::amostra(&arq, 45);
+                match ia::planilha::mapear(uso, ia, &p.nome, &amostra, &regras).await {
+                    Ok(prop) => match aplicar(&arq, &prop.mapeamento) {
+                        Ok(l) => {
+                            leitura_por = "ia";
+                            empresas_ia = prop.empresas;
+                            observacoes = prop.observacoes;
+                            etapa(&mut etapas, "entender a estrutura", "ia", format!("{} tabela(s) mapeada(s)", prop.mapeamento.tabelas.len()));
+                            (prop.mapeamento, l)
+                        }
+                        Err(err) => {
+                            etapa(&mut etapas, "entender a estrutura", "aviso", format!("o mapeamento da IA não funcionou ({err}); usei as regras"));
+                            let l = aplicar(&arq, &regras).map_err(|e| ErroApi::requisicao(format!("não consegui ler a planilha: {e}")))?;
+                            (regras, l)
+                        }
+                    },
                     Err(err) => {
-                        etapa(&mut etapas, "entender a estrutura", "aviso", format!("o mapeamento da IA não funcionou ({err}); usei as regras"));
+                        etapa(&mut etapas, "entender a estrutura", "aviso", format!("{err}; usei as regras"));
                         let l = aplicar(&arq, &regras).map_err(|e| ErroApi::requisicao(format!("não consegui ler a planilha: {e}")))?;
                         (regras, l)
                     }
-                },
-                Err(err) => {
-                    etapa(&mut etapas, "entender a estrutura", "aviso", format!("{err}; usei as regras"));
-                    let l = aplicar(&arq, &regras).map_err(|e| ErroApi::requisicao(format!("não consegui ler a planilha: {e}")))?;
-                    (regras, l)
                 }
             }
-        }
-        None => {
-            let l = aplicar(&arq, &regras).map_err(|e| ErroApi::requisicao(format!("não consegui ler a planilha: {e}")))?;
-            etapa(&mut etapas, "entender a estrutura", "regras", "IA não configurada no servidor; leitura por palavras-chave");
-            (regras, l)
+            None => {
+                let l = aplicar(&arq, &regras).map_err(|e| ErroApi::requisicao(format!("não consegui ler a planilha: {e}")))?;
+                etapa(&mut etapas, "entender a estrutura", "regras", "IA não configurada no servidor; leitura por palavras-chave");
+                (regras, l)
+            }
         }
     };
+    if leitura_por != "memoria" {
+        let empresas_json = serde_json::to_value(&empresas_ia).unwrap_or_default();
+        let mapa_json = serde_json::to_value(&mapeamento).unwrap_or_default();
+        leitura_id = Some(memoria_leitura::lembrar_leitura(&e.pool, escritorio_id, &impressao, &mapa_json, &empresas_json, leitura_por, &p.nome).await?);
+    }
     etapa(
         &mut etapas,
         "aplicar a todas as linhas",
@@ -139,33 +186,73 @@ pub async fn importar(e: &AppEstado, escritorio_id: i64, p: Pedido) -> Result<Im
         format!("{} lançamento(s) de {} linha(s) percorrida(s); {} descartada(s) com motivo", leitura.linhas.len(), leitura.percorridas, leitura.descartes.len()),
     );
 
-    // 4. classificação das contas
-    let mut classes: HashMap<String, Classe> = HashMap::new();
-    let mut classificacao_por = "regras";
-    if let Some(ia) = &e.ia {
+    // 4. classificação das contas: memória (correções do contador primeiro) > IA > regras
+    let chaves: Vec<String> = leitura.chaves.iter().map(|c| c.chave.clone()).collect();
+    let mut classes: HashMap<String, Classe> = memoria_leitura::classes(&e.pool, escritorio_id, &chaves)
+        .await?
+        .into_iter()
+        .filter(|(_, c)| grupo_valido(&c.grupo) && (c.tipo == "receita" || c.tipo == "despesa"))
+        .map(|(k, c)| (k, Classe { categoria: c.categoria, grupo: c.grupo, tipo: c.tipo }))
+        .collect();
+    let da_memoria = classes.len();
+    let faltam: Vec<planilha::Chave> = leitura.chaves.iter().filter(|c| !classes.contains_key(&c.chave)).cloned().collect();
+    let mut pela_ia = 0;
+    let mut classificacao_por = if da_memoria > 0 { "memoria" } else { "regras" };
+    if !faltam.is_empty()
+        && let Some(ia) = &e.ia
+    {
         let atividade = empresas_ia.iter().filter_map(|x| x.atividade.clone()).collect::<Vec<_>>().join(", ");
-        match ia::planilha::classificar_contas(uso, ia, &atividade, &leitura.chaves).await {
+        match ia::planilha::classificar_contas(uso, ia, &atividade, &faltam).await {
             Ok(c) => {
-                let conflitos = leitura
-                    .chaves
+                let conflitos = faltam
                     .iter()
                     .filter(|k| matches!(k.tipo.as_deref(), Some(t @ ("receita" | "despesa")) if c.get(&k.chave).is_some_and(|x| x.tipo != t)))
                     .count();
-                classificacao_por = "ia";
-                etapa(&mut etapas, "classificar as contas", "ia", format!("{} de {} conta(s) classificada(s)", c.len(), leitura.chaves.len()));
                 if conflitos > 0 {
                     etapa(&mut etapas, "classificar as contas", "aviso", format!("{conflitos} conta(s) com tipo da planilha diferente do grupo; vale o tipo da planilha, confira no plano de contas"));
                 }
-                classes = c;
+                let novas: Vec<(String, Option<String>, String, String)> = c.iter().map(|(k, x)| (k.clone(), x.categoria.clone(), x.grupo.clone(), x.tipo.clone())).collect();
+                memoria_leitura::lembrar_classes(&e.pool, escritorio_id, &novas).await?;
+                pela_ia = c.len();
+                classificacao_por = "ia";
+                classes.extend(c);
             }
             Err(err) => etapa(&mut etapas, "classificar as contas", "aviso", format!("{err}; usei as regras")),
         }
-    } else {
-        etapa(&mut etapas, "classificar as contas", "regras", format!("{} conta(s) pelas palavras-chave", leitura.chaves.len()));
     }
+    let pelas_regras = leitura.chaves.len() - classes.len();
+    let mut partes = Vec::new();
+    if da_memoria > 0 {
+        partes.push(format!("{da_memoria} já conhecida(s)"));
+    }
+    if pela_ia > 0 {
+        partes.push(format!("{pela_ia} pela IA"));
+    }
+    if pelas_regras > 0 {
+        partes.push(format!("{pelas_regras} pelas palavras-chave"));
+    }
+    etapa(&mut etapas, "classificar as contas", classificacao_por, format!("{} conta(s): {}", leitura.chaves.len(), partes.join(", ")));
 
     // 5. um livro por empresa, conferido ao centavo
-    let montagens = planilha::montar(&leitura, &classes, 1);
+    let mut montagens = planilha::montar(&leitura, &classes, 1);
+    // correções do contador no plano de contas valem para os próximos envios
+    let do_contador = memoria_leitura::grupos_do_contador(&e.pool, escritorio_id).await?;
+    let mut corrigidas = 0;
+    for m in montagens.iter_mut() {
+        let tipos: HashMap<String, String> = m.livro.lancamentos.iter().filter_map(|l| l.categoria.clone().map(|c| (c, l.tipo.clone()))).collect();
+        for (cat, grupo) in m.livro.grupos.iter_mut() {
+            if let Some(g) = do_contador.get(&dados::util::normalizar_texto(cat))
+                && g != grupo
+                && tipo_do_grupo(g).is_none_or(|t| tipos.get(cat).is_some_and(|x| x == t))
+            {
+                *grupo = g.clone();
+                corrigidas += 1;
+            }
+        }
+    }
+    if corrigidas > 0 {
+        etapa(&mut etapas, "classificar as contas", "memoria", format!("{corrigidas} conta(s) seguem a correção que o contador já fez no plano de contas"));
+    }
     let todas_conferem = montagens.iter().all(|m| m.conferencia["confere"] == json!(true));
     etapa(&mut etapas, "conferir", "motor", if todas_conferem { "soma lida = soma gravada, ao centavo, em todas as empresas".to_string() } else { "ATENÇÃO: alguma soma não conferiu".to_string() });
 
@@ -181,7 +268,11 @@ pub async fn importar(e: &AppEstado, escritorio_id: i64, p: Pedido) -> Result<Im
         if let Some(anexo) = sugestao.and_then(|s| s.anexo_simples.as_deref()).filter(|_| novo) {
             let _ = dados::simples::configurar(&e.pool, cliente_id, Some(anexo), false).await;
         }
-        let pacote = Pacote { arquivo: p.nome.clone(), lancamentos: m.livro.lancamentos.clone(), grupos: m.livro.grupos.clone().into_iter().collect(), arquivo_id: None, leitura: None };
+        let pacote = Pacote { arquivo: p.nome.clone(), lancamentos: m.livro.lancamentos.clone(), grupos: m.livro.grupos.clone().into_iter().collect(),
+            arquivo_id: Some(arquivo_id),
+            leitura: Some(json!({"impressao": impressao, "leitura_id": leitura_id})),
+        };
+        memoria_leitura::vincular_arquivo(&e.pool, arquivo_id, cliente_id).await?;
         let bytes = serde_json::to_vec(&pacote).map_err(|err| ErroApi::interno(err.to_string()))?;
         let fonte = pipeline::fonte_por_estrutura(&e.pool, &e.cofre, cliente_id, "planilha_lida", &format!("Planilha: {}", p.nome), &impressao).await?;
         let ingestao = pipeline::ingerir(&e.pool, &e.cofre, fonte.id, Entrada::Arquivo { nome: p.nome.clone(), bytes }).await?;
@@ -202,6 +293,8 @@ pub async fn importar(e: &AppEstado, escritorio_id: i64, p: Pedido) -> Result<Im
     etapa(&mut etapas, "gravar", "motor", format!("{} empresa(s) gravada(s) na base (camada bruta → padronizada)", empresas.len()));
     Ok(Importacao {
         arquivo: p.nome,
+        arquivo_id,
+        leitura_id,
         leitura_por: leitura_por.into(),
         classificacao_por: classificacao_por.into(),
         etapas,
@@ -249,5 +342,30 @@ pub async fn rota(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, 
     }
     // acesso de cliente: sempre a própria empresa
     let cliente_id = u.cliente_id.or(cliente_id);
-    Ok(Json(importar(&e, u.escritorio_id, Pedido { nome, bytes, cliente_id, gerar_fechamento }).await?))
+    Ok(Json(importar(&e, u.escritorio_id, Pedido { nome, bytes, cliente_id, gerar_fechamento, por: Some(u.email.clone()) }).await?))
+}
+
+/// Leituras lembradas pelo escritório (uma por estrutura de arquivo).
+pub async fn listar_leituras(State(e): State<AppEstado>, Extension(u): Extension<Usuario>) -> Result<Json<Vec<memoria_leitura::LeituraMemorizada>>, ErroApi> {
+    Ok(Json(memoria_leitura::listar_leituras(&e.pool, u.escritorio_id).await?))
+}
+
+/// Esquece uma leitura: o próximo envio dessa estrutura volta a ser lido pela IA.
+pub async fn esquecer_leitura(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, axum::extract::Path(id): axum::extract::Path<i64>) -> Result<axum::http::StatusCode, ErroApi> {
+    if memoria_leitura::esquecer_leitura(&e.pool, u.escritorio_id, id).await? {
+        Ok(axum::http::StatusCode::NO_CONTENT)
+    } else {
+        Err(ErroApi::nao_encontrado("leitura não encontrada"))
+    }
+}
+
+/// Arquivos originais que alimentam o cliente.
+pub async fn arquivos_do_cliente(State(e): State<AppEstado>, axum::extract::Path(id): axum::extract::Path<i64>) -> Result<Json<Vec<memoria_leitura::ArquivoEnviado>>, ErroApi> {
+    Ok(Json(memoria_leitura::arquivos_do_cliente(&e.pool, id).await?))
+}
+
+/// Relê um arquivo guardado com a leitura atual (depois de esquecer ou corrigir).
+pub async fn reler(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, axum::extract::Path(id): axum::extract::Path<i64>) -> Result<Json<Importacao>, ErroApi> {
+    let (nome, bytes) = memoria_leitura::obter_arquivo(&e.pool, u.escritorio_id, id).await?.ok_or_else(|| ErroApi::nao_encontrado("arquivo não encontrado"))?;
+    Ok(Json(importar(&e, u.escritorio_id, Pedido { nome, bytes, cliente_id: None, gerar_fechamento: true, por: Some(u.email.clone()) }).await?))
 }

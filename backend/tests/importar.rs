@@ -258,3 +258,85 @@ async fn duplicidade_entre_fontes_o_contador_decide() {
     assert_eq!(get(&app, &format!("/api/clientes/{id}/duplicidades")).await["pares"].as_array().unwrap().len(), 0);
     assert_eq!(get(&app, &format!("/api/clientes/{id}/resumo?competencia=2026-11")).await["despesa"].as_f64().unwrap(), antes);
 }
+
+fn explicacao_ia() -> String {
+    json!({"resumo_executivo": "Mês com vendas no cartão e no PIX.", "destaques": [], "alertas": [],
+           "perguntas_para_o_cliente": [], "pendencias": []}).to_string()
+}
+
+#[tokio::test]
+async fn mesma_estrutura_no_mes_seguinte_nao_chama_a_ia_e_arquivo_fica_guardado() {
+    let arq = motor::planilha::ler(ARQUIVO, &csv()).unwrap();
+    let regras = motor::planilha::sugerir(&arq);
+    let leitura = motor::planilha::aplicar(&arq, &regras).unwrap();
+    let itens: Vec<Value> = (0..leitura.chaves.len()).map(|n| json!({"n": n, "categoria": format!("Conta {n}"), "grupo": "despesas_operacionais", "tipo": "despesa"})).collect();
+    let api = MockHttpClient::new();
+    api.push_message(BetaMessage::mock(json!({"mapeamento": regras, "empresas": [{"nome": "Padaria Pão LTDA", "atividade": "padaria"}], "observacoes": []}).to_string()));
+    api.push_message(BetaMessage::mock(json!({"itens": itens}).to_string()));
+    api.push_message(BetaMessage::mock(explicacao_ia()));
+    api.push_message(BetaMessage::mock(explicacao_ia()));
+    let ia = Ia { cliente: api.client(), modelo: "claude-opus-5-5".into() };
+    let (app, _d) = app(Some(ia)).await;
+
+    let (s, r) = enviar(&app, &csv()).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert_eq!(r["leitura_por"], "ia");
+    assert_eq!(api.requests().len(), 3);
+
+    // dezembro: outro arquivo, outros valores, mesma estrutura
+    let dez = "Extrato conta corrente - Padaria Pão LTDA\n\nData;Histórico;Valor (R$)\n03/12/2026;VENDAS CARTAO DEBITO;2.000,00\n05/12/2026;PAG ALUGUEL DEZEMBRO;-3.500,00\n";
+    let (s, r2) = enviar_para(&app, "/api/importar", "extrato dezembro.csv", dez.as_bytes()).await;
+    assert_eq!(s, StatusCode::OK, "{r2}");
+    assert_eq!(r2["leitura_por"], "memoria", "{r2}");
+    assert_eq!(r2["classificacao_por"], "memoria");
+    assert_eq!(r2["leitura_id"], r["leitura_id"]);
+    // só a explicação do fechamento foi à IA: nada de mapear nem classificar de novo
+    assert_eq!(api.requests().len(), 4);
+    assert_eq!(api.requests()[3].json()["output_config"]["format"]["type"], "json_schema");
+    assert!(r2["etapas"].as_array().unwrap().iter().any(|e| e["por"] == "memoria"));
+
+    let id = r["empresas"][0]["cliente_id"].as_i64().unwrap();
+    let arquivos = get(&app, &format!("/api/clientes/{id}/arquivos")).await;
+    assert_eq!(arquivos.as_array().unwrap().len(), 2, "{arquivos}");
+    let leituras = get(&app, "/api/leituras").await;
+    assert_eq!(leituras.as_array().unwrap().len(), 1);
+    assert_eq!(leituras[0]["usos"], 1);
+}
+
+#[tokio::test]
+async fn correcao_do_contador_vale_para_o_proximo_envio_e_arquivo_pode_ser_relido() {
+    let (app, _d) = app(None).await;
+    let (_, r) = enviar(&app, &csv()).await;
+    let id = r["empresas"][0]["cliente_id"].as_i64().unwrap();
+    let plano = get(&app, &format!("/api/clientes/{id}/plano-contas")).await;
+    let aluguel = plano["contas"].as_array().unwrap().iter().find(|c| c["nome"].as_str().unwrap().to_lowercase().contains("aluguel")).unwrap().clone();
+    assert_ne!(aluguel["grupo"], "custos");
+    assert_eq!(json(&app, "PUT", &format!("/api/clientes/{id}/plano-contas/{}", aluguel["id"]), json!({"grupo": "custos"})).await, StatusCode::OK);
+
+    // outra empresa do escritório manda o mesmo tipo de extrato
+    let outra = "Extrato conta corrente - Confeitaria Doce LTDA\n\nData;Histórico;Valor (R$)\n03/11/2026;VENDAS PIX;900,00\n05/11/2026;PAG ALUGUEL NOVEMBRO;-1.200,00\n";
+    let (s, r2) = enviar_para(&app, "/api/importar", "doce.csv", outra.as_bytes()).await;
+    assert_eq!(s, StatusCode::OK, "{r2}");
+    let id2 = r2["empresas"][0]["cliente_id"].as_i64().unwrap();
+    assert_ne!(id2, id);
+    let plano2 = get(&app, &format!("/api/clientes/{id2}/plano-contas")).await;
+    assert_eq!(grupo_de(&plano2, "aluguel"), "custos", "{r2}");
+
+    // reler o arquivo guardado dá o mesmo resultado, sem duplicar
+    let arquivo = get(&app, &format!("/api/clientes/{id}/arquivos")).await[0]["id"].as_i64().unwrap();
+    let req = Request::builder().method("POST").uri(format!("/api/arquivos-enviados/{arquivo}/reler")).body(Body::empty()).unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let rr: Value = serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(rr["empresas"][0]["cliente_id"], id);
+    // as 2 linhas de aluguel ganham nova versão bruta (o grupo mudou pela correção); nada duplica
+    assert_eq!(rr["empresas"][0]["ingestao"]["brutos_novos"], 2, "{rr}");
+    assert!(rr["empresas"][0]["ingestao"]["padronizados"]["removidos"].is_null());
+    let nov = get(&app, &format!("/api/clientes/{id}/resumo?competencia=2026-11")).await;
+    assert_eq!((nov["receita"].as_f64(), nov["despesa"].as_f64()), (Some(9480.1), Some(12169.9)));
+
+    // esquecer a leitura
+    let leitura = get(&app, "/api/leituras").await[0]["id"].as_i64().unwrap();
+    assert_eq!(json(&app, "DELETE", &format!("/api/leituras/{leitura}"), json!({})).await, StatusCode::NO_CONTENT);
+    assert_eq!(get(&app, "/api/leituras").await.as_array().unwrap().len(), 0);
+}

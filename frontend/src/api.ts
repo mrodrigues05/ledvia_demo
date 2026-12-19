@@ -139,6 +139,22 @@ export interface EmpresaImportada {
   fechamento: { competencia: string; gerado_por?: string; erro?: string } | null;
   duplicidades: number;
 }
+export interface LeituraMemorizada {
+  id: number;
+  impressao: string;
+  origem: "ia" | "regras" | "contador";
+  exemplo: string | null;
+  usos: number;
+  criada_em: string;
+  usada_em: string | null;
+}
+export interface ArquivoEnviado {
+  id: number;
+  nome: string;
+  tamanho: number;
+  enviado_por: string | null;
+  enviado_em: string;
+}
 export interface LadoDuplicidade {
   id: number;
   fonte: string;
@@ -157,8 +173,10 @@ export interface Duplicidades {
 }
 export interface Importacao {
   arquivo: string;
-  leitura_por: "ia" | "regras";
-  classificacao_por: "ia" | "regras";
+  arquivo_id: number;
+  leitura_id: number | null;
+  leitura_por: "ia" | "regras" | "memoria";
+  classificacao_por: "ia" | "regras" | "memoria";
   etapas: EtapaImportacao[];
   observacoes: string[];
   descartes: { local: string; motivo: string; conteudo: string }[];
@@ -680,6 +698,10 @@ export const api = {
     return req<Ingestao>(`/api/clientes/${id}/arquivos`, { method: "POST", body: fd });
   },
   ingestoes: (id: number) => req<Ingestao[]>(`/api/clientes/${id}/ingestoes`),
+  leituras: () => req<LeituraMemorizada[]>("/api/leituras"),
+  esquecerLeitura: (id: number) => req<void>(`/api/leituras/${id}`, { method: "DELETE" }),
+  arquivosDoCliente: (id: number) => req<ArquivoEnviado[]>(`/api/clientes/${id}/arquivos`),
+  reler: (arquivoId: number) => req<Importacao>(`/api/arquivos-enviados/${arquivoId}/reler`, { method: "POST" }),
   duplicidades: (id: number) => req<Duplicidades>(`/api/clientes/${id}/duplicidades`),
   ignorarDuplicado: (id: number, ignorar: number, manter: number) => req<void>(`/api/clientes/${id}/duplicidades`, json("POST", { ignorar, manter })),
   naoEDuplicado: (id: number, a: number, b: number) => req<void>(`/api/clientes/${id}/duplicidades`, json("POST", { manter_ambos: [a, b] })),

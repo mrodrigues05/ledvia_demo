@@ -20,6 +20,7 @@ pub mod formulas;
 pub mod higiene;
 pub mod lgpd;
 pub mod livro;
+pub mod memoria_leitura;
 pub mod fpa;
 pub mod fontes;
 pub mod metricas;

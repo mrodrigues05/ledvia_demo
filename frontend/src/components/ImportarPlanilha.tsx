@@ -17,6 +17,7 @@ function rotuloPor(por: string) {
   if (por === "ia") return "IA";
   if (por === "regras") return "regras";
   if (por === "aviso") return "aviso";
+  if (por === "memoria") return "memória do escritório";
   return "código (motor)";
 }
 
@@ -29,7 +30,7 @@ function Etapas({ etapas }: { etapas: EtapaImportacao[] }) {
           <div>
             <div className="imp-etapa-cab">
               <strong>{e.etapa}</strong>
-              <Badge tom={e.por === "ia" ? "ia" : e.por === "aviso" ? "atencao" : "neutro"} semIcone>
+              <Badge tom={e.por === "ia" ? "ia" : e.por === "aviso" ? "atencao" : e.por === "memoria" ? "info" : "neutro"} semIcone>
                 {rotuloPor(e.por)}
               </Badge>
             </div>

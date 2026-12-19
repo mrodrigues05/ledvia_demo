@@ -132,8 +132,11 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/fontes/{id}/reprocessar", post(reprocessar))
         .route("/api/fontes/{id}/agendamento", put(definir_agendamento))
         .route("/api/clientes/{id}/saude-fontes", get(saude_fontes))
-        .route("/api/clientes/{id}/arquivos", post(enviar_arquivo))
+        .route("/api/clientes/{id}/arquivos", get(crate::importar::arquivos_do_cliente).post(enviar_arquivo))
         .route("/api/importar", post(crate::importar::rota))
+        .route("/api/leituras", get(crate::importar::listar_leituras))
+        .route("/api/leituras/{id}", delete(crate::importar::esquecer_leitura))
+        .route("/api/arquivos-enviados/{id}/reler", post(crate::importar::reler))
         .route("/api/clientes/{id}/duplicidades", get(listar_duplicidades).post(decidir_duplicidade))
         .route("/api/clientes/{id}/duplicidades/{decisao}", delete(desfazer_duplicidade))
         .route("/api/clientes/{id}/ingestoes", get(listar_ingestoes))
@@ -983,7 +986,13 @@ async fn reclassificar(
     Json(p): Json<PedidoReclassificar>,
 ) -> Resultado<dados::plano_contas::ContaGerencial> {
     exigir_cliente(&e.pool, id).await?;
-    Ok(Json(dados::plano_contas::reclassificar(&e.pool, id, categoria, p.grupo.as_deref()).await?))
+    let conta = dados::plano_contas::reclassificar(&e.pool, id, categoria, p.grupo.as_deref()).await?;
+    // a correção do contador vale para os próximos envios de planilha do escritório
+    let escritorio: Option<i64> = sqlx::query_scalar("SELECT escritorio_id FROM clientes WHERE id = ?").bind(id).fetch_one(&e.pool).await?;
+    if let Some(esc) = escritorio {
+        dados::memoria_leitura::corrigir_grupo(&e.pool, esc, &conta.nome, &conta.tipo, p.grupo.as_deref()).await?;
+    }
+    Ok(Json(conta))
 }
 
 /// Orçamento por planilha (.csv, .xlsx ou .xls no campo `arquivo`).
