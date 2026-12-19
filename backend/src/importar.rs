@@ -867,29 +867,106 @@ async fn limpar_antigas(pool: &SqlitePool) {
     }
 }
 
-/// Execução em segundo plano, com no máximo `VAGAS` importações ao mesmo tempo
-/// por servidor. O estado fica na tabela `importacoes`: se o servidor reiniciar
-/// no meio, `retomar` recomeça a fase interrompida a partir do arquivo guardado
-/// (gravar de novo é seguro: o pipeline identifica cada linha pelo conteúdo).
+/// Fila das importações em segundo plano, guardada na tabela `importacoes`.
+///
+/// - No máximo `VAGAS` execuções ao mesmo tempo por servidor.
+/// - Ao entrar na fila, o servidor ARRENDA o registro por `ARRENDAMENTO_S`
+///   (troca atômica no banco) e renova enquanto espera a vaga e enquanto
+///   trabalha; se alguém já arrendou, desiste. Duas execuções nunca pegam a
+///   mesma importação.
+/// - `varrer` (ao iniciar e a cada `VARREDURA_S`) pega o que está em `lendo`
+///   ou `gravando` sem arrendamento válido: servidor que caiu, reinício.
+///   Recomeça a fase a partir do arquivo guardado; gravar de novo é seguro
+///   porque o pipeline identifica cada linha pelo conteúdo. Até `MAX_TENTATIVAS`.
 pub mod segundo_plano {
+    use std::sync::OnceLock;
+    use std::time::Duration;
+
     use super::*;
     use tokio::sync::Semaphore;
 
     const VAGAS: usize = 2;
     const MAX_TENTATIVAS: i64 = 3;
+    pub const ARRENDAMENTO_S: i64 = 60;
+    const RENOVACAO_S: u64 = 20;
+    const VARREDURA_S: u64 = 30;
     static FILA: Semaphore = Semaphore::const_new(VAGAS);
 
-    /// Roda `tarefa` numa vaga; se ela entrar em pânico, o registro vai para `erro` (não fica preso).
+    /// Identidade deste processo na fila.
+    pub fn trabalhador() -> &'static str {
+        static ID: OnceLock<String> = OnceLock::new();
+        ID.get_or_init(|| {
+            let maquina = std::env::var("HOSTNAME").unwrap_or_else(|_| "servidor".into());
+            format!("{maquina}-{}-{:x}", std::process::id(), { use rand_core::RngCore; rand_core::OsRng.next_u32() })
+        })
+    }
+
+    /// Arrenda o registro se ninguém (nem este processo) tem arrendamento válido. `true` = é nosso.
+    pub async fn arrendar(pool: &SqlitePool, id: i64) -> Result<bool, sqlx::Error> {
+        let n = sqlx::query(
+            "UPDATE importacoes SET trabalhador = ?, arrendada_ate = datetime('now', ?)
+             WHERE id = ? AND estado IN ('lendo', 'gravando') AND (arrendada_ate IS NULL OR arrendada_ate < datetime('now'))",
+        )
+        .bind(trabalhador())
+        .bind(format!("+{ARRENDAMENTO_S} seconds"))
+        .bind(id)
+        .execute(pool)
+        .await?
+        .rows_affected();
+        Ok(n == 1)
+    }
+
+    /// Renova o arrendamento que já é deste processo.
+    async fn renovar(pool: &SqlitePool, id: i64) {
+        let r = sqlx::query("UPDATE importacoes SET arrendada_ate = datetime('now', ?) WHERE id = ? AND trabalhador = ?")
+            .bind(format!("+{ARRENDAMENTO_S} seconds"))
+            .bind(id)
+            .bind(trabalhador())
+            .execute(pool)
+            .await;
+        if let Err(err) = r {
+            tracing::warn!("importação {id}: não foi possível renovar o arrendamento: {err}");
+        }
+    }
+
+    async fn soltar(pool: &SqlitePool, id: i64) {
+        let _ = sqlx::query("UPDATE importacoes SET trabalhador = NULL, arrendada_ate = NULL WHERE id = ? AND trabalhador = ?").bind(id).bind(trabalhador()).execute(pool).await;
+    }
+
+    /// Arrenda já ao entrar na fila (e renova enquanto espera a vaga e enquanto
+    /// executa), roda `tarefa` e solta no fim. Se a tarefa entrar em pânico, o
+    /// registro vai para `voltar_para` com erro (não fica preso).
     fn rodar<F>(pool: SqlitePool, id: i64, voltar_para: &'static str, tarefa: F)
     where
         F: std::future::Future<Output = ()> + Send + 'static,
     {
         tokio::spawn(async move {
-            let _vaga = FILA.acquire().await;
-            if let Err(err) = tokio::spawn(tarefa).await {
+            match arrendar(&pool, id).await {
+                Ok(true) => {}
+                Ok(false) => return, // outro servidor (ou outra varredura) já está nela
+                Err(err) => {
+                    tracing::warn!("importação {id}: não foi possível arrendar: {err}");
+                    return;
+                }
+            }
+            let p = pool.clone();
+            let renovacao = tokio::spawn(async move {
+                let mut t = tokio::time::interval(Duration::from_secs(RENOVACAO_S));
+                t.tick().await;
+                loop {
+                    t.tick().await;
+                    renovar(&p, id).await;
+                }
+            });
+            let vaga = FILA.acquire().await;
+            let r = tokio::spawn(tarefa).await;
+            drop(vaga);
+            renovacao.abort();
+            if let Err(err) = r {
                 tracing::error!("importação {id} falhou: {err}");
                 let _ = marcar(&pool, id, voltar_para, Some(("erro", "falha inesperada no servidor; tente de novo".into()))).await;
             }
+            soltar(&pool, id).await;
         });
     }
 
@@ -909,24 +986,42 @@ pub mod segundo_plano {
 
     type Interrompida = (i64, i64, Option<i64>, i64, Option<i64>, String, String, Option<String>, Option<String>, i64);
 
-    /// Recomeça as importações que o servidor deixou no meio (chamar ao iniciar).
-    pub async fn retomar(e: AppEstado) -> Result<usize, sqlx::Error> {
+    /// Retoma o que ficou sem dono (servidor caiu ou reiniciou). Devolve quantas foram retomadas.
+    /// `tolerancia_s`: só pega registros sem arrendamento parados há pelo menos esse tempo
+    /// (o servidor que recebeu o envio arrenda em instantes).
+    pub async fn varrer(e: AppEstado, tolerancia_s: i64) -> Result<usize, sqlx::Error> {
         limpar_antigas(&e.pool).await;
         let presas: Vec<Interrompida> = sqlx::query_as(
             "SELECT id, escritorio_id, cliente_id, restrito_cliente, arquivo_id, nome, estado, previa, decisao, tentativas
-             FROM importacoes WHERE estado IN ('lendo', 'gravando') ORDER BY id",
+             FROM importacoes WHERE estado IN ('lendo', 'gravando')
+               AND (arrendada_ate < datetime('now') OR (arrendada_ate IS NULL AND atualizada_em <= datetime('now', ?)))
+             ORDER BY id",
         )
+        .bind(format!("-{tolerancia_s} seconds"))
         .fetch_all(&e.pool)
         .await?;
-        let n = presas.len();
+        let mut n = 0;
         for (id, escritorio, cliente, restrito, arquivo_id, nome, estado, previa, decisao, tentativas) in presas {
-            sqlx::query("UPDATE importacoes SET tentativas = tentativas + 1 WHERE id = ?").bind(id).execute(&e.pool).await?;
+            // quem conta a tentativa é quem conseguiu marcar: duas varreduras não contam duas vezes
+            let marcou = sqlx::query(
+                "UPDATE importacoes SET tentativas = tentativas + 1, atualizada_em = datetime('now')
+                 WHERE id = ? AND tentativas = ? AND estado IN ('lendo', 'gravando')",
+            )
+            .bind(id)
+            .bind(tentativas)
+            .execute(&e.pool)
+            .await?
+            .rows_affected();
+            if marcou == 0 {
+                continue;
+            }
             if tentativas + 1 > MAX_TENTATIVAS {
                 let volta = if estado == "gravando" { "revisao" } else { "erro" };
                 marcar(&e.pool, id, volta, Some(("erro", "interrompida várias vezes; envie de novo ou confirme outra vez".into()))).await?;
                 continue;
             }
             tracing::info!("retomando a importação {id} ({estado})");
+            n += 1;
             match estado.as_str() {
                 "lendo" => match arquivo_id {
                     Some(a) => match memoria_leitura::obter_arquivo(&e.pool, escritorio, a).await? {
@@ -949,5 +1044,20 @@ pub mod segundo_plano {
             }
         }
         Ok(n)
+    }
+
+    /// Varre ao iniciar e depois a cada `VARREDURA_S` segundos.
+    pub fn iniciar(e: AppEstado) {
+        tokio::spawn(async move {
+            let mut t = tokio::time::interval(Duration::from_secs(VARREDURA_S));
+            loop {
+                t.tick().await;
+                match varrer(e.clone(), VARREDURA_S as i64).await {
+                    Ok(0) => {}
+                    Ok(n) => tracing::info!("{n} importação(ões) retomada(s) pela fila"),
+                    Err(err) => tracing::error!("varredura da fila de importações: {err}"),
+                }
+            }
+        });
     }
 }

@@ -469,30 +469,49 @@ async fn previa_com_empresa_ignorada_ou_renomeada() {
 }
 
 #[tokio::test]
-async fn importacao_interrompida_e_retomada_ao_reiniciar() {
+async fn importacao_interrompida_e_retomada_pela_fila() {
     let (app, estado, _d) = app_com_estado(None).await;
+    use backend::importar::segundo_plano::varrer;
 
-    // servidor caiu no meio da gravação: a decisão estava guardada
+    // servidor caiu no meio da gravação: a decisão estava guardada e o arrendamento venceu
     let p = previa(&app, ARQUIVO, &csv()).await;
     let id = p["id"].as_i64().unwrap();
-    sqlx::query("UPDATE importacoes SET estado = 'gravando', decisao = ? WHERE id = ?")
+    sqlx::query("UPDATE importacoes SET estado = 'gravando', decisao = ?, trabalhador = 'servidor-que-caiu', arrendada_ate = datetime('now', '-5 seconds') WHERE id = ?")
         .bind(json!({"empresas": [{"nome": "Padaria Pão LTDA", "novo_nome": "Padaria Retomada"}], "fechamento": false}).to_string())
         .bind(id)
         .execute(&estado.pool)
         .await
         .unwrap();
-    // e no meio de uma leitura
+    // outra leitura está com um servidor VIVO (arrendamento válido): ninguém mexe
     let p2 = previa(&app, "outra.csv", &csv()).await;
     let id2 = p2["id"].as_i64().unwrap();
-    sqlx::query("UPDATE importacoes SET estado = 'lendo', previa = NULL, etapas = '[]' WHERE id = ?").bind(id2).execute(&estado.pool).await.unwrap();
+    sqlx::query("UPDATE importacoes SET estado = 'lendo', previa = NULL, etapas = '[]', trabalhador = 'servidor-vivo', arrendada_ate = datetime('now', '+60 seconds') WHERE id = ?")
+        .bind(id2)
+        .execute(&estado.pool)
+        .await
+        .unwrap();
 
-    assert_eq!(backend::importar::segundo_plano::retomar(estado.clone()).await.unwrap(), 2);
+    assert_eq!(varrer(estado.clone(), 0).await.unwrap(), 1);
     let r = esperar(&app, id).await;
     assert_eq!(r["estado"], "concluida", "{r}");
     assert_eq!(get(&app, "/api/clientes").await[0]["nome"], "Padaria Retomada");
+    assert_eq!(get(&app, &format!("/api/importacoes/{id2}")).await["estado"], "lendo", "arrendada por outro servidor");
+    // terminou e soltou o arrendamento
+    let (dono,): (Option<String>,) = sqlx::query_as("SELECT trabalhador FROM importacoes WHERE id = ?").bind(id).fetch_one(&estado.pool).await.unwrap();
+    assert!(dono.is_none());
+
+    // o servidor vivo caiu: o arrendamento vence e a varredura retoma a leitura do arquivo guardado
+    sqlx::query("UPDATE importacoes SET arrendada_ate = datetime('now', '-1 seconds') WHERE id = ?").bind(id2).execute(&estado.pool).await.unwrap();
+    assert_eq!(varrer(estado.clone(), 0).await.unwrap(), 1);
     let r2 = esperar(&app, id2).await;
     assert_eq!(r2["estado"], "revisao", "{r2}");
     assert_eq!(r2["previa"]["empresas"][0]["lancamentos"], 12);
+
+    // duas varreduras ao mesmo tempo (dois servidores) retomam uma vez só
+    sqlx::query("UPDATE importacoes SET estado = 'lendo', arrendada_ate = NULL, atualizada_em = datetime('now', '-1 minutes') WHERE id = ?").bind(id2).execute(&estado.pool).await.unwrap();
+    let (a, b) = tokio::join!(varrer(estado.clone(), 30), varrer(estado.clone(), 30));
+    assert_eq!(a.unwrap() + b.unwrap(), 1);
+    esperar(&app, id2).await;
 
     // a lista mostra as duas, a mais recente primeiro
     let lista = get(&app, "/api/importacoes").await;
@@ -500,8 +519,8 @@ async fn importacao_interrompida_e_retomada_ao_reiniciar() {
     assert_eq!(lista[1]["estado"], "concluida");
 
     // quem cai sempre no mesmo ponto não fica tentando para sempre
-    sqlx::query("UPDATE importacoes SET estado = 'lendo', tentativas = 3 WHERE id = ?").bind(id2).execute(&estado.pool).await.unwrap();
-    backend::importar::segundo_plano::retomar(estado.clone()).await.unwrap();
+    sqlx::query("UPDATE importacoes SET estado = 'lendo', tentativas = 3, arrendada_ate = NULL, atualizada_em = datetime('now', '-1 minutes') WHERE id = ?").bind(id2).execute(&estado.pool).await.unwrap();
+    varrer(estado.clone(), 0).await.unwrap();
     let r3 = get(&app, &format!("/api/importacoes/{id2}")).await;
     assert_eq!(r3["estado"], "erro");
     assert!(r3["erro"].as_str().unwrap().contains("interrompida"));

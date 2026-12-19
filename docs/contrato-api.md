@@ -100,8 +100,9 @@ Prioridade = 3 × críticos + 1 × atenção (regras em `dados/src/carteira.rs::
 - Prévia e confirmação (o que a tela usa): ler e gravar são duas fases; nada entra na base antes do "Gravar".
   Leitura e gravação rodam em SEGUNDO PLANO no servidor (até 2 importações ao mesmo tempo por servidor; as
   outras esperam a vez): as rotas devolvem 202 na hora e a tela acompanha por `GET /api/importacoes/:id`. O estado
-  fica no banco; se o servidor reiniciar no meio, a fase interrompida recomeça sozinha a partir do arquivo guardado
-  (até 3 tentativas; gravar de novo é seguro porque cada linha é identificada pelo conteúdo). Prévias paradas há
+  fica no banco. Cada execução arrenda o registro por 60 s e renova enquanto trabalha. Se o servidor cair, outro
+  servidor (ou o mesmo, ao voltar) retoma a fase a partir do arquivo guardado, numa varredura a cada 30 s (até 3
+  tentativas; gravar de novo é seguro porque cada linha é identificada pelo conteúdo). Prévias paradas há
   mais de 7 dias são descartadas e o conteúdo apagado.
   - `POST /api/importar/previa` multipart (`arquivo`; opcional `cliente_id`) → 202 `Registro` (estado `lendo`) =
     `{id, nome, estado: "lendo"|"revisao"|"gravando"|"concluida"|"erro"|"descartada", cliente_id, etapas, previa,

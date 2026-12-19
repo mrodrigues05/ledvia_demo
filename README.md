@@ -172,8 +172,9 @@ está nesta tabela.
 
 - O mapeamento de campos de Omie, Conta Azul e Bling segue a documentação pública e precisa
   ser validado com contas reais.
-- SQLite; os valores são gravados ao centavo e somados em inteiros. Em escala de
-  vários escritórios: Postgres com `NUMERIC`.
+- SQLite; os valores são gravados ao centavo e somados em inteiros. Com mais de um servidor
+  de aplicação, o banco precisa ir para o Postgres: gatilhos, inventário e plano em
+  `docs/POSTGRES.md`. A fila de importação já é segura com vários servidores.
 - E-mail sai por webhook ou arquivo: falta escolher o provedor (SES, Postmark, Resend...) e
   apontar `EMAIL_WEBHOOK_URL`. WhatsApp: hoje é "copiar texto" e "abrir no WhatsApp"; envio
   automático precisa da API do WhatsApp Business.
