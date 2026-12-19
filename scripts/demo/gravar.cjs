@@ -1,0 +1,150 @@
+// Grava as respostas do back-end real para a demonstração estática.
+//
+//   1. suba um back-end com banco vazio (AGENDADOR=desligado) servindo frontend/dist
+//   2. node scripts/demo/gravar.cjs http://localhost:8091 frontend/dist-demo/demo-dados.json
+//
+// Prepara o banco como um escritório usaria (demo, fechamentos de 6 meses,
+// revisões, uma edição de texto, pedido ao cliente respondido), varre as
+// rotas de leitura como sócia e como cliente final, grava os cenários "e se"
+// (um controle por vez) e, por fim, navega pelo app de verdade para pegar
+// qualquer chamada que a varredura não previu.
+const fs = require("fs");
+const { chromium } = require("playwright");
+
+const B = process.argv[2] ?? "http://localhost:8091";
+const SAIDA = process.argv[3] ?? "demo-dados.json";
+const MESES = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"];
+const ULTIMO = MESES[MESES.length - 1];
+
+async function chamar(token, metodo, caminho, corpo) {
+  const r = await fetch(B + caminho, {
+    method: metodo,
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: corpo === undefined ? undefined : JSON.stringify(corpo),
+  });
+  const texto = await r.text();
+  let b = null;
+  try { b = texto ? JSON.parse(texto) : null; } catch { b = texto; }
+  return { s: r.status, b };
+}
+
+(async () => {
+  // ---------- preparar ----------
+  let r = await fetch(B + "/api/configuracao-inicial", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ escritorio: "Contabilidade Horizonte", nome: "Sofia Martins", email: "sofia@horizonte.com.br", senha: "senha-da-sofia-1" }),
+  });
+  const socio = (await r.json()).token;
+  const demo = (await chamar(socio, "POST", "/api/demo")).b;
+  const clientes = demo.clientes;
+  const padaria = clientes.find((c) => c.regime_tributario === "simples_nacional") ?? clientes[0];
+  for (const c of clientes) {
+    for (const m of MESES) {
+      await chamar(socio, "POST", `/api/clientes/${c.id}/fechamentos`, { competencia: m });
+      if (m !== ULTIMO) await chamar(socio, "POST", `/api/clientes/${c.id}/fechamentos/${m}/revisao`, {});
+    }
+  }
+  // uma edição de texto (histórico) no rascunho do último mês
+  const fechs = (await chamar(socio, "GET", `/api/clientes/${padaria.id}/fechamentos`)).b;
+  const ult = fechs.find((f) => f.competencia === ULTIMO);
+  const ex = { ...ult.explicacao, resumo_executivo: ult.explicacao.resumo_executivo + "\n\nRevisado pela Sofia: o aumento de custos foi a compra antecipada de farinha para dezembro." };
+  await chamar(socio, "PUT", `/api/clientes/${padaria.id}/fechamentos/${ULTIMO}/explicacao`, ex);
+  await chamar(socio, "PUT", "/api/escritorio/configuracao", { dia_fechamento_auto: 5 });
+  await chamar(socio, "POST", "/api/usuarios", { nome: "Marcos Analista", email: "marcos@horizonte.com.br", senha: "senha-do-marcos-1", papel: "analista" });
+  await chamar(socio, "POST", "/api/usuarios", { nome: "Caio Pereira", email: "caio@paodourado.com.br", senha: "senha-do-caio-1", papel: "cliente", cliente_id: padaria.id });
+  r = await fetch(B + "/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "caio@paodourado.com.br", senha: "senha-do-caio-1" }) });
+  const cliente = (await r.json()).token;
+  // pedido de pendência: montado, enviado e respondido
+  const rasc = (await chamar(socio, "GET", `/api/clientes/${padaria.id}/pedidos/rascunho`)).b;
+  const ped = (await chamar(socio, "POST", `/api/clientes/${padaria.id}/pedidos`, rasc)).b;
+  await chamar(socio, "POST", `/api/clientes/${padaria.id}/pedidos/${ped.id}/enviar`);
+  await chamar(cliente, "POST", `/api/clientes/${padaria.id}/pedidos/${ped.id}/resposta`, {
+    resposta: "O PIX de R$ 1.250,00 do dia 21/11 foi um aporte meu (sócio). O boleto de R$ 2.290,00 é a manutenção do forno. As tarifas são do pacote do banco.",
+  });
+
+  // ---------- varrer ----------
+  const gravado = { socio: {}, cliente: {}, sim: {} };
+  async function gravar(papel, token, caminho) {
+    if (gravado[papel][caminho]) return gravado[papel][caminho];
+    const g = await chamar(token, "GET", caminho);
+    gravado[papel][caminho] = g;
+    return g;
+  }
+  async function varrer(papel, token, ids) {
+    for (const p of ["/api/saude", "/api/eu", "/api/clientes", "/api/carteira", "/api/operacao", "/api/formulas", "/api/fontes/catalogo",
+      "/api/usuarios", "/api/auditoria", "/api/escritorio/configuracao", "/api/fechamentos/fila", "/api/fechamentos/lotes"]) await gravar(papel, token, p);
+    for (const m of MESES) await gravar(papel, token, `/api/fechamentos/fila?competencia=${m}`);
+    for (const id of ids) {
+      const base = `/api/clientes/${id}`;
+      for (const p of ["/resumo", "/fpa", "/fontes", "/saude-fontes", "/ingestoes", "/fechamentos", "/plano-contas", "/avisos",
+        "/sugestoes/categorias", "/sugestoes/conciliacao", "/pedidos", "/pedidos/rascunho"]) await gravar(papel, token, base + p);
+      for (const m of MESES) {
+        for (const p of [`/resumo?competencia=${m}`, `/fpa?competencia=${m}`, `/ponte?competencia=${m}`, `/simples?competencia=${m}`,
+          `/fechamentos/${m}/edicoes`]) await gravar(papel, token, base + p);
+        const f = await gravar(papel, token, `${base}/fechamentos`);
+        const fm = Array.isArray(f.b) ? f.b.find((x) => x.competencia === m) : null;
+        const grupos = fm ? fm.metricas.dre.map((l) => l.grupo) : [];
+        for (const g of grupos) {
+          const rec = await gravar(papel, token, `${base}/recibo?competencia=${m}&grupo=${encodeURIComponent(g)}`);
+          if (rec.s === 200 && (m === ULTIMO || m === MESES[MESES.length - 2])) {
+            for (const l of rec.b.lancamentos.slice(0, 25)) await gravar(papel, token, `${base}/lancamentos/${l.id}/origem`);
+          }
+        }
+      }
+    }
+  }
+  await varrer("socio", socio, clientes.map((c) => c.id));
+  await varrer("cliente", cliente, [padaria.id]);
+
+  // cenários "e se": um controle por vez, de 5 em 5 pontos
+  const passos = [];
+  for (let v = -50; v <= 50; v += 5) passos.push(v);
+  for (const c of clientes) {
+    const k = (rp, ac, cu, de) => [c.id, ULTIMO, rp, ac, cu, de].join("|");
+    const sim = async (rp, ac, cu, de) => {
+      const ajustes = [...(cu ? [{ grupo: "custos", pct: cu / 100 }] : []), ...(de ? [{ grupo: "despesas_operacionais", pct: de / 100, valor: 0 }] : [])];
+      const g = await chamar(socio, "POST", `/api/clientes/${c.id}/simulacao`, { competencia: ULTIMO, cenario: { receita_pct: rp / 100, custos_acompanham_receita: ac, ajustes } });
+      if (g.s === 200) gravado.sim[k(rp, ac, cu, de)] = g.b;
+    };
+    for (const v of passos) {
+      await sim(v, true, 0, 0);
+      await sim(v, false, 0, 0);
+      if (v) { await sim(0, true, v, 0); await sim(0, false, v, 0); await sim(0, true, 0, v); await sim(0, false, 0, v); }
+    }
+  }
+
+  // ---------- navegar pelo app de verdade (pega chamadas não previstas) ----------
+  const navegador = await chromium.launch();
+  for (const [papel, token] of [["socio", socio], ["cliente", cliente]]) {
+    const pagina = await navegador.newPage({ viewport: { width: 1300, height: 900 } });
+    pagina.on("response", async (resp) => {
+      const u = new URL(resp.url());
+      const caminho = u.pathname + u.search;
+      if (!caminho.startsWith("/api/") || resp.request().method() !== "GET" || gravado[papel][caminho]) return;
+      try {
+        const texto = await resp.text();
+        gravado[papel][caminho] = { s: resp.status(), b: texto ? JSON.parse(texto) : null };
+        console.log("extra:", papel, caminho);
+      } catch { /* resposta sem corpo */ }
+    });
+    await pagina.goto(B);
+    await pagina.evaluate((t) => localStorage.setItem("ledvia:sessao", t), token);
+    const rotas = papel === "socio"
+      ? ["/carteira", "/", "/fila", "/fechamento", "/fpa", "/cenarios", "/fontes", "/plano-contas", "/pendencias", "/formulas", "/equipe", "/conta"]
+      : ["/", "/fechamento", "/fpa", "/cenarios", "/fontes", "/pendencias", "/formulas", "/conta"];
+    const ids = papel === "socio" ? clientes.map((c) => c.id) : [padaria.id];
+    for (const id of ids) {
+      await pagina.evaluate((i) => localStorage.setItem("contabil-ia:cliente", String(i)), id);
+      for (const rota of rotas) {
+        await pagina.goto(B + rota);
+        await pagina.waitForTimeout(700);
+      }
+    }
+    await pagina.close();
+  }
+  await navegador.close();
+
+  fs.writeFileSync(SAIDA, JSON.stringify(gravado));
+  const n = Object.keys(gravado.socio).length + Object.keys(gravado.cliente).length;
+  console.log(`gravado: ${SAIDA} (${n} respostas, ${Object.keys(gravado.sim).length} cenários, ${(fs.statSync(SAIDA).size / 1e6).toFixed(1)} MB)`);
+})();

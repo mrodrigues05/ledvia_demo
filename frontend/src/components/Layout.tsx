@@ -6,6 +6,8 @@ import { CaixaErro, Spinner } from "./ui";
 import { Assinatura } from "./Marca";
 import { useAcesso } from "./Acesso";
 
+const DEMO = import.meta.env.VITE_DEMO === "1";
+
 const NAV: { para: string; rotulo: string; icone: string; soSocio?: boolean; soEscritorio?: boolean }[] = [
   { para: "/carteira", rotulo: "Carteira", icone: "carteira", soEscritorio: true },
   { para: "/", rotulo: "Painel", icone: "painel" },
@@ -103,7 +105,7 @@ export function Layout() {
           {saude ? (
             <span className="status-servidor">
               <span className={`ponto ${saude.ia_configurada ? "ponto-ok" : "ponto-aviso"}`} aria-hidden="true" />
-              {saude.ia_configurada ? `IA ativa · ${saude.modelo}` : "IA não configurada"}
+              {saude.ia_configurada ? `IA ativa · ${saude.modelo}` : DEMO ? "Demonstração · textos em modo regras" : "IA não configurada"}
             </span>
           ) : erroSaude ? (
             <span className="status-servidor">
@@ -115,7 +117,7 @@ export function Layout() {
       </aside>
 
       <main className="principal">
-        {saude && !saude.ia_configurada && (
+        {saude && !saude.ia_configurada && !DEMO && (
           <div className="banner" role="status">
             <Icone nome="alerta" />
             <span>

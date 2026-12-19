@@ -89,6 +89,8 @@ export function dataHora(d: string | null | undefined): string {
 
 /** Competência do mês anterior ao de `hoje` ("AAAA-MM"). */
 export function competenciaAnterior(hoje = new Date()): string {
+  // a demonstração publicada tem dados gravados até este mês
+  if (import.meta.env.VITE_DEMO_COMPETENCIA) return import.meta.env.VITE_DEMO_COMPETENCIA as string;
   const d = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }

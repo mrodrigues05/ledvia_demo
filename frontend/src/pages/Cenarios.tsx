@@ -152,7 +152,7 @@ function Deslizante({ rotulo, valor, aoMudar, min = -50, max = 50 }: { rotulo: s
       <span>
         {rotulo} <strong>{valor > 0 ? "+" : ""}{valor}%</strong>
       </span>
-      <input type="range" min={min} max={max} step={1} value={valor} onChange={(e) => aoMudar(Number(e.target.value))} />
+      <input type="range" min={min} max={max} step={5} value={valor} onChange={(e) => aoMudar(Number(e.target.value))} />
     </label>
   );
 }

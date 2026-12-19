@@ -710,3 +710,12 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
 .pedido-resposta p { margin: 4px 0 0; white-space: pre-wrap; }
 .pedido-responder { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .pedido-responder .campo { width: 100%; }
+
+/* ---------- faixa da demonstração (build VITE_DEMO=1) ---------- */
+.barra-demo { position: fixed; z-index: 50; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; max-width: calc(100vw - 24px); padding: 8px 10px 8px 16px; border-radius: var(--raio-pilula); background: var(--tinta-900); color: #F3F2FA; font-size: 13px; box-shadow: var(--sombra-alta); }
+.barra-demo-papeis { display: flex; gap: 4px; background: rgba(255, 255, 255, 0.1); border-radius: var(--raio-pilula); padding: 3px; }
+.barra-demo-papeis button { border: 0; background: none; color: inherit; font: inherit; font-weight: 600; padding: 6px 12px; min-height: 32px; border-radius: var(--raio-pilula); cursor: pointer; }
+.barra-demo-papeis button.ativo { background: var(--ultramar-500); }
+.barra-demo-papeis button:focus-visible { outline: 2px solid var(--ultramar-300); outline-offset: 2px; }
+@media print { .barra-demo { display: none; } }
+body:has(.barra-demo) .principal { padding-bottom: 110px; }

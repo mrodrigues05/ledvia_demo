@@ -1,5 +1,7 @@
+import { useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, MemoryRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BarraDemo, DEMO, papelDemo } from "./demo/mock";
 import { ProvedorEstado } from "./estado";
 import { Layout } from "./components/Layout";
 import { Painel } from "./pages/Painel";
@@ -21,8 +23,17 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "./estilos.css";
 
 // Sem StrictMode de propósito: o duplo efeito em dev abortaria o fluxo SSE do assistente.
-createRoot(document.getElementById("root")!).render(
-  <BrowserRouter>
+// Na demonstração publicada (página embutida), as rotas ficam em memória.
+function Roteador({ children }: { children: ReactNode }) {
+  return DEMO ? <MemoryRouter>{children}</MemoryRouter> : <BrowserRouter>{children}</BrowserRouter>;
+}
+
+function App() {
+  const [papel, setPapel] = useState(papelDemo());
+  return (
+    <>
+      {DEMO && <BarraDemo papel={papel} aoTrocar={setPapel} />}
+      <Roteador key={papel}>
     <Portao>
     <ProvedorEstado>
       <Routes>
@@ -45,5 +56,9 @@ createRoot(document.getElementById("root")!).render(
       </Routes>
     </ProvedorEstado>
     </Portao>
-  </BrowserRouter>,
-);
+      </Roteador>
+    </>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(<App />);

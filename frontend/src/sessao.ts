@@ -3,23 +3,28 @@
 const CHAVE = "ledvia:sessao";
 export const EVENTO_SAIR = "ledvia:sair";
 
+/** Cópia em memória: sem localStorage (navegação privada, página embutida), a sessão vale enquanto a aba estiver aberta. */
+let emMemoria: string | null = null;
+
 export function token(): string | null {
   try {
-    return localStorage.getItem(CHAVE);
+    return localStorage.getItem(CHAVE) ?? emMemoria;
   } catch {
-    return null;
+    return emMemoria;
   }
 }
 
 export function guardarToken(t: string): void {
+  emMemoria = t;
   try {
     localStorage.setItem(CHAVE, t);
   } catch {
-    /* sem localStorage: a sessão vale só enquanto a aba estiver aberta */
+    /* fica só em memória */
   }
 }
 
 export function limparToken(): void {
+  emMemoria = null;
   try {
     localStorage.removeItem(CHAVE);
   } catch {
