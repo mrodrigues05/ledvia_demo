@@ -4,6 +4,7 @@ import { Icone } from "./Icone";
 import { BoasVindas } from "./BoasVindas";
 import { CaixaErro, Spinner } from "./ui";
 import { Assinatura } from "./Marca";
+import { useAcesso } from "./Acesso";
 
 const NAV = [
   { para: "/", rotulo: "Painel", icone: "painel" },
@@ -12,10 +13,15 @@ const NAV = [
   { para: "/fpa", rotulo: "FP&A", icone: "fpa" },
   { para: "/fontes", rotulo: "Fontes de dados", icone: "fontes" },
   { para: "/formulas", rotulo: "Como calculamos", icone: "formula" },
+  { para: "/equipe", rotulo: "Equipe e acesso", icone: "equipe", soSocio: true },
 ];
+
+const PAPEL: Record<string, string> = { socio: "Sócio", analista: "Analista", cliente: "Cliente" };
 
 export function Layout() {
   const { clientes, carregandoClientes, erroClientes, recarregarClientes, selecao, selecionar, saude, erroSaude } = useEstado();
+  const { usuario, sair } = useAcesso();
+  const ehCliente = usuario.papel === "cliente";
   const local = useLocation();
   const noAssistente = local.pathname.startsWith("/assistente");
 
@@ -34,7 +40,11 @@ export function Layout() {
       </div>
     );
   } else if (clientes.length === 0) {
-    conteudo = <BoasVindas />;
+    conteudo = ehCliente ? (
+      <div className="pagina"><h1>Ledvia</h1><p className="suave">Sua empresa ainda não está disponível. Fale com o seu escritório.</p></div>
+    ) : (
+      <BoasVindas />
+    );
   } else {
     conteudo = <Outlet />;
   }
@@ -55,7 +65,7 @@ export function Layout() {
             disabled={clientes.length === 0}
           >
             {clientes.length === 0 && <option value="">Nenhum cliente</option>}
-            {clientes.length > 0 && <option value="todos">Todos os clientes (escritório)</option>}
+            {clientes.length > 0 && !ehCliente && <option value="todos">Todos os clientes (escritório)</option>}
             {clientes.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.nome}
@@ -68,7 +78,7 @@ export function Layout() {
         </label>
 
         <nav className="nav" aria-label="Principal">
-          {NAV.map((n) => (
+          {NAV.filter((n) => !n.soSocio || usuario.papel === "socio").map((n) => (
             <NavLink key={n.para} to={n.para} end={n.para === "/"} className={({ isActive }) => `nav-item${isActive ? " ativo" : ""}`}>
               <Icone nome={n.icone} />
               <span>{n.rotulo}</span>
@@ -77,6 +87,11 @@ export function Layout() {
         </nav>
 
         <div className="lateral-rodape">
+          <div className="usuario-atual">
+            <span className="usuario-nome">{usuario.nome}</span>
+            <small>{PAPEL[usuario.papel]} · {usuario.escritorio}</small>
+            <button type="button" className="btn-sair" onClick={sair}>Sair</button>
+          </div>
           {saude ? (
             <span className="status-servidor">
               <span className={`ponto ${saude.ia_configurada ? "ponto-ok" : "ponto-aviso"}`} aria-hidden="true" />

@@ -6,6 +6,7 @@ import { mensagemDeErro, type MensagemChat, type PassoAgente, type Verificacao }
 import { SeloConferencia } from "../components/Conferencia";
 import { useEstado } from "../estado";
 import { lerSSE } from "../sse";
+import { cabecalhoAuth } from "../sessao";
 import { nomeFerramenta } from "../format";
 import { Icone } from "../components/Icone";
 import { Spinner, TabelaDados } from "../components/ui";
@@ -219,7 +220,7 @@ export function Assistente() {
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream", ...cabecalhoAuth() },
         body: JSON.stringify({ cliente_id: selecao === "todos" ? null : selecao, mensagens: limpo }),
         signal: ctrl.signal,
       });

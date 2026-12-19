@@ -80,7 +80,7 @@ fn erro(ferramenta: &str, entrada: &Value, msg: String) -> Execucao {
 pub async fn executar(
     pool: &SqlitePool,
     pool_leitura: &SqlitePool,
-    cliente_sessao: Option<i64>,
+    escopo: &super::Escopo,
     nome: &str,
     entrada: &Value,
 ) -> Execucao {
@@ -89,7 +89,7 @@ pub async fn executar(
             let Ok(e) = serde_json::from_value::<ConsultarSql>(entrada.clone()) else {
                 return erro(nome, entrada, "entrada inválida: informe {\"sql\": \"...\"}".into());
             };
-            match guarda_sql::executar(pool_leitura, &e.sql, cliente_sessao).await {
+            match guarda_sql::executar(pool_leitura, &e.sql, &escopo.clientes_sql()).await {
                 Ok(r) => {
                     let n = r.linhas.len();
                     let resumo = if r.truncado {
@@ -125,8 +125,9 @@ pub async fn executar(
             if dados::util::parse_competencia(&e.competencia).is_none() {
                 return erro(nome, entrada, "competência inválida; use AAAA-MM".into());
             }
-            let Some(cliente) = cliente_sessao.or(e.cliente_id) else {
-                return erro(nome, entrada, "informe cliente_id (conversa do escritório todo)".into());
+            let cliente = match escopo.resolver(e.cliente_id) {
+                Ok(c) => c,
+                Err(m) => return erro(nome, entrada, m),
             };
             match dados::metricas::fechamento(pool, cliente, &e.competencia).await {
                 Ok(m) => {
@@ -153,8 +154,9 @@ pub async fn executar(
             if dados::util::parse_competencia(&e.competencia).is_none() {
                 return erro(nome, entrada, "competência inválida; use AAAA-MM".into());
             }
-            let Some(cliente) = cliente_sessao.or(e.cliente_id) else {
-                return erro(nome, entrada, "informe cliente_id (conversa do escritório todo)".into());
+            let cliente = match escopo.resolver(e.cliente_id) {
+                Ok(c) => c,
+                Err(m) => return erro(nome, entrada, m),
             };
             match dados::fpa::leitura(pool, cliente, &e.competencia).await {
                 Ok(l) => {
@@ -200,7 +202,11 @@ pub async fn executar(
         }
         "verificar_qualidade" => {
             let e = serde_json::from_value::<VerificarQualidade>(entrada.clone()).unwrap_or(VerificarQualidade { cliente_id: None });
-            match qualidade(pool, cliente_sessao.or(e.cliente_id)).await {
+            let filtro = match escopo.filtro(e.cliente_id) {
+                Ok(f) => f,
+                Err(m) => return erro(nome, entrada, m),
+            };
+            match qualidade(pool, filtro).await.map(|v| filtrar_qualidade(v, escopo)) {
                 Ok(v) => {
                     let resumo = format!("{} verificações de qualidade", v.as_array().map(|a| a.len()).unwrap_or(0));
                     Execucao {
@@ -216,7 +222,11 @@ pub async fn executar(
         }
         "listar_fontes" => {
             let e = serde_json::from_value::<ListarFontes>(entrada.clone()).unwrap_or(ListarFontes { cliente_id: None });
-            match fontes(pool, cliente_sessao.or(e.cliente_id)).await {
+            let filtro = match escopo.filtro(e.cliente_id) {
+                Ok(f) => f,
+                Err(m) => return erro(nome, entrada, m),
+            };
+            match fontes(pool, filtro).await.map(|v| filtrar_lista(v, escopo)) {
                 Ok(v) => {
                     let resumo = format!("{} fontes", v.as_array().map(|a| a.len()).unwrap_or(0));
                     Execucao {
@@ -231,6 +241,32 @@ pub async fn executar(
             }
         }
         outro => erro(outro, entrada, format!("ferramenta desconhecida: {outro}")),
+    }
+}
+
+/// Mantém só itens de clientes do escopo (lista com `cliente_id`).
+fn filtrar_lista(v: Value, escopo: &super::Escopo) -> Value {
+    match v {
+        Value::Array(a) => Value::Array(a.into_iter().filter(|x| x["cliente_id"].as_i64().is_some_and(|c| escopo.ve(c))).collect()),
+        outro => outro,
+    }
+}
+
+/// Verificações de qualidade: remove clientes fora do escopo e recalcula o total por verificação.
+fn filtrar_qualidade(v: Value, escopo: &super::Escopo) -> Value {
+    match v {
+        Value::Array(a) => Value::Array(
+            a.into_iter()
+                .map(|mut item| {
+                    let por = filtrar_lista(item["por_cliente"].take(), escopo);
+                    let total: i64 = por.as_array().map(|x| x.iter().filter_map(|c| c["qtd"].as_i64()).sum()).unwrap_or(0);
+                    item["por_cliente"] = por;
+                    item["total"] = json!(total);
+                    item
+                })
+                .collect(),
+        ),
+        outro => outro,
     }
 }
 

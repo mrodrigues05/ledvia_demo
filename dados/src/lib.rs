@@ -12,6 +12,7 @@ pub mod demo;
 pub mod agenda;
 pub mod calculadora;
 pub mod formulas;
+pub mod lgpd;
 pub mod fpa;
 pub mod fontes;
 pub mod metricas;

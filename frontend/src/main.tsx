@@ -8,6 +8,8 @@ import { Fechamento } from "./pages/Fechamento";
 import { Fontes } from "./pages/Fontes";
 import { Fpa } from "./pages/Fpa";
 import { Formulas } from "./pages/Formulas";
+import { Equipe } from "./pages/Equipe";
+import { Portao } from "./components/Acesso";
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource/ibm-plex-mono/400.css";
 import "./estilos.css";
@@ -15,6 +17,7 @@ import "./estilos.css";
 // Sem StrictMode de propósito: o duplo efeito em dev abortaria o fluxo SSE do assistente.
 createRoot(document.getElementById("root")!).render(
   <BrowserRouter>
+    <Portao>
     <ProvedorEstado>
       <Routes>
         <Route element={<Layout />}>
@@ -24,9 +27,11 @@ createRoot(document.getElementById("root")!).render(
           <Route path="fpa" element={<Fpa />} />
           <Route path="fontes" element={<Fontes />} />
           <Route path="formulas" element={<Formulas />} />
+          <Route path="equipe" element={<Equipe />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
     </ProvedorEstado>
+    </Portao>
   </BrowserRouter>,
 );

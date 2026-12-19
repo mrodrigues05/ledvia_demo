@@ -5,6 +5,7 @@ import { useAssincrono } from "../hooks";
 import { competencia, competenciaAnterior, competenciaLonga, dataHora, inteiro, moeda, pct, rotuloModelo, variacao } from "../format";
 import { Icone } from "../components/Icone";
 import { SeloConferencia } from "../components/Conferencia";
+import { useAcesso } from "../components/Acesso";
 import { PrecisaCliente } from "../components/PrecisaCliente";
 import { Badge, CaixaErro, SeletorCompetencia, Skeleton, Spinner, Vazio, type Tom } from "../components/ui";
 
@@ -341,6 +342,7 @@ export function Fechamento() {
   const [comp, setComp] = useState(competenciaAnterior());
   const [selId, setSelId] = useState<number | null>(null);
   const [gerando, setGerando] = useState(false);
+  const ehCliente = useAcesso().usuario.papel === "cliente";
   const [erroGerar, setErroGerar] = useState<string | null>(null);
 
   useEffect(() => {
@@ -378,9 +380,11 @@ export function Fechamento() {
         </div>
         <div className="acoes-linha">
           <SeletorCompetencia valor={comp} aoMudar={setComp} />
-          <button type="button" className="btn btn-pri" onClick={gerar} disabled={gerando}>
-            {gerando ? <Spinner rotulo="Gerando…" /> : <><Icone nome="assistente" tamanho={15} /> Gerar fechamento</>}
-          </button>
+          {!ehCliente && (
+            <button type="button" className="btn btn-pri" onClick={gerar} disabled={gerando}>
+              {gerando ? <Spinner rotulo="Gerando…" /> : <><Icone nome="assistente" tamanho={15} /> Gerar fechamento</>}
+            </button>
+          )}
         </div>
       </header>
 

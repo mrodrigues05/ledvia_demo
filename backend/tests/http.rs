@@ -42,10 +42,36 @@ async fn json_de(app: &Router, metodo: &str, uri: &str, corpo: Option<Value>) ->
     (s, serde_json::from_str(&t).unwrap_or(Value::Null))
 }
 
+/// Rotas com o token de sessão em toda requisição.
+fn com_token(app: Router, token: &str) -> Router {
+    let valor = axum::http::HeaderValue::from_str(&format!("Bearer {token}")).unwrap();
+    app.layer(axum::middleware::map_request(move |mut req: Request<Body>| {
+        let v = valor.clone();
+        async move {
+            req.headers_mut().entry(axum::http::header::AUTHORIZATION).or_insert(v);
+            Ok::<_, std::convert::Infallible>(req)
+        }
+    }))
+}
+
+/// Faz a configuração inicial (escritório + sócio) e devolve as rotas já logadas.
+async fn logado(est: Arc<Estado>) -> Router {
+    let base = rotas(est);
+    let (s, sessao) = json_de(
+        &base,
+        "POST",
+        "/api/configuracao-inicial",
+        Some(json!({"escritorio": "Escritório Teste", "nome": "Sócia", "email": "socia@teste.com.br", "senha": "senha-bem-longa"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{sessao}");
+    com_token(base, sessao["token"].as_str().unwrap())
+}
+
 #[tokio::test]
 async fn fluxo_completo_sem_ia() {
     let (est, _d) = estado(None).await;
-    let app = rotas(est);
+    let app = logado(est).await;
 
     let (s, saude) = json_de(&app, "GET", "/api/saude", None).await;
     assert_eq!(s, StatusCode::OK);
@@ -131,7 +157,7 @@ async fn fluxo_completo_sem_ia() {
 #[tokio::test]
 async fn upload_multipart_csv() {
     let (est, _d) = estado(None).await;
-    let app = rotas(est);
+    let app = logado(est).await;
     let (_, cli) = json_de(&app, "POST", "/api/clientes", Some(json!({"nome": "Loja Teste", "cnpj": "11.111.111/0001-11"}))).await;
     let id = cli["id"].as_i64().unwrap();
     let csv = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../dados/exemplos/lancamentos_modelo.csv")).unwrap();
@@ -160,7 +186,7 @@ async fn upload_multipart_csv() {
 #[tokio::test]
 async fn chat_sem_ia_emite_erro_e_fim() {
     let (est, _d) = estado(None).await;
-    let app = rotas(est);
+    let app = logado(est).await;
     let (s, texto) = chamar(
         &app,
         "POST",
@@ -186,7 +212,7 @@ async fn agente_usa_ferramenta_sql_com_escopo() {
     api.push_message(BetaMessage::mock("A empresa tem **muitos** lançamentos."));
     let ia = Ia { cliente: api.client(), modelo: "claude-opus-5-5".into() };
     let (est, _d) = estado(Some(ia)).await;
-    let app = rotas(est.clone());
+    let app = logado(est.clone()).await;
     json_de(&app, "POST", "/api/demo", None).await;
 
     let (s, texto) = chamar(
@@ -236,7 +262,7 @@ async fn fechamento_com_ia_usa_saida_estruturada() {
     api.push_message(BetaMessage::mock(explicacao.to_string()));
     let ia = Ia { cliente: api.client(), modelo: "claude-opus-5-5".into() };
     let (est, _d) = estado(Some(ia)).await;
-    let app = rotas(est);
+    let app = logado(est).await;
     json_de(&app, "POST", "/api/demo", None).await;
     let (s, f) = json_de(&app, "POST", "/api/clientes/1/fechamentos", Some(json!({"competencia": "2026-11"}))).await;
     assert_eq!(s, StatusCode::OK, "{f}");
@@ -251,7 +277,7 @@ async fn fechamento_com_ia_usa_saida_estruturada() {
 #[tokio::test]
 async fn fpa_leitura_e_orcamento() {
     let (est, _d) = estado(None).await;
-    let app = rotas(est);
+    let app = logado(est).await;
     let (_, demo) = json_de(&app, "POST", "/api/demo", None).await;
     let id = demo["clientes"][0]["id"].as_i64().unwrap();
 
@@ -289,7 +315,7 @@ async fn numero_inventado_pela_ia_volta_para_correcao() {
     api.push_message(BetaMessage::mock("Não tenho esse número; preciso consultar os dados."));
     let ia = Ia { cliente: api.client(), modelo: "claude-opus-5-5".into() };
     let (est, _d) = estado(Some(ia)).await;
-    let app = rotas(est.clone());
+    let app = logado(est.clone()).await;
     json_de(&app, "POST", "/api/demo", None).await;
     let (_, texto) = chamar(
         &app,
@@ -321,7 +347,7 @@ async fn conta_pela_calculadora_confere() {
     api.push_message(BetaMessage::mock("A diferença é de R$ 13.299,29 (calculada pelo motor)."));
     let ia = Ia { cliente: api.client(), modelo: "claude-opus-5-5".into() };
     let (est, _d) = estado(Some(ia)).await;
-    let app = rotas(est);
+    let app = logado(est).await;
     json_de(&app, "POST", "/api/demo", None).await;
     let (_, texto) = chamar(
         &app,
@@ -340,7 +366,7 @@ async fn conta_pela_calculadora_confere() {
 #[tokio::test]
 async fn fechamento_por_regras_so_cita_numeros_do_motor() {
     let (est, _d) = estado(None).await;
-    let app = rotas(est);
+    let app = logado(est).await;
     let (_, demo) = json_de(&app, "POST", "/api/demo", None).await;
     for c in demo["clientes"].as_array().unwrap() {
         let id = c["id"].as_i64().unwrap();
@@ -356,7 +382,7 @@ async fn fechamento_por_regras_so_cita_numeros_do_motor() {
 #[tokio::test]
 async fn catalogo_de_formulas() {
     let (est, _d) = estado(None).await;
-    let app = rotas(est);
+    let app = logado(est).await;
     let (s, f) = json_de(&app, "GET", "/api/formulas", None).await;
     assert_eq!(s, StatusCode::OK);
     let lista = f.as_array().unwrap();
@@ -368,7 +394,7 @@ async fn catalogo_de_formulas() {
 #[tokio::test]
 async fn agendamento_e_saude_das_fontes() {
     let (est, _d) = estado(None).await;
-    let app = rotas(est.clone());
+    let app = logado(est.clone()).await;
     let (_, demo) = json_de(&app, "POST", "/api/demo", None).await;
     let id = demo["clientes"][0]["id"].as_i64().unwrap();
 

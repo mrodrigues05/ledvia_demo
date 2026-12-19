@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 
 use super::ferramentas::{self, AnalisarFpa, Calcular, CalcularFechamento, ConsultarSql, ListarFontes, VerificarQualidade};
 use super::verificador::{self, Referencias};
-use super::{BETA_FALLBACK, Ia, limpar_antes_do_fallback, prompt::PROMPT_SISTEMA};
+use super::{BETA_FALLBACK, Escopo, Ia, limpar_antes_do_fallback, prompt::PROMPT_SISTEMA};
 
 const MAX_ITERACOES: usize = 10;
 
@@ -67,9 +67,9 @@ fn ferramentas_disponiveis() -> Vec<BetaTool> {
 
 /// Contexto anexado à primeira mensagem do usuário (fora do prompt de sistema,
 /// que fica estável para o cache).
-async fn contexto_conversa(pool: &SqlitePool, cliente_id: Option<i64>) -> String {
+async fn contexto_conversa(pool: &SqlitePool, escopo: &Escopo) -> String {
     let hoje = chrono::Local::now().date_naive();
-    match cliente_id {
+    match escopo.cliente {
         Some(id) => {
             let cli = dados::pipeline::obter_cliente(pool, id).await.ok().flatten();
             let ultima = dados::metricas::ultima_competencia(pool, id).await.ok().flatten();
@@ -89,7 +89,12 @@ async fn contexto_conversa(pool: &SqlitePool, cliente_id: Option<i64>) -> String
             }
         }
         None => {
-            let clientes = dados::pipeline::listar_clientes(pool).await.unwrap_or_default();
+            let clientes: Vec<_> = dados::pipeline::listar_clientes(pool)
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|c| escopo.permitidos.contains(&c.id))
+                .collect();
             let lista: Vec<String> = clientes.iter().map(|c| format!("id={} {}", c.id, c.nome)).collect();
             format!(
                 "[Contexto] Conversa do escritório todo (sem cliente selecionado). Clientes: {}. Data de hoje: {hoje}.",
@@ -137,11 +142,11 @@ pub async fn conversar(
     ia: Option<Ia>,
     pool: SqlitePool,
     pool_leitura: SqlitePool,
-    cliente_id: Option<i64>,
+    escopo: Escopo,
     mensagens: Vec<MensagemChat>,
     tx: mpsc::Sender<Evento>,
 ) {
-    let resultado = conversar_interno(ia, &pool, &pool_leitura, cliente_id, mensagens, &tx).await;
+    let resultado = conversar_interno(ia, &pool, &pool_leitura, &escopo, mensagens, &tx).await;
     if let Err(msg) = resultado {
         let _ = tx.send(evento("erro", json!({"mensagem": msg}))).await;
     }
@@ -152,7 +157,7 @@ async fn conversar_interno(
     ia: Option<Ia>,
     pool: &SqlitePool,
     pool_leitura: &SqlitePool,
-    cliente_id: Option<i64>,
+    escopo: &Escopo,
     mensagens: Vec<MensagemChat>,
     tx: &mpsc::Sender<Evento>,
 ) -> Result<(), String> {
@@ -167,9 +172,9 @@ async fn conversar_interno(
         return Err("envie ao menos uma mensagem do usuário (a última deve ser do usuário)".into());
     };
     let pergunta = ultima.content.clone();
-    let conversa = registrar_conversa(pool, cliente_id, &pergunta, &ia.modelo).await;
+    let conversa = registrar_conversa(pool, escopo.cliente, &pergunta, &ia.modelo).await;
 
-    let contexto = contexto_conversa(pool, cliente_id).await;
+    let contexto = contexto_conversa(pool, escopo).await;
     // números que a IA pode citar: o que as ferramentas devolverem e o que o usuário disse
     let mut referencias = Referencias::default();
     for m in mensagens.iter().filter(|m| m.role == "user") {
@@ -212,7 +217,7 @@ async fn conversar_interno(
                 let chamadas: Vec<_> = resposta.tool_uses().cloned().collect();
                 let mut resultados: Vec<BetaToolResultBlockParam> = Vec::new();
                 for chamada in chamadas {
-                    let ex = ferramentas::executar(pool, pool_leitura, cliente_id, &chamada.name, &chamada.input).await;
+                    let ex = ferramentas::executar(pool, pool_leitura, escopo, &chamada.name, &chamada.input).await;
                     if let Some(c) = conversa {
                         let _ = sqlx::query(
                             "INSERT INTO perguntas (conversa_id, ferramenta, entrada, sql_executado, resumo, erro) VALUES (?, ?, ?, ?, ?, ?)",

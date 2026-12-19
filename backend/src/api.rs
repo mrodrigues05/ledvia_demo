@@ -8,8 +8,10 @@ use axum::extract::{DefaultBodyLimit, Multipart, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
-use axum::{Json, Router};
+use axum::routing::{delete, get, patch, post, put};
+use axum::{Extension, Json, Router};
+
+use crate::acesso::{self, Usuario};
 use chrono::{Duration, Local, NaiveDate};
 use dados::cofre::Cofre;
 use dados::fontes::{self, Entrada};
@@ -38,8 +40,8 @@ pub type AppEstado = Arc<Estado>;
 
 #[derive(Debug)]
 pub struct ErroApi {
-    status: StatusCode,
-    mensagem: String,
+    pub status: StatusCode,
+    pub mensagem: String,
 }
 
 impl ErroApi {
@@ -48,6 +50,9 @@ impl ErroApi {
     }
     pub fn nao_encontrado(m: impl Into<String>) -> Self {
         ErroApi { status: StatusCode::NOT_FOUND, mensagem: m.into() }
+    }
+    pub fn interno(m: impl Into<String>) -> Self {
+        ErroApi { status: StatusCode::INTERNAL_SERVER_ERROR, mensagem: m.into() }
     }
 }
 
@@ -93,6 +98,17 @@ async fn exigir_cliente(pool: &SqlitePool, id: i64) -> Result<pipeline::Cliente,
     pipeline::obter_cliente(pool, id).await?.ok_or_else(|| ErroApi::nao_encontrado(format!("cliente {id} não encontrado")))
 }
 
+/// LGPD: todos os dados de um cliente, em JSON (sócio).
+async fn exportar_cliente(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<Value> {
+    Ok(Json(dados::lgpd::exportar(&e.pool, id).await?))
+}
+
+/// LGPD: exclui o cliente e todos os dados dele (sócio). A auditoria guarda que a exclusão aconteceu.
+async fn excluir_cliente(State(e): State<AppEstado>, Path(id): Path<i64>) -> Result<StatusCode, ErroApi> {
+    dados::lgpd::excluir(&e.pool, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Catálogo das fórmulas do motor (a IA não calcula; estas contas, sim).
 async fn formulas() -> Json<&'static [dados::formulas::Formula]> {
     Json(dados::formulas::FORMULAS)
@@ -119,8 +135,18 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/fpa", get(fpa))
         .route("/api/clientes/{id}/orcamento", put(salvar_orcamento))
         .route("/api/chat", post(chat))
+        .route("/api/configuracao-inicial", post(acesso::configuracao_inicial))
+        .route("/api/login", post(acesso::login))
+        .route("/api/logout", post(acesso::logout))
+        .route("/api/eu", get(acesso::eu))
+        .route("/api/usuarios", get(acesso::listar_equipe).post(acesso::criar_usuario))
+        .route("/api/usuarios/{id}", patch(acesso::alterar_ativo))
+        .route("/api/auditoria", get(acesso::listar_auditoria))
+        .route("/api/clientes/{id}", delete(excluir_cliente))
+        .route("/api/clientes/{id}/exportar", get(exportar_cliente))
         .fallback(|| async { ErroApi::nao_encontrado("rota não encontrada") })
         .layer(DefaultBodyLimit::max(25 * 1024 * 1024))
+        .layer(axum::middleware::from_fn_with_state(estado.clone(), acesso::autorizar))
         .with_state(estado);
 
     let mut app = Router::new().merge(api);
@@ -146,13 +172,20 @@ async fn saude(State(e): State<AppEstado>) -> Json<Value> {
     let configurada = e.ia.is_some();
     Json(json!({
         "ok": true,
+        "acesso_configurado": crate::acesso::ha_usuarios(&e.pool).await.unwrap_or(true),
         "ia_configurada": configurada,
         "modelo": e.ia.as_ref().map(|i| i.modelo.clone()).unwrap_or_else(ia::modelo_configurado),
     }))
 }
 
-async fn listar_clientes(State(e): State<AppEstado>) -> Resultado<Vec<pipeline::Cliente>> {
-    Ok(Json(pipeline::listar_clientes(&e.pool).await?))
+async fn listar_clientes(State(e): State<AppEstado>, Extension(u): Extension<Usuario>) -> Resultado<Vec<pipeline::Cliente>> {
+    let visiveis = acesso::clientes_visiveis(&e.pool, &u).await?;
+    Ok(Json(pipeline::listar_clientes(&e.pool).await?.into_iter().filter(|c| visiveis.contains(&c.id)).collect()))
+}
+
+async fn atribuir_escritorio(pool: &sqlx::SqlitePool, cliente: i64, escritorio: i64) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE clientes SET escritorio_id = ? WHERE id = ?").bind(escritorio).bind(cliente).execute(pool).await?;
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -163,13 +196,21 @@ struct NovoCliente {
     segmento: Option<String>,
 }
 
-async fn criar_cliente(State(e): State<AppEstado>, Json(c): Json<NovoCliente>) -> Result<(StatusCode, Json<pipeline::Cliente>), ErroApi> {
+async fn criar_cliente(
+    State(e): State<AppEstado>,
+    Extension(u): Extension<Usuario>,
+    Json(c): Json<NovoCliente>,
+) -> Result<(StatusCode, Json<pipeline::Cliente>), ErroApi> {
     let cli = pipeline::criar_cliente(&e.pool, &c.nome, c.cnpj.as_deref(), c.regime_tributario.as_deref(), c.segmento.as_deref()).await?;
+    atribuir_escritorio(&e.pool, cli.id, u.escritorio_id).await?;
     Ok((StatusCode::CREATED, Json(cli)))
 }
 
-async fn demo(State(e): State<AppEstado>) -> Resultado<Value> {
+async fn demo(State(e): State<AppEstado>, Extension(u): Extension<Usuario>) -> Resultado<Value> {
     let clientes = dados::demo::carregar_demo(&e.pool, &e.cofre).await?;
+    for c in &clientes {
+        atribuir_escritorio(&e.pool, c.id, u.escritorio_id).await?;
+    }
     Ok(Json(json!({"clientes": clientes})))
 }
 
@@ -370,17 +411,25 @@ struct PedidoChat {
     mensagens: Vec<agente::MensagemChat>,
 }
 
-async fn chat(State(e): State<AppEstado>, Json(p): Json<PedidoChat>) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+async fn chat(
+    State(e): State<AppEstado>,
+    Extension(u): Extension<Usuario>,
+    Json(p): Json<PedidoChat>,
+) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
     let (tx, rx) = mpsc::channel::<agente::Evento>(32);
     let estado = e.clone();
     tokio::spawn(async move {
-        if let Some(id) = p.cliente_id
-            && matches!(pipeline::obter_cliente(&estado.pool, id).await, Ok(None)) {
+        let permitidos = acesso::clientes_visiveis(&estado.pool, &u).await.unwrap_or_default();
+        // usuário cliente conversa sempre sobre a própria empresa
+        let cliente = if u.e_cliente() { u.cliente_id } else { p.cliente_id };
+        if let Some(id) = cliente
+            && !permitidos.contains(&id) {
                 let _ = tx.send(agente::evento("erro", json!({"mensagem": format!("cliente {id} não encontrado")}))).await;
                 let _ = tx.send(agente::evento("fim", json!({}))).await;
                 return;
             }
-        agente::conversar(estado.ia.clone(), estado.pool.clone(), estado.pool_leitura.clone(), p.cliente_id, p.mensagens, tx).await;
+        let escopo = ia::Escopo { cliente, permitidos };
+        agente::conversar(estado.ia.clone(), estado.pool.clone(), estado.pool_leitura.clone(), escopo, p.mensagens, tx).await;
     });
     let stream = futures::stream::unfold(rx, |mut rx| async move {
         let ev = rx.recv().await?;

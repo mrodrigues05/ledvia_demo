@@ -100,7 +100,8 @@ impl Visitor for Inspetor {
 /// Valida as tabelas e aplica o escopo por cliente.
 struct Escopo<'a> {
     ctes: &'a HashSet<String>,
-    cliente_id: Option<i64>,
+    /// None = sem filtro (uso interno); Some = só estes clientes.
+    clientes: Option<&'a [i64]>,
 }
 
 impl VisitorMut for Escopo<'_> {
@@ -128,9 +129,14 @@ impl VisitorMut for Escopo<'_> {
                         TABELAS_PERMITIDAS.join(", ")
                     )));
                 }
-                let Some(cliente) = self.cliente_id else { return ControlFlow::Continue(()) };
+                let Some(clientes) = self.clientes else { return ControlFlow::Continue(()) };
                 let coluna = if tabela == "clientes" { "id" } else { "cliente_id" };
-                let sql = format!("SELECT * FROM (SELECT * FROM {tabela} WHERE {coluna} = {cliente}) AS {tabela}");
+                let filtro = match clientes {
+                    [] => "0".to_string(),
+                    [um] => format!("{coluna} = {um}"),
+                    varios => format!("{coluna} IN ({})", varios.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")),
+                };
+                let sql = format!("SELECT * FROM (SELECT * FROM {tabela} WHERE {filtro}) AS {tabela}");
                 let novo = match Parser::parse_sql(&SQLiteDialect {}, &sql) {
                     Ok(mut stmts) => match stmts.pop() {
                         Some(Statement::Query(q)) => match *q.body {
@@ -161,6 +167,12 @@ impl VisitorMut for Escopo<'_> {
 
 /// Valida e reescreve. Devolve o SQL final (com LIMIT) a executar.
 pub fn preparar(sql: &str, cliente_id: Option<i64>) -> Result<String, ErroSql> {
+    let um = cliente_id.map(|c| [c]);
+    preparar_escopo(sql, um.as_ref().map(|c| c.as_slice()))
+}
+
+/// Valida e reescreve restringindo a um conjunto de clientes (`None` = sem filtro).
+pub fn preparar_escopo(sql: &str, clientes: Option<&[i64]>) -> Result<String, ErroSql> {
     let sql = sql.trim().trim_end_matches(';').trim();
     if sql.is_empty() {
         return Err(ErroSql::Sintaxe("consulta vazia".into()));
@@ -177,7 +189,7 @@ pub fn preparar(sql: &str, cliente_id: Option<i64>) -> Result<String, ErroSql> {
     if let ControlFlow::Break(e) = stmt.visit(&mut inspetor) {
         return Err(e);
     }
-    let mut escopo = Escopo { ctes: &inspetor.ctes, cliente_id };
+    let mut escopo = Escopo { ctes: &inspetor.ctes, clientes };
     if let ControlFlow::Break(e) = VisitMut::visit(&mut stmt, &mut escopo) {
         return Err(e);
     }
@@ -193,8 +205,8 @@ pub struct ResultadoSql {
 }
 
 /// Valida, aplica o escopo e executa no pool somente leitura.
-pub async fn executar(pool_leitura: &SqlitePool, sql: &str, cliente_id: Option<i64>) -> Result<ResultadoSql, String> {
-    let final_sql = preparar(sql, cliente_id).map_err(|e| e.to_string())?;
+pub async fn executar(pool_leitura: &SqlitePool, sql: &str, clientes: &[i64]) -> Result<ResultadoSql, String> {
+    let final_sql = preparar_escopo(sql, Some(clientes)).map_err(|e| e.to_string())?;
     let consulta = async {
         let mut conn = pool_leitura.acquire().await?;
         sqlx::query("PRAGMA query_only = ON").execute(&mut *conn).await?;
@@ -329,12 +341,20 @@ mod testes {
         .await
         .unwrap();
         let leitura = dados::conectar_leitura(&url).await.unwrap();
-        let r = executar(&leitura, "SELECT SUM(valor) AS total FROM lancamentos", Some(1)).await.unwrap();
+        let r = executar(&leitura, "SELECT SUM(valor) AS total FROM lancamentos", &[1]).await.unwrap();
         assert_eq!(r.colunas, vec!["total"]);
         assert_eq!(r.linhas[0][0], serde_json::json!(100.0));
-        let r = executar(&leitura, "SELECT SUM(valor) AS total FROM vw_lancamentos", None).await.unwrap();
+        let r = executar(&leitura, "SELECT SUM(valor) AS total FROM vw_lancamentos", &[1, 2]).await.unwrap();
         assert_eq!(r.linhas[0][0], serde_json::json!(1099.0));
-        assert!(executar(&leitura, "DELETE FROM lancamentos", Some(1)).await.is_err());
+        assert!(executar(&leitura, "DELETE FROM lancamentos", &[1]).await.is_err());
+    }
+
+    #[test]
+    fn escopo_do_escritorio_restringe_aos_clientes_dele() {
+        let s = preparar_escopo("SELECT c.nome, SUM(l.valor) FROM clientes c JOIN lancamentos l ON l.cliente_id = c.id GROUP BY 1", Some(&[2, 5])).unwrap();
+        assert!(s.contains("WHERE id IN (2, 5)"), "{s}");
+        assert!(s.contains("WHERE cliente_id IN (2, 5)"), "{s}");
+        let vazio = preparar_escopo("SELECT * FROM lancamentos", Some(&[])).unwrap();
+        assert!(vazio.contains("WHERE 0"), "{vazio}");
     }
 }
-

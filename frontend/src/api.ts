@@ -1,9 +1,48 @@
+import { sessaoExpirou, token } from "./sessao";
+
 // Cliente HTTP tipado — espelha docs/contrato-api.md.
 
 export interface Saude {
   ok: boolean;
   ia_configurada: boolean;
+  acesso_configurado: boolean;
   modelo: string;
+}
+
+export type Papel = "socio" | "analista" | "cliente";
+
+export interface Usuario {
+  id: number;
+  escritorio_id: number;
+  escritorio: string;
+  nome: string;
+  email: string;
+  papel: Papel;
+  cliente_id: number | null;
+}
+
+export interface Sessao {
+  token: string;
+  usuario: Usuario;
+}
+
+export interface MembroEquipe {
+  id: number;
+  nome: string;
+  email: string;
+  papel: Papel;
+  cliente_id: number | null;
+  ativo: boolean;
+  criado_em: string;
+}
+
+export interface RegistroAuditoria {
+  em: string;
+  usuario_email: string | null;
+  metodo: string;
+  caminho: string;
+  cliente_id: number | null;
+  status: number;
 }
 
 export interface Cliente {
@@ -251,11 +290,15 @@ export async function mensagemDeErro(res: Response): Promise<string> {
 
 async function req<T>(caminho: string, init?: RequestInit): Promise<T> {
   let res: Response;
+  const headers = new Headers(init?.headers);
+  const t = token();
+  if (t && !headers.has("Authorization")) headers.set("Authorization", `Bearer ${t}`);
   try {
-    res = await fetch(caminho, init);
+    res = await fetch(caminho, { ...init, headers });
   } catch {
     throw new ErroApi("Sem conexão com o servidor. Verifique se o back-end está rodando.", 0);
   }
+  if (res.status === 401 && t && caminho !== "/api/login") sessaoExpirou();
   if (!res.ok) throw new ErroApi(await mensagemDeErro(res), res.status);
   if (res.status === 204) return undefined as T;
   const tipo = res.headers.get("content-type") ?? "";
@@ -275,6 +318,18 @@ function json(method: string, corpo?: unknown): RequestInit {
 
 export const api = {
   saude: () => req<Saude>("/api/saude"),
+  login: (email: string, senha: string) => req<Sessao>("/api/login", json("POST", { email, senha })),
+  configuracaoInicial: (d: { escritorio: string; nome: string; email: string; senha: string }) =>
+    req<Sessao>("/api/configuracao-inicial", json("POST", d)),
+  logout: () => req<void>("/api/logout", json("POST")),
+  eu: () => req<Usuario>("/api/eu"),
+  equipe: () => req<MembroEquipe[]>("/api/usuarios"),
+  criarUsuario: (d: { nome: string; email: string; senha: string; papel: Papel; cliente_id: number | null }) =>
+    req<MembroEquipe>("/api/usuarios", json("POST", d)),
+  alterarAtivo: (id: number, ativo: boolean) => req<void>(`/api/usuarios/${id}`, json("PATCH", { ativo })),
+  auditoria: () => req<RegistroAuditoria[]>("/api/auditoria"),
+  exportarCliente: (id: number) => req<unknown>(`/api/clientes/${id}/exportar`),
+  excluirCliente: (id: number) => req<void>(`/api/clientes/${id}`, { method: "DELETE" }),
   formulas: () => req<Formula[]>("/api/formulas"),
   clientes: () => req<Cliente[]>("/api/clientes"),
   criarCliente: (c: NovoCliente) => req<Cliente>("/api/clientes", json("POST", c)),

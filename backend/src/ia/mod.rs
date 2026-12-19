@@ -13,6 +13,49 @@ use anthropic::types::beta::messages::{BetaContentBlock, BetaMessage};
 pub const MODELO_PADRAO: &str = "claude-opus-5-5";
 pub const BETA_FALLBACK: &str = "server-side-fallback-2026-07-01";
 
+/// O que uma conversa pode enxergar: um cliente (conversa de cliente) ou
+/// todos os clientes do escritório (conversa do escritório). Nunca outro escritório.
+#[derive(Debug, Clone, Default)]
+pub struct Escopo {
+    pub cliente: Option<i64>,
+    pub permitidos: Vec<i64>,
+}
+
+impl Escopo {
+    /// Clientes que o SQL pode ler.
+    pub fn clientes_sql(&self) -> Vec<i64> {
+        match self.cliente {
+            Some(c) => vec![c],
+            None => self.permitidos.clone(),
+        }
+    }
+
+    /// Cliente de uma ferramenta: o da conversa ou, na conversa do escritório, o pedido (se permitido).
+    pub fn resolver(&self, pedido: Option<i64>) -> Result<i64, String> {
+        if let Some(c) = self.cliente {
+            return Ok(c);
+        }
+        match pedido {
+            Some(c) if self.permitidos.contains(&c) => Ok(c),
+            Some(c) => Err(format!("cliente {c} não encontrado")),
+            None => Err("informe cliente_id (conversa do escritório todo)".into()),
+        }
+    }
+
+    /// Filtro opcional (verificações e fontes): só clientes permitidos.
+    pub fn filtro(&self, pedido: Option<i64>) -> Result<Option<i64>, String> {
+        match (self.cliente, pedido) {
+            (Some(c), _) => Ok(Some(c)),
+            (None, None) => Ok(None),
+            (None, Some(c)) => self.resolver(Some(c)).map(Some),
+        }
+    }
+
+    pub fn ve(&self, cliente: i64) -> bool {
+        self.clientes_sql().contains(&cliente)
+    }
+}
+
 /// Cliente da API + modelo configurado.
 #[derive(Clone)]
 pub struct Ia {
