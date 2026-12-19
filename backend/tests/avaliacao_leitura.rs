@@ -33,3 +33,16 @@ fn gabarito_bate_com_ele_mesmo() {
         }
     }
 }
+
+#[test]
+fn diagnostico_nao_acusa_leituras_certas() {
+    // as 12 planilhas são lidas certo pelas regras: o diagnóstico não pode mandar a IA "corrigir" nenhuma
+    let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../avaliacao/planilhas");
+    for (g, bytes) in backend::avaliacao_leitura::conjunto(&raiz).unwrap() {
+        let arq = motor::planilha::ler(&g.arquivo, &bytes).unwrap();
+        let m = motor::planilha::sugerir(&arq);
+        let l = motor::planilha::aplicar(&arq, &m).unwrap();
+        let s = motor::planilha::diagnosticar(&m, &l);
+        assert!(s.is_empty(), "{}: {s:?}", g.arquivo);
+    }
+}

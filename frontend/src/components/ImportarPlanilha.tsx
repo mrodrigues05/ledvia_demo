@@ -29,6 +29,7 @@ function rotuloPor(por: string) {
   if (por === "regras") return "regras";
   if (por === "aviso") return "aviso";
   if (por === "memoria") return "memória do escritório";
+  if (por === "contador") return "contador";
   return "código (motor)";
 }
 
@@ -94,6 +95,76 @@ function Andamento({ registro, depois }: { registro: RegistroImportacao; depois?
 // ---------- revisão ----------
 
 type Escolha = { modo: "novo"; nome: string } | { modo: "existente"; id: number } | { modo: "ignorar" };
+
+function Duvidas({ registro, aoResponder }: { registro: RegistroImportacao; aoResponder: (r: RegistroImportacao) => void }) {
+  const duvidas = registro.previa?.duvidas ?? [];
+  const [escolhas, setEscolhas] = useState<Record<number, number>>({});
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  if (!duvidas.length) return null;
+  // só manda o que muda a leitura (a 1ª opção é a que a IA já usou)
+  const mudancas = Object.entries(escolhas)
+    .filter(([, o]) => o !== 0)
+    .map(([d, o]) => ({ duvida: Number(d), opcao: o }));
+  async function responder() {
+    setEnviando(true);
+    setErro(null);
+    try {
+      aoResponder(await api.responderImportacao(registro.id, mudancas));
+    } catch (e) {
+      setErro(textoErro(e));
+    } finally {
+      setEnviando(false);
+    }
+  }
+  return (
+    <div className="imp-duvidas">
+      <h3>
+        <Icone nome="info" tamanho={15} /> A IA ficou em dúvida
+      </h3>
+      <p className="suave">Ela usou a primeira opção. Se for outra, escolha e a planilha é relida; a sua resposta vale para os próximos envios com esta estrutura.</p>
+      {duvidas.map((d, i) => (
+        <fieldset key={i} className="imp-duvida">
+          <legend>
+            {d.pergunta}
+            {d.aba && <small className="suave"> · aba {d.aba}</small>}
+          </legend>
+          {d.opcoes.map((o, j) => (
+            <label key={j}>
+              <input type="radio" name={`duvida-${i}`} checked={(escolhas[i] ?? 0) === j} onChange={() => setEscolhas({ ...escolhas, [i]: j })} />
+              {o.rotulo}
+              {j === 0 && <small className="suave"> (usada)</small>}
+            </label>
+          ))}
+        </fieldset>
+      ))}
+      {erro && <CaixaErro mensagem={erro} />}
+      {mudancas.length > 0 && (
+        <button type="button" className="btn btn-sec btn-sm" disabled={enviando} onClick={() => void responder()}>
+          {enviando ? "Relendo…" : "Responder e reler a planilha"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Suspeitas({ suspeitas }: { suspeitas: NonNullable<PreviaImportacao["suspeitas"]> }) {
+  if (!suspeitas.length) return null;
+  return (
+    <div className="imp-suspeitas" role="status">
+      <h3>Pontos para conferir</h3>
+      <p className="suave">O motor ainda vê sinais de que parte da planilha pode ter sido lida errado. Confira as linhas ignoradas abaixo.</p>
+      <ul>
+        {suspeitas.map((s, i) => (
+          <li key={i}>
+            <strong>{s.aba}:</strong> {s.mensagem}
+            {s.exemplos.length > 0 && <small className="suave bloco">{s.exemplos[0]}</small>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 function Revisao({
   registro,
@@ -169,6 +240,9 @@ function Revisao({
         <summary>Como a planilha foi lida ({registro.etapas.length} etapas)</summary>
         <Etapas etapas={registro.etapas} />
       </details>
+
+      <Duvidas registro={registro} aoResponder={aoGravar} />
+      <Suspeitas suspeitas={p.suspeitas ?? []} />
 
       {p.observacoes.length > 0 && (
         <div>

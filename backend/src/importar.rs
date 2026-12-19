@@ -119,6 +119,12 @@ pub struct Previa {
     /// Classes decididas na leitura (memória/IA), reaplicadas ao gravar.
     pub classes: HashMap<String, Classe>,
     pub empresas_ia: Vec<EmpresaSugerida>,
+    /// Sinais de leitura errada que o motor ainda vê depois da autocorreção.
+    #[serde(default)]
+    pub suspeitas: Vec<planilha::Suspeita>,
+    /// Perguntas da IA ao contador; a resposta troca o mapeamento e a planilha é relida.
+    #[serde(default)]
+    pub duvidas: Vec<ia::planilha::Duvida>,
 }
 
 /// Aplica o mapeamento; vazio ou com erro conta como falha.
@@ -180,6 +186,7 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
     // leitura feita só por regras não impede de pedir à IA, se ela estiver disponível
     let lembrada = memoria.filter(|m| m.origem != "regras" || e.ia.is_none());
     let mut leitura_id = None;
+    let mut duvidas: Vec<ia::planilha::Duvida> = Vec::new();
     let falha_regras = |err: String| ErroApi::requisicao(format!("não consegui ler a planilha: {err}"));
     let (mapeamento, leitura) = if let Some(m) = &lembrada
         && let Some(map) = mapeamento_lembrado(&m.mapeamento, &regras)
@@ -189,7 +196,11 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
         leitura_id = Some(m.id);
         empresas_ia = serde_json::from_value(m.empresas.clone()).unwrap_or_default();
         memoria_leitura::marcar_uso(&e.pool, m.id).await?;
-        let como = if m.origem == "ia" { "pela IA" } else { m.origem.as_str() };
+        let como = match m.origem.as_str() {
+            "ia" => "pela IA",
+            "contador" => "confirmada pelo contador",
+            outra => outra,
+        };
         prog.etapa(
             "entender a estrutura",
             "memoria",
@@ -201,20 +212,33 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
         prog.etapa("entender a estrutura", "ia", "estrutura nova: a IA está olhando uma amostra…").await;
         let amostra = planilha::amostra(&arq, 45);
         match ia::planilha::mapear(uso, ia, nome, &amostra, &regras).await {
-            Ok(prop) => match aplicar(&arq, &prop.mapeamento) {
-                Ok(l) => {
-                    leitura_por = "ia";
-                    empresas_ia = prop.empresas;
-                    observacoes = prop.observacoes;
-                    prog.etapa("entender a estrutura", "ia", format!("{} tabela(s) mapeada(s)", prop.mapeamento.tabelas.len())).await;
-                    (prop.mapeamento, l)
+            Ok(prop) => {
+                // mesmo um mapeamento que não gerou nada passa pela autocorreção
+                match planilha::aplicar(&arq, &prop.mapeamento) {
+                    Ok(primeira) => {
+                        let mut obs = prop.observacoes;
+                        let mut duv = prop.duvidas;
+                        prog.etapa("entender a estrutura", "ia", format!("{} tabela(s) mapeada(s)", prop.mapeamento.tabelas.len())).await;
+                        let (m, l) = autocorrigir(uso, ia, &arq, nome, &amostra, prop.mapeamento, primeira, &mut obs, &mut duv, prog).await;
+                        if l.linhas.is_empty() {
+                            prog.etapa("entender a estrutura", "aviso", "o mapeamento da IA não gerou lançamentos; usei as regras").await;
+                            let l = aplicar(&arq, &regras).map_err(falha_regras)?;
+                            (regras, l)
+                        } else {
+                            leitura_por = "ia";
+                            empresas_ia = prop.empresas;
+                            observacoes = obs;
+                            duvidas = duv;
+                            (m, l)
+                        }
+                    }
+                    Err(err) => {
+                        prog.etapa("entender a estrutura", "aviso", format!("o mapeamento da IA não funcionou ({err}); usei as regras")).await;
+                        let l = aplicar(&arq, &regras).map_err(falha_regras)?;
+                        (regras, l)
+                    }
                 }
-                Err(err) => {
-                    prog.etapa("entender a estrutura", "aviso", format!("o mapeamento da IA não funcionou ({err}); usei as regras")).await;
-                    let l = aplicar(&arq, &regras).map_err(falha_regras)?;
-                    (regras, l)
-                }
-            },
+            }
             Err(err) => {
                 prog.etapa("entender a estrutura", "aviso", format!("{err}; usei as regras")).await;
                 let l = aplicar(&arq, &regras).map_err(falha_regras)?;
@@ -226,6 +250,13 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
         prog.etapa("entender a estrutura", "regras", "IA não configurada no servidor; leitura por palavras-chave").await;
         (regras, l)
     };
+    let suspeitas = planilha::diagnosticar(&mapeamento, &leitura);
+    if !suspeitas.is_empty() {
+        prog.etapa("conferir a leitura", "aviso", format!("{} ponto(s) para conferir: {}", suspeitas.len(), suspeitas[0].mensagem)).await;
+    }
+    if !duvidas.is_empty() {
+        prog.etapa("dúvidas", "ia", format!("{} pergunta(s) para você confirmar antes de gravar", duvidas.len())).await;
+    }
     if leitura_por != "memoria" {
         let empresas_json = serde_json::to_value(&empresas_ia).unwrap_or_default();
         let mapa_json = serde_json::to_value(&mapeamento).unwrap_or_default();
@@ -361,7 +392,63 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
         contas,
         classes,
         empresas_ia,
+        suspeitas,
+        duvidas,
     })
+}
+
+/// Até 2 rodadas: o motor diagnostica a leitura; se houver sinal de erro, a IA
+/// corrige o mapeamento e o motor reaplica. Só fica a correção que melhora o diagnóstico.
+#[allow(clippy::too_many_arguments)]
+async fn autocorrigir(
+    uso: ia::planilha::Uso<'_>,
+    ia: &crate::ia::Ia,
+    arq: &planilha::Arquivo,
+    nome: &str,
+    amostra: &str,
+    mut mapeamento: planilha::Mapeamento,
+    mut leitura: Leitura,
+    observacoes: &mut Vec<String>,
+    duvidas: &mut Vec<ia::planilha::Duvida>,
+    prog: &mut Progresso,
+) -> (planilha::Mapeamento, Leitura) {
+    let mut suspeitas = planilha::diagnosticar(&mapeamento, &leitura);
+    for rodada in 1..=2 {
+        let antes = planilha::gravidade(&suspeitas);
+        if antes == 0 {
+            break;
+        }
+        prog.etapa("corrigir a leitura", "ia", format!("o motor achou {} sinal(is) de leitura errada ({}); a IA está revendo o mapeamento (rodada {rodada})…", suspeitas.len(), suspeitas[0].mensagem)).await;
+        let prop = match ia::planilha::corrigir(uso, ia, nome, amostra, &mapeamento, &suspeitas, leitura.linhas.len()).await {
+            Ok(p) => p,
+            Err(err) => {
+                prog.etapa("corrigir a leitura", "aviso", format!("{err}; fica a primeira leitura")).await;
+                break;
+            }
+        };
+        let Ok(nova) = aplicar(arq, &prop.mapeamento) else {
+            prog.etapa("corrigir a leitura", "aviso", "a correção não gerou lançamentos; fica a leitura anterior").await;
+            break;
+        };
+        let novas = planilha::diagnosticar(&prop.mapeamento, &nova);
+        let depois = planilha::gravidade(&novas);
+        if depois >= antes {
+            prog.etapa("corrigir a leitura", "aviso", "a correção não melhorou a conferência; fica a leitura anterior").await;
+            break;
+        }
+        prog.etapa("corrigir a leitura", "ia", format!("corrigido: {} → {} lançamento(s); sinais de erro {} → {}", leitura.linhas.len(), nova.linhas.len(), suspeitas.len(), novas.len())).await;
+        observacoes.extend(prop.observacoes);
+        if !prop.duvidas.is_empty() {
+            *duvidas = prop.duvidas;
+        } else {
+            // dúvidas antigas só valem se ainda se aplicam ao mapeamento novo
+            *duvidas = ia::planilha::validar_duvidas(&prop.mapeamento, std::mem::take(duvidas));
+        }
+        mapeamento = prop.mapeamento;
+        leitura = nova;
+        suspeitas = novas;
+    }
+    (mapeamento, leitura)
 }
 
 // ---------- gravação ----------
@@ -804,6 +891,61 @@ pub async fn rota_confirmar(State(e): State<AppEstado>, Extension(u): Extension<
     }
     let restrito = if restrito { r.cliente_id } else { None };
     segundo_plano::gravar(e.clone(), id, u.escritorio_id, previa, d, restrito);
+    Ok((StatusCode::ACCEPTED, Json(registro_do_usuario(&e.pool, &u, id).await?.0)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Resposta {
+    /// Índice da dúvida em `previa.duvidas`.
+    pub duvida: usize,
+    /// Índice da opção escolhida.
+    pub opcao: usize,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Respostas {
+    pub respostas: Vec<Resposta>,
+}
+
+/// `POST /api/importacoes/:id/responder` `{respostas: [{duvida, opcao}]}`: aplica as
+/// respostas ao mapeamento (validado pelo motor), memoriza a leitura como
+/// confirmada pelo contador e relê o arquivo em segundo plano (202, `lendo`).
+/// Nada é gravado na base; a nova prévia volta para revisão.
+pub async fn rota_responder(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Path(id): Path<i64>, Json(r): Json<Respostas>) -> Result<(StatusCode, Json<Registro>), ErroApi> {
+    let (reg, _) = registro_do_usuario(&e.pool, &u, id).await?;
+    let conflito = || ErroApi { status: StatusCode::CONFLICT, mensagem: format!("a importação está '{}', não em revisão", reg.estado) };
+    if reg.estado != "revisao" {
+        return Err(conflito());
+    }
+    let previa = reg.previa.clone().ok_or_else(conflito)?;
+    if r.respostas.is_empty() {
+        return Err(ErroApi::requisicao("responda pelo menos uma dúvida"));
+    }
+    let mut mapeamento = previa.mapeamento.clone();
+    for resp in &r.respostas {
+        let d = previa.duvidas.get(resp.duvida).ok_or_else(|| ErroApi::requisicao(format!("dúvida {} não existe", resp.duvida)))?;
+        let o = d.opcoes.get(resp.opcao).ok_or_else(|| ErroApi::requisicao(format!("opção {} não existe", resp.opcao)))?;
+        let aba = d.aba.as_deref().unwrap_or_default();
+        mapeamento = planilha::ajustar(&mapeamento, aba, &d.campo, &o.valor).map_err(ErroApi::requisicao)?;
+    }
+    let (_, bytes) = memoria_leitura::obter_arquivo(&e.pool, u.escritorio_id, previa.arquivo_id)
+        .await?
+        .ok_or_else(|| ErroApi::requisicao("o arquivo original não está mais guardado; envie de novo"))?;
+    let arq = planilha::ler(&previa.arquivo, &bytes).map_err(ErroApi::requisicao)?;
+    aplicar(&arq, &mapeamento).map_err(|err| ErroApi::requisicao(format!("com essa resposta a leitura não funciona ({err}); escolha outra opção")))?;
+    // a leitura confirmada pelo contador vale para este e para os próximos envios desta estrutura
+    let mapa_json = serde_json::to_value(&mapeamento).unwrap_or_default();
+    let empresas_json = serde_json::to_value(&previa.empresas_ia).unwrap_or_default();
+    memoria_leitura::lembrar_leitura(&e.pool, u.escritorio_id, &previa.impressao, &mapa_json, &empresas_json, "contador", &previa.arquivo).await?;
+    let trocou = sqlx::query("UPDATE importacoes SET estado = 'lendo', erro = NULL, atualizada_em = datetime('now') WHERE id = ? AND estado = 'revisao'")
+        .bind(id)
+        .execute(&e.pool)
+        .await?
+        .rows_affected();
+    if trocou == 0 {
+        return Err(conflito());
+    }
+    segundo_plano::ler(e.clone(), id, u.escritorio_id, reg.cliente_id, previa.arquivo_id, previa.arquivo.clone(), bytes);
     Ok((StatusCode::ACCEPTED, Json(registro_do_usuario(&e.pool, &u, id).await?.0)))
 }
 

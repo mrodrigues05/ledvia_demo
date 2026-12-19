@@ -11,8 +11,9 @@ use std::collections::HashMap;
 
 use anthropic::types::beta::messages::{BetaEffortLevel, BetaFallbacksParam, BetaMessageParam, BetaOutputConfig, BetaThinkingConfigAdaptive, MessageCreateParams};
 use motor::classificar::{grupo_valido, tipo_do_grupo};
-use motor::planilha::{Chave, Classe, Mapeamento};
+use motor::planilha::{CAMPOS_AJUSTAVEIS, Chave, Classe, Mapeamento, Suspeita, ajustar};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::Value;
 use sqlx::SqlitePool;
 
 use super::{BETA_FALLBACK, Ia};
@@ -75,6 +76,65 @@ pub struct PropostaIa {
     pub empresas: Vec<EmpresaSugerida>,
     #[serde(default)]
     pub observacoes: Vec<String>,
+    #[serde(default)]
+    pub duvidas: Vec<Duvida>,
+}
+
+/// Opção de resposta: o valor que o campo recebe se o contador escolher esta.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct OpcaoDuvida {
+    pub rotulo: String,
+    pub valor: Value,
+}
+
+/// Pergunta da IA quando há duas leituras plausíveis. A primeira opção é a
+/// que ela usou; a resposta troca um campo do mapeamento (`motor::planilha::ajustar`).
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct Duvida {
+    pub pergunta: String,
+    #[serde(default)]
+    pub aba: Option<String>,
+    pub campo: String,
+    pub opcoes: Vec<OpcaoDuvida>,
+}
+
+const TEXTO_DUVIDAS: &str = r#"Dúvidas: se houver DUAS leituras plausíveis e a escolha muda os números (datas dia/mês × mês/dia; qual de duas colunas de data é a competência; se valores positivos são receita ou despesa; onde começam os dados), NÃO chute em silêncio: use no mapeamento a mais provável e pergunte em "duvidas" (no máximo 3, só as que importam):
+[{"pergunta": "frase curta para o contador", "aba": "nome da aba", "campo": um de CAMPOS, "opcoes": [{"rotulo": "o que significa", "valor": valor do campo}, ...]}]
+A PRIMEIRA opção é a que você usou. Sem dúvida real, "duvidas": []."#;
+
+/// Fica só com dúvidas aplicáveis: campo permitido, aba do mapeamento, opções
+/// que o motor aceita (2 a 4) e nenhuma repetida. No máximo 3.
+pub fn validar_duvidas(m: &Mapeamento, duvidas: Vec<Duvida>) -> Vec<Duvida> {
+    let mut saida: Vec<Duvida> = Vec::new();
+    for mut d in duvidas {
+        if saida.len() == 3 {
+            break;
+        }
+        if d.aba.is_none() && m.tabelas.len() == 1 {
+            d.aba = Some(m.tabelas[0].aba.clone());
+        }
+        let Some(aba) = d.aba.clone() else { continue };
+        if !CAMPOS_AJUSTAVEIS.contains(&d.campo.as_str()) || saida.iter().any(|x| x.aba.as_deref() == Some(aba.as_str()) && x.campo == d.campo) {
+            continue;
+        }
+        let mut vistos: Vec<Value> = Vec::new();
+        d.opcoes.retain(|o| {
+            let ok = !o.rotulo.trim().is_empty() && !vistos.contains(&o.valor) && ajustar(m, &aba, &d.campo, &o.valor).is_ok();
+            if ok {
+                vistos.push(o.valor.clone());
+            }
+            ok
+        });
+        d.opcoes.truncate(4);
+        for o in &mut d.opcoes {
+            o.rotulo = o.rotulo.chars().take(120).collect();
+        }
+        d.pergunta = d.pergunta.chars().take(240).collect();
+        if d.opcoes.len() >= 2 && !d.pergunta.trim().is_empty() {
+            saida.push(d);
+        }
+    }
+    saida
 }
 
 /// Primeiro objeto JSON do texto (a resposta pode vir com cercas de código).
@@ -124,6 +184,7 @@ async fn pedir(uso: Uso<'_>, ia: &Ia, origem: &'static str, pedido: String) -> R
 /// A IA olha a amostra (e a proposta das regras) e devolve o mapeamento.
 pub async fn mapear(uso: Uso<'_>, ia: &Ia, arquivo: &str, amostra: &str, proposta: &Mapeamento) -> Result<PropostaIa, String> {
     let proposta = serde_json::to_string(proposta).map_err(|e| e.to_string())?;
+    let campos = CAMPOS_AJUSTAVEIS.join(", ");
     let pedido = format!(
         "Você é um analista contábil que recebe planilhas financeiras de pequenas empresas brasileiras, cada uma de um jeito \
 (livro caixa, extrato, contas a pagar e receber, DRE mensal…). Sua tarefa é só ENTENDER A ESTRUTURA: dizer onde está cada \
@@ -145,11 +206,60 @@ Regras:
 - Se cada aba for uma empresa diferente, preencha \"empresa\" em cada tabela.
 - Para cada empresa encontrada, sugira a atividade e o anexo do Simples Nacional mais provável (I comércio, II indústria, III serviços em geral, V serviços intelectuais com fator R) se parecer empresa do Simples; senão null.
 
+{TEXTO_DUVIDAS}
+CAMPOS: {campos}
+
 Responda SOMENTE com JSON:
-{{\"mapeamento\": {{...}}, \"empresas\": [{{\"nome\": \"...\", \"atividade\": \"...\", \"anexo_simples\": \"I\"|\"II\"|\"III\"|\"IV\"|\"V\"|null, \"regime\": \"simples_nacional\"|\"lucro_presumido\"|\"lucro_real\"|null}}], \"observacoes\": [\"frases curtas sobre o que você percebeu na planilha\"]}}"
+{{\"duvidas\": [...], \"mapeamento\": {{...}}, \"empresas\": [{{\"nome\": \"...\", \"atividade\": \"...\", \"anexo_simples\": \"I\"|\"II\"|\"III\"|\"IV\"|\"V\"|null, \"regime\": \"simples_nacional\"|\"lucro_presumido\"|\"lucro_real\"|null}}], \"observacoes\": [\"frases curtas sobre o que você percebeu na planilha\"]}}"
     );
     let texto = pedir(uso, ia, "leitura_planilha", pedido).await?;
-    extrair_json(&texto)
+    let mut p: PropostaIa = extrair_json(&texto)?;
+    p.duvidas = validar_duvidas(&p.mapeamento, std::mem::take(&mut p.duvidas));
+    Ok(p)
+}
+
+/// Autocorreção: o motor aplicou o mapeamento e achou sinais de erro
+/// (`motor::planilha::diagnosticar`). A IA vê os sinais e devolve o mapeamento corrigido.
+pub async fn corrigir(uso: Uso<'_>, ia: &Ia, arquivo: &str, amostra: &str, atual: &Mapeamento, suspeitas: &[Suspeita], lidas: usize) -> Result<PropostaIa, String> {
+    let atual = serde_json::to_string(atual).map_err(|e| e.to_string())?;
+    let sinais = suspeitas
+        .iter()
+        .map(|s| {
+            let ex = if s.exemplos.is_empty() { String::new() } else { format!("\n    exemplos: {}", s.exemplos.join(" ; ")) };
+            format!("- aba \"{}\": {}{ex}", s.aba, s.mensagem)
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let campos = CAMPOS_AJUSTAVEIS.join(", ");
+    let pedido = format!(
+        "Você mapeou a estrutura de uma planilha financeira e um programa aplicou o seu mapeamento a todas as linhas. \
+Ele leu {lidas} lançamento(s), mas a conferência automática achou sinais de que o mapeamento está errado. \
+Corrija o mapeamento. Você não soma nem calcula nada: o programa faz as contas.
+
+Arquivo: {arquivo}
+
+Amostra (cada linha começa com o número da linha; células como COLUNA=valor):
+{amostra}
+
+Mapeamento que você deu:
+{atual}
+
+O que a conferência achou:
+{sinais}
+
+{FORMATO_MAPEAMENTO}
+
+{TEXTO_DUVIDAS}
+CAMPOS: {campos}
+
+Se o mapeamento estiver certo e os descartes forem legítimos, devolva o mesmo mapeamento e explique em observacoes.
+Responda SOMENTE com JSON:
+{{\"duvidas\": [...], \"mapeamento\": {{...}}, \"empresas\": [], \"observacoes\": [\"o que você corrigiu\"]}}"
+    );
+    let texto = pedir(uso, ia, "correcao_planilha", pedido).await?;
+    let mut p: PropostaIa = extrair_json(&texto)?;
+    p.duvidas = validar_duvidas(&p.mapeamento, std::mem::take(&mut p.duvidas));
+    Ok(p)
 }
 
 #[derive(Deserialize)]

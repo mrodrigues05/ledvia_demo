@@ -767,3 +767,12 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .imp-contas thead th { position: sticky; top: 0; background: var(--superficie); }
 .imp-contas select { max-width: 220px; }
 .imp-andamento { display: grid; gap: 12px; margin-top: 16px; padding: 14px 16px; border: 1px dashed var(--borda-forte); border-radius: var(--raio); }
+
+/* leitor que pergunta na dúvida */
+.imp-duvidas, .imp-suspeitas { display: grid; gap: 10px; padding: 14px 16px; border-radius: var(--raio); background: var(--atencao-suave); border: 1px solid var(--borda); }
+.imp-duvidas h3, .imp-suspeitas h3 { display: flex; align-items: center; gap: 6px; margin: 0; }
+.imp-duvidas p, .imp-suspeitas p, .imp-suspeitas ul { margin: 0; }
+.imp-duvida { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+.imp-duvida legend { font-weight: 600; margin-bottom: 4px; padding: 0; }
+.imp-duvida label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.imp-duvidas .btn { justify-self: start; }

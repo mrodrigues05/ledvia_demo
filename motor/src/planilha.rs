@@ -740,6 +740,146 @@ pub fn impressao(a: &Arquivo) -> String {
     format!("{h:016x}")
 }
 
+
+// ---------- diagnóstico da leitura (código, sem IA) ----------
+
+/// Sinal, achado em código, de que o mapeamento pode estar errado.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Suspeita {
+    pub aba: String,
+    /// "tabela_vazia" | "data_nao_lida" | "valor_nao_lido" | "muitos_descartes"
+    pub tipo: String,
+    pub mensagem: String,
+    pub linhas: usize,
+    pub exemplos: Vec<String>,
+}
+
+fn aba_do_local(local: &str) -> &str {
+    local.strip_prefix("Aba ").and_then(|r| r.split(" · linha").next()).unwrap_or(local)
+}
+
+fn parece_data(c: &str) -> bool {
+    data_iso(c, false).is_some() || data_iso(c, true).is_some()
+}
+
+/// Número que parece dinheiro (não data, não ano solto, não código longo).
+fn parece_valor(c: &str) -> bool {
+    let t = c.trim();
+    !parece_data(t) && parse_valor(t).is_some_and(|v| v != 0.0) && (t.contains(',') || t.contains('.') || t.contains("R$") || t.len() <= 6) && !(t.len() == 4 && t.starts_with("20"))
+}
+
+/// Olha o resultado de `aplicar` e aponta onde o mapeamento provavelmente
+/// errou: tabela que não gerou nada, linhas com data e valor descartadas por
+/// "sem data" ou "sem valor", ou descarte demais numa aba. Serve para a IA
+/// corrigir o próprio mapeamento e para o contador ver o que conferir.
+pub fn diagnosticar(m: &Mapeamento, l: &Leitura) -> Vec<Suspeita> {
+    let mut saida = Vec::new();
+    let uma = m.tabelas.len() == 1;
+    let mut lidas: HashMap<&str, usize> = HashMap::new();
+    for x in &l.linhas {
+        *lidas.entry(aba_do_local(&x.local)).or_default() += 1;
+    }
+    for t in &m.tabelas {
+        let n = if uma { l.linhas.len() } else { lidas.get(t.aba.as_str()).copied().unwrap_or(0) };
+        if n == 0 {
+            saida.push(Suspeita {
+                aba: t.aba.clone(),
+                tipo: "tabela_vazia".into(),
+                mensagem: format!("a tabela da aba \"{}\" não gerou nenhum lançamento", t.aba),
+                linhas: 0,
+                exemplos: vec![],
+            });
+        }
+    }
+    // descartes por aba e motivo
+    let mut por_aba: BTreeMap<String, (Vec<&Descarte>, Vec<&Descarte>, usize)> = BTreeMap::new();
+    for d in &l.descartes {
+        let aba = aba_do_local(&d.local).to_string();
+        let celulas: Vec<&str> = d.conteudo.split(" | ").collect();
+        let tem_valor = celulas.iter().any(|c| parece_valor(c));
+        let tem_data = celulas.iter().any(|c| parece_data(c));
+        let e = por_aba.entry(aba).or_default();
+        if d.motivo.starts_with("sem data") && tem_data && tem_valor {
+            e.0.push(d);
+        } else if d.motivo.starts_with("sem valor") && tem_valor && tem_data {
+            e.1.push(d);
+        }
+        if !d.motivo.contains("total") && !d.motivo.contains("separador") {
+            e.2 += 1;
+        }
+    }
+    let exemplos = |v: &[&Descarte]| v.iter().take(3).map(|d| format!("{}: {}", d.local, d.conteudo)).collect::<Vec<_>>();
+    for (aba, (sem_data, sem_valor, outros)) in por_aba {
+        if sem_data.len() >= 2 {
+            saida.push(Suspeita {
+                aba: aba.clone(),
+                tipo: "data_nao_lida".into(),
+                mensagem: format!("{} linha(s) com data e valor foram descartadas por \"sem data\": a coluna de data (ou o formato dia/mês) pode estar errada", sem_data.len()),
+                linhas: sem_data.len(),
+                exemplos: exemplos(&sem_data),
+            });
+        }
+        if sem_valor.len() >= 2 {
+            saida.push(Suspeita {
+                aba: aba.clone(),
+                tipo: "valor_nao_lido".into(),
+                mensagem: format!("{} linha(s) com data e valor foram descartadas por \"sem valor\": a coluna de valor (ou entrada/saída) pode estar errada", sem_valor.len()),
+                linhas: sem_valor.len(),
+                exemplos: exemplos(&sem_valor),
+            });
+        }
+        let n = if uma { l.linhas.len() } else { lidas.get(aba.as_str()).copied().unwrap_or(0) };
+        let ja_explicado = sem_data.len() + sem_valor.len();
+        if n > 0 && outros >= 3 && outros * 10 >= (n + outros) * 3 && ja_explicado * 2 < outros {
+            saida.push(Suspeita {
+                aba: aba.clone(),
+                tipo: "muitos_descartes".into(),
+                mensagem: format!("{outros} de {} linha(s) da aba foram descartadas: confira a primeira linha de dados e as colunas", n + outros),
+                linhas: outros,
+                exemplos: vec![],
+            });
+        }
+    }
+    saida
+}
+
+/// Campos do mapeamento que uma dúvida pode trocar (o resto a IA não pergunta).
+pub const CAMPOS_AJUSTAVEIS: &[&str] = &[
+    "coluna_data", "coluna_vencimento", "coluna_pagamento", "coluna_descricao", "coluna_categoria", "coluna_contraparte",
+    "coluna_status", "coluna_valor", "coluna_entrada", "coluna_saida", "coluna_tipo", "coluna_empresa",
+    "sinal", "data_mes_primeiro", "primeira_linha", "ultima_linha", "empresa", "matriz_tipo_pela_conta",
+];
+
+/// Troca um campo de uma tabela do mapeamento, validando tipo e valor.
+/// É assim que a resposta do contador a uma dúvida vira mapeamento.
+pub fn ajustar(m: &Mapeamento, aba: &str, campo: &str, valor: &Value) -> Result<Mapeamento, String> {
+    if !CAMPOS_AJUSTAVEIS.contains(&campo) {
+        return Err(format!("o campo \"{campo}\" não pode ser ajustado"));
+    }
+    let i = m.tabelas.iter().position(|t| t.aba == aba).ok_or(format!("a aba \"{aba}\" não está no mapeamento"))?;
+    let valido = match campo {
+        "sinal" => valor.as_str().is_some_and(|v| ["sinal", "coluna_tipo", "entrada_saida", "categoria", "receita", "despesa"].contains(&v)),
+        "data_mes_primeiro" | "matriz_tipo_pela_conta" => valor.is_boolean(),
+        "primeira_linha" => valor.as_u64().is_some_and(|n| n >= 1),
+        "ultima_linha" => valor.is_null() || valor.as_u64().is_some_and(|n| n >= 1),
+        "empresa" => valor.is_null() || valor.as_str().is_some_and(|v| !v.trim().is_empty() && v.len() <= 120),
+        _ => valor.is_null() || valor.as_str().is_some_and(|v| coluna(v).is_some()),
+    };
+    if !valido {
+        return Err(format!("valor inválido para \"{campo}\": {valor}"));
+    }
+    let mut t = serde_json::to_value(&m.tabelas[i]).map_err(|e| e.to_string())?;
+    t[campo] = valor.clone();
+    let mut novo = m.clone();
+    novo.tabelas[i] = serde_json::from_value(t).map_err(|e| e.to_string())?;
+    Ok(novo)
+}
+
+/// Quanto pior, maior: tabela vazia pesa muito; o resto, pelas linhas suspeitas.
+pub fn gravidade(s: &[Suspeita]) -> usize {
+    s.iter().map(|x| if x.tipo == "tabela_vazia" { 1000 } else { x.linhas }).sum()
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -749,6 +889,59 @@ mod testes {
             nome: "teste.xlsx".into(),
             abas: vec![Aba { nome: "Caixa".into(), linhas: linhas.iter().map(|l| l.iter().map(|c| c.to_string()).collect()).collect() }],
         }
+    }
+
+    #[test]
+    fn diagnostico_aponta_coluna_de_data_e_de_valor_erradas() {
+        let a = arquivo(&[
+            &["Data", "Venc.", "Histórico", "Valor"],
+            &["01/11/2026", "", "Vendas balcão", "1.500,00"],
+            &["02/11/2026", "", "Farinha", "-400,50"],
+            &["03/11/2026", "10/11/2026", "Aluguel", "-2.000,00"],
+            &["04/11/2026", "", "Energia", "-310,20"],
+            &["", "", "Total", "-1.210,70"],
+        ]);
+        let base = Tabela {
+            aba: "Caixa".into(),
+            formato: "lancamentos".into(),
+            primeira_linha: 2,
+            coluna_data: Some("A".into()),
+            coluna_descricao: Some("C".into()),
+            coluna_valor: Some("D".into()),
+            sinal: "sinal".into(),
+            ignorar_linhas: vec!["total".into()],
+            ..Default::default()
+        };
+        let certo = Mapeamento { empresa: None, tabelas: vec![base.clone()] };
+        let l = aplicar(&a, &certo).unwrap();
+        assert!(diagnosticar(&certo, &l).is_empty(), "{:?}", diagnosticar(&certo, &l));
+
+        // data na coluna de vencimento (quase sempre vazia)
+        let data_errada = Mapeamento { empresa: None, tabelas: vec![Tabela { coluna_data: Some("B".into()), ..base.clone() }] };
+        let l = aplicar(&a, &data_errada).unwrap();
+        let s = diagnosticar(&data_errada, &l);
+        assert!(s.iter().any(|x| x.tipo == "data_nao_lida" && x.linhas == 3), "{s:?}");
+        assert!(gravidade(&s) >= 3);
+
+        // valor na coluna de histórico
+        let valor_errado = Mapeamento { empresa: None, tabelas: vec![Tabela { coluna_valor: Some("C".into()), ..base.clone() }] };
+        let l = aplicar(&a, &valor_errado).unwrap();
+        let s = diagnosticar(&valor_errado, &l);
+        assert!(s.iter().any(|x| x.tipo == "tabela_vazia"), "{s:?}");
+        assert!(s.iter().any(|x| x.tipo == "valor_nao_lido" && x.linhas == 4), "{s:?}");
+        assert!(gravidade(&s) >= 1000);
+    }
+
+    #[test]
+    fn ajuste_de_campo_validado() {
+        let m = Mapeamento { empresa: None, tabelas: vec![Tabela { aba: "Caixa".into(), formato: "lancamentos".into(), primeira_linha: 2, sinal: "sinal".into(), ..Default::default() }] };
+        let n = ajustar(&m, "Caixa", "coluna_data", &json!("C")).unwrap();
+        assert_eq!(n.tabelas[0].coluna_data.as_deref(), Some("C"));
+        assert!(ajustar(&m, "Caixa", "data_mes_primeiro", &json!(true)).unwrap().tabelas[0].data_mes_primeiro);
+        assert!(ajustar(&m, "Caixa", "sinal", &json!("qualquer")).is_err());
+        assert!(ajustar(&m, "Caixa", "coluna_data", &json!("12!")).is_err());
+        assert!(ajustar(&m, "Outra", "coluna_data", &json!("A")).is_err());
+        assert!(ajustar(&m, "Caixa", "formato", &json!("matriz_mensal")).is_err());
     }
 
     #[test]

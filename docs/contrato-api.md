@@ -127,6 +127,14 @@ Prioridade = 3 × críticos + 1 × atenção (regras em `dados/src/carteira.rs::
     para os próximos envios (o grupo manda no tipo). Grupo inválido → 400 e a importação continua em revisão. A
     gravação relê o arquivo guardado com o mesmo mapeamento: o que foi revisado é o que entra.
   - `POST /api/importacoes/:id/descartar` → 204.
+  - `POST /api/importacoes/:id/responder` `{respostas: [{duvida, opcao}]}` → 202 em `lendo`. Aplica as respostas às
+    `previa.duvidas` (campo trocado e validado pelo motor), memoriza a leitura como confirmada pelo contador e relê o
+    arquivo guardado, sem chamar a IA para a estrutura. 400 se a resposta deixa a leitura sem lançamentos; 409 fora da revisão.
+  - Autocorreção: depois de aplicar o mapeamento da IA, o motor diagnostica a leitura (`motor::planilha::diagnosticar`:
+    tabela sem lançamentos, linhas com data e valor descartadas por "sem data"/"sem valor", descarte demais numa aba).
+    Havendo sinal, a IA recebe o diagnóstico e devolve outro mapeamento (até 2 rodadas, origem `correcao_planilha`);
+    só fica a correção que melhora o diagnóstico. O que sobrar vai em `previa.suspeitas`; perguntas da IA em
+    `previa.duvidas` `[{pergunta, aba, campo, opcoes: [{rotulo, valor}]}]` (a primeira opção é a usada).
   - `POST /api/importar` continua fazendo as duas fases de uma vez, aceitando a prévia (para integrações).
 - Memória da leitura (por escritório): a 1ª vez que uma ESTRUTURA de planilha chega, a leitura (mapeamento) e a
   classificação das contas ficam guardadas; o mesmo relatório no mês seguinte é lido pelo motor direto, sem chamar a

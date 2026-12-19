@@ -539,3 +539,79 @@ async fn importacao_interrompida_e_retomada_pela_fila() {
     assert_eq!(r3["estado"], "erro");
     assert!(r3["erro"].as_str().unwrap().contains("interrompida"));
 }
+
+#[tokio::test]
+async fn leitor_se_corrige_pergunta_na_duvida_e_a_resposta_vira_memoria() {
+    let arq = motor::planilha::ler(ARQUIVO, &csv()).unwrap();
+    let regras = motor::planilha::sugerir(&arq);
+    let leitura = motor::planilha::aplicar(&arq, &regras).unwrap();
+    let aba = regras.tabelas[0].aba.clone();
+    // 1º mapeamento da IA: data na coluna do histórico (nenhuma linha vira lançamento)
+    let mut errado = serde_json::to_value(&regras).unwrap();
+    errado["tabelas"][0]["coluna_data"] = json!("B");
+    let itens: Vec<Value> = (0..leitura.chaves.len()).map(|n| json!({"n": n, "categoria": format!("Conta {n}"), "grupo": "despesas_operacionais", "tipo": "despesa"})).collect();
+
+    let api = MockHttpClient::new();
+    api.push_message(BetaMessage::mock(json!({"mapeamento": errado, "empresas": [{"nome": "Padaria Pão LTDA"}], "observacoes": []}).to_string()));
+    // correção: volta a data para a coluna A e pergunta sobre o sinal; a dúvida com campo proibido é descartada
+    let correcao = json!({
+        "mapeamento": regras,
+        "observacoes": ["A data estava na coluna A; corrigi."],
+        "duvidas": [
+            {"pergunta": "Os valores positivos são entradas?", "aba": aba, "campo": "sinal",
+             "opcoes": [{"rotulo": "Sim: negativo é saída", "valor": "sinal"}, {"rotulo": "Não: tudo é despesa", "valor": "despesa"}]},
+            {"pergunta": "Trocar o formato?", "aba": aba, "campo": "formato",
+             "opcoes": [{"rotulo": "a", "valor": "matriz_mensal"}, {"rotulo": "b", "valor": "lancamentos"}]}
+        ]
+    });
+    api.push_message(BetaMessage::mock(correcao.to_string()));
+    api.push_message(BetaMessage::mock(json!({"itens": itens}).to_string()));
+    let ia = Ia { cliente: api.client(), modelo: "claude-opus-5-5".into() };
+    let (app, _d) = app(Some(ia)).await;
+
+    let p = previa(&app, ARQUIVO, &csv()).await;
+    assert_eq!(p["estado"], "revisao", "{p}");
+    let pv = &p["previa"];
+    assert_eq!(pv["leitura_por"], "ia", "{pv}");
+    assert_eq!(pv["empresas"][0]["lancamentos"], 12);
+    assert_eq!(pv["mapeamento"]["tabelas"][0]["coluna_data"], "A");
+    assert_eq!(pv["suspeitas"], json!([]));
+    assert_eq!(pv["duvidas"].as_array().unwrap().len(), 1, "{pv}");
+    assert_eq!(pv["duvidas"][0]["campo"], "sinal");
+    assert!(pv["observacoes"].to_string().contains("corrigi"));
+    let etapas = p["etapas"].to_string();
+    assert!(etapas.contains("corrigir a leitura") && etapas.contains("rodada 1"), "{etapas}");
+    // o pedido de correção leva o diagnóstico do motor
+    let reqs = api.requests();
+    assert_eq!(reqs.len(), 3);
+    let pedido = reqs[1].json()["messages"][0]["content"].to_string();
+    assert!(pedido.contains("sem data") && pedido.contains("não gerou nenhum lançamento"), "{pedido}");
+    let reg = get(&app, "/api/ia/registro").await;
+    let origens: Vec<&str> = reg["chamadas"].as_array().unwrap().iter().map(|c| c["origem"].as_str().unwrap()).collect();
+    assert_eq!(origens, ["classificacao_planilha", "correcao_planilha", "leitura_planilha"]);
+
+    // resposta inválida não muda nada
+    let id = p["id"].as_i64().unwrap();
+    let (s, _) = json_corpo(&app, "POST", &format!("/api/importacoes/{id}/responder"), json!({"respostas": [{"duvida": 0, "opcao": 9}]})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // o contador responde: tudo é despesa. Relê em segundo plano, sem chamar a IA
+    let (s, r) = json_corpo(&app, "POST", &format!("/api/importacoes/{id}/responder"), json!({"respostas": [{"duvida": 0, "opcao": 1}]})).await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{r}");
+    let p2 = esperar(&app, id).await;
+    assert_eq!(p2["estado"], "revisao", "{p2}");
+    let pv2 = &p2["previa"];
+    assert_eq!(pv2["leitura_por"], "memoria");
+    assert_eq!(pv2["mapeamento"]["tabelas"][0]["sinal"], "despesa");
+    assert_eq!(pv2["empresas"][0]["entradas"], 0.0, "{pv2}");
+    assert!(p2["etapas"].to_string().contains("confirmada pelo contador"));
+    assert_eq!(api.requests().len(), 3, "a releitura não chama a IA");
+    let leituras = get(&app, "/api/leituras").await;
+    assert_eq!(leituras[0]["origem"], "contador", "{leituras}");
+
+    // responder fora da revisão: conflito
+    let (s, _) = confirmar(&app, id, json!({"empresas": [{"nome": "Padaria Pão LTDA", "novo_nome": "Padaria Pão LTDA"}], "fechamento": false})).await;
+    assert_eq!(s, StatusCode::ACCEPTED);
+    let (s, _) = json_corpo(&app, "POST", &format!("/api/importacoes/{id}/responder"), json!({"respostas": [{"duvida": 0, "opcao": 0}]})).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+}

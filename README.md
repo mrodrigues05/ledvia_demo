@@ -23,6 +23,8 @@ testadas. A IA **explica e sugere**; ela não soma, não divide, não projeta.
 | Catálogo público de todas as fórmulas, com o arquivo e a função exata | tela **Como calculamos** e `GET /api/formulas` (`dados/src/formulas.rs`; um teste garante que cada função citada existe) |
 | Avaliação contínua: 10 meses × 3 empresas, 100% dos números conferidos | `backend/tests/avaliacoes.rs` (roda no `cargo test`) |
 | Leitura de planilhas medida contra gabarito (12 formatos bagunçados, ao centavo e mês a mês) | `avaliacao/` e `backend/tests/avaliacao_leitura.rs` (roda no `cargo test`) |
+| A leitura da IA é **conferida pelo motor**: sinal de erro (tabela vazia, data ou valor não lidos) volta para a IA corrigir; na dúvida ela **pergunta** ao contador, e a resposta vira leitura confirmada | `motor::planilha::diagnosticar` e `ajustar`, `backend/src/importar.rs` (`autocorrigir`, `rota_responder`) |
+| Cada chamada à IA fica registrada (origem, tempo, parada, ferramentas, tokens, custo, erro) | página **Agentes** e `GET /api/ia/registro` |
 
 ## O que a v1 entrega
 

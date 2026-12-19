@@ -140,6 +140,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/importacoes/{id}", get(crate::importar::rota_obter))
         .route("/api/importacoes/{id}/confirmar", post(crate::importar::rota_confirmar))
         .route("/api/importacoes/{id}/descartar", post(crate::importar::rota_descartar))
+        .route("/api/importacoes/{id}/responder", post(crate::importar::rota_responder))
         .route("/api/leituras", get(crate::importar::listar_leituras))
         .route("/api/leituras/{id}", delete(crate::importar::esquecer_leitura))
         .route("/api/arquivos-enviados/{id}/reler", post(crate::importar::reler))

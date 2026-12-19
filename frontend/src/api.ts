@@ -175,7 +175,7 @@ export interface Importacao {
   arquivo: string;
   arquivo_id: number;
   leitura_id: number | null;
-  leitura_por: "ia" | "regras" | "memoria";
+  leitura_por: "ia" | "regras" | "memoria" | "contador";
   classificacao_por: "ia" | "regras" | "memoria";
   etapas: EtapaImportacao[];
   observacoes: string[];
@@ -207,6 +207,12 @@ export interface ContaPrevia {
   grupo: string;
   origem: "contador" | "memoria" | "ia" | "regras";
 }
+export interface DuvidaLeitura {
+  pergunta: string;
+  aba: string | null;
+  campo: string;
+  opcoes: { rotulo: string; valor: unknown }[];
+}
 export interface PreviaImportacao {
   arquivo: string;
   arquivo_id: number;
@@ -214,6 +220,10 @@ export interface PreviaImportacao {
   classificacao_por: "ia" | "regras" | "memoria";
   observacoes: string[];
   descartes: { local: string; motivo: string; conteudo: string }[];
+  /** Sinais de leitura errada que o motor ainda vê (depois da autocorreção da IA). */
+  suspeitas?: { aba: string; tipo: string; mensagem: string; linhas: number; exemplos: string[] }[];
+  /** Perguntas da IA; a primeira opção é a que ela usou. */
+  duvidas?: DuvidaLeitura[];
   empresas: EmpresaPrevia[];
   contas: ContaPrevia[];
 }
@@ -809,6 +819,8 @@ export const api = {
   importacao: (id: number) => req<RegistroImportacao>(`/api/importacoes/${id}`),
   importacoes: () => req<{ id: number; nome: string; estado: EstadoImportacao; cliente_id: number | null; erro: string | null; criada_em: string; atualizada_em: string }[]>("/api/importacoes"),
   confirmarImportacao: (id: number, d: DecisaoImportacao) => req<RegistroImportacao>(`/api/importacoes/${id}/confirmar`, json("POST", d)),
+  responderImportacao: (id: number, respostas: { duvida: number; opcao: number }[]) =>
+    req<RegistroImportacao>(`/api/importacoes/${id}/responder`, json("POST", { respostas })),
   descartarImportacao: (id: number) => req<void>(`/api/importacoes/${id}/descartar`, { method: "POST" }),
 
   fpa: (id: number, competencia?: string) =>
