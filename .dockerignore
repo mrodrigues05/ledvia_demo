@@ -1,0 +1,10 @@
+target/
+frontend/node_modules/
+frontend/dist/
+*.db
+*.db-*
+.chave_credenciais
+.env
+.git/
+design/
+docs/documento/*.pdf

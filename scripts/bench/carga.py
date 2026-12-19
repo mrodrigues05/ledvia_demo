@@ -4,7 +4,8 @@ db, n, nome = sys.argv[1], int(sys.argv[2]), sys.argv[3]
 random.seed(42)
 c = sqlite3.connect(db)
 cur = c.cursor()
-cur.execute("INSERT INTO clientes (nome) VALUES (?)", (nome,)); cli = cur.lastrowid
+esc = cur.execute("SELECT MIN(id) FROM escritorios").fetchone()[0]  # None antes da configuração inicial
+cur.execute("INSERT INTO clientes (nome, escritorio_id) VALUES (?, ?)", (nome, esc)); cli = cur.lastrowid
 cur.execute("INSERT INTO fontes (cliente_id, tipo, nome) VALUES (?, 'planilha', 'carga sintética')", (cli,)); f = cur.lastrowid
 cats = [("Vendas", "receita", "receita_bruta", 0.55), ("Serviços", "receita", "receita_bruta", 0.10), ("Simples Nacional", "despesa", "deducoes", 0.05),
         ("Mercadorias", "despesa", "custos", 0.15), ("Folha", "despesa", "despesas_operacionais", 0.07), ("Aluguel", "despesa", "despesas_operacionais", 0.03),

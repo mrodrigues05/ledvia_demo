@@ -744,7 +744,7 @@ pub(crate) mod testes {
         assert_eq!(grupo, "despesas_operacionais");
 
         let r = reprocessar(&pool, fonte.id).await.unwrap();
-        assert_eq!(r.status, "sucesso");
+        assert_eq!(r.status, "sucesso", "{:?}", r.erro);
         assert_eq!(contar(&pool, "lancamentos").await, lanc);
         assert_eq!(listar_ingestoes(&pool, cli.id).await.unwrap().len(), 3);
     }

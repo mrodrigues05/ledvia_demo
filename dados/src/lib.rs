@@ -11,6 +11,7 @@ pub mod classificar;
 pub mod cofre;
 pub mod demo;
 pub mod agenda;
+pub mod agregado;
 pub mod avisos;
 pub mod calculadora;
 pub mod formulas;

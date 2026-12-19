@@ -177,3 +177,29 @@ async fn carteira_e_avisos_do_fechamento_revisado() {
     assert_eq!(req(&app, "GET", "/api/carteira", Some(rosa), None).await.0, StatusCode::FORBIDDEN);
     assert_eq!(req(&app, "GET", &format!("/api/clientes/{id}/avisos"), Some(rosa), None).await.0, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn operacao_so_para_o_socio() {
+    let (est, _d) = estado(None).await;
+    let app = rotas(est);
+    let t = socio(&app).await;
+    req(&app, "POST", "/api/demo", Some(&t), None).await;
+    let (s, op) = req(&app, "GET", "/api/operacao?conferir=1", Some(&t), None).await;
+    assert_eq!(s, StatusCode::OK, "{op}");
+    assert_eq!(op["clientes"], 3);
+    assert!(op["lancamentos"].as_i64().unwrap() > 300);
+    assert!(op["ingestoes_24h"]["sucesso"].as_i64().unwrap() >= 3);
+    assert_eq!(op["agregado"]["divergencias"], 0, "o agregado mensal bate com os lançamentos");
+    assert_eq!(op["sessoes_ativas"], 1);
+
+    req(
+        &app,
+        "POST",
+        "/api/usuarios",
+        Some(&t),
+        Some(json!({"nome": "Ana Analista", "email": "ana@t.com.br", "senha": "senha-da-ana-123", "papel": "analista"})),
+    )
+    .await;
+    let (_, s2) = req(&app, "POST", "/api/login", None, Some(json!({"email": "ana@t.com.br", "senha": "senha-da-ana-123"}))).await;
+    assert_eq!(req(&app, "GET", "/api/operacao", s2["token"].as_str(), None).await.0, StatusCode::FORBIDDEN);
+}

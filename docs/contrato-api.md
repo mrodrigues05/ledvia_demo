@@ -1,12 +1,50 @@
-# Contrato da API — v0
+# Contrato da API — v1
 
 Back-end Rust (axum) em `http://localhost:8080`. Front-end Vite em `http://localhost:5173`
 com proxy `/api` → `:8080`. Todo JSON em UTF-8; datas `AAAA-MM-DD`; competência `AAAA-MM`;
 valores monetários em número (reais, 2 casas). Percentuais (`margem`, `variacao_pct`,
 `participacao`) são **frações** (0.12 = 12%); `variacao_pct` é `null` quando o mês anterior é zero. Erros: HTTP 4xx/5xx com `{"erro": "mensagem"}`.
 
-## Saúde
-`GET /api/saude` → `{"ok": true, "ia_configurada": bool, "modelo": "claude-opus-5-5"}`
+## Acesso (v1)
+Toda rota de `/api/` exige `Authorization: Bearer <token>`, exceto `GET /api/saude`, `GET /api/formulas`,
+`POST /api/login` e `POST /api/configuracao-inicial`. Sem token ou com sessão vencida: **401**. Papel sem
+permissão: **403** (registrado na auditoria). Cliente de outro escritório: **404** (mesma resposta de um id
+inexistente, para não revelar o que existe).
+
+| Papel | Pode |
+|---|---|
+| `socio` | tudo, inclusive equipe, auditoria, operação, exportar e excluir cliente |
+| `analista` | tudo da operação do escritório, menos equipe, auditoria, operação, exportar e excluir |
+| `cliente` | só a própria empresa: painel, FP&A, saúde das fontes, ingestões, fontes, fechamentos **revisados**, orçamento (editar e importar), enviar arquivos, chat |
+
+- `POST /api/configuracao-inicial` `{escritorio, nome, email, senha}` → `Sessao` (só quando não há usuário; depois 409)
+- `POST /api/login` `{email, senha}` → `Sessao`. 401 se não confere; **429** após 5 falhas (15 min)
+- `POST /api/logout` → 204 · `GET /api/eu` → `Usuario`
+- `GET /api/usuarios` (sócio) → equipe · `POST /api/usuarios` `{nome, email, senha, papel, cliente_id?}` → 201 ·
+  `PATCH /api/usuarios/:id` `{ativo}` (desativar derruba as sessões)
+- `GET /api/auditoria` (sócio) → últimas 500 ações `{usuario_email, metodo, caminho, cliente_id, status, em}`
+- `GET /api/clientes/:id/exportar` (sócio, LGPD) → todos os dados do cliente em JSON, sem segredos
+- `DELETE /api/clientes/:id` (sócio, LGPD) → 204; apaga todas as camadas do cliente
+
+`Sessao = {token, usuario: Usuario}` (vale 12 h) ·
+`Usuario = {id, escritorio_id, escritorio, nome, email, papel: "socio"|"analista"|"cliente", cliente_id}`
+
+## Saúde e operação
+- `GET /api/saude` → `{"ok": true, "acesso_configurado": bool, "ia_configurada": bool, "modelo": "claude-opus-5-5"}`
+- `GET /api/operacao?conferir=1` (sócio) → `{versao, no_ar_ha_s, ia_configurada, clientes, lancamentos,
+  fontes: {total, com_erro, agendadas}, ingestoes_24h: {sucesso, erro}, fechamentos: {revisados, rascunhos},
+  avisos_pendentes, sessoes_ativas, agregado: {divergencias, ms} | null}`. Com `conferir=1`, compara o agregado
+  mensal com a soma direta dos lançamentos (deve dar 0 divergências).
+
+## Fórmulas (a IA não calcula)
+`GET /api/formulas` (público) → `[{id, grupo, nome, formula, detalhes, codigo}]`. `codigo` aponta a função
+que faz a conta (`"dados/src/fpa.rs::projetar"`).
+
+## Carteira do escritório
+`GET /api/carteira` (escritório) → clientes visíveis, da maior prioridade para a menor:
+`[{cliente_id, nome, competencia, receita, resultado, margem, a_receber_vencido, a_pagar_vencido,
+fechamento: "revisado"|"rascunho"|null, fontes_com_problema, sinais: [{tom: "critico"|"atencao", texto}], prioridade}]`.
+Prioridade = 3 × críticos + 1 × atenção (regras em `dados/src/carteira.rs::sinais`).
 
 ## Clientes (empresas atendidas pelo escritório)
 - `GET /api/clientes` → `[Cliente]`
@@ -33,7 +71,12 @@ valores monetários em número (reais, 2 casas). Percentuais (`margem`, `variaca
 - `GET /api/fontes/catalogo` → `[Plugin]`
   `Plugin = {tipo, nome, descricao, modo: "api"|"arquivo", campos_config: [{nome, rotulo, segredo: bool}], extensoes: [".csv", ...]}`
   Tipos v0: `planilha`, `ofx`, `nfe_xml` (arquivo); `omie`, `conta_azul`, `bling` (api).
-- `GET /api/clientes/:id/fontes` → `[Fonte]` — `Fonte = {id, tipo, nome, status, ultima_ingestao}`
+- `GET /api/clientes/:id/fontes` → `[Fonte]` — `Fonte = {id, tipo, nome, status, ultima_ingestao,
+  agendamento: "manual"|"horaria"|"diaria", proxima_execucao, ultimo_erro}`
+- `PUT /api/fontes/:id/agendamento` `{agendamento}` → `Fonte`. Só fontes de API (400 para arquivo ou valor inválido).
+  O agendador busca os últimos 35 dias; após falha, espera 1 h, 2 h, 4 h… até 24 h.
+- `GET /api/clientes/:id/saude-fontes` → `[{fonte_id, nome, tipo, estado: "em_dia"|"desatualizada"|"com_erro"|"sem_dados",
+  mensagem, ultima_ingestao, agendamento}]`
 - `POST /api/clientes/:id/fontes` `{tipo, nome, config: {...}}` → `Fonte` (config é cifrada; nunca retorna)
 - `POST /api/fontes/:id/sincronizar` `{de?, ate?}` → `Ingestao` (fontes do modo api)
 - `POST /api/clientes/:id/arquivos` multipart (`arquivo`, opcional `tipo`; sem tipo, detecta pela extensão:
@@ -51,20 +94,39 @@ Resposta `text/event-stream`. Eventos:
 - `event: passo` `data: {"ferramenta": "consultar_sql", "entrada": {...}, "resumo": "12 linhas",
   "sql": "SELECT ...", "colunas": ["..."], "linhas": [[...]]}` — a cada ferramenta que o agente usa
   (`sql`, `colunas`, `linhas` só em consultas; no máximo 50 linhas)
+- `event: verificacao` `data: {"total": 5, "verificados": 5, "nao_verificados": []}` — conferência dos números
+  da resposta contra os resultados das ferramentas e as mensagens do usuário. Se algum não confere, o agente
+  recebe uma correção e reescreve uma vez (passo `verificar_numeros`) antes de responder
 - `event: resposta` `data: {"texto": "markdown em português"}`
 - `event: erro` `data: {"mensagem": "..."}`
 - `event: fim` `data: {}`
+
+Ferramentas do agente: `consultar_sql` (só leitura, limitado aos clientes
+que o usuário enxerga), `calcular_fechamento`, `analisar_fpa`, `verificar_qualidade`, `listar_fontes` e `calcular` — a calculadora do motor
+(`{"contas": [{"rotulo", "expressao"}]}`, com `soma`, `media`, `min`, `max`, `abs`, `arred`, `variacao`,
+`participacao`). Um usuário `cliente` conversa sempre sobre a própria empresa.
 
 Sem `ANTHROPIC_API_KEY`/credencial: responde `event: erro` explicando como configurar.
 
 ## Fechamento mensal
 - `POST /api/clientes/:id/fechamentos` `{"competencia": "2026-11"}` → `Fechamento`
 - `GET /api/clientes/:id/fechamentos` → `[Fechamento]` (mês mais recente primeiro; um por cliente e mês —
-  gerar de novo substitui)
+  gerar de novo substitui). Para o papel `cliente`, só os **revisados**.
+- `POST /api/clientes/:id/fechamentos/:competencia/revisao` `{nota?}` → `Fechamento` + `avisos_enfileirados`:
+  marca como revisado (congela). Avisa por e-mail (caixa de saída) cada acesso de cliente da empresa.
+- `DELETE /api/clientes/:id/fechamentos/:competencia/revisao` → reabre como rascunho.
+- Gerar de novo um fechamento revisado → **409** (reabra antes).
+- `GET /api/clientes/:id/avisos` (escritório) → `[{id, canal, destino, assunto, corpo, status: "pendente"|"enviado"|"falhou", criado_em, enviado_em, erro}]`
+
+Memória entre meses: a geração lê o fechamento do mês anterior. Por regras, alertas que persistem ganham
+"Ponto recorrente" e perguntas repetidas viram "Retomando a pergunta de …"; com IA, títulos e perguntas do mês
+anterior vão no pedido com a instrução de não repetir.
 
 ```json
 {
   "id": 1, "competencia": "2026-11", "gerado_por": "claude-opus-5-5" | "regras", "gerado_em": "...",
+  "status": "rascunho" | "revisado", "revisado_por": null, "revisado_em": null, "nota_revisao": null,
+  "verificacao": {"total": 17, "verificados": 17, "nao_verificados": []},
   "metricas": {
     "dre": [{"grupo": "receita_bruta", "rotulo": "Receita bruta", "valor": 0, "anterior": 0, "variacao_pct": 0.0}],
     "resultado": 0, "margem": 0.0,
@@ -93,11 +155,21 @@ Tudo é calculado em SQL/Rust, de forma determinística; a IA só explica (ferra
 - `PUT /api/clientes/:id/orcamento` `{"competencia": "2026-11", "linhas": [{"grupo": "receita_bruta", "valor": 450000}]}`
   → `LeituraFpa` já recalculada. Substitui o orçamento do mês inteiro. 400 para grupo desconhecido ou valor negativo.
   Sem orçamento salvo, a referência é a **média dos 3 meses anteriores** (`orcamento_origem: "referencia_automatica"`).
+- `POST /api/clientes/:id/orcamento/importar` multipart (`arquivo`: .csv, .xlsx ou .xls) → `{meses: ["2027-01"], linhas}`.
+  Formato longo (colunas competência, grupo, valor) ou largo (grupo + um mês por coluna: `jan/2027`, `01/2027`,
+  `2027-01`). Grupos pelo id ou pelo rótulo (`Receita bruta`, `CMV`, `Faturamento`…); linhas "Total" ignoradas.
+  Cada mês presente substitui o orçamento daquele mês. 400 com a linha de cada erro.
+- `GET /api/clientes/:id/plano-contas` (escritório) → `{grupos: [{grupo, rotulo}], contas: [{id, nome, tipo, grupo,
+  rotulo_grupo, manual, sugerido, lancamentos, total}]}`
+- `PUT /api/clientes/:id/plano-contas/:categoria` `{grupo}` → conta atualizada; `{grupo: null}` volta à sugestão
+  automática. A escolha manual nunca é sobrescrita por uma ingestão.
 
 ```json
 {
   "competencia": "2026-11",
   "orcamento_origem": "manual" | "referencia_automatica",
+  "realizado_origem": "fechamento_revisado" | "base",
+  "sazonal": false,
   "orcado_vs_realizado": [{"grupo": "receita_bruta", "rotulo": "Receita bruta", "natureza": "receita" | "despesa",
     "orcado": 0, "realizado": 0, "desvio": 0, "desvio_pct": 0.0, "efeito": "favoravel" | "desfavoravel" | "neutro"}],
   "totais": {"receita_orcada": 0, "receita_realizada": 0, "despesa_orcada": 0, "despesa_realizada": 0,

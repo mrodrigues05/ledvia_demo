@@ -8,7 +8,7 @@ use serde::Serialize;
 use sqlx::SqlitePool;
 
 use crate::classificar::{GRUPOS_DRE, rotulo_grupo};
-use crate::util::{arred2, competencia_anterior, fim_do_mes, intervalo, intervalo_mes, iso, parse_competencia, somar_meses};
+use crate::util::{arred2, competencia_anterior, fim_do_mes, intervalo_mes, iso, parse_competencia, somar_meses};
 
 /// [início, fim) das datas do mês; competência inválida vira um intervalo vazio.
 fn mes(c: &str) -> (String, String) {
@@ -107,14 +107,13 @@ pub async fn competencia_padrao(pool: &SqlitePool, cliente_id: i64) -> Result<St
 /// Receita e despesa por competência (exclui cancelados e não operacionais).
 async fn receita_despesa(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<(f64, f64), sqlx::Error> {
     let (r, d): (f64, f64) = sqlx::query_as(
-        "SELECT COALESCE(SUM(CASE WHEN tipo = 'receita' THEN valor END), 0.0),
-                COALESCE(SUM(CASE WHEN tipo = 'despesa' THEN valor END), 0.0)
-         FROM vw_lancamentos WHERE cliente_id = ? AND data_competencia >= ? AND data_competencia < ?
-           AND status <> 'cancelado' AND grupo_dre <> 'nao_operacional'",
+        "SELECT COALESCE(SUM(CASE WHEN a.tipo = 'receita' THEN a.valor END), 0.0),
+                COALESCE(SUM(CASE WHEN a.tipo = 'despesa' THEN a.valor END), 0.0)
+         FROM agregado_mensal a LEFT JOIN categorias c ON c.id = a.categoria_id
+         WHERE a.cliente_id = ? AND a.competencia = ? AND COALESCE(c.grupo_dre, '') <> 'nao_operacional'",
     )
     .bind(cliente_id)
-    .bind(mes(competencia).0)
-    .bind(mes(competencia).1)
+    .bind(competencia)
     .fetch_one(pool)
     .await?;
     Ok((arred2(r), arred2(d)))
@@ -209,16 +208,17 @@ pub async fn resumo(pool: &SqlitePool, cliente_id: i64, competencia: Option<Stri
     let resultado = arred2(receita - despesa);
     let (entradas, saidas) = caixa(pool, cliente_id, &competencia).await?;
     let serie: Vec<(String, f64, f64)> = sqlx::query_as(
-        "SELECT competencia,
-                ROUND(COALESCE(SUM(CASE WHEN tipo = 'receita' THEN valor END), 0.0), 2),
-                ROUND(COALESCE(SUM(CASE WHEN tipo = 'despesa' THEN valor END), 0.0), 2)
-         FROM vw_lancamentos WHERE cliente_id = ? AND data_competencia >= ? AND data_competencia < ?
-           AND status <> 'cancelado' AND grupo_dre <> 'nao_operacional'
-         GROUP BY competencia ORDER BY competencia DESC LIMIT 12",
+        "SELECT a.competencia,
+                ROUND(COALESCE(SUM(CASE WHEN a.tipo = 'receita' THEN a.valor END), 0.0), 2),
+                ROUND(COALESCE(SUM(CASE WHEN a.tipo = 'despesa' THEN a.valor END), 0.0), 2)
+         FROM agregado_mensal a LEFT JOIN categorias c ON c.id = a.categoria_id
+         WHERE a.cliente_id = ? AND a.competencia >= ? AND a.competencia <= ? AND a.qtd > 0
+           AND COALESCE(c.grupo_dre, '') <> 'nao_operacional'
+         GROUP BY a.competencia ORDER BY a.competencia DESC LIMIT 12",
     )
     .bind(cliente_id)
-    .bind(intervalo(&somar_meses(&competencia, -11).unwrap_or_default(), &competencia).unwrap_or_default().0)
-    .bind(mes(&competencia).1)
+    .bind(somar_meses(&competencia, -11).unwrap_or_default())
+    .bind(&competencia)
     .fetch_all(pool)
     .await?;
     Ok(Resumo {
@@ -315,15 +315,15 @@ pub struct MetricasFechamento {
 
 pub(crate) async fn dre_mes(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<Vec<(String, f64)>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT CASE WHEN grupo_dre = 'nao_classificado' THEN 'nao_classificado_' || tipo ELSE grupo_dre END AS g,
-                ROUND(SUM(valor), 2)
-         FROM vw_lancamentos WHERE cliente_id = ? AND data_competencia >= ? AND data_competencia < ?
-           AND status <> 'cancelado' AND grupo_dre <> 'nao_operacional'
+        "SELECT CASE WHEN COALESCE(c.grupo_dre, 'nao_classificado') = 'nao_classificado'
+                     THEN 'nao_classificado_' || a.tipo ELSE c.grupo_dre END AS g,
+                ROUND(SUM(a.valor), 2)
+         FROM agregado_mensal a LEFT JOIN categorias c ON c.id = a.categoria_id
+         WHERE a.cliente_id = ? AND a.competencia = ? AND a.qtd > 0 AND COALESCE(c.grupo_dre, '') <> 'nao_operacional'
          GROUP BY g",
     )
         .bind(cliente_id)
-        .bind(mes(competencia).0)
-        .bind(mes(competencia).1)
+        .bind(competencia)
         .fetch_all(pool)
         .await
 }

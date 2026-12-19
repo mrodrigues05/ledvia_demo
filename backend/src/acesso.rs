@@ -168,7 +168,7 @@ fn permitido(u: &Usuario, metodo: &Method, partes: &[&str]) -> Result<(), &'stat
     let so_socio = "só o sócio do escritório pode fazer isso";
     let so_escritorio = "acesso de cliente não permite essa ação; fale com o seu escritório";
     match partes {
-        ["api", "usuarios", ..] | ["api", "auditoria", ..] if !u.e_socio() => Err(so_socio),
+        ["api", "usuarios", ..] | ["api", "auditoria", ..] | ["api", "operacao"] if !u.e_socio() => Err(so_socio),
         ["api", "clientes", _, "exportar"] if !u.e_socio() => Err(so_socio),
         ["api", "clientes", _] if *metodo == Method::DELETE && !u.e_socio() => Err(so_socio),
         _ if !u.e_cliente() => Ok(()),

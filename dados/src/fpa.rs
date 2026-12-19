@@ -254,18 +254,20 @@ fn projetar(serie: &[f64], horizonte: usize) -> Vec<(f64, f64)> {
 }
 
 async fn serie_mensal(pool: &SqlitePool, cliente_id: i64, ate: &str, meses: usize) -> Result<Vec<(String, f64, f64)>, sqlx::Error> {
-    let (inicio, fim) = somar_meses(ate, 1 - meses as i32).and_then(|de| intervalo(&de, ate)).unwrap_or_default();
+    let inicio = somar_meses(ate, 1 - meses as i32).unwrap_or_default();
+    // lê o agregado mensal mantido por gatilhos (migração 0011), não os lançamentos
     sqlx::query_as(
-        "SELECT competencia,
-                ROUND(COALESCE(SUM(CASE WHEN tipo = 'receita' THEN valor END), 0.0), 2),
-                ROUND(COALESCE(SUM(CASE WHEN tipo = 'despesa' THEN valor END), 0.0), 2)
-         FROM vw_lancamentos WHERE cliente_id = ? AND data_competencia >= ? AND data_competencia < ?
-           AND status <> 'cancelado' AND grupo_dre <> 'nao_operacional'
-         GROUP BY competencia ORDER BY competencia",
+        "SELECT a.competencia,
+                ROUND(COALESCE(SUM(CASE WHEN a.tipo = 'receita' THEN a.valor END), 0.0), 2),
+                ROUND(COALESCE(SUM(CASE WHEN a.tipo = 'despesa' THEN a.valor END), 0.0), 2)
+         FROM agregado_mensal a LEFT JOIN categorias c ON c.id = a.categoria_id
+         WHERE a.cliente_id = ? AND a.competencia >= ? AND a.competencia <= ? AND a.qtd > 0
+           AND COALESCE(c.grupo_dre, '') <> 'nao_operacional'
+         GROUP BY a.competencia ORDER BY a.competencia",
     )
     .bind(cliente_id)
     .bind(&inicio)
-    .bind(&fim)
+    .bind(ate)
     .fetch_all(pool)
     .await
 }

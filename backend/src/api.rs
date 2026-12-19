@@ -116,7 +116,10 @@ async fn formulas() -> Json<&'static [dados::formulas::Formula]> {
 
 // ---------- rotas ----------
 
+static INICIO: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
 pub fn rotas(estado: AppEstado) -> Router {
+    INICIO.get_or_init(std::time::Instant::now);
     let api = Router::new()
         .route("/api/saude", get(saude))
         .route("/api/formulas", get(formulas))
@@ -138,6 +141,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/plano-contas", get(plano_contas))
         .route("/api/clientes/{id}/avisos", get(listar_avisos))
         .route("/api/carteira", get(carteira))
+        .route("/api/operacao", get(operacao))
         .route("/api/clientes/{id}/plano-contas/{categoria}", put(reclassificar))
         .route("/api/clientes/{id}/fechamentos/{competencia}/revisao", post(revisar_fechamento).delete(reabrir_fechamento))
         .route("/api/chat", post(chat))
@@ -444,6 +448,76 @@ async fn revisar_fechamento(
 async fn listar_avisos(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<Vec<dados::avisos::Aviso>> {
     exigir_cliente(&e.pool, id).await?;
     Ok(Json(dados::avisos::listar(&e.pool, id).await?))
+}
+
+#[derive(Deserialize)]
+struct FiltroOperacao {
+    /// `conferir=1` refaz a soma dos lançamentos e compara com o agregado (lê a base toda).
+    #[serde(default)]
+    conferir: Option<String>,
+}
+
+/// Métricas de operação do escritório: volumes, ingestões das últimas 24 h,
+/// fontes com problema, avisos na fila, sessões e (opcional) conferência do agregado.
+async fn operacao(
+    State(e): State<AppEstado>,
+    Extension(u): Extension<Usuario>,
+    Query(f): Query<FiltroOperacao>,
+) -> Resultado<Value> {
+    let ids = acesso::clientes_visiveis(&e.pool, &u).await?;
+    let lista = serde_json::to_string(&ids).unwrap_or_else(|_| "[]".into());
+    let conta = |sql: &'static str| {
+        let pool = e.pool.clone();
+        let lista = lista.clone();
+        async move { sqlx::query_scalar::<_, i64>(sql).bind(lista).fetch_one(&pool).await }
+    };
+    let lancamentos = conta("SELECT COUNT(*) FROM lancamentos WHERE cliente_id IN (SELECT value FROM json_each(?))").await?;
+    let fontes = conta("SELECT COUNT(*) FROM fontes WHERE cliente_id IN (SELECT value FROM json_each(?))").await?;
+    let fontes_erro = conta("SELECT COUNT(*) FROM fontes WHERE status = 'erro' AND cliente_id IN (SELECT value FROM json_each(?))").await?;
+    let agendadas = conta("SELECT COUNT(*) FROM fontes WHERE agendamento <> 'manual' AND cliente_id IN (SELECT value FROM json_each(?))").await?;
+    let ing_ok = conta(
+        "SELECT COUNT(*) FROM ingestoes WHERE status = 'sucesso' AND iniciada_em >= datetime('now', '-1 day')
+         AND cliente_id IN (SELECT value FROM json_each(?))",
+    )
+    .await?;
+    let ing_erro = conta(
+        "SELECT COUNT(*) FROM ingestoes WHERE status = 'erro' AND iniciada_em >= datetime('now', '-1 day')
+         AND cliente_id IN (SELECT value FROM json_each(?))",
+    )
+    .await?;
+    let avisos = conta("SELECT COUNT(*) FROM avisos WHERE status = 'pendente' AND cliente_id IN (SELECT value FROM json_each(?))").await?;
+    let revisados = conta("SELECT COUNT(*) FROM fechamentos WHERE status = 'revisado' AND cliente_id IN (SELECT value FROM json_each(?))").await?;
+    let rascunhos = conta("SELECT COUNT(*) FROM fechamentos WHERE status = 'rascunho' AND cliente_id IN (SELECT value FROM json_each(?))").await?;
+    let sessoes: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM sessoes s JOIN usuarios us ON us.id = s.usuario_id
+         WHERE us.escritorio_id = ? AND s.expira_em > datetime('now')",
+    )
+    .bind(u.escritorio_id)
+    .fetch_one(&e.pool)
+    .await?;
+    let conferencia = if f.conferir.as_deref() == Some("1") {
+        let inicio = std::time::Instant::now();
+        let mut divergentes = 0;
+        for id in &ids {
+            divergentes += dados::agregado::divergencias(&e.pool, Some(*id)).await?.len();
+        }
+        json!({"divergencias": divergentes, "ms": inicio.elapsed().as_millis() as u64})
+    } else {
+        Value::Null
+    };
+    Ok(Json(json!({
+        "versao": env!("CARGO_PKG_VERSION"),
+        "no_ar_ha_s": INICIO.get().map(|i| i.elapsed().as_secs()).unwrap_or(0),
+        "ia_configurada": e.ia.is_some(),
+        "clientes": ids.len(),
+        "lancamentos": lancamentos,
+        "fontes": {"total": fontes, "com_erro": fontes_erro, "agendadas": agendadas},
+        "ingestoes_24h": {"sucesso": ing_ok, "erro": ing_erro},
+        "fechamentos": {"revisados": revisados, "rascunhos": rascunhos},
+        "avisos_pendentes": avisos,
+        "sessoes_ativas": sessoes,
+        "agregado": conferencia,
+    })))
 }
 
 /// Carteira do escritório: clientes visíveis ordenados por prioridade de atenção.
