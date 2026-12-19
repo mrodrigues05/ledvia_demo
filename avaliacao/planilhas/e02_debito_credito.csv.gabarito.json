@@ -1,0 +1,34 @@
+{
+ "arquivo": "e02_debito_credito.csv",
+ "descricao": "débito e crédito em duas colunas, separador vírgula com valores entre aspas",
+ "dificuldade": "fácil",
+ "empresas": [
+  {
+   "nome": "Oficina Roda Viva",
+   "lancamentos": 32,
+   "receita": 3542581,
+   "despesa": 3043594,
+   "meses": {
+    "2026-09": {
+     "receita": 285265,
+     "despesa": 1019233
+    },
+    "2026-10": {
+     "receita": 1899907,
+     "despesa": 1047477
+    },
+    "2026-11": {
+     "receita": 1357409,
+     "despesa": 976884
+    }
+   },
+   "grupos": {
+    "Energia elétrica": "despesas_operacionais",
+    "Juros cheque especial": "despesas_financeiras",
+    "Tarifa bancária": "despesas_financeiras",
+    "Fornecedor de mercadorias": "custos",
+    "Prestação de serviços": "receita_bruta"
+   }
+  }
+ ]
+}

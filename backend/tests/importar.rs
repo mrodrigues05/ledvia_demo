@@ -191,6 +191,10 @@ async fn com_ia_mapeamento_e_classificacao_entram_com_travas() {
     assert!(pedido["messages"][0]["content"].to_string().contains("SALDO FINAL"));
     assert_eq!(pedido["output_config"]["effort"], "low");
     assert_eq!(pedido["fallbacks"], "default");
+
+    // o uso da IA na leitura e na classificação entra na conta do escritório (mapear + classificar + fechamento)
+    let op = get(&app, "/api/operacao").await;
+    assert_eq!(op["valor"]["ia_30d"]["chamadas"], 3, "{op}");
 }
 
 async fn json(app: &Router, metodo: &str, uri: &str, corpo: Value) -> StatusCode {

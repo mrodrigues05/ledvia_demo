@@ -220,7 +220,7 @@ async fn conversar_interno(
                 return Err(msg);
             }
         };
-        super::registrar_uso(pool, escopo.cliente, escopo.permitidos.first().copied(), "chat", &ia.modelo, &resposta.usage).await;
+        super::registrar_uso(pool, escopo.cliente, escopo.permitidos.first().copied(), None, "chat", &ia.modelo, &resposta.usage).await;
         limpar_antes_do_fallback(&mut resposta);
         // a API rejeita blocos de texto vazios numa requisição
         resposta.content.retain(|b| !matches!(b, BetaContentBlock::Text(t) if t.text.is_empty()));

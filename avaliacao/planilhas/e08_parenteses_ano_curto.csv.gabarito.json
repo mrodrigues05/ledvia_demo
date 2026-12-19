@@ -1,0 +1,34 @@
+{
+ "arquivo": "e08_parenteses_ano_curto.csv",
+ "descricao": "despesa como negativo entre parênteses e data com ano de dois dígitos (dd/mm/aa)",
+ "dificuldade": "difícil",
+ "empresas": [
+  {
+   "nome": "Escola de Idiomas Ponte",
+   "lancamentos": 29,
+   "receita": 2359715,
+   "despesa": 7671877,
+   "meses": {
+    "2026-09": {
+     "receita": 380551,
+     "despesa": 2345782
+    },
+    "2026-10": {
+     "receita": 313396,
+     "despesa": 2892352
+    },
+    "2026-11": {
+     "receita": 1665768,
+     "despesa": 2433743
+    }
+   },
+   "grupos": {
+    "Prestação de serviços": "receita_bruta",
+    "Aluguel": "despesas_operacionais",
+    "Salários": "despesas_operacionais",
+    "Material de escritório": "despesas_operacionais",
+    "Tarifa bancária": "despesas_financeiras"
+   }
+  }
+ ]
+}

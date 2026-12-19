@@ -1,0 +1,34 @@
+{
+ "arquivo": "e11_tabulacao_rodape.txt",
+ "descricao": "texto separado por tabulação, tipo C/D e observações no rodapé",
+ "dificuldade": "média",
+ "empresas": [
+  {
+   "nome": "Academia Corpo em Forma",
+   "lancamentos": 32,
+   "receita": 3616869,
+   "despesa": 6405808,
+   "meses": {
+    "2026-09": {
+     "receita": 933130,
+     "despesa": 2744758
+    },
+    "2026-10": {
+     "receita": 833808,
+     "despesa": 1110555
+    },
+    "2026-11": {
+     "receita": 1849931,
+     "despesa": 2550495
+    }
+   },
+   "grupos": {
+    "Prestação de serviços": "receita_bruta",
+    "Tarifa bancária": "despesas_financeiras",
+    "Aluguel": "despesas_operacionais",
+    "Energia elétrica": "despesas_operacionais",
+    "Salários": "despesas_operacionais"
+   }
+  }
+ ]
+}

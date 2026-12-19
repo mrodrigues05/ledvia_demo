@@ -1,0 +1,34 @@
+{
+ "arquivo": "e03_livro_caixa_subtotais.xlsx",
+ "descricao": "livro caixa com entrada/saída, categoria, datas do Excel, subtotal por mês e linhas em branco",
+ "dificuldade": "média",
+ "empresas": [
+  {
+   "nome": "Clínica Sorriso Leve",
+   "lancamentos": 29,
+   "receita": 1900675,
+   "despesa": 6289801,
+   "meses": {
+    "2026-09": {
+     "receita": 581290,
+     "despesa": 1346140
+    },
+    "2026-10": {
+     "receita": 431580,
+     "despesa": 2891744
+    },
+    "2026-11": {
+     "receita": 887805,
+     "despesa": 2051917
+    }
+   },
+   "grupos": {
+    "Salários": "despesas_operacionais",
+    "Material de escritório": "despesas_operacionais",
+    "DAS Simples Nacional": "deducoes",
+    "Prestação de serviços": "receita_bruta",
+    "Aluguel": "despesas_operacionais"
+   }
+  }
+ ]
+}

@@ -1,0 +1,33 @@
+{
+ "arquivo": "e09_meses_como_separador.xlsx",
+ "descricao": "mês numa linha separadora ('OUTUBRO/2026') e só o dia na coluna de data",
+ "dificuldade": "difícil",
+ "empresas": [
+  {
+   "nome": "Floricultura Jardim Claro",
+   "lancamentos": 27,
+   "receita": 3408697,
+   "despesa": 5042594,
+   "meses": {
+    "2026-09": {
+     "receita": 777599,
+     "despesa": 1097658
+    },
+    "2026-10": {
+     "receita": 1394518,
+     "despesa": 1321153
+    },
+    "2026-11": {
+     "receita": 1236580,
+     "despesa": 2623783
+    }
+   },
+   "grupos": {
+    "Vendas PIX": "receita_bruta",
+    "Vendas cartão": "receita_bruta",
+    "Aluguel": "despesas_operacionais",
+    "Fornecedor de mercadorias": "custos"
+   }
+  }
+ ]
+}

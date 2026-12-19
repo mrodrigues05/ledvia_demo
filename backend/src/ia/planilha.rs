@@ -85,19 +85,27 @@ fn extrair_json<T: DeserializeOwned>(texto: &str) -> Result<T, String> {
     serde_json::from_str(&texto[i..=f]).map_err(|e| format!("a IA devolveu um JSON fora do formato: {e}"))
 }
 
-async fn pedir(uso: (&SqlitePool, Option<i64>), ia: &Ia, origem: &str, pedido: String) -> Result<String, String> {
+/// Para registrar o uso da IA: banco, cliente (se já se sabe) e escritório.
+#[derive(Clone, Copy)]
+pub struct Uso<'a> {
+    pub pool: &'a SqlitePool,
+    pub cliente: Option<i64>,
+    pub escritorio: Option<i64>,
+}
+
+async fn pedir(uso: Uso<'_>, ia: &Ia, origem: &str, pedido: String) -> Result<String, String> {
     let params = MessageCreateParams::new(ia.modelo.clone(), [BetaMessageParam::user(pedido)], 16000)
         .thinking(BetaThinkingConfigAdaptive::new())
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Low))
         .add_beta(BETA_FALLBACK)
         .fallbacks(BetaFallbacksParam::Default);
     let r = ia.cliente.beta().messages().create(&params).await.map_err(|e| format!("a IA não respondeu: {e}"))?;
-    super::registrar_uso(uso.0, uso.1, None, origem, &ia.modelo, &r.usage).await;
+    super::registrar_uso(uso.pool, uso.cliente, None, uso.escritorio, origem, &ia.modelo, &r.usage).await;
     Ok(r.text())
 }
 
 /// A IA olha a amostra (e a proposta das regras) e devolve o mapeamento.
-pub async fn mapear(uso: (&SqlitePool, Option<i64>), ia: &Ia, arquivo: &str, amostra: &str, proposta: &Mapeamento) -> Result<PropostaIa, String> {
+pub async fn mapear(uso: Uso<'_>, ia: &Ia, arquivo: &str, amostra: &str, proposta: &Mapeamento) -> Result<PropostaIa, String> {
     let proposta = serde_json::to_string(proposta).map_err(|e| e.to_string())?;
     let pedido = format!(
         "Você é um analista contábil que recebe planilhas financeiras de pequenas empresas brasileiras, cada uma de um jeito \
@@ -164,7 +172,7 @@ fn validar_classes(lote: &[Chave], itens: Vec<ItemClasse>, saida: &mut HashMap<S
 }
 
 /// A IA classifica cada conta/descrição num grupo da DRE (lotes de 80).
-pub async fn classificar_contas(uso: (&SqlitePool, Option<i64>), ia: &Ia, atividade: &str, chaves: &[Chave]) -> Result<HashMap<String, Classe>, String> {
+pub async fn classificar_contas(uso: Uso<'_>, ia: &Ia, atividade: &str, chaves: &[Chave]) -> Result<HashMap<String, Classe>, String> {
     let grupos = GRUPOS.iter().map(|(g, r)| format!("- {g}: {r}")).collect::<Vec<_>>().join("\n");
     let mut saida = HashMap::new();
     for lote in chaves.chunks(80) {

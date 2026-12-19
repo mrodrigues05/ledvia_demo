@@ -1,0 +1,34 @@
+{
+ "arquivo": "e01_extrato_sinal_saldo.csv",
+ "descricao": "extrato com título, valor com sinal, coluna de saldo e linha de saldo final",
+ "dificuldade": "fácil",
+ "empresas": [
+  {
+   "nome": "Padaria Trigo Dourado LTDA",
+   "lancamentos": 32,
+   "receita": 2515981,
+   "despesa": 6886396,
+   "meses": {
+    "2026-09": {
+     "receita": 803821,
+     "despesa": 1786527
+    },
+    "2026-10": {
+     "receita": 515161,
+     "despesa": 2674268
+    },
+    "2026-11": {
+     "receita": 1196999,
+     "despesa": 2425601
+    }
+   },
+   "grupos": {
+    "FORNECEDOR DE MERCADORIAS": "custos",
+    "TARIFA BANCÁRIA": "despesas_financeiras",
+    "VENDAS PIX": "receita_bruta",
+    "VENDAS CARTÃO": "receita_bruta",
+    "ALUGUEL": "despesas_operacionais"
+   }
+  }
+ ]
+}

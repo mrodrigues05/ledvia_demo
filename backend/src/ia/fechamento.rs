@@ -100,7 +100,7 @@ async fn explicar_com_ia(
         .fallbacks(BetaFallbacksParam::Default);
     let resposta = ia.cliente.beta().messages().parse::<Explicacao>(params).await.map_err(|e| e.to_string())?;
     let origem = if correcao.is_some() { "fechamento_correcao" } else { "fechamento" };
-    super::registrar_uso(uso.0, Some(uso.1), None, origem, &ia.modelo, &resposta.message.usage).await;
+    super::registrar_uso(uso.0, Some(uso.1), None, None, origem, &ia.modelo, &resposta.message.usage).await;
     resposta.parsed_output.map_err(|e| e.to_string())
 }
 

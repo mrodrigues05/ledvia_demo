@@ -1,0 +1,34 @@
+{
+ "arquivo": "e07_colunas_fora_de_ordem.xlsx",
+ "descricao": "colunas fora da ordem habitual, valor como texto 'R$ 1.234,56', natureza Entrada/Saída",
+ "dificuldade": "média",
+ "empresas": [
+  {
+   "nome": "Transportadora Via Rápida",
+   "lancamentos": 29,
+   "receita": 2720626,
+   "despesa": 6774080,
+   "meses": {
+    "2026-09": {
+     "receita": 645793,
+     "despesa": 1711419
+    },
+    "2026-10": {
+     "receita": 763873,
+     "despesa": 2204290
+    },
+    "2026-11": {
+     "receita": 1310960,
+     "despesa": 2858371
+    }
+   },
+   "grupos": {
+    "Prestação de serviços": "receita_bruta",
+    "Salários": "despesas_operacionais",
+    "Rendimento aplicação": "receitas_financeiras",
+    "Juros cheque especial": "despesas_financeiras",
+    "Fornecedor de mercadorias": "custos"
+   }
+  }
+ ]
+}

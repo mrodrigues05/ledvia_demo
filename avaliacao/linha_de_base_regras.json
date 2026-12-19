@@ -1,0 +1,19 @@
+{
+ "_nota": "Linha de base da leitura por regras no conjunto sintético. O teste falha se algum arquivo listado deixar de ser lido certo ou se meses/grupos certos caírem. Ao melhorar, atualize.",
+ "arquivos_corretos": [
+  "e01_extrato_sinal_saldo.csv",
+  "e02_debito_credito.csv",
+  "e03_livro_caixa_subtotais.xlsx",
+  "e04_receber_pagar_abas.xlsx",
+  "e05_dre_matriz_mensal.xlsx",
+  "e06_varias_empresas.xlsx",
+  "e07_colunas_fora_de_ordem.xlsx",
+  "e08_parenteses_ano_curto.csv",
+  "e09_meses_como_separador.xlsx",
+  "e10_cabecalho_duas_linhas.xlsx",
+  "e11_tabulacao_rodape.txt",
+  "e12_aba_resumo_duplicada.xlsx"
+ ],
+ "meses_certos": 42,
+ "grupos_certos": 69
+}

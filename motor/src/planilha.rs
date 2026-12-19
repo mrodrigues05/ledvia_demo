@@ -420,12 +420,23 @@ pub fn aplicar(a: &Arquivo, m: &Mapeamento) -> Result<Leitura, String> {
         // cabeçalho para o "bruto": linha anterior à primeira de dados
         let cab: Vec<String> = if ini > 0 { aba.linhas[ini - 1].clone() } else { vec![] };
         let empresa_fixa = t.empresa.clone().or(m.empresa.clone()).unwrap_or_else(|| "Empresa".into());
+        // livro caixa com o mês numa linha separadora ("OUTUBRO/2026") e só o dia na coluna de data
+        let mut mes_corrente: Option<String> = None;
         for i in ini..fim {
             let l = &aba.linhas[i];
             if l.iter().all(|c| c.is_empty()) {
                 continue;
             }
             percorridas += 1;
+            let preenchidas: Vec<&String> = l.iter().filter(|c| !c.trim().is_empty()).collect();
+            if t.formato != "matriz_mensal"
+                && preenchidas.len() == 1
+                && let Some(mes) = competencia_de_rotulo(preenchidas[0])
+            {
+                mes_corrente = Some(mes);
+                descartes.push(Descarte { local: format!("Aba {} · linha {}", aba.nome, i + 1), motivo: "separador de mês (vale para as linhas seguintes)".into(), conteudo: preenchidas[0].clone() });
+                continue;
+            }
             let local = format!("Aba {} · linha {}", aba.nome, i + 1);
             let conteudo = l.iter().filter(|c| !c.is_empty()).cloned().collect::<Vec<_>>().join(" | ");
             let mut bruto = Map::new();
@@ -486,7 +497,8 @@ pub fn aplicar(a: &Arquivo, m: &Mapeamento) -> Result<Leitura, String> {
                 descarta("linha de total, subtotal ou saldo", &mut descartes);
                 continue;
             }
-            let Some(data) = pega(l, col(&t.coluna_data)).and_then(|s| data_iso(&s, t.data_mes_primeiro)) else {
+            let celula_data = pega(l, col(&t.coluna_data));
+            let Some(data) = celula_data.as_deref().and_then(|s| data_iso(s, t.data_mes_primeiro)).or_else(|| dia_do_mes(celula_data.as_deref()?, mes_corrente.as_deref()?)) else {
                 descarta("sem data reconhecível", &mut descartes);
                 continue;
             };
@@ -837,6 +849,24 @@ mod testes {
 const MESES: [&str; 12] = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
 /// "jan/26", "janeiro 2026", "01/2026", "2026-01" → "2026-01".
+/// "7" com o mês corrente "2026-10" → "2026-10-07" (só dia válido daquele mês).
+fn dia_do_mes(celula: &str, mes: &str) -> Option<String> {
+    let d: f64 = celula.trim().replace(',', ".").parse().ok()?;
+    if d.fract() != 0.0 || !(1.0..=31.0).contains(&d) {
+        return None;
+    }
+    let (a, m) = mes.split_once('-')?;
+    let (a, m): (i32, u32) = (a.parse().ok()?, m.parse().ok()?);
+    let ultimo = match m {
+        2 if a % 4 == 0 && (a % 100 != 0 || a % 400 == 0) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    let d = d as u32;
+    (d <= ultimo).then(|| format!("{mes}-{d:02}"))
+}
+
 pub fn competencia_de_rotulo(s: &str) -> Option<String> {
     let n = normalizar_texto(s);
     let partes: Vec<&str> = n.split(' ').collect();
@@ -912,12 +942,12 @@ pub fn sugerir(a: &Arquivo) -> Mapeamento {
         // cabeçalho: linha (até a 30ª) com mais palavras conhecidas
         let conhecidas = [
             "data", "dt", "vencimento", "historico", "descricao", "valor", "entrada", "saida", "credito", "debito", "categoria", "conta", "cliente", "fornecedor",
-            "situacao", "status", "tipo", "c d", "d c", "favorecido", "pagamento",
+            "situacao", "status", "tipo", "c d", "d c", "favorecido", "pagamento", "lancamento", "natureza", "dia",
         ];
         let pontua = |l: &Vec<String>| l.iter().filter(|c| tem_palavra(&normalizar_texto(c), &conhecidas)).count();
         let Some((cab, _)) = ls.iter().take(30).enumerate().map(|(i, l)| (i, pontua(l))).filter(|(_, p)| *p >= 2).max_by_key(|(i, p)| (*p, usize::MAX - i)) else { continue };
         let h: Vec<String> = ls[cab].iter().map(|c| normalizar_texto(c)).collect();
-        let achar = |chaves: &[&str], usadas: &[usize]| h.iter().position(|x| !x.is_empty() && tem_palavra(x, chaves)).filter(|j| !usadas.contains(j));
+        let achar = |chaves: &[&str], usadas: &[usize]| h.iter().enumerate().position(|(j, x)| !usadas.contains(&j) && !x.is_empty() && tem_palavra(x, chaves));
         let mut usadas = Vec::new();
         let mut t = Tabela {
             aba: aba.nome.clone(),
@@ -935,7 +965,7 @@ pub fn sugerir(a: &Arquivo) -> Mapeamento {
         t.coluna_vencimento = marca(achar(&["vencimento", "venc"], &usadas), &mut usadas);
         t.coluna_pagamento = marca(achar(&["data pagamento", "pago em", "data baixa", "baixa"], &usadas), &mut usadas);
         t.coluna_data = marca(
-            achar(&["data", "dt", "competencia", "emissao"], &usadas).or_else(|| (0..h.len()).find(|j| !usadas.contains(j) && perfil(ls, cab + 1, *j).datas > 0)),
+            achar(&["data", "dt", "competencia", "emissao", "dia"], &usadas).or_else(|| (0..h.len()).find(|j| !usadas.contains(j) && perfil(ls, cab + 1, *j).datas > 0)),
             &mut usadas,
         );
         t.coluna_tipo = marca(achar(&["c d", "d c", "tipo", "natureza", "operacao"], &usadas), &mut usadas);
@@ -944,7 +974,11 @@ pub fn sugerir(a: &Arquivo) -> Mapeamento {
         t.coluna_saida = marca(achar(&["saida", "saidas", "debito", "debitos"], &usadas), &mut usadas);
         t.coluna_categoria = marca(achar(&["categoria", "plano", "classificacao", "conta"], &usadas), &mut usadas);
         t.coluna_contraparte = marca(achar(&["cliente", "fornecedor", "favorecido", "contraparte", "pagador"], &usadas), &mut usadas);
-        t.coluna_descricao = marca(achar(&["historico", "descricao", "descr", "memo", "observacao"], &usadas), &mut usadas);
+        t.coluna_descricao = marca(achar(&["historico", "descricao", "descr", "memo", "lancamento", "observacao"], &usadas), &mut usadas);
+        // sem coluna de data: contas a pagar/receber trazem só o vencimento (vira a competência)
+        if t.coluna_data.is_none() {
+            t.coluna_data = t.coluna_vencimento.take();
+        }
         if t.coluna_entrada.is_none() || t.coluna_saida.is_none() {
             t.coluna_entrada = None;
             t.coluna_saida = None;
@@ -960,6 +994,9 @@ pub fn sugerir(a: &Arquivo) -> Mapeamento {
             t.valores_receita = ["c", "credito", "entrada", "receita", "r", "e", "recebimento"].map(String::from).to_vec();
             t.valores_despesa = ["d", "debito", "saida", "despesa", "s", "p", "pagamento"].map(String::from).to_vec();
             "coluna_tipo".into()
+        } else if let Some(tipo) = tipo_pelo_nome_da_aba(&aba.nome) {
+            // "A receber" / "A pagar": a aba diz o tipo; os valores vêm todos positivos
+            tipo.into()
         } else {
             "sinal".into()
         };
@@ -969,10 +1006,30 @@ pub fn sugerir(a: &Arquivo) -> Mapeamento {
         }
         tabelas.push(t);
     }
-    let empresa = (com_dados.len() <= 1).then(|| {
+    // abas "A receber" e "A pagar" são da mesma empresa, não duas empresas
+    let abas_sao_tipos = com_dados.len() > 1 && com_dados.iter().all(|x| tipo_pelo_nome_da_aba(&x.nome).is_some());
+    if abas_sao_tipos {
+        for t in tabelas.iter_mut() {
+            t.empresa = None;
+        }
+    }
+    let empresa = (com_dados.len() <= 1 || abas_sao_tipos).then(|| {
         com_dados.first().and_then(|aba| nome_no_titulo(&aba.linhas)).unwrap_or_else(|| nome_do_arquivo(&a.nome))
     });
     Mapeamento { empresa, tabelas }
+}
+
+/// "A receber", "Receitas", "Entradas" → receita; "A pagar", "Despesas", "Saídas" → despesa.
+fn tipo_pelo_nome_da_aba(nome: &str) -> Option<&'static str> {
+    let n = normalizar_texto(nome);
+    let tem = |ks: &[&str]| ks.iter().any(|k| n == *k || n.starts_with(&format!("{k} ")) || n.ends_with(&format!(" {k}")));
+    if tem(&["a receber", "receber", "receitas", "entradas", "recebimentos", "contas a receber"]) {
+        Some("receita")
+    } else if tem(&["a pagar", "pagar", "despesas", "saidas", "pagamentos", "contas a pagar"]) {
+        Some("despesa")
+    } else {
+        None
+    }
 }
 
 /// Nome da empresa escrito no topo da planilha ("Extrato - Padaria Pão LTDA", "Empresa: X ME").
@@ -989,11 +1046,38 @@ fn nome_no_titulo(linhas: &[Vec<String>]) -> Option<String> {
             if let Some(v) = rotulado.filter(|v| !v.is_empty()) {
                 return Some(v);
             }
+            if let Some(v) = nome_ao_lado_do_assunto(c.trim()) {
+                return Some(v);
+            }
             if n.split(' ').next_back().is_some_and(|ult| SUFIXOS.contains(&ult)) || n.ends_with(" s a") {
                 let t = c.trim();
                 let v = t.rsplit_once(" - ").or_else(|| t.rsplit_once(" – ")).map(|(_, v)| v).unwrap_or(t);
                 return Some(v.trim().to_string());
             }
+        }
+    }
+    None
+}
+
+/// "Studio X — contas a receber" / "Relatório financeiro - Academia Y": o assunto de um
+/// lado do travessão, o nome do outro.
+fn nome_ao_lado_do_assunto(t: &str) -> Option<String> {
+    const ASSUNTOS: [&str; 14] = [
+        "extrato", "contas a", "movimentacao", "movimento", "livro caixa", "controle de caixa", "fluxo de caixa", "relatorio", "dre", "resumo", "lancamentos",
+        "caixa", "financeiro", "demonstrativo",
+    ];
+    for sep in [" — ", " – ", " - "] {
+        let Some((a, b)) = t.split_once(sep) else { continue };
+        let assunto = |x: &str| {
+            let n = normalizar_texto(x);
+            ASSUNTOS.iter().any(|k| n.starts_with(k) || n.contains(&format!(" {k}")))
+        };
+        let (a, b) = (a.trim(), b.trim());
+        if assunto(b) && !assunto(a) && a.len() >= 3 {
+            return Some(a.to_string());
+        }
+        if assunto(a) && !assunto(b) && b.len() >= 3 {
+            return Some(b.to_string());
         }
     }
     None

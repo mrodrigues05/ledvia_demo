@@ -1,0 +1,86 @@
+{
+ "arquivo": "e06_varias_empresas.xlsx",
+ "descricao": "três empresas no mesmo arquivo, uma aba para cada, coluna Receita/Despesa",
+ "dificuldade": "média",
+ "empresas": [
+  {
+   "nome": "Agência Pixel Norte",
+   "lancamentos": 26,
+   "receita": 3779564,
+   "despesa": 6591140,
+   "meses": {
+    "2026-09": {
+     "receita": 1045489,
+     "despesa": 1526686
+    },
+    "2026-10": {
+     "receita": 1812853,
+     "despesa": 2287637
+    },
+    "2026-11": {
+     "receita": 921222,
+     "despesa": 2776817
+    }
+   },
+   "grupos": {
+    "Salários": "despesas_operacionais",
+    "Prestação de serviços": "receita_bruta",
+    "Aluguel": "despesas_operacionais",
+    "Tarifa bancária": "despesas_financeiras"
+   }
+  },
+  {
+   "nome": "Restaurante Sabor da Serra",
+   "lancamentos": 31,
+   "receita": 1769790,
+   "despesa": 5651601,
+   "meses": {
+    "2026-09": {
+     "receita": 575805,
+     "despesa": 1197354
+    },
+    "2026-10": {
+     "receita": 515705,
+     "despesa": 2198375
+    },
+    "2026-11": {
+     "receita": 678280,
+     "despesa": 2255872
+    }
+   },
+   "grupos": {
+    "Energia elétrica": "despesas_operacionais",
+    "Aluguel": "despesas_operacionais",
+    "Vendas cartão": "receita_bruta",
+    "Vendas PIX": "receita_bruta",
+    "Fornecedor de mercadorias": "custos"
+   }
+  },
+  {
+   "nome": "Loja Fio de Ouro Tecidos",
+   "lancamentos": 22,
+   "receita": 369307,
+   "despesa": 3021017,
+   "meses": {
+    "2026-09": {
+     "receita": 104899,
+     "despesa": 432213
+    },
+    "2026-10": {
+     "receita": 128341,
+     "despesa": 1494574
+    },
+    "2026-11": {
+     "receita": 136067,
+     "despesa": 1094230
+    }
+   },
+   "grupos": {
+    "DAS Simples Nacional": "deducoes",
+    "Juros cheque especial": "despesas_financeiras",
+    "Vendas cartão": "receita_bruta",
+    "Fornecedor de mercadorias": "custos"
+   }
+  }
+ ]
+}

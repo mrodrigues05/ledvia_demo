@@ -52,6 +52,10 @@ fn tem(nome: &str, chaves: &[&str]) -> bool {
 /// Classifica uma categoria pelo nome e tipo (receita | despesa).
 pub fn classificar(nome: &str, tipo: &str) -> &'static str {
     let n = normalizar_texto(nome);
+    // rendimento de aplicação é receita financeira (a aplicação em si é que fica fora do resultado)
+    if tipo == "receita" && tem(&n, &["rendimento"]) {
+        return "receitas_financeiras";
+    }
     if tem(
         &n,
         &["transferencia", "aporte", "emprestimo", "financiamento", "distribuicao de lucro", "resgate", "aplicacao"],
@@ -115,7 +119,8 @@ mod testes {
     fn classifica_por_palavra_chave() {
         assert_eq!(classificar("Vendas de mercadorias", "receita"), "receita_bruta");
         assert_eq!(classificar("Receita de serviços", "receita"), "receita_bruta");
-        assert_eq!(classificar("Rendimentos de aplicação", "receita"), "nao_operacional");
+        assert_eq!(classificar("Rendimentos de aplicação", "receita"), "receitas_financeiras");
+        assert_eq!(classificar("Aplicação financeira", "despesa"), "nao_operacional");
         assert_eq!(classificar("Juros recebidos", "receita"), "receitas_financeiras");
         assert_eq!(classificar("DAS - Simples Nacional", "despesa"), "deducoes");
         assert_eq!(classificar("ICMS sobre vendas", "despesa"), "deducoes");

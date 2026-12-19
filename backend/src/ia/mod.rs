@@ -31,14 +31,16 @@ pub async fn registrar_uso(
     pool: &sqlx::SqlitePool,
     cliente: Option<i64>,
     cliente_ref: Option<i64>,
+    escritorio: Option<i64>,
     origem: &str,
     modelo: &str,
     u: &anthropic::types::beta::messages::BetaUsage,
 ) {
     let r = sqlx::query(
         "INSERT INTO uso_ia (escritorio_id, cliente_id, origem, modelo, tokens_entrada, tokens_saida, tokens_cache_lido, tokens_cache_gravado)
-         VALUES ((SELECT escritorio_id FROM clientes WHERE id = ?), ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (COALESCE(?, (SELECT escritorio_id FROM clientes WHERE id = ?)), ?, ?, ?, ?, ?, ?, ?)",
     )
+    .bind(escritorio)
     .bind(cliente_ref.or(cliente))
     .bind(cliente)
     .bind(origem)

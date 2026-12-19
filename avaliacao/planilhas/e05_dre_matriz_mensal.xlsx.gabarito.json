@@ -1,0 +1,36 @@
+{
+ "arquivo": "e05_dre_matriz_mensal.xlsx",
+ "descricao": "matriz mês a mês (contas nas linhas, meses nas colunas), linhas de grupo e de total",
+ "dificuldade": "média",
+ "empresas": [
+  {
+   "nome": "Mercadinho Bom Preço",
+   "lancamentos": 21,
+   "receita": 3935747,
+   "despesa": 13733455,
+   "meses": {
+    "2026-09": {
+     "receita": 1099557,
+     "despesa": 4623681
+    },
+    "2026-10": {
+     "receita": 1523058,
+     "despesa": 4285976
+    },
+    "2026-11": {
+     "receita": 1313132,
+     "despesa": 4823798
+    }
+   },
+   "grupos": {
+    "Aluguel": "despesas_operacionais",
+    "Energia elétrica": "despesas_operacionais",
+    "Fornecedor de mercadorias": "custos",
+    "Salários": "despesas_operacionais",
+    "Tarifa bancária": "despesas_financeiras",
+    "Vendas PIX": "receita_bruta",
+    "Vendas cartão": "receita_bruta"
+   }
+  }
+ ]
+}

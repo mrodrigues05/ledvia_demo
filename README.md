@@ -22,6 +22,7 @@ testadas. A IA **explica e sugere**; ela não soma, não divide, não projeta.
 | Cada número do texto da IA é **conferido** contra os resultados do motor; número sem origem volta para correção (chat) ou cai para a explicação por regras (fechamento) | `backend/src/ia/verificador.rs` |
 | Catálogo público de todas as fórmulas, com o arquivo e a função exata | tela **Como calculamos** e `GET /api/formulas` (`dados/src/formulas.rs`; um teste garante que cada função citada existe) |
 | Avaliação contínua: 10 meses × 3 empresas, 100% dos números conferidos | `backend/tests/avaliacoes.rs` (roda no `cargo test`) |
+| Leitura de planilhas medida contra gabarito (12 formatos bagunçados, ao centavo e mês a mês) | `avaliacao/` e `backend/tests/avaliacao_leitura.rs` (roda no `cargo test`) |
 
 ## O que a v1 entrega
 
@@ -150,6 +151,7 @@ sh scripts/testar-backup.sh
 # avaliação com a IA de verdade (custa tokens; grava avaliacao-<data>.json):
 ant auth login   # ou export ANTHROPIC_API_KEY=...
 cargo run -p backend --bin avaliar
+cargo run -p backend --bin avaliar_leitura -- --ia   # leitura de planilhas pela IA, contra o gabarito
 ```
 
 ## Desempenho (medido: binário release, SQLite, requisições em sequência)
@@ -177,7 +179,8 @@ está nesta tabela.
   automático precisa da API do WhatsApp Business.
 - O agente e a explicação pela IA foram testados com o mock do SDK; a qualidade, a latência e
   o custo com credencial real se medem com `cargo run -p backend --bin avaliar`, que ainda não
-  foi rodado.
+  foi rodado. O mesmo vale para a leitura de planilhas pela IA (`avaliar_leitura -- --ia`).
+- O conjunto de avaliação da leitura é sintético; falta medir com planilhas reais dos escritórios.
 - O DAS é estimativa gerencial (sem sublimite de ICMS/ISS, segregação de receitas ou retenções).
 - Termos de uso, DPA e política de retenção em `docs/lgpd/` são **minutas** para revisão jurídica.
 - A imagem Docker não foi construída neste ambiente (sem Docker); o binário, o front-end e o
