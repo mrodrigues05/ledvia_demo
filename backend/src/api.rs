@@ -156,6 +156,12 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/sugestoes/conciliacao", get(sugestoes_conciliacao))
         .route("/api/clientes/{id}/conciliacao", post(conciliar_manual))
         .route("/api/clientes/{id}/conciliacao/{movimento}", delete(desfazer_conciliacao))
+        .route("/api/clientes/{id}/recibo", get(recibo))
+        .route("/api/clientes/{id}/lancamentos/{lanc}/origem", get(origem_lancamento))
+        .route("/api/clientes/{id}/ponte", get(ponte))
+        .route("/api/clientes/{id}/simples", get(simples))
+        .route("/api/clientes/{id}/tributacao", put(salvar_tributacao))
+        .route("/api/clientes/{id}/simulacao", post(simulacao))
         .route("/api/chat", post(chat))
         .route("/api/configuracao-inicial", post(acesso::configuracao_inicial))
         .route("/api/login", post(acesso::login))
@@ -553,6 +559,98 @@ async fn aceitar_categorias(State(e): State<AppEstado>, Path(id): Path<i64>, Jso
 async fn sugestoes_conciliacao(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<Vec<dados::higiene::SugestaoConciliacao>> {
     exigir_cliente(&e.pool, id).await?;
     Ok(Json(dados::higiene::sugestoes_conciliacao(&e.pool, id, 100).await?))
+}
+
+// ---------- número com recibo, ponte, Simples e simulação ----------
+
+async fn competencia_ou_padrao(pool: &SqlitePool, id: i64, c: Option<String>) -> Result<String, ErroApi> {
+    match c.filter(|c| !c.trim().is_empty()) {
+        Some(c) if dados::util::parse_competencia(&c).is_none() => Err(ErroApi::requisicao("competência inválida; use AAAA-MM")),
+        Some(c) => Ok(c),
+        None => Ok(dados::metricas::competencia_padrao(pool, id).await?),
+    }
+}
+
+#[derive(Deserialize)]
+struct FiltroRecibo {
+    competencia: Option<String>,
+    grupo: String,
+    limite: Option<i64>,
+}
+
+/// De onde vem um número da DRE: os lançamentos que o compõem, somados de novo.
+async fn recibo(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroRecibo>) -> Resultado<dados::recibo::Recibo> {
+    exigir_cliente(&e.pool, id).await?;
+    let competencia = competencia_ou_padrao(&e.pool, id, f.competencia).await?;
+    let limite = f.limite.unwrap_or(200).clamp(1, 1000);
+    dados::recibo::recibo(&e.pool, id, &competencia, &f.grupo, limite)
+        .await?
+        .map(Json)
+        .ok_or_else(|| ErroApi::requisicao("grupo desconhecido"))
+}
+
+async fn origem_lancamento(State(e): State<AppEstado>, Path((id, lanc)): Path<(i64, i64)>) -> Resultado<dados::recibo::Origem> {
+    exigir_cliente(&e.pool, id).await?;
+    dados::recibo::origem(&e.pool, id, lanc)
+        .await?
+        .map(Json)
+        .ok_or_else(|| ErroApi::nao_encontrado("lançamento não encontrado"))
+}
+
+async fn ponte(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroCompetencia>) -> Resultado<dados::recibo::Ponte> {
+    exigir_cliente(&e.pool, id).await?;
+    let competencia = competencia_ou_padrao(&e.pool, id, f.competencia).await?;
+    dados::recibo::ponte(&e.pool, id, &competencia)
+        .await?
+        .map(Json)
+        .ok_or_else(|| ErroApi::nao_encontrado("sem dados para a ponte deste mês"))
+}
+
+impl From<dados::simples::ErroSimples> for ErroApi {
+    fn from(e: dados::simples::ErroSimples) -> Self {
+        match e {
+            dados::simples::ErroSimples::Invalido(m) => ErroApi::requisicao(m),
+            dados::simples::ErroSimples::Banco(b) => b.into(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct FiltroSimples {
+    competencia: Option<String>,
+    folha: Option<f64>,
+}
+
+async fn simples(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroSimples>) -> Resultado<dados::simples::EstimativaDas> {
+    exigir_cliente(&e.pool, id).await?;
+    let competencia = competencia_ou_padrao(&e.pool, id, f.competencia).await?;
+    Ok(Json(dados::simples::estimar(&e.pool, id, &competencia, f.folha).await?))
+}
+
+#[derive(Deserialize)]
+struct NovaTributacao {
+    anexo_simples: Option<String>,
+    #[serde(default)]
+    fator_r: bool,
+}
+
+async fn salvar_tributacao(State(e): State<AppEstado>, Path(id): Path<i64>, Json(t): Json<NovaTributacao>) -> Result<StatusCode, ErroApi> {
+    exigir_cliente(&e.pool, id).await?;
+    dados::simples::configurar(&e.pool, id, t.anexo_simples.as_deref().filter(|a| !a.is_empty()), t.fator_r).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct PedidoSimulacao {
+    competencia: Option<String>,
+    #[serde(default)]
+    cenario: dados::simulacao::Cenario,
+}
+
+async fn simulacao(State(e): State<AppEstado>, Path(id): Path<i64>, Json(p): Json<PedidoSimulacao>) -> Resultado<dados::simulacao::Simulacao> {
+    exigir_cliente(&e.pool, id).await?;
+    let competencia = competencia_ou_padrao(&e.pool, id, p.competencia).await?;
+    dados::simulacao::simular(&e.pool, id, &competencia, &p.cenario).await.map(Json).map_err(ErroApi::requisicao)
 }
 
 #[derive(Deserialize)]

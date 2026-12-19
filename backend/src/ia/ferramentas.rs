@@ -56,6 +56,40 @@ pub struct ListarFontes {
     pub cliente_id: Option<i64>,
 }
 
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct EstimarDas {
+    /// Mês de apuração no formato AAAA-MM, por exemplo 2026-11.
+    pub competencia: String,
+    /// Id do cliente. Obrigatório só quando a conversa é do escritório todo; ignorado quando a conversa já é de um cliente.
+    pub cliente_id: Option<i64>,
+    /// Folha de salários dos 12 meses anteriores, em reais, quando o usuário informar. null = somar das categorias de folha.
+    pub folha_12m: Option<f64>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct AjusteCenario {
+    /// Grupo da DRE: receita_bruta, deducoes, custos, despesas_operacionais, despesas_financeiras, outras_receitas ou impostos.
+    pub grupo: String,
+    /// Variação percentual em fração (0.10 = +10%, -0.05 = -5%). null = sem variação percentual.
+    pub pct: Option<f64>,
+    /// Valor em reais somado ao grupo (positivo aumenta o grupo). null = sem valor fixo.
+    pub valor: Option<f64>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct SimularCenario {
+    /// Mês base da simulação, AAAA-MM.
+    pub competencia: String,
+    /// Id do cliente. Obrigatório só quando a conversa é do escritório todo; ignorado quando a conversa já é de um cliente.
+    pub cliente_id: Option<i64>,
+    /// Variação da receita bruta em fração (0.10 = +10%). null = receita igual.
+    pub receita_pct: Option<f64>,
+    /// Se deduções e custos acompanham a variação de receita (custos variáveis). null = sim.
+    pub custos_acompanham_receita: Option<bool>,
+    /// Ajustes adicionais por grupo da DRE.
+    pub ajustes: Vec<AjusteCenario>,
+}
+
 pub struct Execucao {
     /// Conteúdo devolvido ao modelo (JSON em texto).
     pub para_modelo: String,
@@ -238,6 +272,70 @@ pub async fn executar(
                     }
                 }
                 Err(err) => erro(nome, entrada, format!("falha ao listar fontes: {err}")),
+            }
+        }
+        "estimar_das" => {
+            let Ok(e) = serde_json::from_value::<EstimarDas>(entrada.clone()) else {
+                return erro(nome, entrada, "entrada inválida: informe {\"competencia\": \"AAAA-MM\"}".into());
+            };
+            let cliente = match escopo.resolver(e.cliente_id) {
+                Ok(c) => c,
+                Err(m) => return erro(nome, entrada, m),
+            };
+            match dados::simples::estimar(pool, cliente, &e.competencia, e.folha_12m).await {
+                Ok(d) => {
+                    let resumo = format!(
+                        "DAS estimado {}: {} (Anexo {}, alíquota efetiva {:.2}%)",
+                        e.competencia,
+                        dados::util::formatar_reais(d.das_estimado),
+                        d.anexo_aplicado,
+                        d.aliquota_efetiva * 100.0
+                    );
+                    Execucao {
+                        para_modelo: serde_json::to_string(&d).unwrap_or_default(),
+                        erro: false,
+                        passo: json!({"ferramenta": nome, "entrada": entrada, "resumo": resumo}),
+                        sql_executado: None,
+                        resumo,
+                    }
+                }
+                Err(err) => erro(nome, entrada, format!("não foi possível estimar: {err}")),
+            }
+        }
+        "simular_cenario" => {
+            let Ok(e) = serde_json::from_value::<SimularCenario>(entrada.clone()) else {
+                return erro(nome, entrada, "entrada inválida: informe competencia, receita_pct, custos_acompanham_receita e ajustes".into());
+            };
+            let cliente = match escopo.resolver(e.cliente_id) {
+                Ok(c) => c,
+                Err(m) => return erro(nome, entrada, m),
+            };
+            let cenario = dados::simulacao::Cenario {
+                receita_pct: e.receita_pct,
+                custos_acompanham_receita: e.custos_acompanham_receita,
+                ajustes: e
+                    .ajustes
+                    .into_iter()
+                    .map(|a| dados::simulacao::AjusteGrupo { grupo: a.grupo, pct: a.pct, valor: a.valor })
+                    .collect(),
+            };
+            match dados::simulacao::simular(pool, cliente, &e.competencia, &cenario).await {
+                Ok(s) => {
+                    let resumo = format!(
+                        "Cenário {}: resultado {} → {}",
+                        e.competencia,
+                        dados::util::formatar_reais(s.resultado_base),
+                        dados::util::formatar_reais(s.resultado_simulado)
+                    );
+                    Execucao {
+                        para_modelo: serde_json::to_string(&s).unwrap_or_default(),
+                        erro: false,
+                        passo: json!({"ferramenta": nome, "entrada": entrada, "resumo": resumo}),
+                        sql_executado: None,
+                        resumo,
+                    }
+                }
+                Err(err) => erro(nome, entrada, format!("não foi possível simular: {err}")),
             }
         }
         outro => erro(outro, entrada, format!("ferramenta desconhecida: {outro}")),

@@ -235,7 +235,7 @@ async fn agente_usa_ferramenta_sql_com_escopo() {
     assert_eq!(req["fallbacks"], "default");
     assert_eq!(req["thinking"]["type"], "adaptive");
     assert_eq!(req["output_config"]["effort"], "medium");
-    assert_eq!(req["tools"].as_array().unwrap().len(), 6); // inclui analisar_fpa e calcular
+    assert_eq!(req["tools"].as_array().unwrap().len(), 8); // inclui analisar_fpa, calcular, estimar_das e simular_cenario
     // segunda chamada devolve o resultado da ferramenta
     let req2 = api.requests()[1].json();
     let ultimo = req2["messages"].as_array().unwrap().last().unwrap().clone();

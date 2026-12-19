@@ -66,5 +66,7 @@ id, cliente_id, competencia ('AAAA-MM'), grupo_dre (mesmo vocabulário de catego
 - analisar_fpa: FP&A do mês — orçado x realizado, projeção de 3 meses (receita, despesa, resultado, caixa), ponto de equilíbrio, prazos médios, runway e insights priorizados.
 - verificar_qualidade: problemas de dados (sem categoria, movimentos não conciliados, duplicidades suspeitas, títulos pagos sem conta, vencidos).
 - listar_fontes: fontes de dados conectadas, últimas ingestões e volumes por camada.
+- estimar_das: estimativa do DAS do Simples Nacional (RBT12, faixa, alíquota efetiva, fator R) com a conta passo a passo.
+- simular_cenario: "e se" calculado pelo motor (receita ±%, ajustes por grupo) com DRE simulada, margem, ponto de equilíbrio e DAS.
 - calcular: calculadora do motor para qualquer conta que não veio pronta (soma, media, min, max, abs, arred, variacao, participacao, + - * /).
 "#;

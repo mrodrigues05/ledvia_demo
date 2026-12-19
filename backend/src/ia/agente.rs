@@ -10,7 +10,9 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use tokio::sync::mpsc;
 
-use super::ferramentas::{self, AnalisarFpa, Calcular, CalcularFechamento, ConsultarSql, ListarFontes, VerificarQualidade};
+use super::ferramentas::{
+    self, AnalisarFpa, Calcular, CalcularFechamento, ConsultarSql, EstimarDas, ListarFontes, SimularCenario, VerificarQualidade,
+};
 use super::verificador::{self, Referencias};
 use super::{BETA_FALLBACK, Escopo, Ia, limpar_antes_do_fallback, prompt::PROMPT_SISTEMA};
 
@@ -61,6 +63,16 @@ fn ferramentas_disponiveis() -> Vec<BetaTool> {
         ),
         BetaTool::strict_for_type::<ListarFontes>("listar_fontes").description(
             "Lista as fontes de dados conectadas (ERPs, planilhas, extratos, NF-e), status, última ingestão e volume em cada camada.",
+        ),
+        BetaTool::strict_for_type::<EstimarDas>("estimar_das").description(
+            "Estimativa determinística do DAS do Simples Nacional (LC 155/2016) de um mês: RBT12 dos 12 meses anteriores, faixa, \
+             alíquota nominal, parcela a deduzir, alíquota efetiva, fator R (Anexo III x V) e a conta passo a passo, com avisos. \
+             É estimativa gerencial a partir da receita lançada, não substitui o PGDAS-D.",
+        ),
+        BetaTool::strict_for_type::<SimularCenario>("simular_cenario").description(
+            "Simulação \"e se\" calculada pelo motor sobre a DRE real do mês: variação de receita (custos variáveis acompanham por \
+             padrão) e ajustes por grupo, devolvendo DRE base x simulada, resultado, margem, ponto de equilíbrio e DAS base x simulado. \
+             Use sempre que o usuário perguntar o que acontece se algo mudar; nunca projete de cabeça.",
         ),
     ]
 }

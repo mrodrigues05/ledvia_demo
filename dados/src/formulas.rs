@@ -269,6 +269,55 @@ pub const FORMULAS: &[Formula] = &[
         detalhes: "Só entram lançamentos quitados do mesmo sentido (crédito ↔ receita, débito ↔ despesa) ainda não ligados; aparecem os 3 melhores com 50 pontos ou mais. A conciliação automática continua exigindo valor exato e até 3 dias. Um par desfeito pelo escritório não volta a ser ligado.",
         codigo: "dados/src/higiene.rs::pontuar",
     },
+    // ── Diferenciais: rastreio, ponte, impostos e cenários ────────────
+    Formula {
+        id: "recibo",
+        grupo: "Rastreio dos números",
+        nome: "Número com recibo",
+        formula: "Total do grupo = Σ lançamentos do grupo na competência (em centavos), conferido contra o número da DRE",
+        detalhes: "Todo número da DRE abre a lista dos lançamentos que o compõem, somados de novo direto da base padronizada. Se a soma direta não bater com o agregado mensal, o recibo mostra que não confere. Cada lançamento leva até o registro bruto exatamente como veio da fonte (ERP, planilha, extrato).",
+        codigo: "dados/src/recibo.rs::recibo",
+    },
+    Formula {
+        id: "ponte",
+        grupo: "Rastreio dos números",
+        nome: "Ponte do resultado",
+        formula: "Resultado atual = resultado anterior + Σ (contribuição do grupo no mês − contribuição no mês anterior)",
+        detalhes: "Cada grupo da DRE contribui com sinal (receitas +, custos e despesas −). O efeito de um grupo é quanto sua contribuição mudou de um mês para o outro; a soma dos efeitos fecha exatamente a diferença dos resultados, ao centavo.",
+        codigo: "dados/src/recibo.rs::ponte",
+    },
+    Formula {
+        id: "simples_das",
+        grupo: "Impostos (estimativa)",
+        nome: "DAS do Simples Nacional",
+        formula: "Alíquota efetiva = (RBT12 × alíquota nominal − parcela a deduzir) ÷ RBT12; DAS = receita bruta do mês × alíquota efetiva",
+        detalhes: "Tabelas dos Anexos I a V da LC 123/2006 com a redação da LC 155/2016. RBT12 = receita bruta dos 12 meses anteriores ao mês de apuração; em início de atividade, média dos meses × 12. É estimativa gerencial a partir da receita lançada: não trata sublimite de ICMS/ISS, segregação de receitas nem retenções, e não substitui o PGDAS-D.",
+        codigo: "dados/src/simples.rs::aliquota_efetiva",
+    },
+    Formula {
+        id: "fator_r",
+        grupo: "Impostos (estimativa)",
+        nome: "Fator R",
+        formula: "Fator R = folha de salários dos 12 meses (salários, pró-labore, encargos) ÷ RBT12; ≥ 28% → Anexo III, abaixo → Anexo V",
+        detalhes: "Só para atividades sujeitas ao fator R (marcado no cliente). A folha vem das categorias de pessoal dos 12 meses anteriores ou do valor informado pelo escritório.",
+        codigo: "dados/src/simples.rs::estimar",
+    },
+    Formula {
+        id: "simulacao",
+        grupo: "Cenários",
+        nome: "Simulação \"e se\"",
+        formula: "Grupo simulado = grupo do mês × (1 + variação) + valor; receita ±x% move deduções e custos na mesma proporção (se marcado)",
+        detalhes: "Parte da DRE real do mês. Os ajustes são aplicados pelo motor, em centavos; o DAS do cenário usa a mesma alíquota efetiva do mês. A IA pode pedir uma simulação e explicar o resultado, mas não projeta valores por conta própria.",
+        codigo: "dados/src/simulacao.rs::simular",
+    },
+    Formula {
+        id: "ponto_equilibrio_cenario",
+        grupo: "Cenários",
+        nome: "Ponto de equilíbrio do cenário",
+        formula: "Receita de equilíbrio = (despesas fixas − outras receitas) ÷ margem de contribuição; MC = 1 − (deduções + custos) ÷ receita bruta",
+        detalhes: "Deduções e custos são tratados como variáveis; despesas operacionais, financeiras e impostos sobre o lucro, como fixos. Sem margem de contribuição positiva, não há ponto de equilíbrio.",
+        codigo: "dados/src/simulacao.rs::simular",
+    },
 ];
 
 #[cfg(test)]

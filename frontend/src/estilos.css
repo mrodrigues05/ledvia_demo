@@ -436,7 +436,7 @@ details[open] > summary .passo-chevron { transform: rotate(90deg); }
 .pads .num { font-variant-numeric: tabular-nums; }
 
 /* ---------- Modal ---------- */
-.modal { border: 0; padding: 0; border-radius: var(--raio); background: var(--superficie); color: var(--texto); width: min(480px, 92vw); box-shadow: var(--sombra-alta); }
+.modal { text-align: left; white-space: normal; border: 0; padding: 0; border-radius: var(--raio); background: var(--superficie); color: var(--texto); width: min(480px, 92vw); box-shadow: var(--sombra-alta); }
 .modal::backdrop { background: rgba(22, 20, 43, 0.5); }
 .modal-corpo { padding: 22px 24px 24px; }
 .modal-cab { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
@@ -638,3 +638,60 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
 .lista-conciliacao { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
 .lista-conciliacao > li { padding: 12px; border-radius: 12px; background: var(--superficie-2); display: flex; flex-direction: column; gap: 8px; }
 .lista-conciliacao .mov { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+
+/* ---------- número com recibo, ponte, Simples e "e se" ---------- */
+.valor-recibo { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; border-bottom: 1px dashed var(--borda-forte); font-variant-numeric: tabular-nums; }
+.valor-recibo:hover, .valor-recibo:focus-visible { color: var(--pri); border-bottom-color: var(--pri); }
+.dica-recibo { font-size: 12px; margin-top: 6px; }
+.modal:has(.recibo) { width: min(820px, 94vw); }
+.recibo-total { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.recibo-total > div { display: flex; align-items: baseline; gap: 10px; }
+.recibo-total strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.recibo-formula { font-size: 12px; margin-bottom: 10px; overflow-wrap: anywhere; }
+.recibo-lista { max-height: 52vh; overflow: auto; }
+.linha-clicavel { cursor: pointer; }
+.linha-clicavel:hover td, .linha-clicavel:focus-visible td { background: var(--pri-suave); }
+.bloco { display: block; }
+.origem h3 { margin: 12px 0 8px; font-size: 15px; }
+.origem-dados { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 13px; margin-bottom: 10px; }
+.origem-dados dt { color: var(--texto-3); }
+.origem-payload { background: var(--ia-superficie); color: var(--ia-texto); border-radius: var(--raio-sm); padding: 12px 14px; font-size: 12px; max-height: 40vh; overflow: auto; }
+.positivo { color: var(--bom); }
+
+.cascata { display: flex; flex-direction: column; gap: 4px; }
+.cascata-linha { display: grid; grid-template-columns: minmax(150px, 220px) 1fr 130px; align-items: center; gap: 12px; font-size: 13px; }
+.cascata-linha .num { text-align: right; font-variant-numeric: tabular-nums; }
+.cascata-total { font-weight: 600; }
+.cascata-trilho { position: relative; height: 18px; }
+.cascata-zero { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--borda-forte); }
+.cascata-barra { position: absolute; top: 3px; height: 12px; border-radius: 4px; }
+.cascata-barra.total { background: var(--tinta-700); }
+.cascata-barra.sobe { background: var(--bom); }
+.cascata-barra.desce { background: var(--critico); }
+.cascata-nota { font-size: 12px; margin-top: 6px; }
+
+.das-numeros { display: grid; grid-template-columns: minmax(200px, 1fr) 2fr; gap: 20px; align-items: center; }
+.das-destaque { display: flex; flex-direction: column; gap: 4px; }
+.das-destaque strong { font-size: 30px; font-variant-numeric: tabular-nums; }
+.das-fator { margin-top: 14px; max-width: 360px; }
+.das h4 { margin: 16px 0 6px; font-size: 13px; color: var(--texto-2); }
+.das-passos { margin: 0; padding-left: 20px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.das-avisos { list-style: none; padding: 0; margin: 12px 0 0; font-size: 12px; color: var(--texto-3); display: flex; flex-direction: column; gap: 4px; }
+.das-avisos li { display: flex; gap: 6px; align-items: flex-start; }
+.tributacao { border: 1px solid var(--borda); border-radius: var(--raio-md); padding: 12px 14px; margin-bottom: 14px; }
+.tributacao .acoes-linha { align-items: flex-end; flex-wrap: wrap; }
+
+.ese { display: grid; grid-template-columns: minmax(240px, 320px) 1fr; gap: 24px; }
+.ese-controles { display: flex; flex-direction: column; gap: 14px; }
+.deslizante { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.deslizante span { display: flex; justify-content: space-between; color: var(--texto-2); }
+.deslizante strong { color: var(--texto); font-variant-numeric: tabular-nums; }
+.deslizante input { accent-color: var(--pri); }
+.ese-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.ese-cards > div { border: 1px solid var(--borda); border-radius: var(--raio-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.ese-cards strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.ese-cards small { font-size: 12px; }
+@media (max-width: 860px) {
+  .ese, .das-numeros { grid-template-columns: 1fr; }
+  .cascata-linha { grid-template-columns: 110px 1fr 100px; }
+}

@@ -432,6 +432,110 @@ function json(method: string, corpo?: unknown): RequestInit {
   };
 }
 
+// ---------- número com recibo, ponte, Simples e simulação ----------
+
+export interface LinhaRecibo {
+  id: number;
+  data_competencia: string;
+  descricao: string | null;
+  contraparte: string | null;
+  categoria: string | null;
+  tipo: string;
+  valor: number;
+  status: string;
+  fonte: string;
+  fonte_tipo: string;
+  bruto_id: number | null;
+}
+
+export interface Recibo {
+  competencia: string;
+  grupo: string;
+  rotulo: string;
+  formula: string;
+  total: number;
+  qtd: number;
+  confere: boolean;
+  lancamentos: LinhaRecibo[];
+}
+
+export interface Origem {
+  lancamento: LinhaRecibo;
+  entidade: string | null;
+  id_externo: string | null;
+  payload: unknown;
+  recebido_em: string | null;
+  ingestao_id: number | null;
+}
+
+export interface PassoPonte {
+  grupo: string;
+  rotulo: string;
+  anterior: number;
+  atual: number;
+  efeito: number;
+}
+
+export interface Ponte {
+  competencia: string;
+  competencia_anterior: string;
+  resultado_anterior: number;
+  resultado_atual: number;
+  passos: PassoPonte[];
+  confere: boolean;
+}
+
+export interface EstimativaDas {
+  competencia: string;
+  anexo_configurado: string;
+  anexo_aplicado: string;
+  rbt12: number;
+  meses_base: number;
+  faixa: number;
+  aliquota_nominal: number;
+  parcela_deduzir: number;
+  aliquota_efetiva: number;
+  receita_mes: number;
+  das_estimado: number;
+  fator_r: { folha_12m: number; razao: number; categorias_folha: string[]; informada: boolean } | null;
+  passos: string[];
+  avisos: string[];
+}
+
+export interface AjusteGrupo {
+  grupo: string;
+  pct?: number | null;
+  valor?: number | null;
+}
+
+export interface Cenario {
+  receita_pct?: number | null;
+  custos_acompanham_receita?: boolean | null;
+  ajustes?: AjusteGrupo[];
+}
+
+export interface LinhaSimulada {
+  grupo: string;
+  rotulo: string;
+  tipo: string;
+  base: number;
+  simulado: number;
+  diferenca: number;
+}
+
+export interface Simulacao {
+  competencia: string;
+  linhas: LinhaSimulada[];
+  resultado_base: number;
+  resultado_simulado: number;
+  margem_base: number | null;
+  margem_simulada: number | null;
+  ponto_equilibrio: number | null;
+  das_base: number | null;
+  das_simulado: number | null;
+  premissas: string[];
+}
+
 export const api = {
   saude: () => req<Saude>("/api/saude"),
   login: (email: string, senha: string, codigo?: string) => req<Sessao>("/api/login", json("POST", { email, senha, codigo })),
@@ -513,6 +617,16 @@ export const api = {
   editarExplicacao: (id: number, competencia: string, e: Explicacao) =>
     req<Fechamento>(`/api/clientes/${id}/fechamentos/${competencia}/explicacao`, json("PUT", e)),
   edicoes: (id: number, competencia: string) => req<EdicaoFechamento[]>(`/api/clientes/${id}/fechamentos/${competencia}/edicoes`),
+  recibo: (id: number, competencia: string, grupo: string) =>
+    req<Recibo>(`/api/clientes/${id}/recibo?competencia=${competencia}&grupo=${encodeURIComponent(grupo)}`),
+  origem: (id: number, lancamento: number) => req<Origem>(`/api/clientes/${id}/lancamentos/${lancamento}/origem`),
+  ponte: (id: number, competencia: string) => req<Ponte>(`/api/clientes/${id}/ponte?competencia=${competencia}`),
+  simples: (id: number, competencia: string, folha?: number | null) =>
+    req<EstimativaDas>(`/api/clientes/${id}/simples?competencia=${competencia}${folha != null ? `&folha=${folha}` : ""}`),
+  salvarTributacao: (id: number, anexo_simples: string | null, fator_r: boolean) =>
+    req<void>(`/api/clientes/${id}/tributacao`, json("PUT", { anexo_simples, fator_r })),
+  simular: (id: number, competencia: string, cenario: Cenario) =>
+    req<Simulacao>(`/api/clientes/${id}/simulacao`, json("POST", { competencia, cenario })),
   planoContas: (id: number) => req<PlanoContas>(`/api/clientes/${id}/plano-contas`),
   reclassificar: (id: number, categoria: number, grupo: string | null) =>
     req<ContaGerencial>(`/api/clientes/${id}/plano-contas/${categoria}`, json("PUT", { grupo })),

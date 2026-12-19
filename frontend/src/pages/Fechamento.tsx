@@ -6,6 +6,7 @@ import { useAssincrono } from "../hooks";
 import { competencia, competenciaAnterior, competenciaLonga, dataHora, inteiro, moeda, pct, rotuloModelo, variacao } from "../format";
 import { Icone } from "../components/Icone";
 import { SeloConferencia } from "../components/Conferencia";
+import { PonteResultado, ValorComRecibo } from "../components/Recibo";
 import { useAcesso } from "../components/Acesso";
 import { PrecisaCliente } from "../components/PrecisaCliente";
 import { Badge, CaixaErro, SeletorCompetencia, Skeleton, Spinner, Vazio, type Tom } from "../components/ui";
@@ -282,7 +283,9 @@ function Relatorio({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Clien
               {m.dre.map((l) => (
                 <tr key={l.grupo}>
                   <td>{l.rotulo}</td>
-                  <td className="num">{moeda(l.valor)}</td>
+                  <td className="num">
+                    <ValorComRecibo cliente={cliente.id} comp={f.competencia} grupo={l.grupo} rotulo={l.rotulo} valor={l.valor} />
+                  </td>
                   <td className="num suave">{moeda(l.anterior)}</td>
                   <td className="num">
                     <Variacao v={l.variacao_pct} bomQuandoSobe={!ehDespesa(l.grupo)} />
@@ -301,6 +304,13 @@ function Relatorio({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Clien
             </tfoot>
           </table>
         </div>
+        <p className="suave nao-imprimir dica-recibo">Clique em um valor para ver os lançamentos que o compõem e o registro original de cada um.</p>
+      </section>
+
+      <section className="rel-secao">
+        <h3>Ponte do resultado</h3>
+        <p className="suave">O que mudou o resultado em relação ao mês anterior, grupo a grupo.</p>
+        <PonteResultado cliente={cliente.id} comp={f.competencia} />
       </section>
 
       <div className="rel-grade">

@@ -519,7 +519,14 @@ pub async fn carregar_demo(pool: &SqlitePool, cofre: &Cofre) -> Result<Vec<Clien
             .await?;
         let cliente = match existente {
             Some(id) => pipeline::obter_cliente(pool, id).await?.expect("existe"),
-            None => pipeline::criar_cliente(pool, p.nome, Some(p.cnpj), Some(p.regime), Some(p.segmento)).await?,
+            None => {
+                let c = pipeline::criar_cliente(pool, p.nome, Some(p.cnpj), Some(p.regime), Some(p.segmento)).await?;
+                if p.regime == "simples_nacional" {
+                    // comércio: Anexo I (para o "DAS estimado" já aparecer na demo)
+                    sqlx::query("UPDATE clientes SET anexo_simples = 'I' WHERE id = ?").bind(c.id).execute(pool).await?;
+                }
+                c
+            }
         };
         let arquivos = gerar(p, 20260 + i as u64 * 7919);
         let slug = normalizar_texto(p.nome).replace(' ', "_");

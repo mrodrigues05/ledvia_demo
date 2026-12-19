@@ -13,6 +13,7 @@ const NAV: { para: string; rotulo: string; icone: string; soSocio?: boolean; soE
   { para: "/fila", rotulo: "Fila de fechamentos", icone: "conferido", soEscritorio: true },
   { para: "/fechamento", rotulo: "Fechamento", icone: "fechamento" },
   { para: "/fpa", rotulo: "FP&A", icone: "fpa" },
+  { para: "/cenarios", rotulo: "Impostos e cenários", icone: "carteira" },
   { para: "/fontes", rotulo: "Fontes de dados", icone: "fontes" },
   { para: "/plano-contas", rotulo: "Plano de contas", icone: "plano", soEscritorio: true },
   { para: "/pendencias", rotulo: "Pendências de dados", icone: "alerta", soEscritorio: true },

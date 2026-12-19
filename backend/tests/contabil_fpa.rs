@@ -275,3 +275,46 @@ async fn fechamento_automatico_no_dia_configurado() {
     assert!(backend::ia::fila::criar_lote(&est.pool, esc, "2026-11", "automatico", None).await.unwrap().is_none());
     assert_eq!(backend::ia::fila::lotes_automaticos_devidos(&est.pool, d("2027-01-05")).await.unwrap(), vec![(esc, "2026-12".to_string())]);
 }
+
+#[tokio::test]
+async fn recibo_ponte_simples_e_simulacao() {
+    let (app, _d, socio, cli, cliente) = preparar().await;
+    // recibo: lançamentos que compõem a receita bruta, conferidos contra a DRE
+    let (s, r) = req(&app, "GET", &format!("/api/clientes/{cli}/recibo?grupo=receita_bruta"), &cliente, None).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert_eq!(r["confere"], true);
+    assert!(r["qtd"].as_i64().unwrap() > 0);
+    let lanc = r["lancamentos"][0]["id"].as_i64().unwrap();
+    let (s, _) = req(&app, "GET", &format!("/api/clientes/{cli}/recibo?grupo=inexistente"), &socio, None).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    // origem: do lançamento ao registro bruto
+    let (s, o) = req(&app, "GET", &format!("/api/clientes/{cli}/lancamentos/{lanc}/origem"), &cliente, None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(o["payload"].is_object(), "{o}");
+    let (s, _) = req(&app, "GET", &format!("/api/clientes/{cli}/lancamentos/999999/origem"), &socio, None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    // ponte fecha ao centavo
+    let (s, p) = req(&app, "GET", &format!("/api/clientes/{cli}/ponte"), &cliente, None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(p["confere"], true);
+    // Simples: a demo vem com Anexo I; o cliente final não altera a tributação
+    let (s, d) = req(&app, "GET", &format!("/api/clientes/{cli}/simples"), &cliente, None).await;
+    assert_eq!(s, StatusCode::OK, "{d}");
+    assert_eq!(d["anexo_aplicado"], "I");
+    let (s, _) = req(&app, "PUT", &format!("/api/clientes/{cli}/tributacao"), &cliente, Some(json!({"anexo_simples": "III"}))).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, _) = req(&app, "PUT", &format!("/api/clientes/{cli}/tributacao"), &socio, Some(json!({"anexo_simples": "IX"}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = req(&app, "PUT", &format!("/api/clientes/{cli}/tributacao"), &socio, Some(json!({"anexo_simples": "V", "fator_r": true}))).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, d) = req(&app, "GET", &format!("/api/clientes/{cli}/simples?folha=1000000000"), &socio, None).await;
+    assert_eq!(d["anexo_aplicado"], "III", "folha alta → fator R ≥ 28%");
+    // simulação: receita +10% melhora o resultado; cenário vazio = base
+    let (s, base) = req(&app, "POST", &format!("/api/clientes/{cli}/simulacao"), &cliente, Some(json!({}))).await;
+    assert_eq!(s, StatusCode::OK, "{base}");
+    assert_eq!(base["resultado_base"], base["resultado_simulado"]);
+    let (_, sim) = req(&app, "POST", &format!("/api/clientes/{cli}/simulacao"), &cliente, Some(json!({"cenario": {"receita_pct": 0.10}}))).await;
+    assert!(sim["resultado_simulado"].as_f64().unwrap() > sim["resultado_base"].as_f64().unwrap());
+    let (s, _) = req(&app, "POST", &format!("/api/clientes/{cli}/simulacao"), &socio, Some(json!({"competencia": "2026-13"}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+}
