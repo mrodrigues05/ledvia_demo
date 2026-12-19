@@ -63,6 +63,19 @@ export interface Fonte {
   nome: string;
   status: string;
   ultima_ingestao: string | null;
+  agendamento: "manual" | "horaria" | "diaria";
+  proxima_execucao: string | null;
+  ultimo_erro: string | null;
+}
+
+export interface SaudeFonte {
+  fonte_id: number;
+  nome: string;
+  tipo: string;
+  estado: "em_dia" | "desatualizada" | "com_erro" | "sem_dados";
+  mensagem: string;
+  ultima_ingestao: string | null;
+  agendamento: string;
 }
 
 export type StatusIngestao = "executando" | "sucesso" | "erro";
@@ -274,6 +287,9 @@ export const api = {
 
   catalogo: () => req<Plugin[]>("/api/fontes/catalogo"),
   fontes: (id: number) => req<Fonte[]>(`/api/clientes/${id}/fontes`),
+  saudeFontes: (id: number) => req<SaudeFonte[]>(`/api/clientes/${id}/saude-fontes`),
+  agendar: (fonteId: number, agendamento: Fonte["agendamento"]) =>
+    req<Fonte>(`/api/fontes/${fonteId}/agendamento`, json("PUT", { agendamento })),
   criarFonte: (id: number, corpo: { tipo: string; nome: string; config: Record<string, string> }) =>
     req<Fonte>(`/api/clientes/${id}/fontes`, json("POST", corpo)),
   sincronizar: (fonteId: number, periodo: { de?: string; ate?: string } = {}) =>

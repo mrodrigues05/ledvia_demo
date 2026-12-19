@@ -21,6 +21,7 @@ async fn main() -> anyhow::Result<()> {
         ia = estado.ia.is_some(),
         "Ledvia iniciado em http://localhost:{porta}"
     );
+    backend::iniciar_agendador(estado.clone());
     let app = backend::rotas(estado);
     let ouvinte = tokio::net::TcpListener::bind(("0.0.0.0", porta)).await?;
     axum::serve(ouvinte, app).await?;

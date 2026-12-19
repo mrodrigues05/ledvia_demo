@@ -64,6 +64,16 @@ impl From<sqlx::Error> for ErroApi {
     }
 }
 
+impl From<dados::agenda::ErroAgenda> for ErroApi {
+    fn from(e: dados::agenda::ErroAgenda) -> Self {
+        match e {
+            dados::agenda::ErroAgenda::Invalido(m) if m.contains("não encontrada") => ErroApi::nao_encontrado(m),
+            dados::agenda::ErroAgenda::Invalido(m) => ErroApi::requisicao(m),
+            dados::agenda::ErroAgenda::Banco(b) => b.into(),
+        }
+    }
+}
+
 impl From<ErroPipeline> for ErroApi {
     fn from(e: ErroPipeline) -> Self {
         match e {
@@ -101,6 +111,8 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/fontes", get(listar_fontes).post(criar_fonte))
         .route("/api/fontes/{id}/sincronizar", post(sincronizar))
         .route("/api/fontes/{id}/reprocessar", post(reprocessar))
+        .route("/api/fontes/{id}/agendamento", put(definir_agendamento))
+        .route("/api/clientes/{id}/saude-fontes", get(saude_fontes))
         .route("/api/clientes/{id}/arquivos", post(enviar_arquivo))
         .route("/api/clientes/{id}/ingestoes", get(listar_ingestoes))
         .route("/api/clientes/{id}/fechamentos", get(listar_fechamentos).post(gerar_fechamento))
@@ -262,6 +274,24 @@ async fn sincronizar(
         return Err(ErroApi::requisicao("'de' deve ser anterior a 'ate'"));
     }
     Ok(Json(pipeline::ingerir(&e.pool, &e.cofre, id, Entrada::Periodo { de, ate }).await?))
+}
+
+#[derive(Deserialize)]
+struct Agendamento {
+    agendamento: String,
+}
+
+async fn definir_agendamento(
+    State(e): State<AppEstado>,
+    Path(id): Path<i64>,
+    Json(a): Json<Agendamento>,
+) -> Resultado<pipeline::Fonte> {
+    Ok(Json(dados::agenda::definir(&e.pool, id, &a.agendamento).await?))
+}
+
+async fn saude_fontes(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<Vec<dados::agenda::SaudeFonte>> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(dados::agenda::saude(&e.pool, id, dados::agenda::agora()).await?))
 }
 
 async fn reprocessar(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<pipeline::Ingestao> {

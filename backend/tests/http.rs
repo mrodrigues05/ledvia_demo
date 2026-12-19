@@ -363,3 +363,47 @@ async fn catalogo_de_formulas() {
     assert!(lista.len() >= 20);
     assert!(lista.iter().any(|x| x["id"] == "ponto_equilibrio" && x["codigo"].as_str().unwrap().contains("fpa.rs")));
 }
+
+/// Sincronização agendada: só fontes de API; falha registra erro e espera para tentar de novo.
+#[tokio::test]
+async fn agendamento_e_saude_das_fontes() {
+    let (est, _d) = estado(None).await;
+    let app = rotas(est.clone());
+    let (_, demo) = json_de(&app, "POST", "/api/demo", None).await;
+    let id = demo["clientes"][0]["id"].as_i64().unwrap();
+
+    // arquivo não sincroniza sozinho
+    let (_, fontes) = json_de(&app, "GET", &format!("/api/clientes/{id}/fontes"), None).await;
+    let arquivo = fontes.as_array().unwrap()[0]["id"].as_i64().unwrap();
+    let (s, _) = json_de(&app, "PUT", &format!("/api/fontes/{arquivo}/agendamento"), Some(json!({"agendamento": "horaria"}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // fonte de API apontando para um endereço que recusa conexão
+    let (s, f) = json_de(
+        &app,
+        "POST",
+        &format!("/api/clientes/{id}/fontes"),
+        Some(json!({"tipo": "omie", "nome": "Omie", "config": {"app_key": "k", "app_secret": "s", "base_url": "http://127.0.0.1:9"}})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{f}");
+    let api_id = f["id"].as_i64().unwrap();
+    let (s, _) = json_de(&app, "PUT", &format!("/api/fontes/{api_id}/agendamento"), Some(json!({"agendamento": "semanal"}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, f) = json_de(&app, "PUT", &format!("/api/fontes/{api_id}/agendamento"), Some(json!({"agendamento": "horaria"}))).await;
+    assert_eq!(s, StatusCode::OK, "{f}");
+    assert_eq!(f["agendamento"], "horaria");
+
+    let agora = dados::agenda::agora();
+    let feitas = dados::agenda::executar_pendentes(&est.pool, &est.cofre, agora).await.unwrap();
+    assert_eq!(feitas.len(), 1);
+    assert_eq!(feitas[0].status, "erro");
+    // falhou: tenta de novo em 1 h, e não executa de novo agora
+    assert!(dados::agenda::executar_pendentes(&est.pool, &est.cofre, agora).await.unwrap().is_empty());
+
+    let (_, saude) = json_de(&app, "GET", &format!("/api/clientes/{id}/saude-fontes"), None).await;
+    let omie = saude.as_array().unwrap().iter().find(|x| x["fonte_id"] == api_id).unwrap();
+    assert_eq!(omie["estado"], "com_erro", "{omie}");
+    assert!(omie["mensagem"].as_str().unwrap().contains("falhou"));
+    assert!(saude.as_array().unwrap().iter().any(|x| x["estado"] == "em_dia"));
+}

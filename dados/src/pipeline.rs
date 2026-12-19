@@ -46,6 +46,10 @@ pub struct Fonte {
     pub nome: String,
     pub status: String,
     pub ultima_ingestao: Option<String>,
+    /// manual | horaria | diaria (só fontes de API)
+    pub agendamento: String,
+    pub proxima_execucao: Option<String>,
+    pub ultimo_erro: Option<String>,
 }
 
 pub async fn listar_clientes(pool: &SqlitePool) -> Result<Vec<Cliente>, sqlx::Error> {
@@ -85,14 +89,14 @@ pub async fn criar_cliente(
 }
 
 pub async fn listar_fontes(pool: &SqlitePool, cliente_id: i64) -> Result<Vec<Fonte>, sqlx::Error> {
-    sqlx::query_as("SELECT id, tipo, nome, status, ultima_ingestao FROM fontes WHERE cliente_id = ? ORDER BY id")
+    sqlx::query_as("SELECT id, tipo, nome, status, ultima_ingestao, agendamento, proxima_execucao, ultimo_erro FROM fontes WHERE cliente_id = ? ORDER BY id")
         .bind(cliente_id)
         .fetch_all(pool)
         .await
 }
 
 pub async fn obter_fonte(pool: &SqlitePool, id: i64) -> Result<Option<Fonte>, sqlx::Error> {
-    sqlx::query_as("SELECT id, tipo, nome, status, ultima_ingestao FROM fontes WHERE id = ?")
+    sqlx::query_as("SELECT id, tipo, nome, status, ultima_ingestao, agendamento, proxima_execucao, ultimo_erro FROM fontes WHERE id = ?")
         .bind(id)
         .fetch_optional(pool)
         .await
@@ -247,7 +251,11 @@ async fn registrar_erro(pool: &SqlitePool, ingestao_id: i64, fonte_id: i64, erro
         .bind(ingestao_id)
         .execute(pool)
         .await?;
-    sqlx::query("UPDATE fontes SET status = 'erro' WHERE id = ?").bind(fonte_id).execute(pool).await?;
+    sqlx::query("UPDATE fontes SET status = 'erro', ultimo_erro = ?, falhas_seguidas = falhas_seguidas + 1 WHERE id = ?")
+        .bind(erro)
+        .bind(fonte_id)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
@@ -422,7 +430,7 @@ async fn processar(
     .bind(ingestao_id)
     .execute(pool)
     .await?;
-    sqlx::query("UPDATE fontes SET status = 'ativa', ultima_ingestao = datetime('now') WHERE id = ?")
+    sqlx::query("UPDATE fontes SET status = 'ativa', ultima_ingestao = datetime('now'), ultimo_erro = NULL, falhas_seguidas = 0 WHERE id = ?")
         .bind(fonte_id)
         .execute(pool)
         .await?;

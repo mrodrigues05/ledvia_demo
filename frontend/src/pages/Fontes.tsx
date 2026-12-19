@@ -1,5 +1,5 @@
 import { useRef, useState, type DragEvent, type FormEvent } from "react";
-import { api, textoErro, type Ingestao, type Plugin } from "../api";
+import { api, textoErro, type Fonte, type Ingestao, type Plugin, type SaudeFonte } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { dataHora, inteiro, nomeTipoTabela } from "../format";
@@ -239,12 +239,25 @@ function LinhaIngestao({ i }: { i: Ingestao }) {
   );
 }
 
+const TOM_SAUDE: Record<SaudeFonte["estado"], string> = {
+  em_dia: "bom",
+  desatualizada: "atencao",
+  com_erro: "critico",
+  sem_dados: "neutro",
+};
+
+/** Saúde da fonte: em dia, desatualizada ou com erro, com o que fazer. */
+function SaudeLinha({ s }: { s: SaudeFonte }) {
+  return <small className={`saude-fonte tom-${TOM_SAUDE[s.estado]}`}>{s.mensagem}</small>;
+}
+
 export function Fontes() {
   const { cliente, selecao } = useEstado();
   const id = cliente?.id ?? null;
   const catalogo = useAssincrono(() => api.catalogo(), []);
   const fontes = useAssincrono(id !== null ? () => api.fontes(id) : null, [id]);
   const ingestoes = useAssincrono(id !== null ? () => api.ingestoes(id) : null, [id]);
+  const saude = useAssincrono(id !== null ? () => api.saudeFontes(id) : null, [id]);
   const [conectando, setConectando] = useState<Plugin | null>(null);
   const [sincronizando, setSincronizando] = useState<number | null>(null);
   const [erroSync, setErroSync] = useState<string | null>(null);
@@ -261,7 +274,20 @@ export function Fontes() {
   function atualizar() {
     fontes.recarregar();
     ingestoes.recarregar();
+    saude.recarregar();
   }
+
+  async function agendar(fonteId: number, a: Fonte["agendamento"]) {
+    setErroSync(null);
+    try {
+      await api.agendar(fonteId, a);
+    } catch (e) {
+      setErroSync(textoErro(e));
+    } finally {
+      atualizar();
+    }
+  }
+  const saudePorFonte = new Map((saude.dados ?? []).map((x) => [x.fonte_id, x]));
 
   async function sincronizar(fonteId: number) {
     setSincronizando(fonteId);
@@ -314,8 +340,19 @@ export function Fontes() {
                     <small className="suave bloco">
                       {f.tipo} · última ingestão {f.ultima_ingestao ? dataHora(f.ultima_ingestao) : "—"}
                     </small>
+                    {saudePorFonte.get(f.id) && <SaudeLinha s={saudePorFonte.get(f.id)!} />}
                   </div>
                   <StatusFonte s={f.status} />
+                  {modoPorTipo.get(f.tipo) === "api" && (
+                    <label className="agenda-sel">
+                      <span className="sr-only">Sincronização automática de {f.nome}</span>
+                      <select value={f.agendamento} onChange={(e) => agendar(f.id, e.target.value as Fonte["agendamento"])}>
+                        <option value="manual">Manual</option>
+                        <option value="horaria">De hora em hora</option>
+                        <option value="diaria">Uma vez por dia</option>
+                      </select>
+                    </label>
+                  )}
                   {modoPorTipo.get(f.tipo) === "api" && (
                     <button type="button" className="btn btn-sec btn-sm" onClick={() => sincronizar(f.id)} disabled={sincronizando !== null}>
                       {sincronizando === f.id ? <Spinner rotulo="Sincronizando…" /> : <><Icone nome="sync" tamanho={14} /> Sincronizar</>}
