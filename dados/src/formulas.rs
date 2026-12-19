@@ -62,7 +62,7 @@ pub const FORMULAS: &[Formula] = &[
         nome: "Margem (líquida)",
         formula: "Resultado ÷ Receita",
         detalhes: "Fração com 4 casas (0,1234 = 12,34%). Receita zero → 0.",
-        codigo: "dados/src/metricas.rs::fracao",
+        codigo: "motor/src/metricas.rs::fracao",
     },
     Formula {
         id: "dre_grupo",
@@ -78,7 +78,7 @@ pub const FORMULAS: &[Formula] = &[
         nome: "Variação contra o mês anterior",
         formula: "(Atual − Anterior) ÷ |Anterior|",
         detalhes: "Sem valor quando o mês anterior é zero (não existe variação de zero).",
-        codigo: "dados/src/metricas.rs::variacao",
+        codigo: "motor/src/metricas.rs::variacao",
     },
     // ── Caixa ──────────────────────────────────────────────────────────
     Formula {
@@ -112,7 +112,7 @@ pub const FORMULAS: &[Formula] = &[
         nome: "Orçado (referência)",
         formula: "Orçamento salvo do mês; sem ele, média de cada grupo nos 3 meses anteriores",
         detalhes: "A tela informa qual das duas origens foi usada.",
-        codigo: "dados/src/fpa.rs::leitura",
+        codigo: "motor/src/fpa.rs::montar",
     },
     Formula {
         id: "desvio",
@@ -120,7 +120,7 @@ pub const FORMULAS: &[Formula] = &[
         nome: "Desvio e efeito",
         formula: "Desvio = Realizado − Orçado; Desvio % = Desvio ÷ |Orçado|",
         detalhes: "Efeito favorável quando a receita fica acima ou a despesa abaixo do orçado. Desvios abaixo de 2% são neutros.",
-        codigo: "dados/src/fpa.rs::leitura",
+        codigo: "motor/src/fpa.rs::montar",
     },
     Formula {
         id: "projecao",
@@ -128,7 +128,7 @@ pub const FORMULAS: &[Formula] = &[
         nome: "Projeção de 3 meses",
         formula: "Base = (3·m₀ + 2·m₋₁ + 1·m₋₂) ÷ 6; Projeção(k) = Base + 0,5 · inclinação · k",
         detalhes: "Inclinação = regressão linear dos últimos 6 meses. Valores projetados nunca ficam negativos. Feita separadamente para receita e despesa.",
-        codigo: "dados/src/fpa.rs::projetar",
+        codigo: "motor/src/fpa.rs::projetar",
     },
     Formula {
         id: "sazonalidade",
@@ -136,7 +136,7 @@ pub const FORMULAS: &[Formula] = &[
         nome: "Sazonalidade (24+ meses)",
         formula: "Índice(mês) = média do mês no histórico ÷ média geral; Projeção sazonal = Projeção(série ÷ índice) · índice do mês projetado",
         detalhes: "Só entra com 24 meses ou mais de histórico (cada mês do calendário visto ao menos duas vezes) e média positiva. Sem isso, vale a projeção simples.",
-        codigo: "dados/src/fpa.rs::projetar_sazonal",
+        codigo: "motor/src/fpa.rs::projetar_sazonal",
     },
     Formula {
         id: "realizado_revisado",
@@ -160,7 +160,7 @@ pub const FORMULAS: &[Formula] = &[
         nome: "Faixa de incerteza",
         formula: "σ dos resíduos da série de resultado × (1 + 0,25·k)",
         detalhes: "k = meses à frente. Usa o resultado (e não receita e despesa somadas) porque as duas andam juntas.",
-        codigo: "dados/src/fpa.rs::projetar",
+        codigo: "motor/src/fpa.rs::projetar",
     },
     Formula {
         id: "caixa_projetado",
@@ -168,7 +168,7 @@ pub const FORMULAS: &[Formula] = &[
         nome: "Caixa projetado",
         formula: "Saldo bancário atual + Σ resultados projetados até o mês",
         detalhes: "Supõe que o resultado vira caixa no próprio mês (aproximação; prazos de recebimento e pagamento ficam nos indicadores).",
-        codigo: "dados/src/fpa.rs::leitura",
+        codigo: "motor/src/fpa.rs::montar",
     },
     Formula {
         id: "margem_bruta",
@@ -176,7 +176,7 @@ pub const FORMULAS: &[Formula] = &[
         nome: "Margem bruta",
         formula: "(Receita líquida − Custos) ÷ Receita líquida; Receita líquida = Receita bruta − Deduções",
         detalhes: "Média mensal dos últimos 3 meses.",
-        codigo: "dados/src/fpa.rs::leitura",
+        codigo: "motor/src/fpa.rs::montar",
     },
     Formula {
         id: "ponto_equilibrio",
@@ -184,7 +184,7 @@ pub const FORMULAS: &[Formula] = &[
         nome: "Ponto de equilíbrio",
         formula: "Despesas fixas ÷ Margem de contribuição; MC = (Receita bruta − Deduções − Custos) ÷ Receita bruta",
         detalhes: "Despesas fixas = operacionais + financeiras + outras + não classificadas. Média dos últimos 3 meses. Sem valor se a MC não for positiva.",
-        codigo: "dados/src/fpa.rs::leitura",
+        codigo: "motor/src/fpa.rs::montar",
     },
     Formula {
         id: "folga",
@@ -192,7 +192,7 @@ pub const FORMULAS: &[Formula] = &[
         nome: "Folga até o equilíbrio",
         formula: "(Receita bruta média − Ponto de equilíbrio) ÷ Ponto de equilíbrio",
         detalhes: "Positiva = a empresa vende acima do mínimo para empatar.",
-        codigo: "dados/src/fpa.rs::leitura",
+        codigo: "motor/src/fpa.rs::montar",
     },
     Formula {
         id: "prazos",
@@ -200,7 +200,7 @@ pub const FORMULAS: &[Formula] = &[
         nome: "Prazo médio de recebimento / pagamento",
         formula: "Em aberto no fim do mês ÷ (Receita ou Despesa média dos últimos 3 meses ÷ 30)",
         detalhes: "Em dias, arredondado. Recebimento bem acima do pagamento vira achado de atenção.",
-        codigo: "dados/src/fpa.rs::leitura",
+        codigo: "motor/src/fpa.rs::montar",
     },
     Formula {
         id: "crescimento",
@@ -208,7 +208,7 @@ pub const FORMULAS: &[Formula] = &[
         nome: "Crescimento da receita",
         formula: "(Σ receita dos últimos 3 meses − Σ dos 3 anteriores) ÷ Σ dos 3 anteriores",
         detalhes: "Precisa de 6 meses de histórico.",
-        codigo: "dados/src/fpa.rs::leitura",
+        codigo: "motor/src/fpa.rs::montar",
     },
     Formula {
         id: "runway",
@@ -216,7 +216,7 @@ pub const FORMULAS: &[Formula] = &[
         nome: "Fôlego de caixa (runway)",
         formula: "Saldo bancário ÷ |Resultado médio mensal|",
         detalhes: "Só existe quando o resultado médio é negativo e o saldo é positivo. Em meses, 1 casa.",
-        codigo: "dados/src/fpa.rs::leitura",
+        codigo: "motor/src/fpa.rs::montar",
     },
     // ── Qualidade ──────────────────────────────────────────────────────
     Formula {
@@ -242,7 +242,7 @@ pub const FORMULAS: &[Formula] = &[
         nome: "Calculadora do motor",
         formula: "+ − × ÷, parênteses e soma, media, min, max, abs, arred, variacao, participacao",
         detalhes: "Quando a IA precisa de uma conta que nenhuma ferramenta trouxe pronta, ela envia a expressão e o Rust calcula. Depois, cada número da resposta é conferido contra os resultados do motor.",
-        codigo: "dados/src/calculadora.rs::avaliar",
+        codigo: "motor/src/calculadora.rs::avaliar",
     },
     Formula {
         id: "carteira_sinais",
@@ -284,7 +284,7 @@ pub const FORMULAS: &[Formula] = &[
         nome: "Ponte do resultado",
         formula: "Resultado atual = resultado anterior + Σ (contribuição do grupo no mês − contribuição no mês anterior)",
         detalhes: "Cada grupo da DRE contribui com sinal (receitas +, custos e despesas −). O efeito de um grupo é quanto sua contribuição mudou de um mês para o outro; a soma dos efeitos fecha exatamente a diferença dos resultados, ao centavo.",
-        codigo: "dados/src/recibo.rs::ponte",
+        codigo: "motor/src/ponte.rs::montar",
     },
     Formula {
         id: "simples_das",
@@ -292,7 +292,7 @@ pub const FORMULAS: &[Formula] = &[
         nome: "DAS do Simples Nacional",
         formula: "Alíquota efetiva = (RBT12 × alíquota nominal − parcela a deduzir) ÷ RBT12; DAS = receita bruta do mês × alíquota efetiva",
         detalhes: "Tabelas dos Anexos I a V da LC 123/2006 com a redação da LC 155/2016. RBT12 = receita bruta dos 12 meses anteriores ao mês de apuração; em início de atividade, média dos meses × 12. É estimativa gerencial a partir da receita lançada: não trata sublimite de ICMS/ISS, segregação de receitas nem retenções, e não substitui o PGDAS-D.",
-        codigo: "dados/src/simples.rs::aliquota_efetiva",
+        codigo: "motor/src/simples.rs::aliquota_efetiva",
     },
     Formula {
         id: "fator_r",
@@ -300,7 +300,7 @@ pub const FORMULAS: &[Formula] = &[
         nome: "Fator R",
         formula: "Fator R = folha de salários dos 12 meses (salários, pró-labore, encargos) ÷ RBT12; ≥ 28% → Anexo III, abaixo → Anexo V",
         detalhes: "Só para atividades sujeitas ao fator R (marcado no cliente). A folha vem das categorias de pessoal dos 12 meses anteriores ou do valor informado pelo escritório.",
-        codigo: "dados/src/simples.rs::estimar",
+        codigo: "motor/src/simples.rs::calcular",
     },
     Formula {
         id: "simulacao",
@@ -308,7 +308,7 @@ pub const FORMULAS: &[Formula] = &[
         nome: "Simulação \"e se\"",
         formula: "Grupo simulado = grupo do mês × (1 + variação) + valor; receita ±x% move deduções e custos na mesma proporção (se marcado)",
         detalhes: "Parte da DRE real do mês. Os ajustes são aplicados pelo motor, em centavos; o DAS do cenário usa a mesma alíquota efetiva do mês. A IA pode pedir uma simulação e explicar o resultado, mas não projeta valores por conta própria.",
-        codigo: "dados/src/simulacao.rs::simular",
+        codigo: "motor/src/simulacao.rs::simular",
     },
     Formula {
         id: "ponto_equilibrio_cenario",
@@ -316,7 +316,7 @@ pub const FORMULAS: &[Formula] = &[
         nome: "Ponto de equilíbrio do cenário",
         formula: "Receita de equilíbrio = (despesas fixas − outras receitas) ÷ margem de contribuição; MC = 1 − (deduções + custos) ÷ receita bruta",
         detalhes: "Deduções e custos são tratados como variáveis; despesas operacionais, financeiras e impostos sobre o lucro, como fixos. Sem margem de contribuição positiva, não há ponto de equilíbrio.",
-        codigo: "dados/src/simulacao.rs::simular",
+        codigo: "motor/src/simulacao.rs::simular",
     },
 ];
 

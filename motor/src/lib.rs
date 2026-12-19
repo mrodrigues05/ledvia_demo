@@ -1,0 +1,24 @@
+//! Motor de cálculo da Ledvia.
+//!
+//! Toda conta do produto mora aqui, em funções puras: DRE, fechamento,
+//! FP&A, Simples Nacional, cenários, calculadora e o verificador que confere
+//! cada número que a IA escreve. Sem banco e sem relógio, o mesmo código roda
+//! no servidor (o crate `dados` lê a base e chama o motor) e no navegador
+//! (compilado para WebAssembly, sobre o livro lido de uma planilha).
+//!
+//! A IA nunca calcula: ela lê, classifica e explica o que sai daqui.
+
+pub mod calculadora;
+pub mod classificar;
+pub mod fpa;
+pub mod livro;
+pub mod metricas;
+pub mod planilha;
+pub mod ponte;
+pub mod simples;
+pub mod simulacao;
+pub mod util;
+pub mod verificador;
+
+#[cfg(target_arch = "wasm32")]
+mod wasm;

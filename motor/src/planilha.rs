@@ -1,0 +1,953 @@
+//! Leitura de planilha "de qualquer jeito".
+//!
+//! Divisão de trabalho:
+//! 1. `ler`: o código abre o arquivo (xlsx, xls, ods, csv) e devolve as células como texto;
+//! 2. `amostra`: um recorte numerado das abas, para a IA olhar;
+//! 3. a IA devolve um `Mapeamento`: onde está o cabeçalho, qual coluna é data,
+//!    valor, descrição, categoria, como sai o sinal, que linhas são totais, de
+//!    que empresa é cada bloco. A IA NÃO lê valores nem soma nada;
+//! 4. `aplicar`: o código percorre TODAS as linhas com o mapeamento, converte
+//!    datas e valores e diz, linha a linha, o que entrou e o que foi descartado
+//!    e por quê;
+//! 5. a IA classifica as categorias nos grupos da DRE (com as regras de
+//!    palavras-chave como reserva) e `montar` gera um livro por empresa.
+//!
+//! Conferência: soma das linhas lidas = soma do livro, ao centavo; linhas do
+//! intervalo = lidas + descartadas.
+
+use std::collections::{BTreeMap, HashMap};
+use std::io::Cursor;
+
+use calamine::{Data, Reader, open_workbook_auto_from_rs};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+
+use crate::classificar::{GRUPOS_DRE, classificar};
+use crate::livro::{Empresa, Lancamento, Livro};
+use crate::util::{decodificar_texto, normalizar_texto, parse_data, parse_valor};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Aba {
+    pub nome: String,
+    /// Células como texto; datas em AAAA-MM-DD; números com vírgula decimal, sem milhar.
+    pub linhas: Vec<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Arquivo {
+    pub nome: String,
+    pub abas: Vec<Aba>,
+}
+
+fn celula(d: &Data) -> String {
+    match d {
+        Data::Empty => String::new(),
+        Data::String(s) => s.trim().to_string(),
+        Data::Int(i) => i.to_string(),
+        Data::Float(f) => {
+            if f.fract() == 0.0 && f.abs() < 1e15 {
+                format!("{}", *f as i64)
+            } else {
+                // vírgula decimal e sem milhar: "1234,56" não é confundido com 1.234 (mil)
+                format!("{}", (f * 1e6).round() / 1e6).replace('.', ",")
+            }
+        }
+        Data::Bool(b) => if *b { "VERDADEIRO" } else { "FALSO" }.into(),
+        Data::DateTime(dt) => {
+            // serial do Excel: dias desde 1899-12-30
+            let n = dt.as_f64();
+            chrono::NaiveDate::from_ymd_opt(1899, 12, 30)
+                .and_then(|base| base.checked_add_signed(chrono::Duration::days(n.trunc() as i64)))
+                .map(|d| d.format("%Y-%m-%d").to_string())
+                .unwrap_or_else(|| n.to_string())
+        }
+        Data::DateTimeIso(s) => s.get(..10).unwrap_or(s).to_string(),
+        Data::DurationIso(s) => s.clone(),
+        Data::Error(_) => String::new(),
+    }
+}
+
+fn aparar(mut linhas: Vec<Vec<String>>) -> Vec<Vec<String>> {
+    for l in linhas.iter_mut() {
+        while l.last().is_some_and(|c| c.is_empty()) {
+            l.pop();
+        }
+    }
+    while linhas.last().is_some_and(|l| l.is_empty()) {
+        linhas.pop();
+    }
+    linhas
+}
+
+/// Abre o arquivo e devolve todas as abas como texto.
+pub fn ler(nome: &str, bytes: &[u8]) -> Result<Arquivo, String> {
+    let ext = nome.rsplit('.').next().unwrap_or("").to_lowercase();
+    let abas = match ext.as_str() {
+        "csv" | "txt" | "tsv" => {
+            let texto = decodificar_texto(bytes);
+            let primeira = texto.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+            let delim = (*b";\t,|").into_iter().max_by_key(|d| primeira.matches(*d as char).count()).unwrap_or(b';');
+            let mut r = csv::ReaderBuilder::new().has_headers(false).flexible(true).delimiter(delim).from_reader(texto.as_bytes());
+            let mut linhas = Vec::new();
+            for reg in r.records() {
+                let reg = reg.map_err(|e| format!("CSV inválido: {e}"))?;
+                linhas.push(reg.iter().map(|c| c.trim().to_string()).collect());
+            }
+            vec![Aba { nome: "Planilha".into(), linhas: aparar(linhas) }]
+        }
+        _ => {
+            let mut wb = open_workbook_auto_from_rs(Cursor::new(bytes.to_vec())).map_err(|e| format!("não consegui abrir a planilha: {e}"))?;
+            let mut abas = Vec::new();
+            for nome_aba in wb.sheet_names() {
+                let Ok(range) = wb.worksheet_range(&nome_aba) else { continue };
+                // o range começa na primeira célula usada: recoloca as linhas/colunas vazias do início
+                let (l0, c0) = range.start().map(|(l, c)| (l as usize, c as usize)).unwrap_or((0, 0));
+                let mut linhas: Vec<Vec<String>> = vec![Vec::new(); l0];
+                for linha in range.rows() {
+                    let mut v = vec![String::new(); c0];
+                    v.extend(linha.iter().map(celula));
+                    linhas.push(v);
+                }
+                abas.push(Aba { nome: nome_aba, linhas: aparar(linhas) });
+            }
+            abas
+        }
+    };
+    if abas.iter().all(|a| a.linhas.is_empty()) {
+        return Err("a planilha está vazia".into());
+    }
+    Ok(Arquivo { nome: nome.to_string(), abas })
+}
+
+fn letra(col: usize) -> String {
+    // 1 → A, 27 → AA
+    let mut n = col;
+    let mut s = Vec::new();
+    while n > 0 {
+        let r = (n - 1) % 26;
+        s.push((b'A' + r as u8) as char);
+        n = (n - 1) / 26;
+    }
+    s.iter().rev().collect()
+}
+
+fn linha_texto(i: usize, l: &[String]) -> Option<String> {
+    let partes: Vec<String> = l
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| !c.is_empty())
+        .map(|(j, c)| {
+            let c: String = c.chars().take(40).collect();
+            format!("{}={c}", letra(j + 1))
+        })
+        .collect();
+    (!partes.is_empty()).then(|| format!("L{}: {}", i + 1, partes.join(" | ")))
+}
+
+/// Recorte das abas para a IA entender a estrutura: começo, meio e fim de cada aba.
+/// Linhas numeradas a partir de 1 e colunas em letras, como no Excel.
+pub fn amostra(a: &Arquivo, por_aba: usize) -> String {
+    let mut s = format!("Arquivo: {}\n", a.nome);
+    for aba in &a.abas {
+        let n = aba.linhas.len();
+        let largura = aba.linhas.iter().map(Vec::len).max().unwrap_or(0);
+        s.push_str(&format!("\n### Aba \"{}\" ({} linhas, até a coluna {})\n", aba.nome, n, letra(largura.max(1))));
+        let inicio = por_aba.saturating_sub(10).min(n);
+        let mut idx: Vec<usize> = (0..inicio).collect();
+        if n > inicio {
+            let meio = (inicio..n.saturating_sub(5)).step_by(((n.saturating_sub(5 + inicio)) / 5).max(1)).take(5);
+            idx.extend(meio);
+            idx.extend(n.saturating_sub(5).max(inicio)..n);
+        }
+        idx.dedup();
+        let mut anterior = None;
+        for i in idx {
+            if anterior.is_some_and(|a: usize| i > a + 1) {
+                s.push_str("...\n");
+            }
+            if let Some(t) = linha_texto(i, &aba.linhas[i]) {
+                s.push_str(&t);
+                s.push('\n');
+            }
+            anterior = Some(i);
+        }
+    }
+    s
+}
+
+// ---------------------------------------------------------------- mapeamento
+
+fn sim() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct ColunaMes {
+    pub coluna: String,
+    /// AAAA-MM.
+    pub competencia: String,
+}
+
+/// Como ler um bloco de uma aba. Colunas em letras ("A", "B"...), linhas a partir de 1.
+#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+pub struct Tabela {
+    pub aba: String,
+    /// "lancamentos" (uma linha por movimento) ou "matriz_mensal" (linhas = contas, colunas = meses).
+    pub formato: String,
+    pub primeira_linha: usize,
+    #[serde(default)]
+    pub ultima_linha: Option<usize>,
+    /// Nome da empresa do bloco, ou coluna que traz a empresa em cada linha.
+    #[serde(default)]
+    pub empresa: Option<String>,
+    #[serde(default)]
+    pub coluna_empresa: Option<String>,
+    #[serde(default)]
+    pub coluna_data: Option<String>,
+    #[serde(default)]
+    pub coluna_vencimento: Option<String>,
+    #[serde(default)]
+    pub coluna_pagamento: Option<String>,
+    #[serde(default)]
+    pub coluna_descricao: Option<String>,
+    #[serde(default)]
+    pub coluna_categoria: Option<String>,
+    #[serde(default)]
+    pub coluna_contraparte: Option<String>,
+    #[serde(default)]
+    pub coluna_status: Option<String>,
+    #[serde(default)]
+    pub coluna_valor: Option<String>,
+    #[serde(default)]
+    pub coluna_entrada: Option<String>,
+    #[serde(default)]
+    pub coluna_saida: Option<String>,
+    #[serde(default)]
+    pub coluna_tipo: Option<String>,
+    /// Como saber se é receita ou despesa: "sinal" (negativo = despesa), "coluna_tipo",
+    /// "entrada_saida" (duas colunas), "categoria" (decide a classificação), "receita" ou "despesa" (tudo de um tipo).
+    #[serde(default)]
+    pub sinal: String,
+    #[serde(default)]
+    pub valores_receita: Vec<String>,
+    #[serde(default)]
+    pub valores_despesa: Vec<String>,
+    #[serde(default)]
+    pub status_cancelado: Vec<String>,
+    #[serde(default)]
+    pub status_aberto: Vec<String>,
+    /// Datas no formato mês/dia (planilhas em inglês).
+    #[serde(default)]
+    pub data_mes_primeiro: bool,
+    /// Palavras que marcam linhas de total/subtotal/saldo (na descrição, categoria ou rótulo).
+    #[serde(default)]
+    pub ignorar_linhas: Vec<String>,
+    /// Matriz mensal: coluna do rótulo (conta) e as colunas de cada mês.
+    #[serde(default)]
+    pub coluna_rotulo: Option<String>,
+    #[serde(default)]
+    pub colunas_meses: Vec<ColunaMes>,
+    /// Matriz: valores de despesa vêm positivos (o tipo sai da classificação). Padrão: sim.
+    #[serde(default = "sim")]
+    pub matriz_tipo_pela_conta: bool,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+pub struct Mapeamento {
+    pub tabelas: Vec<Tabela>,
+    /// Nome da empresa quando a planilha toda é de uma só.
+    #[serde(default)]
+    pub empresa: Option<String>,
+}
+
+fn coluna(s: &str) -> Option<usize> {
+    let t = s.trim().to_uppercase();
+    if let Ok(n) = t.parse::<usize>() {
+        return (n > 0).then_some(n - 1);
+    }
+    if t.is_empty() || !t.chars().all(|c| c.is_ascii_uppercase()) {
+        return None;
+    }
+    Some(t.chars().fold(0usize, |acc, c| acc * 26 + (c as usize - 'A' as usize + 1)) - 1)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LinhaLida {
+    pub empresa: String,
+    pub data: String,
+    pub vencimento: Option<String>,
+    pub pagamento: Option<String>,
+    /// Centavos, positivos.
+    pub centavos: i64,
+    /// "receita", "despesa" ou None (decide a classificação da categoria).
+    pub tipo: Option<String>,
+    pub descricao: Option<String>,
+    pub categoria: Option<String>,
+    pub contraparte: Option<String>,
+    pub status: String,
+    /// Chave de classificação (categoria ou, sem ela, a descrição sem números).
+    pub chave: String,
+    pub local: String,
+    pub bruto: Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Descarte {
+    pub local: String,
+    pub motivo: String,
+    pub conteudo: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Chave {
+    pub chave: String,
+    /// Nome legível para virar categoria (a categoria da planilha ou a descrição sem números).
+    pub rotulo: String,
+    /// Tipo pelo sinal/coluna, se houver: "receita", "despesa" ou "misto".
+    pub tipo: Option<String>,
+    pub exemplos: Vec<String>,
+    pub qtd: i64,
+    pub total: f64,
+    /// Classificação das regras de palavras-chave (reserva se a IA não responder).
+    pub sugestao_regra: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Leitura {
+    pub linhas: Vec<LinhaLida>,
+    pub descartes: Vec<Descarte>,
+    pub chaves: Vec<Chave>,
+    pub empresas: Vec<String>,
+    /// Linhas percorridas no total (lidas + descartadas).
+    pub percorridas: usize,
+}
+
+fn chave_de(descricao: Option<&str>, categoria: Option<&str>) -> String {
+    match categoria.filter(|c| !c.trim().is_empty()) {
+        Some(c) => c.trim().to_string(),
+        None => {
+            // descrição sem números, datas e códigos: "Venda de pães 1253" → "venda de paes"
+            let n = normalizar_texto(descricao.unwrap_or(""));
+            let s: Vec<&str> = n.split(' ').filter(|p| !p.chars().any(|c| c.is_ascii_digit())).collect();
+            let s = s.join(" ");
+            if s.is_empty() { "sem descricao".into() } else { s }
+        }
+    }
+}
+
+/// "Vendas balcão dia 12" → "Vendas balcão dia"; sem exemplo, a própria chave.
+fn rotulo_de(chave: &str, exemplos: &[String]) -> String {
+    let Some(e) = exemplos.first() else { return chave.to_string() };
+    if normalizar_texto(e) == chave {
+        return e.clone();
+    }
+    let partes: Vec<&str> = e.split_whitespace().filter(|p| !p.chars().any(|c| c.is_ascii_digit())).collect();
+    let r = partes.join(" ").trim_matches(|c: char| !c.is_alphanumeric()).to_string();
+    if normalizar_texto(&r) == chave { r } else { chave.to_string() }
+}
+
+fn e_total(t: &Tabela, textos: &[Option<&str>]) -> bool {
+    if t.ignorar_linhas.is_empty() {
+        return false;
+    }
+    textos.iter().flatten().any(|x| {
+        let n = normalizar_texto(x);
+        t.ignorar_linhas.iter().any(|p| {
+            let p = normalizar_texto(p);
+            !p.is_empty() && (n == p || n.starts_with(&format!("{p} ")))
+        })
+    })
+}
+
+fn data_iso(s: &str, mes_primeiro: bool) -> Option<String> {
+    let s = s.trim();
+    if mes_primeiro && s.len() >= 8 && s.as_bytes().get(2) == Some(&b'/') {
+        let p: Vec<&str> = s.split('/').collect();
+        if p.len() == 3 {
+            return parse_data(&format!("{}/{}/{}", p[1], p[0], p[2])).map(|d| d.format("%Y-%m-%d").to_string());
+        }
+    }
+    parse_data(s).map(|d| d.format("%Y-%m-%d").to_string())
+}
+
+fn contem(lista: &[String], v: &str) -> bool {
+    let n = normalizar_texto(v);
+    !n.is_empty() && lista.iter().any(|x| normalizar_texto(x) == n)
+}
+
+/// Percorre todas as linhas com o mapeamento. Erro só se o mapeamento é inutilizável.
+pub fn aplicar(a: &Arquivo, m: &Mapeamento) -> Result<Leitura, String> {
+    let mut linhas = Vec::new();
+    let mut descartes = Vec::new();
+    let mut percorridas = 0;
+    if m.tabelas.is_empty() {
+        return Err("o mapeamento não indicou nenhuma tabela".into());
+    }
+    for t in &m.tabelas {
+        let aba = a.abas.iter().find(|x| x.nome == t.aba).or_else(|| (a.abas.len() == 1).then(|| &a.abas[0])).ok_or(format!("aba \"{}\" não existe", t.aba))?;
+        let col = |c: &Option<String>| c.as_deref().and_then(coluna);
+        let pega = |l: &[String], c: Option<usize>| c.and_then(|i| l.get(i)).map(|s| s.trim()).filter(|s| !s.is_empty()).map(str::to_string);
+        let ini = t.primeira_linha.max(1) - 1;
+        let fim = t.ultima_linha.unwrap_or(aba.linhas.len()).min(aba.linhas.len());
+        // cabeçalho para o "bruto": linha anterior à primeira de dados
+        let cab: Vec<String> = if ini > 0 { aba.linhas[ini - 1].clone() } else { vec![] };
+        let empresa_fixa = t.empresa.clone().or(m.empresa.clone()).unwrap_or_else(|| "Empresa".into());
+        for i in ini..fim {
+            let l = &aba.linhas[i];
+            if l.iter().all(|c| c.is_empty()) {
+                continue;
+            }
+            percorridas += 1;
+            let local = format!("Aba {} · linha {}", aba.nome, i + 1);
+            let conteudo = l.iter().filter(|c| !c.is_empty()).cloned().collect::<Vec<_>>().join(" | ");
+            let mut bruto = Map::new();
+            for (j, c) in l.iter().enumerate() {
+                if c.is_empty() {
+                    continue;
+                }
+                let nome = cab.get(j).filter(|h| !h.is_empty()).cloned().unwrap_or_else(|| format!("coluna {}", letra(j + 1)));
+                bruto.insert(nome, Value::String(c.clone()));
+            }
+            let bruto = Value::Object(bruto);
+            let empresa = pega(l, col(&t.coluna_empresa)).unwrap_or_else(|| empresa_fixa.clone());
+            let descarta = |motivo: &str, descartes: &mut Vec<Descarte>| descartes.push(Descarte { local: local.clone(), motivo: motivo.into(), conteudo: conteudo.clone() });
+
+            if t.formato == "matriz_mensal" {
+                let rotulo = pega(l, col(&t.coluna_rotulo));
+                let Some(rotulo) = rotulo else {
+                    descarta("linha sem nome de conta", &mut descartes);
+                    continue;
+                };
+                if e_total(t, &[Some(&rotulo)]) {
+                    descarta("linha de total/subtotal", &mut descartes);
+                    continue;
+                }
+                let mut alguma = false;
+                for cm in &t.colunas_meses {
+                    let Some(v) = pega(l, coluna(&cm.coluna)).and_then(|s| parse_valor(&s)) else { continue };
+                    if v == 0.0 || crate::util::parse_competencia(&cm.competencia).is_none() {
+                        continue;
+                    }
+                    alguma = true;
+                    let tipo = if t.matriz_tipo_pela_conta && v > 0.0 { None } else if v < 0.0 { Some("despesa".into()) } else { Some("receita".into()) };
+                    linhas.push(LinhaLida {
+                        empresa: empresa.clone(),
+                        data: format!("{}-01", cm.competencia),
+                        vencimento: None,
+                        pagamento: Some(format!("{}-01", cm.competencia)),
+                        centavos: (v.abs() * 100.0).round() as i64,
+                        tipo,
+                        descricao: Some(rotulo.clone()),
+                        categoria: Some(rotulo.clone()),
+                        contraparte: None,
+                        status: "quitado".into(),
+                        chave: rotulo.clone(),
+                        local: format!("{local}, coluna {}", cm.coluna),
+                        bruto: bruto.clone(),
+                    });
+                }
+                if !alguma {
+                    descarta("nenhum valor nos meses", &mut descartes);
+                }
+                continue;
+            }
+
+            let descricao = pega(l, col(&t.coluna_descricao));
+            let categoria = pega(l, col(&t.coluna_categoria));
+            if e_total(t, &[descricao.as_deref(), categoria.as_deref(), l.iter().find(|c| !c.is_empty()).map(String::as_str)]) {
+                descarta("linha de total, subtotal ou saldo", &mut descartes);
+                continue;
+            }
+            let Some(data) = pega(l, col(&t.coluna_data)).and_then(|s| data_iso(&s, t.data_mes_primeiro)) else {
+                descarta("sem data reconhecível", &mut descartes);
+                continue;
+            };
+            // valor e tipo
+            let (valor, mut tipo): (Option<f64>, Option<String>) = match t.sinal.as_str() {
+                "entrada_saida" => {
+                    let e = pega(l, col(&t.coluna_entrada)).and_then(|s| parse_valor(&s)).filter(|v| *v != 0.0);
+                    let s = pega(l, col(&t.coluna_saida)).and_then(|s| parse_valor(&s)).filter(|v| *v != 0.0);
+                    match (e, s) {
+                        (Some(e), None) => (Some(e), Some(if e >= 0.0 { "receita" } else { "despesa" }.into())),
+                        (None, Some(s)) => (Some(s), Some(if s >= 0.0 { "despesa" } else { "receita" }.into())),
+                        (Some(e), Some(s)) => (Some(e - s), Some(if e - s >= 0.0 { "receita" } else { "despesa" }.into())),
+                        (None, None) => (None, None),
+                    }
+                }
+                _ => {
+                    let v = pega(l, col(&t.coluna_valor)).and_then(|s| parse_valor(&s));
+                    let tipo = match t.sinal.as_str() {
+                        "sinal" => v.map(|v| if v < 0.0 { "despesa" } else { "receita" }.to_string()),
+                        "coluna_tipo" => pega(l, col(&t.coluna_tipo)).and_then(|x| {
+                            if contem(&t.valores_receita, &x) {
+                                Some("receita".into())
+                            } else if contem(&t.valores_despesa, &x) {
+                                Some("despesa".into())
+                            } else {
+                                None
+                            }
+                        }),
+                        "receita" => Some("receita".into()),
+                        "despesa" => Some("despesa".into()),
+                        _ => None, // "categoria": decide a classificação
+                    };
+                    (v, tipo)
+                }
+            };
+            let Some(valor) = valor.filter(|v| *v != 0.0) else {
+                descarta("sem valor (vazio, zero ou não numérico)", &mut descartes);
+                continue;
+            };
+            if t.sinal == "coluna_tipo" && tipo.is_none() {
+                // tipo não reconhecido na coluna: tenta o sinal
+                tipo = if valor < 0.0 { Some("despesa".into()) } else { None };
+            }
+            let status_txt = pega(l, col(&t.coluna_status));
+            let pagamento = pega(l, col(&t.coluna_pagamento)).and_then(|s| data_iso(&s, t.data_mes_primeiro));
+            let status = match status_txt.as_deref() {
+                Some(s) if contem(&t.status_cancelado, s) => "cancelado",
+                Some(s) if contem(&t.status_aberto, s) => "aberto",
+                _ if t.coluna_pagamento.is_some() && pagamento.is_none() => "aberto",
+                _ => "quitado",
+            }
+            .to_string();
+            let pagamento = if status == "quitado" { pagamento.or(Some(data.clone())) } else { pagamento };
+            linhas.push(LinhaLida {
+                empresa,
+                vencimento: pega(l, col(&t.coluna_vencimento)).and_then(|s| data_iso(&s, t.data_mes_primeiro)),
+                pagamento,
+                data,
+                centavos: (valor.abs() * 100.0).round() as i64,
+                tipo,
+                chave: chave_de(descricao.as_deref(), categoria.as_deref()),
+                descricao,
+                categoria,
+                contraparte: pega(l, col(&t.coluna_contraparte)),
+                status,
+                local,
+                bruto,
+            });
+        }
+    }
+    // chaves para classificação
+    let mut m_ch: BTreeMap<String, (Option<String>, Vec<String>, i64, i64)> = BTreeMap::new();
+    for l in &linhas {
+        let e = m_ch.entry(l.chave.clone()).or_insert((l.tipo.clone(), vec![], 0, 0));
+        if e.0 != l.tipo {
+            e.0 = Some("misto".into());
+        }
+        if e.1.len() < 3
+            && let Some(d) = &l.descricao
+            && !e.1.contains(d)
+        {
+            e.1.push(d.chars().take(60).collect());
+        }
+        e.2 += 1;
+        e.3 += l.centavos;
+    }
+    let mut chaves: Vec<Chave> = m_ch
+        .into_iter()
+        .map(|(chave, (tipo, exemplos, qtd, c))| {
+            let t = match tipo.as_deref() {
+                Some("receita") => "receita",
+                Some("despesa") | Some("misto") => "despesa",
+                _ => tipo_pela_regra(&chave),
+            };
+            let rotulo = rotulo_de(&chave, &exemplos);
+            Chave { sugestao_regra: classificar(&chave, t).to_string(), rotulo, chave, tipo, exemplos, qtd, total: c as f64 / 100.0 }
+        })
+        .collect();
+    chaves.sort_by(|a, b| b.total.total_cmp(&a.total));
+    let mut empresas: Vec<String> = linhas.iter().map(|l| l.empresa.clone()).collect();
+    empresas.sort();
+    empresas.dedup();
+    Ok(Leitura { linhas, descartes, chaves, empresas, percorridas })
+}
+
+/// Classificação de uma chave (vinda da IA ou corrigida pelo contador).
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Classe {
+    /// Nome de categoria limpo (quando a chave é uma descrição).
+    #[serde(default)]
+    pub categoria: Option<String>,
+    pub grupo: String,
+    /// "receita" ou "despesa".
+    pub tipo: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Montagem {
+    pub empresa: String,
+    pub livro: Livro,
+    /// Σ das linhas lidas da empresa = Σ do livro (centavos), ao centavo.
+    pub conferencia: Value,
+}
+
+/// Tipo pela regra de palavras-chave quando nada mais diz (conta de matriz, "categoria").
+pub fn tipo_pela_regra(nome: &str) -> &'static str {
+    let n = crate::util::normalizar_texto(nome);
+    match classificar(nome, "receita") {
+        "receita_bruta" => "receita",
+        // "tarifas e juros bancários": juros pode ser dos dois lados; tarifa/IOF/multa/pago decide
+        "receitas_financeiras"
+            if ["tarifa", "iof", "multa", "bancari", "pago", "despesa", "taxa"].iter().any(|t| n.contains(t)) =>
+        {
+            "despesa"
+        }
+        "receitas_financeiras" | "outras_receitas" => "receita",
+        _ => "despesa",
+    }
+}
+
+fn grupo_valido(g: &str) -> bool {
+    g == "nao_operacional" || GRUPOS_DRE.iter().any(|(x, _)| *x == g)
+}
+
+/// Gera um livro por empresa. Chave sem classe usa as regras de palavras-chave.
+pub fn montar(leitura: &Leitura, classes: &HashMap<String, Classe>, primeiro_id: i64) -> Vec<Montagem> {
+    let mut por_empresa: BTreeMap<String, Vec<&LinhaLida>> = BTreeMap::new();
+    for l in &leitura.linhas {
+        por_empresa.entry(l.empresa.clone()).or_default().push(l);
+    }
+    let rotulos: HashMap<&str, &str> = leitura.chaves.iter().map(|c| (c.chave.as_str(), c.rotulo.as_str())).collect();
+    let mut id = primeiro_id;
+    let mut out = Vec::new();
+    for (empresa, ls) in por_empresa {
+        let mut livro = Livro { empresa: Empresa { nome: empresa.clone(), ..Default::default() }, ..Default::default() };
+        let (mut lidas_c, mut rec_c, mut desp_c) = (0i64, 0i64, 0i64);
+        for l in ls {
+            let classe = classes.get(&l.chave).filter(|c| grupo_valido(&c.grupo) && (c.tipo == "receita" || c.tipo == "despesa"));
+            let tipo = l.tipo.clone().filter(|t| t == "receita" || t == "despesa").or_else(|| classe.map(|c| c.tipo.clone())).unwrap_or_else(|| tipo_pela_regra(&l.chave).into());
+            let categoria = l
+                .categoria
+                .clone()
+                .or_else(|| classe.and_then(|c| c.categoria.clone()))
+                .or_else(|| (l.chave != "sem descricao").then(|| rotulos.get(l.chave.as_str()).copied().unwrap_or(&l.chave).to_string()));
+            if let Some(cat) = &categoria {
+                let grupo = match classe {
+                    Some(c) => c.grupo.clone(),
+                    None => classificar(cat, &tipo).to_string(),
+                };
+                livro.grupos.entry(cat.clone()).or_insert(grupo);
+            }
+            lidas_c += l.centavos;
+            if tipo == "receita" { rec_c += l.centavos } else { desp_c += l.centavos }
+            livro.lancamentos.push(Lancamento {
+                id,
+                tipo,
+                data_competencia: l.data.clone(),
+                data_vencimento: l.vencimento.clone(),
+                data_pagamento: l.pagamento.clone(),
+                centavos: l.centavos,
+                centavos_pagos: None,
+                status: l.status.clone(),
+                descricao: l.descricao.clone(),
+                categoria,
+                contraparte: l.contraparte.clone(),
+                fonte: String::new(),
+                local: Some(l.local.clone()),
+                bruto: Some(l.bruto.clone()),
+            });
+            id += 1;
+        }
+        let livro_c: i64 = livro.lancamentos.iter().map(|l| l.centavos).sum();
+        out.push(Montagem {
+            empresa,
+            conferencia: json!({
+                "linhas": livro.lancamentos.len(),
+                "soma_lida": lidas_c as f64 / 100.0,
+                "soma_no_livro": livro_c as f64 / 100.0,
+                "entradas": rec_c as f64 / 100.0,
+                "saidas": desp_c as f64 / 100.0,
+                "confere": lidas_c == livro_c,
+            }),
+            livro,
+        });
+    }
+    out
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn arquivo(linhas: &[&[&str]]) -> Arquivo {
+        Arquivo {
+            nome: "teste.xlsx".into(),
+            abas: vec![Aba { nome: "Caixa".into(), linhas: linhas.iter().map(|l| l.iter().map(|c| c.to_string()).collect()).collect() }],
+        }
+    }
+
+    #[test]
+    fn colunas_em_letras() {
+        assert_eq!(coluna("A"), Some(0));
+        assert_eq!(coluna("c"), Some(2));
+        assert_eq!(coluna("AA"), Some(26));
+        assert_eq!(coluna("3"), Some(2));
+        assert_eq!(letra(28), "AB");
+    }
+
+    #[test]
+    fn livro_caixa_baguncado() {
+        let a = arquivo(&[
+            &["PADARIA PÃO DOURADO - CONTROLE"],
+            &[],
+            &["Data", "Histórico", "", "Entrada", "Saída"],
+            &["01/11/2026", "Vendas balcão", "", "1.500,00", ""],
+            &["02/11/2026", "Farinha Moinho Sul", "", "", "400,50"],
+            &["02/11/2026", "Aluguel loja", "", "", "2000"],
+            &["", "Subtotal", "", "1.500,00", "2.400,50"],
+            &["xx", "linha quebrada", "", "10", ""],
+            &["03/11/2026", "Venda 123 balcão", "", "(50,00)", ""],
+        ]);
+        let m = Mapeamento {
+            empresa: Some("Padaria Pão Dourado".into()),
+            tabelas: vec![Tabela {
+                aba: "Caixa".into(),
+                formato: "lancamentos".into(),
+                primeira_linha: 4,
+                coluna_data: Some("A".into()),
+                coluna_descricao: Some("B".into()),
+                coluna_entrada: Some("D".into()),
+                coluna_saida: Some("E".into()),
+                sinal: "entrada_saida".into(),
+                ignorar_linhas: vec!["subtotal".into(), "total".into()],
+                ..Default::default()
+            }],
+        };
+        let l = aplicar(&a, &m).unwrap();
+        assert_eq!(l.linhas.len(), 4);
+        assert_eq!(l.descartes.len(), 2, "{:?}", l.descartes);
+        assert_eq!(l.percorridas, 6);
+        assert_eq!(l.linhas[3].tipo.as_deref(), Some("despesa"), "entrada negativa é saída");
+        let classes: HashMap<String, Classe> =
+            [("vendas balcao".to_string(), Classe { categoria: Some("Vendas no balcão".into()), grupo: "receita_bruta".into(), tipo: "receita".into() })].into();
+        let ms = montar(&l, &classes, 1);
+        assert_eq!(ms.len(), 1);
+        assert_eq!(ms[0].conferencia["confere"], json!(true));
+        let livro = &ms[0].livro;
+        let r = livro.resumo(Some("2026-11"), "2026-12-19");
+        assert_eq!(r.receita, 1500.0);
+        assert_eq!(r.despesa, 2450.5);
+        assert!(livro.origem(1).unwrap().payload.is_some());
+    }
+
+    #[test]
+    fn matriz_mensal() {
+        let a = arquivo(&[
+            &["Conta", "jan/26", "fev/26"],
+            &["Faturamento", "10.000", "12.000"],
+            &["Aluguel", "2.000", "2.000"],
+            &["Total", "8.000", "10.000"],
+        ]);
+        let m = Mapeamento {
+            empresa: Some("X".into()),
+            tabelas: vec![Tabela {
+                aba: "Caixa".into(),
+                formato: "matriz_mensal".into(),
+                primeira_linha: 2,
+                coluna_rotulo: Some("A".into()),
+                colunas_meses: vec![ColunaMes { coluna: "B".into(), competencia: "2026-01".into() }, ColunaMes { coluna: "C".into(), competencia: "2026-02".into() }],
+                ignorar_linhas: vec!["total".into()],
+                matriz_tipo_pela_conta: true,
+                ..Default::default()
+            }],
+        };
+        let l = aplicar(&a, &m).unwrap();
+        assert_eq!(l.linhas.len(), 4);
+        let ms = montar(&l, &HashMap::new(), 1);
+        let r = ms[0].livro.resumo(Some("2026-02"), "2026-12-19");
+        assert_eq!((r.receita, r.despesa), (12000.0, 2000.0), "regras: faturamento é receita, aluguel despesa");
+        assert_eq!(tipo_pela_regra("Tarifas e juros bancários"), "despesa");
+        assert_eq!(tipo_pela_regra("Juros recebidos"), "receita");
+        assert_eq!(tipo_pela_regra("Vendas de mercadorias"), "receita");
+    }
+
+    #[test]
+    fn csv_com_ponto_e_virgula() {
+        let a = ler("x.csv", "data;valor;descr\n05/11/2026;-30,00;tarifa\n".as_bytes()).unwrap();
+        assert_eq!(a.abas[0].linhas[1], vec!["05/11/2026", "-30,00", "tarifa"]);
+        assert!(amostra(&a, 40).contains("L2: A=05/11/2026 | B=-30,00 | C=tarifa"));
+    }
+}
+
+// ---------------------------------------------------------------- proposta por regras
+
+const MESES: [&str; 12] = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+/// "jan/26", "janeiro 2026", "01/2026", "2026-01" → "2026-01".
+pub fn competencia_de_rotulo(s: &str) -> Option<String> {
+    let n = normalizar_texto(s);
+    let partes: Vec<&str> = n.split(' ').collect();
+    if partes.len() == 2 {
+        let (a, b) = (partes[0], partes[1]);
+        let mes = MESES.iter().position(|m| a.starts_with(m)).map(|i| i + 1).or_else(|| a.parse::<usize>().ok().filter(|m| (1..=12).contains(m)));
+        let ano = b.parse::<i32>().ok().map(|y| if y < 100 { 2000 + y } else { y });
+        if let (Some(m), Some(y)) = (mes, ano)
+            && (1990..2100).contains(&y)
+        {
+            return Some(format!("{y:04}-{m:02}"));
+        }
+        // 2026 01
+        if let (Ok(y), Ok(m)) = (a.parse::<i32>(), b.parse::<usize>())
+            && (1990..2100).contains(&y)
+            && (1..=12).contains(&m)
+        {
+            return Some(format!("{y:04}-{m:02}"));
+        }
+    }
+    None
+}
+
+#[derive(Default, Clone, Copy)]
+struct Perfil {
+    datas: usize,
+    numeros: usize,
+    textos: usize,
+}
+
+fn perfil(linhas: &[Vec<String>], ini: usize, j: usize) -> Perfil {
+    let mut p = Perfil::default();
+    for l in linhas.iter().skip(ini).take(200) {
+        let Some(c) = l.get(j).filter(|c| !c.is_empty()) else { continue };
+        if data_iso(c, false).is_some() && (c.contains('/') || c.contains('-')) {
+            p.datas += 1;
+        } else if parse_valor(c).is_some() {
+            p.numeros += 1;
+        } else {
+            p.textos += 1;
+        }
+    }
+    p
+}
+
+fn tem_palavra(h: &str, chaves: &[&str]) -> bool {
+    let h = format!(" {h} ");
+    chaves.iter().any(|k| h.contains(&format!(" {k} ")) || h.contains(&format!(" {k}")))
+}
+
+/// Proposta de mapeamento por regras (cabeçalho por palavras-chave + tipo do conteúdo).
+pub fn sugerir(a: &Arquivo) -> Mapeamento {
+    let mut tabelas = Vec::new();
+    let com_dados: Vec<&Aba> = a.abas.iter().filter(|x| x.linhas.len() >= 2).collect();
+    for aba in &com_dados {
+        let ls = &aba.linhas;
+        // matriz mensal: linha com 3+ rótulos de mês
+        if let Some((i, cols)) = ls.iter().take(30).enumerate().map(|(i, l)| (i, l.iter().enumerate().filter_map(|(j, c)| competencia_de_rotulo(c).map(|m| (j, m))).collect::<Vec<_>>())).find(|(_, v)| v.len() >= 3) {
+            let rot = ls[i].iter().position(|c| !c.is_empty() && competencia_de_rotulo(c).is_none()).unwrap_or(0);
+            tabelas.push(Tabela {
+                aba: aba.nome.clone(),
+                formato: "matriz_mensal".into(),
+                primeira_linha: i + 2,
+                empresa: (com_dados.len() > 1).then(|| aba.nome.clone()),
+                coluna_rotulo: Some(letra(rot + 1)),
+                colunas_meses: cols.into_iter().map(|(j, m)| ColunaMes { coluna: letra(j + 1), competencia: m }).collect(),
+                ignorar_linhas: vec!["total".into(), "subtotal".into(), "resultado".into(), "lucro".into(), "saldo".into()],
+                matriz_tipo_pela_conta: true,
+                ..Default::default()
+            });
+            continue;
+        }
+        // cabeçalho: linha (até a 30ª) com mais palavras conhecidas
+        let conhecidas = [
+            "data", "dt", "vencimento", "historico", "descricao", "valor", "entrada", "saida", "credito", "debito", "categoria", "conta", "cliente", "fornecedor",
+            "situacao", "status", "tipo", "c d", "d c", "favorecido", "pagamento",
+        ];
+        let pontua = |l: &Vec<String>| l.iter().filter(|c| tem_palavra(&normalizar_texto(c), &conhecidas)).count();
+        let Some((cab, _)) = ls.iter().take(30).enumerate().map(|(i, l)| (i, pontua(l))).filter(|(_, p)| *p >= 2).max_by_key(|(i, p)| (*p, usize::MAX - i)) else { continue };
+        let h: Vec<String> = ls[cab].iter().map(|c| normalizar_texto(c)).collect();
+        let achar = |chaves: &[&str], usadas: &[usize]| h.iter().position(|x| !x.is_empty() && tem_palavra(x, chaves)).filter(|j| !usadas.contains(j));
+        let mut usadas = Vec::new();
+        let mut t = Tabela {
+            aba: aba.nome.clone(),
+            formato: "lancamentos".into(),
+            primeira_linha: cab + 2,
+            empresa: (com_dados.len() > 1).then(|| aba.nome.clone()),
+            ignorar_linhas: vec!["total".into(), "subtotal".into(), "saldo anterior".into(), "saldo final".into(), "soma".into()],
+            ..Default::default()
+        };
+        let marca = |c: Option<usize>, usadas: &mut Vec<usize>| -> Option<String> {
+            let c = c?;
+            usadas.push(c);
+            Some(letra(c + 1))
+        };
+        t.coluna_vencimento = marca(achar(&["vencimento", "venc"], &usadas), &mut usadas);
+        t.coluna_pagamento = marca(achar(&["data pagamento", "pago em", "data baixa", "baixa"], &usadas), &mut usadas);
+        t.coluna_data = marca(
+            achar(&["data", "dt", "competencia", "emissao"], &usadas).or_else(|| (0..h.len()).find(|j| !usadas.contains(j) && perfil(ls, cab + 1, *j).datas > 0)),
+            &mut usadas,
+        );
+        t.coluna_tipo = marca(achar(&["c d", "d c", "tipo", "natureza", "operacao"], &usadas), &mut usadas);
+        t.coluna_status = marca(achar(&["situacao", "status"], &usadas), &mut usadas);
+        t.coluna_entrada = marca(achar(&["entrada", "entradas", "credito", "creditos", "recebimento"], &usadas), &mut usadas);
+        t.coluna_saida = marca(achar(&["saida", "saidas", "debito", "debitos"], &usadas), &mut usadas);
+        t.coluna_categoria = marca(achar(&["categoria", "plano", "classificacao", "conta"], &usadas), &mut usadas);
+        t.coluna_contraparte = marca(achar(&["cliente", "fornecedor", "favorecido", "contraparte", "pagador"], &usadas), &mut usadas);
+        t.coluna_descricao = marca(achar(&["historico", "descricao", "descr", "memo", "observacao"], &usadas), &mut usadas);
+        if t.coluna_entrada.is_none() || t.coluna_saida.is_none() {
+            t.coluna_entrada = None;
+            t.coluna_saida = None;
+            t.coluna_valor = marca(
+                achar(&["valor", "montante", "quantia"], &usadas)
+                    .or_else(|| (0..h.len()).filter(|j| !usadas.contains(j)).max_by_key(|j| perfil(ls, cab + 1, *j).numeros)),
+                &mut usadas,
+            );
+        }
+        t.sinal = if t.coluna_entrada.is_some() {
+            "entrada_saida".into()
+        } else if t.coluna_tipo.is_some() {
+            t.valores_receita = ["c", "credito", "entrada", "receita", "r", "e", "recebimento"].map(String::from).to_vec();
+            t.valores_despesa = ["d", "debito", "saida", "despesa", "s", "p", "pagamento"].map(String::from).to_vec();
+            "coluna_tipo".into()
+        } else {
+            "sinal".into()
+        };
+        if t.coluna_status.is_some() {
+            t.status_cancelado = ["cancelado", "cancelada", "estornado", "estornada"].map(String::from).to_vec();
+            t.status_aberto = ["em aberto", "aberto", "a pagar", "a receber", "pendente", "vencido"].map(String::from).to_vec();
+        }
+        tabelas.push(t);
+    }
+    Mapeamento { empresa: (com_dados.len() <= 1).then(|| a.nome.rsplit_once('.').map(|(n, _)| n).unwrap_or(&a.nome).to_string()), tabelas }
+}
+
+#[cfg(test)]
+mod testes_sugerir {
+    use super::*;
+
+    #[test]
+    fn rotulos_de_mes() {
+        assert_eq!(competencia_de_rotulo("jan/26").as_deref(), Some("2026-01"));
+        assert_eq!(competencia_de_rotulo("Novembro 2026").as_deref(), Some("2026-11"));
+        assert_eq!(competencia_de_rotulo("03/2026").as_deref(), Some("2026-03"));
+        assert_eq!(competencia_de_rotulo("Conta"), None);
+    }
+
+    #[test]
+    fn proposta_para_livro_caixa() {
+        let a = Arquivo {
+            nome: "Loja.xlsx".into(),
+            abas: vec![Aba {
+                nome: "Caixa".into(),
+                linhas: [
+                    vec!["CONTROLE"],
+                    vec![],
+                    vec!["Data", "Histórico", "Categoria", "Entrada", "Saída", "Saldo"],
+                    vec!["01/11/2026", "Vendas", "Vendas", "100", "", "100"],
+                    vec!["02/11/2026", "Luz", "Energia", "", "40", "60"],
+                    vec!["", "TOTAL", "", "100", "40", ""],
+                ]
+                .iter()
+                .map(|l| l.iter().map(|c| c.to_string()).collect())
+                .collect(),
+            }],
+        };
+        let m = sugerir(&a);
+        let t = &m.tabelas[0];
+        assert_eq!((t.primeira_linha, t.coluna_data.as_deref(), t.coluna_entrada.as_deref(), t.coluna_saida.as_deref()), (4, Some("A"), Some("D"), Some("E")));
+        assert_eq!(t.coluna_descricao.as_deref(), Some("B"));
+        assert_eq!(t.coluna_categoria.as_deref(), Some("C"));
+        let l = aplicar(&a, &m).unwrap();
+        assert_eq!((l.linhas.len(), l.descartes.len()), (2, 1));
+    }
+}

@@ -304,6 +304,7 @@ dependencies = [
  "futures",
  "hmac 0.12.1",
  "http-body-util",
+ "motor",
  "rand_core 0.6.4",
  "schemars",
  "serde",
@@ -702,6 +703,7 @@ dependencies = [
  "chrono",
  "csv",
  "hex",
+ "motor",
  "quick-xml",
  "reqwest",
  "rust_xlsxwriter",
@@ -1634,6 +1636,18 @@ dependencies = [
  "libc",
  "wasi",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "motor"
+version = "0.1.0"
+dependencies = [
+ "calamine",
+ "chrono",
+ "csv",
+ "serde",
+ "serde_json",
+ "unicode-normalization",
 ]
 
 [[package]]

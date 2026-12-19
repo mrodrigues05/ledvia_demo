@@ -180,31 +180,10 @@ pub async fn origem(pool: &SqlitePool, cliente_id: i64, lancamento_id: i64) -> R
 
 // ---------- ponte do resultado ----------
 
-#[derive(Debug, Clone, Serialize)]
-pub struct PassoPonte {
-    pub grupo: String,
-    pub rotulo: String,
-    /// Contribuição do grupo para o resultado (receita +, despesa −) em cada mês.
-    pub anterior: f64,
-    pub atual: f64,
-    /// Quanto o grupo mudou o resultado: atual − anterior.
-    pub efeito: f64,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct Ponte {
-    pub competencia: String,
-    pub competencia_anterior: String,
-    pub resultado_anterior: f64,
-    pub resultado_atual: f64,
-    /// Grupos com efeito diferente de zero, do maior efeito (em módulo) ao menor.
-    pub passos: Vec<PassoPonte>,
-    /// resultado anterior + Σ efeitos = resultado atual, ao centavo.
-    pub confere: bool,
-}
+pub use motor::ponte::{PassoPonte, Ponte};
 
 /// Contribuição de cada grupo ao resultado do mês, em centavos (receita +, despesa −).
-pub(crate) async fn contribuicoes(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<Vec<(String, i64)>, sqlx::Error> {
+pub async fn contribuicoes(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<Vec<(String, i64)>, sqlx::Error> {
     sqlx::query_as(
         "SELECT CASE WHEN COALESCE(c.grupo_dre, 'nao_classificado') = 'nao_classificado'
                      THEN 'nao_classificado_' || a.tipo ELSE c.grupo_dre END AS g,
@@ -224,28 +203,7 @@ pub async fn ponte(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Res
     let Some(anterior_c) = crate::util::somar_meses(competencia, -1) else { return Ok(None) };
     let atual = contribuicoes(pool, cliente_id, competencia).await?;
     let anterior = contribuicoes(pool, cliente_id, &anterior_c).await?;
-    let valor = |v: &[(String, i64)], g: &str| v.iter().find(|(x, _)| x == g).map(|(_, c)| *c).unwrap_or(0);
-    let mut passos: Vec<(PassoPonte, i64)> = linhas_dre()
-        .into_iter()
-        .filter_map(|(g, rot)| {
-            let (a, b) = (valor(&anterior, g), valor(&atual, g));
-            (a != b).then(|| {
-                (PassoPonte { grupo: g.into(), rotulo: rot.into(), anterior: a as f64 / 100.0, atual: b as f64 / 100.0, efeito: (b - a) as f64 / 100.0 }, b - a)
-            })
-        })
-        .collect();
-    passos.sort_by_key(|(_, e)| -e.abs());
-    let r_ant: i64 = anterior.iter().map(|(_, c)| c).sum();
-    let r_atu: i64 = atual.iter().map(|(_, c)| c).sum();
-    let soma_efeitos: i64 = passos.iter().map(|(_, e)| e).sum();
-    Ok(Some(Ponte {
-        competencia: competencia.to_string(),
-        competencia_anterior: anterior_c,
-        resultado_anterior: r_ant as f64 / 100.0,
-        resultado_atual: r_atu as f64 / 100.0,
-        confere: r_ant + soma_efeitos == r_atu,
-        passos: passos.into_iter().map(|(p, _)| p).collect(),
-    }))
+    Ok(Some(motor::ponte::montar(competencia, &anterior_c, &atual, &anterior)))
 }
 
 #[cfg(test)]

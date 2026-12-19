@@ -7,7 +7,7 @@ pub mod ferramentas;
 pub mod fila;
 pub mod guarda_sql;
 pub mod prompt;
-pub mod verificador;
+pub use motor::verificador;
 
 use anthropic::types::beta::messages::{BetaContentBlock, BetaMessage};
 

@@ -6,6 +6,7 @@ rust-version.workspace = true
 
 [dependencies]
 anyhow = "1.0.105"
+motor = { path = "../motor" }
 async-trait = "0.1.92"
 base64 = "0.23.1"
 calamine = "0.40.0"

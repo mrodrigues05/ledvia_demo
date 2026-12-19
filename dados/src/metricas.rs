@@ -4,73 +4,14 @@
 //! Convenção: `margem`, `variacao_pct` e `participacao` são FRAÇÕES
 //! (0.12 = 12%). `variacao_pct` é `null` quando o valor anterior é zero.
 
-use serde::Serialize;
 use sqlx::SqlitePool;
 
-use crate::classificar::{GRUPOS_DRE, rotulo_grupo};
+pub use motor::metricas::*;
 use crate::util::{arred2, competencia_anterior, fim_do_mes, intervalo_mes, iso, parse_competencia, somar_meses};
 
 /// [início, fim) das datas do mês; competência inválida vira um intervalo vazio.
 fn mes(c: &str) -> (String, String) {
     intervalo_mes(c).unwrap_or_default()
-}
-
-/// Grupos que entram no resultado com sinal positivo (os demais, negativo).
-/// O resultado é calculado por tipo (receita − despesa), o que também cobre
-/// categorias não classificadas.
-/// Linhas da DRE no fechamento: os grupos do plano, com "não classificado"
-/// separado em receitas e despesas (para não somar sinais opostos).
-pub(crate) fn linhas_dre() -> Vec<(&'static str, &'static str)> {
-    GRUPOS_DRE
-        .iter()
-        .filter(|(g, _)| *g != "nao_classificado")
-        .map(|(g, _)| (*g, rotulo_grupo(g)))
-        .chain([
-            ("nao_classificado_receita", "Receitas não classificadas"),
-            ("nao_classificado_despesa", "Despesas não classificadas"),
-        ])
-        .collect()
-}
-
-fn arred4(v: f64) -> f64 {
-    (v * 10000.0).round() / 10000.0
-}
-
-fn fracao(parte: f64, total: f64) -> f64 {
-    if total.abs() < 0.005 { 0.0 } else { arred4(parte / total) }
-}
-
-fn variacao(atual: f64, anterior: f64) -> Option<f64> {
-    if anterior.abs() < 0.005 { None } else { Some(arred4((atual - anterior) / anterior.abs())) }
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct PontoSerie {
-    pub competencia: String,
-    pub receita: f64,
-    pub despesa: f64,
-    pub resultado: f64,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct QualidadeResumo {
-    pub sem_categoria: i64,
-    pub movimentos_nao_conciliados: i64,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct Resumo {
-    pub competencia: String,
-    pub receita: f64,
-    pub despesa: f64,
-    pub resultado: f64,
-    pub margem: f64,
-    pub caixa_entradas: f64,
-    pub caixa_saidas: f64,
-    pub a_receber_vencido: f64,
-    pub a_pagar_vencido: f64,
-    pub serie: Vec<PontoSerie>,
-    pub qualidade: QualidadeResumo,
 }
 
 /// Último mês com lançamentos do cliente (competência).
@@ -244,74 +185,6 @@ pub async fn resumo(pool: &SqlitePool, cliente_id: i64, competencia: Option<Stri
 }
 
 // ---------- fechamento ----------
-
-#[derive(Debug, Clone, Serialize)]
-pub struct LinhaDre {
-    pub grupo: String,
-    pub rotulo: String,
-    pub valor: f64,
-    pub anterior: f64,
-    pub variacao_pct: Option<f64>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct Caixa {
-    pub entradas: f64,
-    pub saidas: f64,
-    pub saldo: f64,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct Vencido {
-    pub valor: f64,
-    pub qtd: i64,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct DespesaCategoria {
-    pub categoria: String,
-    pub valor: f64,
-    pub anterior: f64,
-    pub variacao_pct: Option<f64>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct Concentracao {
-    pub contraparte: String,
-    pub valor: f64,
-    pub participacao: f64,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct NotasVsReceita {
-    pub notas_saida: f64,
-    pub receita_lancada: f64,
-    pub diferenca: f64,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct Qualidade {
-    pub sem_categoria: i64,
-    pub movimentos_nao_conciliados: i64,
-    pub duplicidades_suspeitas: i64,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct MetricasFechamento {
-    pub competencia: String,
-    pub receita: f64,
-    pub despesa: f64,
-    pub dre: Vec<LinhaDre>,
-    pub resultado: f64,
-    pub margem: f64,
-    pub caixa: Caixa,
-    pub a_receber_vencido: Vencido,
-    pub a_pagar_vencido: Vencido,
-    pub maiores_despesas: Vec<DespesaCategoria>,
-    pub concentracao_receita: Vec<Concentracao>,
-    pub notas_vs_receita: NotasVsReceita,
-    pub qualidade: Qualidade,
-}
 
 pub(crate) async fn dre_mes(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<Vec<(String, f64)>, sqlx::Error> {
     sqlx::query_as(

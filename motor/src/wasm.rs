@@ -1,0 +1,213 @@
+//! Interface WebAssembly do motor, sem dependências: JSON entra, JSON sai.
+//!
+//! A página chama `chamar(ptr, len)` com `{"op": ..., ...}` e recebe um ponteiro
+//! para `[u32 tamanho][JSON]` com `{"ok": true, "valor": ...}` ou
+//! `{"ok": false, "erro": "..."}`. Arquivos e livros ficam guardados aqui
+//! dentro (por id) para não atravessar a fronteira a cada consulta.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+use serde_json::{Value, json};
+
+use crate::livro::{Filtro, Livro};
+use crate::planilha::{self, Arquivo, Classe, Leitura, Mapeamento};
+use crate::simulacao::Cenario;
+use crate::verificador::{Referencias, conferir};
+
+#[derive(Default)]
+struct Estado {
+    arquivos: HashMap<i64, Arquivo>,
+    leituras: HashMap<i64, Leitura>,
+    livros: HashMap<i64, Livro>,
+    proximo: i64,
+}
+
+thread_local! {
+    static ESTADO: RefCell<Estado> = RefCell::new(Estado::default());
+    static BYTES: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn alocar(n: usize) -> *mut u8 {
+    let mut v = Vec::<u8>::with_capacity(n);
+    let p = v.as_mut_ptr();
+    std::mem::forget(v);
+    p
+}
+
+/// # Safety
+/// `p` e `n` vêm de `alocar` (ou de uma resposta de `chamar`).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn liberar(p: *mut u8, n: usize) {
+    unsafe { drop(Vec::from_raw_parts(p, 0, n)) };
+}
+
+/// Guarda os bytes de um arquivo para a próxima operação "ler".
+/// # Safety
+/// `p` aponta para `n` bytes alocados com `alocar`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn entregar_bytes(p: *mut u8, n: usize) {
+    let v = unsafe { Vec::from_raw_parts(p, n, n) };
+    BYTES.with(|b| *b.borrow_mut() = v);
+}
+
+/// # Safety
+/// `p` aponta para `n` bytes de JSON alocados com `alocar`; o motor os libera.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn chamar(p: *mut u8, n: usize) -> *mut u8 {
+    let entrada = unsafe { Vec::from_raw_parts(p, n, n) };
+    let resposta = match serde_json::from_slice::<Value>(&entrada) {
+        Ok(v) => match executar(&v) {
+            Ok(valor) => json!({ "ok": true, "valor": valor }),
+            Err(e) => json!({ "ok": false, "erro": e }),
+        },
+        Err(e) => json!({ "ok": false, "erro": format!("JSON inválido: {e}") }),
+    };
+    let corpo = serde_json::to_vec(&resposta).unwrap_or_default();
+    let mut saida = Vec::with_capacity(4 + corpo.len());
+    saida.extend_from_slice(&(corpo.len() as u32).to_le_bytes());
+    saida.extend_from_slice(&corpo);
+    let mut saida = std::mem::ManuallyDrop::new(saida.into_boxed_slice());
+    saida.as_mut_ptr()
+}
+
+fn texto<'a>(v: &'a Value, k: &str) -> Result<&'a str, String> {
+    v.get(k).and_then(Value::as_str).ok_or(format!("falta \"{k}\""))
+}
+
+fn id(v: &Value, k: &str) -> Result<i64, String> {
+    v.get(k).and_then(Value::as_i64).ok_or(format!("falta \"{k}\""))
+}
+
+fn de<T: serde::de::DeserializeOwned>(v: &Value, k: &str) -> Result<T, String> {
+    serde_json::from_value(v.get(k).cloned().unwrap_or(Value::Null)).map_err(|e| format!("\"{k}\" inválido: {e}"))
+}
+
+fn val<T: serde::Serialize>(t: T) -> Result<Value, String> {
+    serde_json::to_value(t).map_err(|e| e.to_string())
+}
+
+fn executar(v: &Value) -> Result<Value, String> {
+    let op = texto(v, "op")?;
+    ESTADO.with(|e| {
+        let mut e = e.borrow_mut();
+        match op {
+            "ler" => {
+                let bytes = BYTES.with(|b| std::mem::take(&mut *b.borrow_mut()));
+                let arq = planilha::ler(texto(v, "nome")?, &bytes)?;
+                e.proximo += 1;
+                let aid = e.proximo;
+                let abas: Vec<Value> = arq
+                    .abas
+                    .iter()
+                    .map(|a| json!({ "nome": a.nome, "linhas": a.linhas.len(), "colunas": a.linhas.iter().map(Vec::len).max().unwrap_or(0) }))
+                    .collect();
+                let amostra = planilha::amostra(&arq, v.get("por_aba").and_then(Value::as_u64).unwrap_or(45) as usize);
+                e.arquivos.insert(aid, arq);
+                Ok(json!({ "arquivo": aid, "abas": abas, "amostra": amostra }))
+            }
+            "aplicar" => {
+                let aid = id(v, "arquivo")?;
+                let m: Mapeamento = de(v, "mapeamento")?;
+                let arq = e.arquivos.get(&aid).ok_or("arquivo não encontrado")?;
+                let l = planilha::aplicar(arq, &m)?;
+                let resumo = json!({
+                    "lidas": l.linhas.len(),
+                    "percorridas": l.percorridas,
+                    "descartes": l.descartes,
+                    "chaves": l.chaves,
+                    "empresas": l.empresas,
+                    "previa": l.linhas.iter().take(8).collect::<Vec<_>>(),
+                });
+                e.leituras.insert(aid, l);
+                Ok(resumo)
+            }
+            "montar" => {
+                let aid = id(v, "arquivo")?;
+                let classes: HashMap<String, Classe> = de(v, "classes")?;
+                let l = e.leituras.get(&aid).ok_or("aplique o mapeamento antes")?;
+                let fonte = v.get("fonte").and_then(Value::as_str).unwrap_or("planilha").to_string();
+                let mut ms = planilha::montar(l, &classes, id(v, "primeiro_id").unwrap_or(1));
+                for m in ms.iter_mut() {
+                    for lanc in m.livro.lancamentos.iter_mut() {
+                        lanc.fonte = fonte.clone();
+                    }
+                }
+                val(ms)
+            }
+            "esquecer_arquivo" => {
+                let aid = id(v, "arquivo")?;
+                e.arquivos.remove(&aid);
+                e.leituras.remove(&aid);
+                Ok(Value::Null)
+            }
+            "definir_livro" => {
+                let livro: Livro = de(v, "livro")?;
+                e.livros.insert(id(v, "id")?, livro);
+                Ok(Value::Null)
+            }
+            "remover_livro" => {
+                e.livros.remove(&id(v, "id")?);
+                Ok(Value::Null)
+            }
+            "conferir" => {
+                let mut refs = Referencias::default();
+                for r in v.get("referencias").and_then(Value::as_array).into_iter().flatten() {
+                    match r {
+                        Value::String(s) => refs.adicionar_json(s),
+                        outro => refs.adicionar_json(&outro.to_string()),
+                    }
+                }
+                val(conferir(texto(v, "texto")?, &refs))
+            }
+            "calcular" => {
+                let itens: Vec<(String, String)> = de(v, "itens")?;
+                val(crate::calculadora::avaliar_lote(&itens))
+            }
+            "tipo_pela_regra" => Ok(json!(planilha::tipo_pela_regra(texto(v, "nome")?))),
+            "sugerir" => {
+                let arq = e.arquivos.get(&id(v, "arquivo")?).ok_or("arquivo não encontrado")?;
+                val(planilha::sugerir(arq))
+            }
+            _ => {
+                let livro = e.livros.get(&id(v, "id")?).ok_or("empresa não encontrada")?;
+                consultar(livro, op, v)
+            }
+        }
+    })
+}
+
+fn consultar(l: &Livro, op: &str, v: &Value) -> Result<Value, String> {
+    let hoje = v.get("hoje").and_then(Value::as_str).unwrap_or("2100-01-01");
+    let comp = || -> Result<String, String> {
+        Ok(match v.get("competencia").and_then(Value::as_str) {
+            Some(c) if !c.is_empty() => c.to_string(),
+            _ => l.competencia_padrao(hoje),
+        })
+    };
+    let filtro = || -> Result<Filtro, String> { Ok(serde_json::from_value(v.get("filtro").cloned().unwrap_or(json!({}))).unwrap_or_default()) };
+    match op {
+        "competencias" => val(l.competencias()),
+        "competencia_padrao" => Ok(json!(l.competencia_padrao(hoje))),
+        "resumo" => val(l.resumo(v.get("competencia").and_then(Value::as_str).filter(|c| !c.is_empty()), hoje)),
+        "fechamento" => val(l.fechamento(&comp()?, hoje)),
+        "fpa" => val(l.fpa(&comp()?)),
+        "simples" => val(l.simples(&comp()?, v.get("folha").and_then(Value::as_f64))?),
+        "simular" => {
+            let c: Cenario = de(v, "cenario")?;
+            val(l.simular(&comp()?, &c)?)
+        }
+        "ponte" => val(l.ponte(&comp()?)),
+        "recibo" => val(l.recibo(&comp()?, texto(v, "grupo")?, v.get("limite").and_then(Value::as_u64).unwrap_or(100) as usize).ok_or("grupo desconhecido")?),
+        "origem" => val(l.origem(id(v, "lancamento")?).ok_or("lançamento não encontrado")?),
+        "plano" => val(l.plano_contas()),
+        "agrupar" => val(l.agrupar(texto(v, "por")?, &filtro()?, v.get("limite").and_then(Value::as_u64).unwrap_or(15) as usize)?),
+        "listar" => {
+            let (itens, qtd, total) = l.listar(&filtro()?, v.get("limite").and_then(Value::as_u64).unwrap_or(15) as usize);
+            Ok(json!({ "lancamentos": itens, "qtd": qtd, "total": total }))
+        }
+        "dre" => val(l.dre_mes(&comp()?)),
+        _ => Err(format!("operação desconhecida: {op}")),
+    }
+}

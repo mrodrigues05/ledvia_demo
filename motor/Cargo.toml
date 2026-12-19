@@ -1,0 +1,17 @@
+[package]
+name = "motor"
+description = "Motor de cálculo da Ledvia: fórmulas puras (DRE, FP&A, Simples, cenários, verificador), sem banco. Roda no servidor e no navegador (WebAssembly)."
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+calamine = "0.40.0"
+chrono = { version = "0.4.46", default-features = false, features = ["serde", "alloc"] }
+csv = "1.4.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+unicode-normalization = "0.1.26"

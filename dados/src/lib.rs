@@ -7,17 +7,18 @@
 //! sem credenciais, o que permite reprocessar a partir da camada bruta).
 
 pub mod carteira;
-pub mod classificar;
+pub use motor::classificar;
 pub mod cofre;
 pub mod demo;
 pub mod emails;
 pub mod agenda;
 pub mod agregado;
 pub mod avisos;
-pub mod calculadora;
+pub use motor::calculadora;
 pub mod formulas;
 pub mod higiene;
 pub mod lgpd;
+pub mod livro;
 pub mod fpa;
 pub mod fontes;
 pub mod metricas;

@@ -1,8 +1,17 @@
 [workspace]
 resolver = "3"
-members = ["dados", "backend"]
+members = ["motor", "dados", "backend"]
 
 [workspace.package]
 edition = "2024"
 version = "0.1.0"
 rust-version = "1.94.1"
+
+# Motor para o navegador: `cargo build -p motor --target wasm32-unknown-unknown --profile wasm`
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
