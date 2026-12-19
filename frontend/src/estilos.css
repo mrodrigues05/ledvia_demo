@@ -695,3 +695,18 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
   .ese, .das-numeros { grid-template-columns: 1fr; }
   .cascata-linha { grid-template-columns: 110px 1fr 100px; }
 }
+
+/* ---------- pedidos de pendência ---------- */
+.pedido-editor { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.pedido-editor textarea, .pedido-responder textarea { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--borda); background: var(--superficie); resize: vertical; }
+.pedido-editor input { padding: 8px 12px; border-radius: 10px; border: 1px solid var(--borda); background: var(--superficie); }
+.pedidos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pedido { border: 1px solid var(--borda); border-radius: var(--raio-md); }
+.pedido-cab { width: 100%; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: none; border: 0; padding: 10px 12px; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.pedido-cab small { margin-left: auto; }
+.pedido-corpo { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+.pedido-texto { white-space: pre-wrap; font: inherit; font-size: 13px; background: var(--superficie-2); border-radius: var(--raio-sm); padding: 10px 12px; margin: 0; max-height: 320px; overflow: auto; }
+.pedido-resposta { border-left: 3px solid var(--pri); padding: 4px 12px; }
+.pedido-resposta p { margin: 4px 0 0; white-space: pre-wrap; }
+.pedido-responder { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.pedido-responder .campo { width: 100%; }

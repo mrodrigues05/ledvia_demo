@@ -162,6 +162,12 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/simples", get(simples))
         .route("/api/clientes/{id}/tributacao", put(salvar_tributacao))
         .route("/api/clientes/{id}/simulacao", post(simulacao))
+        .route("/api/clientes/{id}/pedidos", get(listar_pedidos).post(criar_pedido))
+        .route("/api/clientes/{id}/pedidos/rascunho", get(rascunho_pedido))
+        .route("/api/clientes/{id}/pedidos/{pedido}/enviar", post(enviar_pedido))
+        .route("/api/clientes/{id}/pedidos/{pedido}/resposta", post(responder_pedido))
+        .route("/api/clientes/{id}/pedidos/{pedido}/resolver", post(resolver_pedido))
+        .route("/api/clientes/{id}/pedidos/{pedido}/descartar", post(descartar_pedido))
         .route("/api/chat", post(chat))
         .route("/api/configuracao-inicial", post(acesso::configuracao_inicial))
         .route("/api/login", post(acesso::login))
@@ -651,6 +657,72 @@ async fn simulacao(State(e): State<AppEstado>, Path(id): Path<i64>, Json(p): Jso
     exigir_cliente(&e.pool, id).await?;
     let competencia = competencia_ou_padrao(&e.pool, id, p.competencia).await?;
     dados::simulacao::simular(&e.pool, id, &competencia, &p.cenario).await.map(Json).map_err(ErroApi::requisicao)
+}
+
+// ---------- pedidos de pendência ao cliente ----------
+
+impl From<dados::pedidos::ErroPedido> for ErroApi {
+    fn from(e: dados::pedidos::ErroPedido) -> Self {
+        match e {
+            dados::pedidos::ErroPedido::Invalido(m) => ErroApi { status: StatusCode::CONFLICT, mensagem: m },
+            dados::pedidos::ErroPedido::NaoEncontrado => ErroApi::nao_encontrado("pedido não encontrado"),
+            dados::pedidos::ErroPedido::Banco(b) => b.into(),
+        }
+    }
+}
+
+async fn listar_pedidos(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Path(id): Path<i64>) -> Resultado<Vec<dados::pedidos::Pedido>> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(dados::pedidos::listar(&e.pool, id, u.e_cliente()).await?))
+}
+
+async fn rascunho_pedido(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Path(id): Path<i64>) -> Resultado<dados::pedidos::Rascunho> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(dados::pedidos::rascunho(&e.pool, id, &u.escritorio).await?))
+}
+
+#[derive(Deserialize)]
+struct NovoPedido {
+    assunto: String,
+    corpo: String,
+    #[serde(default)]
+    itens: Vec<dados::pedidos::ItemPedido>,
+}
+
+async fn criar_pedido(
+    State(e): State<AppEstado>,
+    Extension(u): Extension<Usuario>,
+    Path(id): Path<i64>,
+    Json(p): Json<NovoPedido>,
+) -> Result<(StatusCode, Json<dados::pedidos::Pedido>), ErroApi> {
+    exigir_cliente(&e.pool, id).await?;
+    let p = dados::pedidos::criar(&e.pool, id, Some(u.id), &p.assunto, &p.corpo, &p.itens).await?;
+    Ok((StatusCode::CREATED, Json(p)))
+}
+
+async fn enviar_pedido(State(e): State<AppEstado>, Path((id, pedido)): Path<(i64, i64)>) -> Resultado<dados::pedidos::Pedido> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(dados::pedidos::enviar(&e.pool, id, pedido).await?))
+}
+
+#[derive(Deserialize)]
+struct RespostaPedido {
+    resposta: String,
+}
+
+async fn responder_pedido(State(e): State<AppEstado>, Path((id, pedido)): Path<(i64, i64)>, Json(r): Json<RespostaPedido>) -> Resultado<dados::pedidos::Pedido> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(dados::pedidos::responder(&e.pool, id, pedido, &r.resposta).await?))
+}
+
+async fn resolver_pedido(State(e): State<AppEstado>, Path((id, pedido)): Path<(i64, i64)>) -> Resultado<dados::pedidos::Pedido> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(dados::pedidos::encerrar(&e.pool, id, pedido, false).await?))
+}
+
+async fn descartar_pedido(State(e): State<AppEstado>, Path((id, pedido)): Path<(i64, i64)>) -> Resultado<dados::pedidos::Pedido> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(dados::pedidos::encerrar(&e.pool, id, pedido, true).await?))
 }
 
 #[derive(Deserialize)]

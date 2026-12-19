@@ -21,6 +21,7 @@ pub mod lgpd;
 pub mod fpa;
 pub mod fontes;
 pub mod metricas;
+pub mod pedidos;
 pub mod plano_contas;
 pub mod recibo;
 pub mod simples;

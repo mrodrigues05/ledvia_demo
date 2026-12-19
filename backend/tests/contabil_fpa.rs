@@ -318,3 +318,37 @@ async fn recibo_ponte_simples_e_simulacao() {
     let (s, _) = req(&app, "POST", &format!("/api/clientes/{cli}/simulacao"), &socio, Some(json!({"competencia": "2026-13"}))).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn pedido_de_pendencia_ao_cliente() {
+    let (app, _d, socio, cli, cliente) = preparar().await;
+    let (s, r) = req(&app, "GET", &format!("/api/clientes/{cli}/pedidos/rascunho"), &socio, None).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert!(!r["itens"].as_array().unwrap().is_empty());
+    let (s, _) = req(&app, "GET", &format!("/api/clientes/{cli}/pedidos/rascunho"), &cliente, None).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let corpo = json!({"assunto": r["assunto"], "corpo": format!("{}\n(editado pelo escritório)", r["corpo"].as_str().unwrap()), "itens": r["itens"]});
+    let (s, p) = req(&app, "POST", &format!("/api/clientes/{cli}/pedidos"), &socio, Some(corpo)).await;
+    assert_eq!(s, StatusCode::CREATED);
+    let pid = p["id"].as_i64().unwrap();
+    // o cliente não vê rascunho nem envia
+    let (_, lista) = req(&app, "GET", &format!("/api/clientes/{cli}/pedidos"), &cliente, None).await;
+    assert_eq!(lista.as_array().unwrap().len(), 0);
+    let (s, _) = req(&app, "POST", &format!("/api/clientes/{cli}/pedidos/{pid}/enviar"), &cliente, None).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, p) = req(&app, "POST", &format!("/api/clientes/{cli}/pedidos/{pid}/enviar"), &socio, None).await;
+    assert_eq!(s, StatusCode::OK, "{p}");
+    assert_eq!(p["status"], "enviado");
+    assert_eq!(p["avisos"], 1);
+    let (_, avisos) = req(&app, "GET", &format!("/api/clientes/{cli}/avisos"), &socio, None).await;
+    assert!(avisos.as_array().unwrap().iter().any(|a| a["corpo"].as_str().unwrap().contains("editado pelo escritório")));
+    let (s, p) = req(&app, "POST", &format!("/api/clientes/{cli}/pedidos/{pid}/resposta"), &cliente, Some(json!({"resposta": "Foi aporte do sócio."}))).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(p["status"], "respondido");
+    let (s, _) = req(&app, "POST", &format!("/api/clientes/{cli}/pedidos/{pid}/resolver"), &cliente, None).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, p) = req(&app, "POST", &format!("/api/clientes/{cli}/pedidos/{pid}/resolver"), &socio, None).await;
+    assert_eq!((s, p["status"].as_str()), (StatusCode::OK, Some("resolvido")));
+    let (s, _) = req(&app, "POST", &format!("/api/clientes/{cli}/pedidos/{pid}/descartar"), &socio, None).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+}

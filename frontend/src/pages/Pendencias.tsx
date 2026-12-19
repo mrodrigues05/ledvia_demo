@@ -1,16 +1,30 @@
 import { useState } from "react";
-import { api, textoErro } from "../api";
+import { api, textoErro, type PedidoPendencia, type RascunhoPedido } from "../api";
+import { useAcesso } from "../components/Acesso";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
-import { data, moeda, pct } from "../format";
+import { data, dataHora, moeda, pct } from "../format";
 import { PrecisaCliente } from "../components/PrecisaCliente";
 import { Badge, CaixaErro, Cartao, Skeleton, Spinner } from "../components/ui";
 
 /** Pendências de dados: categorias e conciliação sugeridas pelo histórico, aplicadas só com aceite. */
 export function Pendencias() {
   const { cliente, selecao } = useEstado();
+  const ehCliente = useAcesso().usuario.papel === "cliente";
   if (selecao === "todos") return <PrecisaCliente titulo="Pendências de dados" />;
   if (!cliente) return null;
+  if (ehCliente)
+    return (
+      <div className="pagina">
+        <header className="pagina-cab">
+          <div>
+            <h1>Pendências</h1>
+            <p className="suave">Perguntas do seu escritório para fechar o mês. Responda por aqui.</p>
+          </div>
+        </header>
+        <Pedidos key={`p-${cliente.id}`} id={cliente.id} ehCliente />
+      </div>
+    );
   return (
     <div className="pagina">
       <header className="pagina-cab">
@@ -19,6 +33,7 @@ export function Pendencias() {
           <p className="suave">{cliente.nome} · sugestões a partir do histórico da própria empresa. Nada muda sem o seu aceite.</p>
         </div>
       </header>
+      <Pedidos key={`p-${cliente.id}`} id={cliente.id} ehCliente={false} />
       <Categorias key={`c-${cliente.id}`} id={cliente.id} />
       <Conciliacao key={`m-${cliente.id}`} id={cliente.id} />
     </div>
@@ -145,5 +160,187 @@ function Conciliacao({ id }: { id: number }) {
         ))}
       </ul>
     </Cartao>
+  );
+}
+
+const STATUS_PEDIDO: Record<PedidoPendencia["status"], { tom: "neutro" | "info" | "atencao" | "bom" | "critico"; rotulo: string }> = {
+  rascunho: { tom: "neutro", rotulo: "Rascunho" },
+  enviado: { tom: "info", rotulo: "Aguardando o cliente" },
+  respondido: { tom: "atencao", rotulo: "Respondido" },
+  resolvido: { tom: "bom", rotulo: "Resolvido" },
+  cancelado: { tom: "neutro", rotulo: "Descartado" },
+};
+
+/** Pedidos ao cliente: o motor monta, o escritório edita e aprova, o cliente responde. */
+function Pedidos({ id, ehCliente }: { id: number; ehCliente: boolean }) {
+  const lista = useAssincrono(() => api.pedidos(id), [id]);
+  const [rasc, setRasc] = useState<RascunhoPedido | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+
+  async function executar<T>(f: () => Promise<T>, ok?: (r: T) => void) {
+    setOcupado(true);
+    setErro(null);
+    setAviso(null);
+    try {
+      const r = await f();
+      ok?.(r);
+      lista.recarregar();
+    } catch (e) {
+      setErro(textoErro(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const pedidos = (lista.dados ?? []).filter((p) => p.status !== "cancelado");
+  return (
+    <Cartao
+      titulo={ehCliente ? "Pedidos do escritório" : "Pedir ao cliente"}
+      acao={
+        !ehCliente && !rasc ? (
+          <button type="button" className="btn btn-sec btn-sm" disabled={ocupado} onClick={() => executar(() => api.rascunhoPedido(id), setRasc)}>
+            Montar pedido
+          </button>
+        ) : undefined
+      }
+    >
+      {!ehCliente && !rasc && (
+        <p className="suave">
+          O motor separa o que só o cliente sabe responder (movimento no banco sem lançamento, lançamento sem categoria e sem histórico). Você revisa o texto e decide quando enviar.
+        </p>
+      )}
+      {erro && <CaixaErro mensagem={erro} />}
+      {aviso && <p className="aviso-acesso ok" role="status">{aviso}</p>}
+      {rasc && (
+        <div className="pedido-editor">
+          {rasc.itens.length === 0 ? (
+            <p className="suave">Nada para pedir: não há pendência que dependa do cliente (ou já está num pedido aberto).</p>
+          ) : (
+            <>
+              <p className="suave">
+                {rasc.itens.length} item(ns) para o cliente
+                {rasc.resolvidas_pelo_escritorio > 0 && ` · ${rasc.resolvidas_pelo_escritorio} com sugestão ficaram fora (resolva abaixo)`}
+              </p>
+              <label className="campo">
+                <span>Assunto</span>
+                <input value={rasc.assunto} onChange={(e) => setRasc({ ...rasc, assunto: e.target.value })} />
+              </label>
+              <label className="campo">
+                <span>Texto</span>
+                <textarea rows={12} value={rasc.corpo} onChange={(e) => setRasc({ ...rasc, corpo: e.target.value })} />
+              </label>
+            </>
+          )}
+          <div className="acoes-linha">
+            {rasc.itens.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-pri btn-sm"
+                disabled={ocupado}
+                onClick={() => executar(() => api.criarPedido(id, rasc), () => { setRasc(null); setAviso("Rascunho salvo. Revise e envie quando quiser."); })}
+              >
+                {ocupado ? <Spinner rotulo="Salvando…" /> : "Salvar rascunho"}
+              </button>
+            )}
+            <button type="button" className="btn btn-sec btn-sm" onClick={() => setRasc(null)}>
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
+      {lista.carregando && !lista.dados && <Skeleton altura={60} />}
+      {lista.erro && <CaixaErro mensagem={lista.erro} aoTentar={lista.recarregar} />}
+      {lista.dados && pedidos.length === 0 && ehCliente && <p className="suave">Nenhuma pendência no momento.</p>}
+      <ul className="pedidos">
+        {pedidos.map((p) => (
+          <ItemPedidoView key={p.id} p={p} ehCliente={ehCliente} ocupado={ocupado} executar={executar} id={id} aoAviso={setAviso} />
+        ))}
+      </ul>
+    </Cartao>
+  );
+}
+
+function ItemPedidoView({
+  p, id, ehCliente, ocupado, executar, aoAviso,
+}: {
+  p: PedidoPendencia;
+  id: number;
+  ehCliente: boolean;
+  ocupado: boolean;
+  executar: <T>(f: () => Promise<T>, ok?: (r: T) => void) => Promise<void>;
+  aoAviso: (m: string) => void;
+}) {
+  const [aberto, setAberto] = useState(p.status === "rascunho" || (ehCliente && p.status === "enviado"));
+  const [resposta, setResposta] = useState(p.resposta ?? "");
+  const st = STATUS_PEDIDO[p.status];
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(`${p.assunto}\n\n${p.corpo}`);
+      aoAviso("Texto copiado.");
+    } catch {
+      aoAviso("Não foi possível copiar; selecione o texto manualmente.");
+    }
+  }
+  return (
+    <li className="pedido">
+      <button type="button" className="pedido-cab" onClick={() => setAberto(!aberto)} aria-expanded={aberto}>
+        <Badge tom={st.tom}>{st.rotulo}</Badge>
+        <strong>{p.assunto}</strong>
+        <small className="suave">{p.enviado_em ? `enviado ${dataHora(p.enviado_em)}` : `criado ${dataHora(p.criado_em)}`}</small>
+      </button>
+      {aberto && (
+        <div className="pedido-corpo">
+          <pre className="pedido-texto">{p.corpo}</pre>
+          {p.resposta && !ehCliente && (
+            <div className="pedido-resposta">
+              <span className="suave">Resposta do cliente · {dataHora(p.respondido_em)}</span>
+              <p>{p.resposta}</p>
+            </div>
+          )}
+          {ehCliente && (p.status === "enviado" || p.status === "respondido") && (
+            <div className="pedido-responder">
+              <label className="campo">
+                <span>Sua resposta</span>
+                <textarea rows={5} value={resposta} onChange={(e) => setResposta(e.target.value)} placeholder="Explique cada item; se tiver comprovantes, envie em Fontes de dados." />
+              </label>
+              <button
+                type="button"
+                className="btn btn-pri btn-sm"
+                disabled={ocupado || !resposta.trim()}
+                onClick={() => executar(() => api.responderPedido(id, p.id, resposta), () => aoAviso("Resposta enviada ao escritório."))}
+              >
+                {p.status === "respondido" ? "Atualizar resposta" : "Responder"}
+              </button>
+            </div>
+          )}
+          {ehCliente && p.status === "resolvido" && p.resposta && <p className="suave">Sua resposta: {p.resposta}</p>}
+          {!ehCliente && (
+            <div className="acoes-linha">
+              {p.status === "rascunho" && (
+                <>
+                  <button type="button" className="btn btn-pri btn-sm" disabled={ocupado} onClick={() => executar(() => api.acaoPedido(id, p.id, "enviar"), (r) => aoAviso(`Enviado para ${r.avisos} acesso(s) do cliente.`))}>
+                    Aprovar e enviar
+                  </button>
+                  <button type="button" className="btn btn-sec btn-sm" disabled={ocupado} onClick={() => executar(() => api.acaoPedido(id, p.id, "descartar"))}>
+                    Descartar
+                  </button>
+                </>
+              )}
+              {(p.status === "enviado" || p.status === "respondido") && (
+                <button type="button" className="btn btn-sec btn-sm" disabled={ocupado} onClick={() => executar(() => api.acaoPedido(id, p.id, "resolver"))}>
+                  Marcar como resolvido
+                </button>
+              )}
+              <button type="button" className="btn btn-sec btn-sm" onClick={copiar}>Copiar texto</button>
+              <a className="btn btn-sec btn-sm" href={`https://wa.me/?text=${encodeURIComponent(`${p.assunto}\n\n${p.corpo}`)}`} target="_blank" rel="noreferrer">
+                Abrir no WhatsApp
+              </a>
+            </div>
+          )}
+        </div>
+      )}
+    </li>
   );
 }

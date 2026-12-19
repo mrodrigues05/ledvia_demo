@@ -189,6 +189,8 @@ fn permitido(u: &Usuario, metodo: &Method, partes: &[&str]) -> Result<(), &'stat
         ["api", "clientes", _, "recibo" | "ponte" | "simples"] if *metodo == Method::GET => Ok(()),
         ["api", "clientes", _, "lancamentos", _, "origem"] if *metodo == Method::GET => Ok(()),
         ["api", "clientes", _, "simulacao"] if *metodo == Method::POST => Ok(()),
+        ["api", "clientes", _, "pedidos"] if *metodo == Method::GET => Ok(()),
+        ["api", "clientes", _, "pedidos", _, "resposta"] if *metodo == Method::POST => Ok(()),
         ["api", "clientes", _, "orcamento"] if *metodo == Method::PUT => Ok(()),
         ["api", "clientes", _, "orcamento", "importar"] if *metodo == Method::POST => Ok(()),
         ["api", "clientes", _, "arquivos"] if *metodo == Method::POST => Ok(()),

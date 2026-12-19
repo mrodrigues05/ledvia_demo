@@ -536,6 +536,38 @@ export interface Simulacao {
   premissas: string[];
 }
 
+// ---------- pedidos de pendência ----------
+
+export interface ItemPedido {
+  tipo: "movimento" | "lancamento";
+  ref_id: number;
+  data: string;
+  descricao: string | null;
+  valor: number;
+}
+
+export interface RascunhoPedido {
+  assunto: string;
+  corpo: string;
+  itens: ItemPedido[];
+  resolvidas_pelo_escritorio: number;
+}
+
+export interface PedidoPendencia {
+  id: number;
+  cliente_id: number;
+  status: "rascunho" | "enviado" | "respondido" | "resolvido" | "cancelado";
+  assunto: string;
+  corpo: string;
+  itens: ItemPedido[];
+  criado_em: string;
+  enviado_em: string | null;
+  avisos: number;
+  resposta: string | null;
+  respondido_em: string | null;
+  resolvido_em: string | null;
+}
+
 export const api = {
   saude: () => req<Saude>("/api/saude"),
   login: (email: string, senha: string, codigo?: string) => req<Sessao>("/api/login", json("POST", { email, senha, codigo })),
@@ -627,6 +659,14 @@ export const api = {
     req<void>(`/api/clientes/${id}/tributacao`, json("PUT", { anexo_simples, fator_r })),
   simular: (id: number, competencia: string, cenario: Cenario) =>
     req<Simulacao>(`/api/clientes/${id}/simulacao`, json("POST", { competencia, cenario })),
+  pedidos: (id: number) => req<PedidoPendencia[]>(`/api/clientes/${id}/pedidos`),
+  rascunhoPedido: (id: number) => req<RascunhoPedido>(`/api/clientes/${id}/pedidos/rascunho`),
+  criarPedido: (id: number, p: { assunto: string; corpo: string; itens: ItemPedido[] }) =>
+    req<PedidoPendencia>(`/api/clientes/${id}/pedidos`, json("POST", p)),
+  acaoPedido: (id: number, pedido: number, acao: "enviar" | "resolver" | "descartar") =>
+    req<PedidoPendencia>(`/api/clientes/${id}/pedidos/${pedido}/${acao}`, { method: "POST" }),
+  responderPedido: (id: number, pedido: number, resposta: string) =>
+    req<PedidoPendencia>(`/api/clientes/${id}/pedidos/${pedido}/resposta`, json("POST", { resposta })),
   planoContas: (id: number) => req<PlanoContas>(`/api/clientes/${id}/plano-contas`),
   reclassificar: (id: number, categoria: number, grupo: string | null) =>
     req<ContaGerencial>(`/api/clientes/${id}/plano-contas/${categoria}`, json("PUT", { grupo })),
