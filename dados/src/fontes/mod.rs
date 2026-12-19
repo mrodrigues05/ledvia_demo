@@ -18,6 +18,7 @@ pub mod nfe_xml;
 pub mod ofx;
 pub mod omie;
 pub mod planilha;
+pub mod planilha_lida;
 
 use chrono::NaiveDate;
 use serde::Serialize;
@@ -58,6 +59,16 @@ pub fn catalogo() -> Vec<Plugin> {
             modo: "arquivo",
             campos_config: vec![],
             extensoes: vec![".csv", ".xlsx", ".xls"],
+        },
+        Plugin {
+            tipo: "planilha_lida",
+            nome: "Planilha de qualquer formato (leitura com IA)",
+            descricao: "Livro caixa, extrato, contas a pagar e receber, DRE mês a mês, várias empresas \
+                        no mesmo arquivo. A IA entende a estrutura e classifica as contas; o motor \
+                        aplica a leitura a todas as linhas e confere a soma ao centavo.",
+            modo: "arquivo",
+            campos_config: vec![],
+            extensoes: vec![".csv", ".xlsx", ".xls", ".txt"],
         },
         Plugin {
             tipo: "ofx",
@@ -187,6 +198,7 @@ pub trait Extrator: Send {
 pub fn criar_extrator(tipo: &str, config: serde_json::Value) -> Result<Box<dyn Extrator>, ErroFonte> {
     Ok(match tipo {
         "planilha" => Box::new(planilha::ExtratorPlanilha),
+        "planilha_lida" => Box::new(planilha_lida::ExtratorPlanilhaLida),
         "ofx" => Box::new(ofx::ExtratorOfx),
         "nfe_xml" => Box::new(nfe_xml::ExtratorNfe),
         "omie" => Box::new(omie::ExtratorOmie::novo(config)?),
@@ -201,6 +213,7 @@ pub fn criar_extrator(tipo: &str, config: serde_json::Value) -> Result<Box<dyn E
 pub fn normalizar(tipo: &str, registro: &RegistroBruto, ctx: &Contexto) -> Result<Vec<Padronizado>, String> {
     match tipo {
         "planilha" => planilha::normalizar(registro, ctx),
+        "planilha_lida" => planilha_lida::normalizar(registro, ctx),
         "ofx" => ofx::normalizar(registro, ctx),
         "nfe_xml" => nfe_xml::normalizar(registro, ctx),
         "omie" => omie::normalizar(registro, ctx),

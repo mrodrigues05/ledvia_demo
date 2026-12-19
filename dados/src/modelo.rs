@@ -31,6 +31,9 @@ pub struct Categoria {
     pub nome: String,
     /// receita | despesa
     pub tipo: String,
+    /// Grupo da DRE sugerido na leitura (IA ou contador). Sem ele, valem as
+    /// regras de palavras-chave. Uma reclassificação manual sempre prevalece.
+    pub grupo_sugerido: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

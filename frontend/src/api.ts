@@ -124,6 +124,30 @@ export interface SaudeFonte {
 
 export type StatusIngestao = "executando" | "sucesso" | "erro";
 
+export interface EtapaImportacao {
+  etapa: string;
+  /** "ia" | "regras" | "motor" | "aviso" */
+  por: string;
+  detalhe: string;
+}
+export interface EmpresaImportada {
+  cliente_id: number;
+  nome: string;
+  cliente_novo: boolean;
+  conferencia: { linhas: number; soma_lida: number; soma_no_livro: number; entradas: number; saidas: number; confere: boolean };
+  ingestao: Ingestao;
+  fechamento: { competencia: string; gerado_por?: string; erro?: string } | null;
+}
+export interface Importacao {
+  arquivo: string;
+  leitura_por: "ia" | "regras";
+  classificacao_por: "ia" | "regras";
+  etapas: EtapaImportacao[];
+  observacoes: string[];
+  descartes: { local: string; motivo: string; conteudo: string }[];
+  empresas: EmpresaImportada[];
+}
+
 export interface Ingestao {
   id: number;
   fonte_id: number;
@@ -639,6 +663,13 @@ export const api = {
     return req<Ingestao>(`/api/clientes/${id}/arquivos`, { method: "POST", body: fd });
   },
   ingestoes: (id: number) => req<Ingestao[]>(`/api/clientes/${id}/ingestoes`),
+  /** Planilha de qualquer formato: a IA lê a estrutura, o motor aplica e confere; cria os clientes que faltarem. */
+  importar: (arquivo: File, clienteId?: number) => {
+    const fd = new FormData();
+    fd.append("arquivo", arquivo);
+    if (clienteId !== undefined) fd.append("cliente_id", String(clienteId));
+    return req<Importacao>("/api/importar", { method: "POST", body: fd });
+  },
 
   fpa: (id: number, competencia?: string) =>
     req<LeituraFpa>(`/api/clientes/${id}/fpa${competencia ? `?competencia=${encodeURIComponent(competencia)}` : ""}`),

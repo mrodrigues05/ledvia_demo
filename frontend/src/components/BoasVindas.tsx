@@ -3,10 +3,13 @@ import { api, textoErro } from "../api";
 import { useEstado } from "../estado";
 import { CaixaErro, Spinner } from "./ui";
 import { Simbolo } from "./Marca";
+import { ImportarPlanilha } from "./ImportarPlanilha";
+import { useNavigate } from "react-router-dom";
 
 /** Estado vazio: nenhum cliente cadastrado. */
 export function BoasVindas() {
   const { recarregarClientes, selecionar } = useEstado();
+  const navegar = useNavigate();
   const [carregandoDemo, setCarregandoDemo] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -66,6 +69,13 @@ export function BoasVindas() {
       </div>
 
       {erro && <CaixaErro mensagem={erro} />}
+
+      <ImportarPlanilha
+        aoImportar={(r) => {
+          if (r.empresas[0]) selecionar(r.empresas[0].cliente_id);
+          navegar("/fontes");
+        }}
+      />
 
       <form className="cartao bv-form" onSubmit={criar}>
         <h2>Ou cadastre um cliente</h2>

@@ -84,6 +84,15 @@ Prioridade = 3 × críticos + 1 × atenção (regras em `dados/src/carteira.rs::
 - `POST /api/fontes/:id/sincronizar` `{de?, ate?}` → `Ingestao` (fontes do modo api)
 - `POST /api/clientes/:id/arquivos` multipart (`arquivo`, opcional `tipo`; sem tipo, detecta pela extensão:
   .csv/.xlsx → planilha, .ofx → ofx, .xml → nfe_xml). Cria a fonte do arquivo se não existir → `Ingestao`
+- `POST /api/importar` multipart (`arquivo`; opcional `cliente_id`; `fechamento=nao` para pular o fechamento) →
+  `{arquivo, leitura_por: "ia"|"regras", classificacao_por, etapas: [{etapa, por: "ia"|"regras"|"motor"|"aviso", detalhe}],
+  observacoes: [str], mapeamento, descartes: [{local, motivo, conteudo}], empresas: [{cliente_id, nome, cliente_novo,
+  conferencia: {linhas, soma_lida, soma_no_livro, entradas, saidas, confere}, ingestao: Ingestao, fechamento}]}`.
+  Planilha de QUALQUER formato (todas as abas, várias empresas): a IA do servidor devolve o mapeamento e a
+  classificação das contas (não calcula); o motor aplica a todas as linhas, confere a soma ao centavo e grava
+  pela fonte `planilha_lida` (camada bruta com a célula de origem → padronizada). Cada empresa vira cliente do
+  escritório (ou atualiza o de mesmo nome; com `cliente_id` e uma empresa só, vai para ele). Reenviar o mesmo
+  arquivo não duplica. Sem IA configurada, as regras leem e classificam. Acesso de cliente: sempre a própria empresa.
 - `POST /api/fontes/:id/reprocessar` → `Ingestao` — refaz a camada padronizada a partir da última versão
   de cada registro bruto, sem chamar a fonte (útil quando um mapeamento muda)
 - `GET /api/clientes/:id/ingestoes` → `[Ingestao]`

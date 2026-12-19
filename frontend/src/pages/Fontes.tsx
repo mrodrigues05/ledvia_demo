@@ -4,7 +4,7 @@ import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { dataHora, inteiro, nomeTipoTabela } from "../format";
 import { Icone } from "../components/Icone";
-import { PrecisaCliente } from "../components/PrecisaCliente";
+import { ImportarPlanilha } from "../components/ImportarPlanilha";
 import { Badge, CaixaErro, Cartao, Modal, Skeleton, Spinner, Vazio } from "../components/ui";
 
 const ICONE_TIPO: Record<string, string> = {
@@ -252,7 +252,7 @@ function SaudeLinha({ s }: { s: SaudeFonte }) {
 }
 
 export function Fontes() {
-  const { cliente, selecao } = useEstado();
+  const { cliente, selecao, clientes, selecionar } = useEstado();
   const id = cliente?.id ?? null;
   const catalogo = useAssincrono(() => api.catalogo(), []);
   const fontes = useAssincrono(id !== null ? () => api.fontes(id) : null, [id]);
@@ -262,7 +262,28 @@ export function Fontes() {
   const [sincronizando, setSincronizando] = useState<number | null>(null);
   const [erroSync, setErroSync] = useState<string | null>(null);
 
-  if (selecao === "todos") return <PrecisaCliente titulo="Fontes de dados" />;
+  if (selecao === "todos")
+    return (
+      <div className="pagina">
+        <header className="pagina-cab">
+          <div>
+            <h1>Fontes de dados</h1>
+            <p className="suave">Escritório: envie a planilha de qualquer cliente</p>
+          </div>
+        </header>
+        <ImportarPlanilha />
+        <Cartao titulo="Conectores, envios no layout padrão e histórico">
+          <p className="suave">São por cliente. Escolha um:</p>
+          <div className="chips">
+            {clientes.map((c) => (
+              <button key={c.id} type="button" className="chip" onClick={() => selecionar(c.id)}>
+                {c.nome}
+              </button>
+            ))}
+          </div>
+        </Cartao>
+      </div>
+    );
   if (!cliente || id === null) return null;
 
   const plugins = catalogo.dados ?? [];
@@ -320,8 +341,10 @@ export function Fontes() {
         <span className="camada"><strong>Analítico</strong> DRE, caixa e indicadores que a IA consulta</span>
       </div>
 
+      <ImportarPlanilha clienteId={id} aoImportar={atualizar} />
+
       <div className="grade-2 grade-fontes">
-        <Cartao titulo="Enviar arquivos">
+        <Cartao titulo="Enviar arquivos no layout padrão (planilha modelo, OFX, XML)">
           {catalogo.carregando && !catalogo.dados ? <Skeleton altura={120} /> : <ZonaArquivos extensoes={extensoes} clienteId={id} aoEnviado={atualizar} />}
         </Cartao>
 

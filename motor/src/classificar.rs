@@ -26,6 +26,22 @@ pub fn rotulo_grupo(grupo: &str) -> &str {
         .unwrap_or(grupo)
 }
 
+/// Grupo aceito numa classificação vinda de fora (IA, contador): os da DRE
+/// e "nao_operacional" (fora do resultado).
+pub fn grupo_valido(g: &str) -> bool {
+    g == "nao_operacional" || GRUPOS_DRE.iter().any(|(x, _)| *x == g)
+}
+
+/// Tipo que o grupo impõe: receita bruta é receita, custo é despesa…
+/// `None` para os neutros (não operacional, não classificado).
+pub fn tipo_do_grupo(g: &str) -> Option<&'static str> {
+    match g {
+        "receita_bruta" | "receitas_financeiras" | "outras_receitas" => Some("receita"),
+        "deducoes" | "custos" | "despesas_operacionais" | "despesas_financeiras" | "impostos_sobre_lucro" | "outras_despesas" => Some("despesa"),
+        _ => None,
+    }
+}
+
 /// Verdadeiro se alguma palavra-chave aparece como palavra (ou início de
 /// palavra) no nome normalizado.
 fn tem(nome: &str, chaves: &[&str]) -> bool {

@@ -127,7 +127,7 @@ async fn fluxo_completo_sem_ia() {
 
     // fontes e ingestões
     let (_, cat) = json_de(&app, "GET", "/api/fontes/catalogo", None).await;
-    assert_eq!(cat.as_array().unwrap().len(), 6);
+    assert_eq!(cat.as_array().unwrap().len(), 7);
     let (_, fontes) = json_de(&app, "GET", &format!("/api/clientes/{id}/fontes"), None).await;
     assert_eq!(fontes.as_array().unwrap().len(), 3);
     let (_, ings) = json_de(&app, "GET", &format!("/api/clientes/{id}/ingestoes"), None).await;

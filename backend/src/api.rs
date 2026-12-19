@@ -133,6 +133,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/fontes/{id}/agendamento", put(definir_agendamento))
         .route("/api/clientes/{id}/saude-fontes", get(saude_fontes))
         .route("/api/clientes/{id}/arquivos", post(enviar_arquivo))
+        .route("/api/importar", post(crate::importar::rota))
         .route("/api/clientes/{id}/ingestoes", get(listar_ingestoes))
         .route("/api/clientes/{id}/fechamentos", get(listar_fechamentos).post(gerar_fechamento))
         .route("/api/clientes/{id}/fpa", get(fpa))

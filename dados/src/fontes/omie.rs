@@ -124,7 +124,7 @@ pub fn normalizar(r: &RegistroBruto, _ctx: &Contexto) -> Result<Vec<Padronizado>
         "categoria" => {
             let nome = texto(p, &["descricao", "descricao_padrao"]).unwrap_or_else(|| id.clone());
             let receita = texto(p, &["conta_receita"]).as_deref() == Some("S") || id.starts_with("1.");
-            vec![Padronizado::Categoria(Categoria { id_externo: id, nome, tipo: if receita { "receita" } else { "despesa" }.into() })]
+            vec![Padronizado::Categoria(Categoria { id_externo: id, nome, tipo: if receita { "receita" } else { "despesa" }.into(), grupo_sugerido: None })]
         }
         "conta_corrente" => vec![Padronizado::ContaBancaria(ContaBancaria {
             id_externo: id.clone(),

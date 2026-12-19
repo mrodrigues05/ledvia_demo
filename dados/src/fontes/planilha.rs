@@ -308,7 +308,7 @@ pub fn normalizar(r: &RegistroBruto, _ctx: &Contexto) -> Result<Vec<Padronizado>
     let mut saida = Vec::new();
     let categoria = campos.get(&Campo::Categoria).map(|nome| {
         let id = id_cadastro(&format!("cat-{tipo}"), nome);
-        saida.push(Padronizado::Categoria(Categoria { id_externo: id.clone(), nome: nome.clone(), tipo: tipo.into() }));
+        saida.push(Padronizado::Categoria(Categoria { id_externo: id.clone(), nome: nome.clone(), tipo: tipo.into(), grupo_sugerido: None }));
         id
     });
     let conta = campos.get(&Campo::Conta).map(|nome| {

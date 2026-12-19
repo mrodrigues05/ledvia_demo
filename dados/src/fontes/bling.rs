@@ -100,6 +100,7 @@ pub fn normalizar(r: &RegistroBruto, ctx: &Contexto) -> Result<Vec<Padronizado>,
                 _ => "despesa",
             }
             .into(),
+            grupo_sugerido: None,
         })],
         "conta_financeira" => vec![Padronizado::ContaBancaria(ContaBancaria {
             id_externo: id.clone(),

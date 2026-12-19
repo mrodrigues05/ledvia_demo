@@ -4,6 +4,7 @@ pub mod acesso;
 pub mod api;
 pub mod contas;
 pub mod ia;
+pub mod importar;
 pub mod totp;
 
 use std::path::Path;

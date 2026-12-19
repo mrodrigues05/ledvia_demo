@@ -22,7 +22,7 @@ use calamine::{Data, Reader, open_workbook_auto_from_rs};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::classificar::{GRUPOS_DRE, classificar};
+use crate::classificar::{classificar, grupo_valido};
 use crate::livro::{Empresa, Lancamento, Livro};
 use crate::util::{decodificar_texto, normalizar_texto, parse_data, parse_valor};
 
@@ -625,10 +625,6 @@ pub fn tipo_pela_regra(nome: &str) -> &'static str {
         "receitas_financeiras" | "outras_receitas" => "receita",
         _ => "despesa",
     }
-}
-
-fn grupo_valido(g: &str) -> bool {
-    g == "nao_operacional" || GRUPOS_DRE.iter().any(|(x, _)| *x == g)
 }
 
 /// Gera um livro por empresa. Chave sem classe usa as regras de palavras-chave.

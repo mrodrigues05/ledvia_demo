@@ -105,6 +105,7 @@ pub fn normalizar(r: &RegistroBruto, _ctx: &Contexto) -> Result<Vec<Padronizado>
                 id_externo: id.clone(),
                 nome: texto(p, &["nome", "descricao"]).unwrap_or(id),
                 tipo: if tipo.contains("RECEITA") { "receita" } else { "despesa" }.into(),
+                grupo_sugerido: None,
             })]
         }
         "conta_financeira" => vec![Padronizado::ContaBancaria(ContaBancaria {

@@ -506,7 +506,7 @@ async fn gravar_padronizados(
                 .bind(cliente_id)
                 .bind(&c.nome)
                 .bind(&c.tipo)
-                .bind(classificar(&c.nome, &c.tipo))
+                .bind(c.grupo_sugerido.as_deref().filter(|g| crate::classificar::grupo_valido(g)).unwrap_or_else(|| classificar(&c.nome, &c.tipo)))
                 .bind(fonte_id)
                 .bind(&c.id_externo)
                 .bind(bruto_id)
