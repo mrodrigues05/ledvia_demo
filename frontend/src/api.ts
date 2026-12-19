@@ -147,6 +147,44 @@ export interface LinhaDre {
   variacao_pct: number | null;
 }
 
+export type Explicacao = Fechamento["explicacao"];
+
+export interface ItemFila {
+  cliente_id: number;
+  cliente: string;
+  status: "sem_fechamento" | "rascunho" | "revisado";
+  gerado_por: string | null;
+  gerado_em: string | null;
+  revisado_por: string | null;
+  numeros_sem_origem: number;
+  alertas: number;
+  alertas_altos: number;
+  edicoes: number;
+}
+
+export interface LoteFechamento {
+  id: number;
+  competencia: string;
+  origem: "manual" | "automatico";
+  iniciado_por: string | null;
+  iniciado_em: string;
+  concluido_em: string | null;
+  total: number;
+  gerados: number;
+  pulados: number;
+  falhas: number;
+  detalhes: { cliente_id: number; nome: string; resultado: "gerado" | "pulado" | "falhou"; erro: string | null }[] | null;
+}
+
+export interface EdicaoFechamento {
+  id: number;
+  usuario_nome: string;
+  editado_em: string;
+  explicacao_antes: Explicacao;
+  explicacao_depois: Explicacao;
+  verificacao: Verificacao | null;
+}
+
 export interface Fechamento {
   id: number;
   competencia: string;
@@ -434,6 +472,17 @@ export const api = {
     req<Fechamento>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, { method: "DELETE" }),
 
   carteira: () => req<LinhaCarteira[]>("/api/carteira"),
+  filaFechamentos: (competencia?: string) =>
+    req<{ competencia: string; itens: ItemFila[] }>(`/api/fechamentos/fila${competencia ? `?competencia=${competencia}` : ""}`),
+  gerarLote: (competencia: string) => req<LoteFechamento>("/api/fechamentos/lote", json("POST", { competencia })),
+  lotes: () => req<LoteFechamento[]>("/api/fechamentos/lotes"),
+  lote: (id: number) => req<LoteFechamento>(`/api/fechamentos/lotes/${id}`),
+  configuracaoEscritorio: () => req<{ dia_fechamento_auto: number | null }>("/api/escritorio/configuracao"),
+  salvarConfiguracaoEscritorio: (dia: number | null) =>
+    req<{ dia_fechamento_auto: number | null }>("/api/escritorio/configuracao", json("PUT", { dia_fechamento_auto: dia })),
+  editarExplicacao: (id: number, competencia: string, e: Explicacao) =>
+    req<Fechamento>(`/api/clientes/${id}/fechamentos/${competencia}/explicacao`, json("PUT", e)),
+  edicoes: (id: number, competencia: string) => req<EdicaoFechamento[]>(`/api/clientes/${id}/fechamentos/${competencia}/edicoes`),
   planoContas: (id: number) => req<PlanoContas>(`/api/clientes/${id}/plano-contas`),
   reclassificar: (id: number, categoria: number, grupo: string | null) =>
     req<ContaGerencial>(`/api/clientes/${id}/plano-contas/${categoria}`, json("PUT", { grupo })),

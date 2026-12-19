@@ -69,6 +69,16 @@ pub async fn exportar(pool: &SqlitePool, cliente_id: i64) -> Result<Value, sqlx:
     .fetch_one(pool)
     .await?;
     tabelas.insert("perguntas".into(), serde_json::from_str(&perguntas).unwrap_or(Value::Array(vec![])));
+    // edições do texto dos fechamentos (quem mudou o quê)
+    let edicoes: String = sqlx::query_scalar(
+        "SELECT COALESCE(json_group_array(json_object('competencia', f.competencia, 'usuario_nome', e.usuario_nome,
+                'editado_em', e.editado_em, 'explicacao_antes', e.explicacao_antes, 'explicacao_depois', e.explicacao_depois)), '[]')
+         FROM fechamento_edicoes e JOIN fechamentos f ON f.id = e.fechamento_id WHERE f.cliente_id = ?",
+    )
+    .bind(cliente_id)
+    .fetch_one(pool)
+    .await?;
+    tabelas.insert("fechamento_edicoes".into(), serde_json::from_str(&edicoes).unwrap_or(Value::Array(vec![])));
     saida.insert("tabelas".into(), Value::Object(tabelas));
     Ok(Value::Object(saida))
 }

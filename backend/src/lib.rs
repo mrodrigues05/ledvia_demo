@@ -37,6 +37,24 @@ pub fn iniciar_agendador(estado: AppEstado) {
                 Ok(_) => {}
                 Err(e) => tracing::error!("agendador: {e}"),
             }
+            // fechamento automático: no dia configurado, rascunhos do mês anterior
+            match ia::fila::lotes_automaticos_devidos(&estado.pool, chrono::Local::now().date_naive()).await {
+                Ok(devidos) => {
+                    for (escritorio, competencia) in devidos {
+                        match ia::fila::criar_lote(&estado.pool, escritorio, &competencia, "automatico", None).await {
+                            Ok(Some(lote)) => {
+                                tracing::info!(escritorio, competencia, "gerando fechamentos automáticos");
+                                if let Err(e) = ia::fila::executar_lote(estado.clone(), escritorio, lote, competencia).await {
+                                    tracing::error!("lote automático {lote}: {e}");
+                                }
+                            }
+                            Ok(None) => {}
+                            Err(e) => tracing::error!("lote automático: {}", e.mensagem),
+                        }
+                    }
+                }
+                Err(e) => tracing::error!("fechamento automático: {e}"),
+            }
         }
     });
 }

@@ -49,6 +49,24 @@ pub async fn enfileirar(
     .await
 }
 
+/// Alerta de operação para os sócios ativos do escritório (fonte com erro,
+/// lote de fechamentos com falha...). Não repete um alerta igual ainda pendente.
+/// Devolve quantos e-mails entraram na fila.
+pub async fn alertar_socios(pool: &SqlitePool, escritorio_id: i64, assunto: &str, corpo: &str) -> Result<usize, sqlx::Error> {
+    let r = sqlx::query(
+        "INSERT INTO emails_sistema (escritorio_id, usuario_id, tipo, destino, assunto, corpo)
+         SELECT ?1, u.id, 'alerta_operacao', u.email, ?2, ?3 FROM usuarios u
+         WHERE u.escritorio_id = ?1 AND u.papel = 'socio' AND u.ativo = 1
+           AND NOT EXISTS (SELECT 1 FROM emails_sistema m WHERE m.usuario_id = u.id AND m.assunto = ?2 AND m.status = 'pendente')",
+    )
+    .bind(escritorio_id)
+    .bind(assunto)
+    .bind(corpo)
+    .execute(pool)
+    .await?;
+    Ok(r.rows_affected() as usize)
+}
+
 /// Até 5 tentativas por e-mail; depois fica como `falhou` para o sócio ver.
 const MAX_TENTATIVAS: i64 = 5;
 

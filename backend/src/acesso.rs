@@ -180,6 +180,7 @@ fn permitido(u: &Usuario, metodo: &Method, partes: &[&str]) -> Result<(), &'stat
     match partes {
         ["api", "usuarios", ..] | ["api", "auditoria", ..] | ["api", "operacao"] if !u.e_socio() => Err(so_socio),
         ["api", "clientes", _, "exportar"] if !u.e_socio() => Err(so_socio),
+        ["api", "escritorio", "configuracao"] if *metodo != Method::GET && !u.e_socio() => Err(so_socio),
         ["api", "clientes", _] if *metodo == Method::DELETE && !u.e_socio() => Err(so_socio),
         _ if !u.e_cliente() => Ok(()),
         // a partir daqui: papel cliente

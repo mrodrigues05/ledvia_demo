@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api, textoErro, type Cliente, type Fechamento as TFechamento } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
@@ -172,6 +173,10 @@ function Revisao({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Cliente
 
 function Relatorio({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Cliente; aoAtualizar: (f: TFechamento) => void }) {
   const [copiado, setCopiado] = useState<"" | "ok" | "erro">("");
+  const [editando, setEditando] = useState(false);
+  const [versaoHist, setVersaoHist] = useState(0);
+  const ehCliente = useAcesso().usuario.papel === "cliente";
+  useEffect(() => setEditando(false), [f.id]);
   const m = f.metricas;
   const e = f.explicacao;
   const ia = rotuloModelo(f.gerado_por) === "IA";
@@ -212,18 +217,31 @@ function Relatorio({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Clien
           <button type="button" className="btn btn-sec btn-sm" onClick={() => window.print()}>
             <Icone nome="imprimir" tamanho={15} /> Imprimir
           </button>
+          {!ehCliente && f.status === "rascunho" && !editando && (
+            <button type="button" className="btn btn-sec btn-sm" onClick={() => setEditando(true)}>
+              <Icone nome="plano" tamanho={15} /> Editar texto
+            </button>
+          )}
         </div>
       </header>
       <Revisao f={f} cliente={cliente} aoAtualizar={aoAtualizar} />
+      {editando && (
+        <EditorExplicacao
+          f={f}
+          cliente={cliente}
+          aoCancelar={() => setEditando(false)}
+          aoSalvar={(n) => { aoAtualizar(n); setEditando(false); setVersaoHist((v) => v + 1); }}
+        />
+      )}
 
-      {e.resumo_executivo && (
+      {!editando && e.resumo_executivo && (
         <section className="rel-secao rel-resumo">
           <h3>Resumo executivo</h3>
           {e.resumo_executivo.split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}
         </section>
       )}
 
-      {e.alertas.length > 0 && (
+      {!editando && e.alertas.length > 0 && (
         <section className="rel-secao">
           <h3>Alertas</h3>
           <ul className="alertas">
@@ -373,7 +391,7 @@ function Relatorio({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Clien
         </section>
       </div>
 
-      {e.destaques.length > 0 && (
+      {!editando && e.destaques.length > 0 && (
         <section className="rel-secao">
           <h3>Destaques</h3>
           <ul className="destaques">
@@ -387,7 +405,7 @@ function Relatorio({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Clien
         </section>
       )}
 
-      <div className="rel-grade">
+      {!editando && <div className="rel-grade">
         {e.perguntas_para_o_cliente.length > 0 && (
           <section className="rel-secao">
             <h3>Perguntas para o cliente</h3>
@@ -404,7 +422,7 @@ function Relatorio({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Clien
             </ul>
           </section>
         )}
-      </div>
+      </div>}
 
       <section className="rel-secao rel-qualidade">
         <h3>Qualidade dos dados</h3>
@@ -413,7 +431,109 @@ function Relatorio({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Clien
           {inteiro(m.qualidade.duplicidades_suspeitas)} duplicidades suspeitas
         </p>
       </section>
+      {!ehCliente && <HistoricoEdicoes key={`${f.id}-${versaoHist}`} cliente={cliente.id} competencia={f.competencia} />}
     </article>
+  );
+}
+
+type Exp = TFechamento["explicacao"];
+
+/** Edita o texto do rascunho. Os números continuam os do motor; os citados no texto são conferidos de novo ao salvar. */
+function EditorExplicacao({ f, cliente, aoCancelar, aoSalvar }: { f: TFechamento; cliente: Cliente; aoCancelar: () => void; aoSalvar: (f: TFechamento) => void }) {
+  const [e, setE] = useState<Exp>(() => structuredClone(f.explicacao));
+  const [erro, setErro] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
+
+  async function salvar() {
+    setSalvando(true);
+    setErro(null);
+    try {
+      aoSalvar(await api.editarExplicacao(cliente.id, f.competencia, e));
+    } catch (err) {
+      setErro(textoErro(err));
+      setSalvando(false);
+    }
+  }
+  const lista = (k: "perguntas_para_o_cliente" | "pendencias", rotulo: string) => (
+    <fieldset className="editor-explicacao">
+      <legend><strong>{rotulo}</strong></legend>
+      {e[k].map((t, i) => (
+        <div key={i} className="editor-item"><div className="linha">
+          <input value={t} onChange={(ev) => setE({ ...e, [k]: e[k].map((x, j) => (j === i ? ev.target.value : x)) })} />
+          <button type="button" className="btn btn-sec btn-sm" onClick={() => setE({ ...e, [k]: e[k].filter((_, j) => j !== i) })}>Remover</button>
+        </div></div>
+      ))}
+      <button type="button" className="btn btn-sec btn-sm" onClick={() => setE({ ...e, [k]: [...e[k], ""] })}>Adicionar</button>
+    </fieldset>
+  );
+
+  return (
+    <section className="rel-secao editor-explicacao nao-imprimir">
+      <h3>Editar texto do fechamento</h3>
+      <p className="suave">Ajuste a redação antes de revisar. Os números da DRE, do caixa e dos vencidos não mudam; os valores citados no texto passam pela mesma conferência contra o motor. Cada edição fica no histórico.</p>
+      <label className="campo"><span>Resumo executivo</span>
+        <textarea rows={6} value={e.resumo_executivo} onChange={(ev) => setE({ ...e, resumo_executivo: ev.target.value })} />
+      </label>
+      <fieldset className="editor-explicacao">
+        <legend><strong>Alertas</strong></legend>
+        {e.alertas.map((a, i) => (
+          <div key={i} className="editor-item">
+            <div className="linha">
+              <input value={a.titulo} placeholder="Título" onChange={(ev) => setE({ ...e, alertas: e.alertas.map((x, j) => (j === i ? { ...x, titulo: ev.target.value } : x)) })} />
+              <select value={a.severidade} onChange={(ev) => setE({ ...e, alertas: e.alertas.map((x, j) => (j === i ? { ...x, severidade: ev.target.value as typeof a.severidade } : x)) })}>
+                <option value="alta">Alta</option><option value="media">Média</option><option value="baixa">Baixa</option>
+              </select>
+              <button type="button" className="btn btn-sec btn-sm" onClick={() => setE({ ...e, alertas: e.alertas.filter((_, j) => j !== i) })}>Remover</button>
+            </div>
+            <textarea rows={2} value={a.detalhe} placeholder="Detalhe" onChange={(ev) => setE({ ...e, alertas: e.alertas.map((x, j) => (j === i ? { ...x, detalhe: ev.target.value } : x)) })} />
+            <input value={a.acao_sugerida} placeholder="Ação sugerida" onChange={(ev) => setE({ ...e, alertas: e.alertas.map((x, j) => (j === i ? { ...x, acao_sugerida: ev.target.value } : x)) })} />
+          </div>
+        ))}
+      </fieldset>
+      <fieldset className="editor-explicacao">
+        <legend><strong>Destaques</strong></legend>
+        {e.destaques.map((d, i) => (
+          <div key={i} className="editor-item">
+            <div className="linha">
+              <input value={d.titulo} onChange={(ev) => setE({ ...e, destaques: e.destaques.map((x, j) => (j === i ? { ...x, titulo: ev.target.value } : x)) })} />
+              <button type="button" className="btn btn-sec btn-sm" onClick={() => setE({ ...e, destaques: e.destaques.filter((_, j) => j !== i) })}>Remover</button>
+            </div>
+            <textarea rows={2} value={d.explicacao} onChange={(ev) => setE({ ...e, destaques: e.destaques.map((x, j) => (j === i ? { ...x, explicacao: ev.target.value } : x)) })} />
+          </div>
+        ))}
+      </fieldset>
+      {lista("perguntas_para_o_cliente", "Perguntas para o cliente")}
+      {lista("pendencias", "Pendências")}
+      {erro && <CaixaErro mensagem={erro} />}
+      <div className="acoes-linha">
+        <button type="button" className="btn btn-sec" onClick={aoCancelar} disabled={salvando}>Cancelar</button>
+        <button type="button" className="btn btn-pri" onClick={salvar} disabled={salvando}>{salvando ? <Spinner rotulo="Salvando…" /> : "Salvar texto"}</button>
+      </div>
+    </section>
+  );
+}
+
+function HistoricoEdicoes({ cliente, competencia: comp }: { cliente: number; competencia: string }) {
+  const h = useAssincrono(() => api.edicoes(cliente, comp), [cliente, comp]);
+  if (!h.dados || h.dados.length === 0) return null;
+  return (
+    <section className="rel-secao nao-imprimir">
+      <h3>Histórico de edições do texto</h3>
+      <ol className="historico-edicoes">
+        {h.dados.map((ed) => (
+          <li key={ed.id}>
+            <strong>{ed.usuario_nome}</strong> em {dataHora(ed.editado_em)}
+            {ed.verificacao && ed.verificacao.nao_verificados.length > 0 && <> · <Badge tom="critico">{ed.verificacao.nao_verificados.length} número(s) sem origem</Badge></>}
+            {ed.explicacao_antes.resumo_executivo !== ed.explicacao_depois.resumo_executivo && (
+              <details><summary className="suave">Resumo executivo alterado</summary>
+                <p><del>{ed.explicacao_antes.resumo_executivo}</del></p>
+                <p><ins>{ed.explicacao_depois.resumo_executivo}</ins></p>
+              </details>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -421,7 +541,9 @@ export function Fechamento() {
   const { cliente, selecao } = useEstado();
   const id = cliente?.id ?? null;
   const lista = useAssincrono(id !== null ? () => api.fechamentos(id) : null, [id]);
-  const [comp, setComp] = useState(competenciaAnterior());
+  const [params] = useSearchParams();
+  const pedida = params.get("competencia");
+  const [comp, setComp] = useState(pedida ?? competenciaAnterior());
   const [selId, setSelId] = useState<number | null>(null);
   const [gerando, setGerando] = useState(false);
   const ehCliente = useAcesso().usuario.papel === "cliente";
@@ -436,7 +558,7 @@ export function Fechamento() {
   if (!cliente) return null;
 
   const fechamentos = lista.dados ?? [];
-  const atual = fechamentos.find((f) => f.id === selId) ?? fechamentos[0] ?? null;
+  const atual = fechamentos.find((f) => f.id === selId) ?? (pedida ? fechamentos.find((f) => f.competencia === pedida) : undefined) ?? fechamentos[0] ?? null;
 
   async function gerar() {
     if (id === null) return;

@@ -144,6 +144,13 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/operacao", get(operacao))
         .route("/api/clientes/{id}/plano-contas/{categoria}", put(reclassificar))
         .route("/api/clientes/{id}/fechamentos/{competencia}/revisao", post(revisar_fechamento).delete(reabrir_fechamento))
+        .route("/api/fechamentos/fila", get(fila_fechamentos))
+        .route("/api/fechamentos/lote", post(gerar_lote))
+        .route("/api/fechamentos/lotes", get(listar_lotes))
+        .route("/api/fechamentos/lotes/{lote}", get(obter_lote))
+        .route("/api/escritorio/configuracao", get(obter_configuracao).put(salvar_configuracao))
+        .route("/api/clientes/{id}/fechamentos/{competencia}/explicacao", put(editar_explicacao))
+        .route("/api/clientes/{id}/fechamentos/{competencia}/edicoes", get(listar_edicoes))
         .route("/api/chat", post(chat))
         .route("/api/configuracao-inicial", post(acesso::configuracao_inicial))
         .route("/api/login", post(acesso::login))
@@ -453,6 +460,69 @@ async fn revisar_fechamento(
     let fechamento = ia::fechamento::definir_revisao(&e.pool, id, &competencia, Some((&u.nome, nota.as_deref()))).await?;
     let avisos_enfileirados = dados::avisos::fechamento_revisado(&e.pool, id, &competencia, &u.escritorio).await?;
     Ok(Json(FechamentoRevisado { fechamento, avisos_enfileirados }))
+}
+
+#[derive(Deserialize)]
+struct FiltroFila {
+    competencia: Option<String>,
+}
+
+/// Fila de revisão do mês: situação do fechamento de cada cliente visível.
+async fn fila_fechamentos(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Query(f): Query<FiltroFila>) -> Resultado<Value> {
+    let competencia = f.competencia.unwrap_or_else(|| ia::fila::competencia_a_fechar(Local::now().date_naive()));
+    let visiveis = acesso::clientes_visiveis(&e.pool, &u).await?;
+    let itens = ia::fila::fila(&e.pool, &visiveis, &competencia).await?;
+    Ok(Json(json!({"competencia": competencia, "itens": itens})))
+}
+
+/// Gera os rascunhos de todos os clientes do escritório (em segundo plano).
+async fn gerar_lote(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Json(p): Json<PedidoFechamento>) -> Result<(StatusCode, Json<ia::fila::Lote>), ErroApi> {
+    let competencia = p.competencia.trim().to_string();
+    let Some(lote) = ia::fila::criar_lote(&e.pool, u.escritorio_id, &competencia, "manual", Some(&u.nome)).await? else {
+        return Err(ErroApi { status: StatusCode::CONFLICT, mensagem: format!("já há uma geração em andamento para {competencia}") });
+    };
+    let estado = e.clone();
+    let escritorio = u.escritorio_id;
+    let comp = competencia.clone();
+    tokio::spawn(async move {
+        if let Err(err) = ia::fila::executar_lote(estado, escritorio, lote, comp).await {
+            tracing::error!("lote de fechamentos {lote}: {err}");
+        }
+    });
+    let l = ia::fila::obter_lote(&e.pool, u.escritorio_id, lote).await?.ok_or_else(|| ErroApi::interno("lote sumiu"))?;
+    Ok((StatusCode::ACCEPTED, Json(l)))
+}
+
+async fn listar_lotes(State(e): State<AppEstado>, Extension(u): Extension<Usuario>) -> Resultado<Vec<ia::fila::Lote>> {
+    Ok(Json(ia::fila::listar_lotes(&e.pool, u.escritorio_id).await?))
+}
+
+async fn obter_lote(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Path(lote): Path<i64>) -> Resultado<ia::fila::Lote> {
+    Ok(Json(ia::fila::obter_lote(&e.pool, u.escritorio_id, lote).await?.ok_or_else(|| ErroApi::nao_encontrado("lote não encontrado"))?))
+}
+
+async fn obter_configuracao(State(e): State<AppEstado>, Extension(u): Extension<Usuario>) -> Resultado<ia::fila::Configuracao> {
+    Ok(Json(ia::fila::configuracao(&e.pool, u.escritorio_id).await?))
+}
+
+async fn salvar_configuracao(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Json(c): Json<ia::fila::Configuracao>) -> Resultado<ia::fila::Configuracao> {
+    Ok(Json(ia::fila::salvar_configuracao(&e.pool, u.escritorio_id, &c).await?))
+}
+
+/// Edita o texto do rascunho (os números continuam os do motor).
+async fn editar_explicacao(
+    State(e): State<AppEstado>,
+    Extension(u): Extension<Usuario>,
+    Path((id, competencia)): Path<(i64, String)>,
+    Json(nova): Json<ia::fechamento::Explicacao>,
+) -> Resultado<ia::fechamento::Fechamento> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(ia::fila::editar(&e.pool, id, &competencia, (u.id, &u.nome), nova).await?))
+}
+
+async fn listar_edicoes(State(e): State<AppEstado>, Path((id, competencia)): Path<(i64, String)>) -> Resultado<Vec<ia::fila::Edicao>> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(ia::fila::edicoes(&e.pool, id, &competencia).await?))
 }
 
 async fn listar_avisos(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<Vec<dados::avisos::Aviso>> {

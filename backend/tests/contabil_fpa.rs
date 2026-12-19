@@ -178,3 +178,100 @@ async fn orcamento_por_planilha() {
     assert_eq!(s, StatusCode::BAD_REQUEST);
     assert!(v["erro"].as_str().unwrap().contains("linha 2"), "{v}");
 }
+
+/// Fila de fechamentos: gerar todos em lote, editar o texto com histórico
+/// (números do texto editado conferidos contra o motor) e revisar.
+#[tokio::test]
+async fn fila_lote_e_edicao_do_texto() {
+    let (app, _d, socio, cli, cliente) = preparar().await;
+    let (_, resumo) = req(&app, "GET", &format!("/api/clientes/{cli}/resumo"), &socio, None).await;
+    let comp = resumo["competencia"].as_str().unwrap().to_string();
+
+    let (s, lote) = req(&app, "POST", "/api/fechamentos/lote", &socio, Some(json!({"competencia": comp}))).await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{lote}");
+    let id = lote["id"].as_i64().unwrap();
+    let mut fim = Value::Null;
+    for _ in 0..200 {
+        let (_, l) = req(&app, "GET", &format!("/api/fechamentos/lotes/{id}"), &socio, None).await;
+        if !l["concluido_em"].is_null() {
+            fim = l;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(fim["total"].as_i64().unwrap() >= 2, "{fim}");
+    assert_eq!(fim["gerados"], fim["total"]);
+    assert_eq!(fim["falhas"], 0);
+
+    let (_, fila) = req(&app, "GET", &format!("/api/fechamentos/fila?competencia={comp}"), &socio, None).await;
+    let itens = fila["itens"].as_array().unwrap();
+    assert!(itens.iter().all(|i| i["status"] == "rascunho" && i["numeros_sem_origem"] == 0), "{fila}");
+
+    // editar: o texto muda, os números do motor não; número inventado fica marcado
+    let (_, lista) = req(&app, "GET", &format!("/api/clientes/{cli}/fechamentos"), &socio, None).await;
+    let mut exp = lista[0]["explicacao"].clone();
+    exp["resumo_executivo"] = json!("Mês estável. A margem ficou em linha com o trimestre e houve um gasto de R$ 987.654,32 que não existe.");
+    exp["perguntas_para_o_cliente"] = json!(["  ", "Houve alguma venda fora do ERP?"]);
+    let (s, f) = req(&app, "PUT", &format!("/api/clientes/{cli}/fechamentos/{comp}/explicacao"), &socio, Some(exp.clone())).await;
+    assert_eq!(s, StatusCode::OK, "{f}");
+    assert_eq!(f["explicacao"]["perguntas_para_o_cliente"], json!(["Houve alguma venda fora do ERP?"]), "itens vazios saem");
+    let nao = f["verificacao"]["nao_verificados"].as_array().unwrap();
+    assert!(nao.iter().any(|n| n.as_str().unwrap().contains("987")), "número sem origem marcado: {f}");
+    let (_, ed) = req(&app, "GET", &format!("/api/clientes/{cli}/fechamentos/{comp}/edicoes"), &socio, None).await;
+    assert_eq!(ed.as_array().unwrap().len(), 1);
+    assert_eq!(ed[0]["usuario_nome"], "Sofia");
+    assert_ne!(ed[0]["explicacao_antes"]["resumo_executivo"], ed[0]["explicacao_depois"]["resumo_executivo"]);
+    let (_, fila) = req(&app, "GET", &format!("/api/fechamentos/fila?competencia={comp}"), &socio, None).await;
+    let item = fila["itens"].as_array().unwrap().iter().find(|i| i["cliente_id"] == cli).unwrap().clone();
+    assert_eq!((item["edicoes"].as_i64(), item["numeros_sem_origem"].as_i64()), (Some(1), Some(1)));
+    let itens = fila["itens"].as_array().unwrap();
+    let pos = itens.iter().position(|i| i["cliente_id"] == cli).unwrap();
+    let problema = |i: &Value| i["numeros_sem_origem"].as_i64() > Some(0) || i["alertas_altos"].as_i64() > Some(0);
+    assert!(itens[..pos].iter().all(problema) && itens[pos + 1..].iter().skip_while(|i| problema(i)).all(|i| !problema(i)), "rascunho com problema sobe na fila");
+    let (s, _) = req(&app, "PUT", &format!("/api/clientes/{cli}/fechamentos/{comp}/explicacao"), &socio, Some(exp.clone())).await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, ed) = req(&app, "GET", &format!("/api/clientes/{cli}/fechamentos/{comp}/edicoes"), &socio, None).await;
+    assert_eq!(ed.as_array().unwrap().len(), 1, "salvar igual não cria edição");
+
+    // revisado: não edita, e o próximo lote pula
+    assert_eq!(req(&app, "POST", &format!("/api/clientes/{cli}/fechamentos/{comp}/revisao"), &socio, Some(json!({}))).await.0, StatusCode::OK);
+    assert_eq!(req(&app, "PUT", &format!("/api/clientes/{cli}/fechamentos/{comp}/explicacao"), &socio, Some(exp)).await.0, StatusCode::CONFLICT);
+    let (_, lote) = req(&app, "POST", "/api/fechamentos/lote", &socio, Some(json!({"competencia": comp}))).await;
+    let id = lote["id"].as_i64().unwrap();
+    let mut fim = Value::Null;
+    for _ in 0..200 {
+        let (_, l) = req(&app, "GET", &format!("/api/fechamentos/lotes/{id}"), &socio, None).await;
+        if !l["concluido_em"].is_null() {
+            fim = l;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(fim["pulados"], 1, "{fim}");
+
+    // cliente final não mexe na fila nem no texto; configuração é do sócio
+    assert_eq!(req(&app, "GET", "/api/fechamentos/fila", &cliente, None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(req(&app, "POST", "/api/fechamentos/lote", &cliente, Some(json!({"competencia": comp}))).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(req(&app, "GET", &format!("/api/clientes/{cli}/fechamentos/{comp}/edicoes"), &cliente, None).await.0, StatusCode::FORBIDDEN);
+    let (s, c) = req(&app, "PUT", "/api/escritorio/configuracao", &socio, Some(json!({"dia_fechamento_auto": 5}))).await;
+    assert_eq!((s, c["dia_fechamento_auto"].as_i64()), (StatusCode::OK, Some(5)));
+    assert_eq!(req(&app, "PUT", "/api/escritorio/configuracao", &socio, Some(json!({"dia_fechamento_auto": 31}))).await.0, StatusCode::BAD_REQUEST);
+}
+
+/// Disparo automático: no dia configurado, um lote do mês anterior por escritório.
+#[tokio::test]
+async fn fechamento_automatico_no_dia_configurado() {
+    let (est, _d) = estado().await;
+    let esc: i64 = sqlx::query_scalar("INSERT INTO escritorios (nome) VALUES ('E') RETURNING id").fetch_one(&est.pool).await.unwrap();
+    let d = |s| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap();
+    assert!(backend::ia::fila::lotes_automaticos_devidos(&est.pool, d("2026-12-10")).await.unwrap().is_empty(), "sem configuração");
+    backend::ia::fila::salvar_configuracao(&est.pool, esc, &backend::ia::fila::Configuracao { dia_fechamento_auto: Some(5) }).await.unwrap();
+    assert!(backend::ia::fila::lotes_automaticos_devidos(&est.pool, d("2026-12-04")).await.unwrap().is_empty(), "antes do dia");
+    let devidos = backend::ia::fila::lotes_automaticos_devidos(&est.pool, d("2026-12-05")).await.unwrap();
+    assert_eq!(devidos, vec![(esc, "2026-11".to_string())]);
+    let lote = backend::ia::fila::criar_lote(&est.pool, esc, "2026-11", "automatico", None).await.unwrap().unwrap();
+    backend::ia::fila::executar_lote(est.clone(), esc, lote, "2026-11".into()).await.unwrap();
+    assert!(backend::ia::fila::lotes_automaticos_devidos(&est.pool, d("2026-12-20")).await.unwrap().is_empty(), "uma vez por mês");
+    assert!(backend::ia::fila::criar_lote(&est.pool, esc, "2026-11", "automatico", None).await.unwrap().is_none());
+    assert_eq!(backend::ia::fila::lotes_automaticos_devidos(&est.pool, d("2027-01-05")).await.unwrap(), vec![(esc, "2026-12".to_string())]);
+}
