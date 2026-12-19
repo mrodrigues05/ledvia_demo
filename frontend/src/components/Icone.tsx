@@ -24,6 +24,7 @@ const PATHS: Record<string, string> = {
   xml: "M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14",
   nuvem: "M7 18a5 5 0 01-.6-10A6 6 0 0118 9a4.5 4.5 0 01-1 9z",
   relogio: "M12 22a10 10 0 100-20 10 10 0 000 20zM12 7v5l3 2",
+  fpa: "M3 17l6-6 4 4 8-8M15 7h6v6",
   pessoa: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0",
 };
 

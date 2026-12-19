@@ -209,7 +209,7 @@ async fn agente_usa_ferramenta_sql_com_escopo() {
     assert_eq!(req["fallbacks"], "default");
     assert_eq!(req["thinking"]["type"], "adaptive");
     assert_eq!(req["output_config"]["effort"], "medium");
-    assert_eq!(req["tools"].as_array().unwrap().len(), 4);
+    assert_eq!(req["tools"].as_array().unwrap().len(), 5); // inclui analisar_fpa
     // segunda chamada devolve o resultado da ferramenta
     let req2 = api.requests()[1].json();
     let ultimo = req2["messages"].as_array().unwrap().last().unwrap().clone();
@@ -246,4 +246,37 @@ async fn fechamento_com_ia_usa_saida_estruturada() {
     assert_eq!(req["output_config"]["effort"], "low");
     assert_eq!(req["output_config"]["format"]["type"], "json_schema");
     assert_eq!(req["fallbacks"], "default");
+}
+
+#[tokio::test]
+async fn fpa_leitura_e_orcamento() {
+    let (est, _d) = estado(None).await;
+    let app = rotas(est);
+    let (_, demo) = json_de(&app, "POST", "/api/demo", None).await;
+    let id = demo["clientes"][0]["id"].as_i64().unwrap();
+
+    let (s, l) = json_de(&app, "GET", &format!("/api/clientes/{id}/fpa?competencia=2026-11"), None).await;
+    assert_eq!(s, StatusCode::OK, "{l}");
+    assert_eq!(l["orcamento_origem"], "referencia_automatica");
+    assert_eq!(l["projecao"].as_array().unwrap().iter().filter(|p| p["projetado"] == true).count(), 3);
+    assert!(l["insights"].as_array().unwrap().len() >= 2);
+    assert!(l["calculado_em_ms"].as_f64().unwrap() >= 0.0);
+
+    // sem competência: último mês fechado
+    let (s, l) = json_de(&app, "GET", &format!("/api/clientes/{id}/fpa"), None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(l["competencia"].is_string());
+
+    let corpo = json!({"competencia": "2026-11", "linhas": [{"grupo": "receita_bruta", "valor": 90000.0}]});
+    let (s, l) = json_de(&app, "PUT", &format!("/api/clientes/{id}/orcamento"), Some(corpo)).await;
+    assert_eq!(s, StatusCode::OK, "{l}");
+    assert_eq!(l["orcamento_origem"], "manual");
+
+    let ruim = json!({"competencia": "2026-11", "linhas": [{"grupo": "inventado", "valor": 1.0}]});
+    let (s, _) = json_de(&app, "PUT", &format!("/api/clientes/{id}/orcamento"), Some(ruim)).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = json_de(&app, "GET", &format!("/api/clientes/{id}/fpa?competencia=2026-13"), None).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = json_de(&app, "GET", "/api/clientes/999/fpa", None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
 }

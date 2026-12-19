@@ -9,6 +9,7 @@
 pub mod classificar;
 pub mod cofre;
 pub mod demo;
+pub mod fpa;
 pub mod fontes;
 pub mod metricas;
 pub mod modelo;

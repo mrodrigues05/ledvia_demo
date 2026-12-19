@@ -3,7 +3,10 @@
 Analista contábil de IA para escritórios de contabilidade: junta os dados de cada cliente
 (**qualquer fonte**: ERPs, planilhas, extrato bancário, XML de NF-e), organiza numa base SQL
 em camadas, responde perguntas em português com um **agente** que consulta os dados (cada
-passo visível, com o SQL usado) e gera o **fechamento mensal explicado** de cada cliente.
+passo visível, com o SQL usado), gera o **fechamento mensal explicado** de cada cliente e a
+**leitura de FP&A** (orçado × realizado, projeção de 3 meses, indicadores e achados).
+
+Como funciona, em PDF: [`docs/Ledvia-como-funciona.pdf`](docs/Ledvia-como-funciona.pdf)
 
 Estratégia de produto: [`docs/ESTRATEGIA.md`](docs/ESTRATEGIA.md) · Contrato da API: [`docs/contrato-api.md`](docs/contrato-api.md) · Marca e design system: [`docs/MARCA.md`](docs/MARCA.md)
 
@@ -16,11 +19,12 @@ contabil-ia/
 │   ├── src/fontes/   plugins de fonte: planilha, ofx, nfe_xml, omie, conta_azul, bling
 │   ├── src/pipeline.rs  ingestão: extrai → grava bruto (versionado) → normaliza → upsert → concilia
 │   ├── src/metricas.rs  métricas determinísticas (DRE, caixa, vencidos, qualidade)
+│   ├── src/fpa.rs       FP&A: orçado × realizado, projeção, indicadores, achados
 │   └── exemplos/     arquivos de exemplo (CSV, OFX, NF-e)
 ├── backend/    API HTTP + agente de IA (crate Rust `backend`, axum)
 │   └── src/ia/       loop do agente, ferramentas, guarda de SQL (somente leitura + isolamento por cliente)
-├── frontend/   React + TypeScript (Vite): Painel, Assistente, Fechamento, Fontes de dados
-├── docs/       estratégia, contrato da API e manual de marca
+├── frontend/   React + TypeScript (Vite): Painel, Assistente, Fechamento, FP&A, Fontes de dados
+├── docs/       estratégia, contrato da API, manual de marca e o PDF "como funciona" (fonte em docs/documento/)
 └── design/     exploração visual e telas de referência
 ```
 
@@ -72,6 +76,17 @@ serve o front-end em http://localhost:8080.
 cargo test --workspace
 cd frontend && npm test && npm run build
 ```
+
+## Desempenho (medido: binário release, SQLite, requisições em sequência)
+
+| Volume por cliente | Painel | FP&A | Fechamento (regras) |
+|---|---|---|---|
+| Demo (~400 lançamentos) | 2,8 ms | 5,3 ms | 6,3 ms |
+| 100 mil lançamentos | 125 ms | 171 ms | 75 ms |
+| 1 milhão de lançamentos | 1,5 s | 2,0 s | 0,84 s |
+
+Mediana (p50). Scripts de carga e medição descritos no PDF. A resposta do chat depende do
+modelo de IA e não está nesta tabela.
 
 ## Limitações conhecidas da v0
 

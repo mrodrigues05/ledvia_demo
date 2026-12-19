@@ -9,6 +9,7 @@ const NAV = [
   { para: "/", rotulo: "Painel", icone: "painel" },
   { para: "/assistente", rotulo: "Assistente", icone: "assistente" },
   { para: "/fechamento", rotulo: "Fechamento", icone: "fechamento" },
+  { para: "/fpa", rotulo: "FP&A", icone: "fpa" },
   { para: "/fontes", rotulo: "Fontes de dados", icone: "fontes" },
 ];
 

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use tokio::sync::mpsc;
 
-use super::ferramentas::{self, CalcularFechamento, ConsultarSql, ListarFontes, VerificarQualidade};
+use super::ferramentas::{self, AnalisarFpa, CalcularFechamento, ConsultarSql, ListarFontes, VerificarQualidade};
 use super::{BETA_FALLBACK, Ia, limpar_antes_do_fallback, prompt::PROMPT_SISTEMA};
 
 const MAX_ITERACOES: usize = 8;
@@ -42,6 +42,12 @@ fn ferramentas_disponiveis() -> Vec<BetaTool> {
             "Calcula as métricas oficiais e determinísticas do fechamento mensal de um cliente: DRE por grupo com mês anterior e \
              variação, resultado e margem, caixa, vencidos a receber/pagar no fim do mês, maiores despesas, concentração de receita, \
              NF de saída x receita lançada e indicadores de qualidade. Percentuais em fração (0.12 = 12%).",
+        ),
+        BetaTool::strict_for_type::<AnalisarFpa>("analisar_fpa").description(
+            "Leitura de FP&A determinística de um cliente para um mês: orçado x realizado por grupo da DRE (orçamento carregado ou, \
+             sem ele, média dos 3 meses anteriores), desvios favoráveis/desfavoráveis, projeção de receita, despesa, resultado e caixa \
+             para os 3 meses seguintes (com faixa de incerteza), ponto de equilíbrio, margens, prazos médios, runway e insights. \
+             Percentuais em fração (0.12 = 12%).",
         ),
         BetaTool::strict_for_type::<VerificarQualidade>("verificar_qualidade").description(
             "Lista problemas de qualidade dos dados: lançamentos sem categoria, movimentos bancários não conciliados, duplicidades \

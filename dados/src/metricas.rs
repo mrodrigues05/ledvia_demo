@@ -8,14 +8,19 @@ use serde::Serialize;
 use sqlx::SqlitePool;
 
 use crate::classificar::{GRUPOS_DRE, rotulo_grupo};
-use crate::util::{arred2, competencia_anterior, fim_do_mes, iso, parse_competencia};
+use crate::util::{arred2, competencia_anterior, fim_do_mes, intervalo, intervalo_mes, iso, parse_competencia, somar_meses};
+
+/// [início, fim) das datas do mês; competência inválida vira um intervalo vazio.
+fn mes(c: &str) -> (String, String) {
+    intervalo_mes(c).unwrap_or_default()
+}
 
 /// Grupos que entram no resultado com sinal positivo (os demais, negativo).
 /// O resultado é calculado por tipo (receita − despesa), o que também cobre
 /// categorias não classificadas.
 /// Linhas da DRE no fechamento: os grupos do plano, com "não classificado"
 /// separado em receitas e despesas (para não somar sinais opostos).
-fn linhas_dre() -> Vec<(&'static str, &'static str)> {
+pub(crate) fn linhas_dre() -> Vec<(&'static str, &'static str)> {
     GRUPOS_DRE
         .iter()
         .filter(|(g, _)| *g != "nao_classificado")
@@ -70,9 +75,13 @@ pub struct Resumo {
 
 /// Último mês com lançamentos do cliente (competência).
 pub async fn ultima_competencia(pool: &SqlitePool, cliente_id: i64) -> Result<Option<String>, sqlx::Error> {
-    sqlx::query_scalar("SELECT MAX(substr(data_competencia, 1, 7)) FROM lancamentos WHERE cliente_id = ? AND status <> 'cancelado'")
+    // ORDER BY ... LIMIT 1 percorre o índice (cliente, data) de trás para frente
+    sqlx::query_scalar(
+        "SELECT substr(data_competencia, 1, 7) FROM lancamentos WHERE cliente_id = ? AND status <> 'cancelado'
+         ORDER BY data_competencia DESC LIMIT 1",
+    )
         .bind(cliente_id)
-        .fetch_one(pool)
+        .fetch_optional(pool)
         .await
 }
 
@@ -81,12 +90,13 @@ pub async fn ultima_competencia(pool: &SqlitePool, cliente_id: i64) -> Result<Op
 pub async fn competencia_padrao(pool: &SqlitePool, cliente_id: i64) -> Result<String, sqlx::Error> {
     let atual = crate::util::competencia_de(chrono::Local::now().date_naive());
     let fechada: Option<String> = sqlx::query_scalar(
-        "SELECT MAX(substr(data_competencia, 1, 7)) FROM lancamentos
-         WHERE cliente_id = ? AND status <> 'cancelado' AND substr(data_competencia, 1, 7) < ?",
+        "SELECT substr(data_competencia, 1, 7) FROM lancamentos
+         WHERE cliente_id = ? AND status <> 'cancelado' AND data_competencia < ?
+         ORDER BY data_competencia DESC LIMIT 1",
     )
     .bind(cliente_id)
-    .bind(&atual)
-    .fetch_one(pool)
+    .bind(format!("{atual}-01"))
+    .fetch_optional(pool)
     .await?;
     match fechada {
         Some(c) => Ok(c),
@@ -99,22 +109,30 @@ async fn receita_despesa(pool: &SqlitePool, cliente_id: i64, competencia: &str) 
     let (r, d): (f64, f64) = sqlx::query_as(
         "SELECT COALESCE(SUM(CASE WHEN tipo = 'receita' THEN valor END), 0.0),
                 COALESCE(SUM(CASE WHEN tipo = 'despesa' THEN valor END), 0.0)
-         FROM vw_lancamentos WHERE cliente_id = ? AND competencia = ? AND status <> 'cancelado' AND grupo_dre <> 'nao_operacional'",
+         FROM vw_lancamentos WHERE cliente_id = ? AND data_competencia >= ? AND data_competencia < ?
+           AND status <> 'cancelado' AND grupo_dre <> 'nao_operacional'",
     )
     .bind(cliente_id)
-    .bind(competencia)
+    .bind(mes(competencia).0)
+    .bind(mes(competencia).1)
     .fetch_one(pool)
     .await?;
     Ok((arred2(r), arred2(d)))
 }
 
 async fn caixa(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<(f64, f64), sqlx::Error> {
-    let r: Option<(f64, f64)> = sqlx::query_as("SELECT entradas, saidas FROM vw_fluxo_caixa_mensal WHERE cliente_id = ? AND mes = ?")
-        .bind(cliente_id)
-        .bind(competencia)
-        .fetch_optional(pool)
-        .await?;
-    Ok(r.unwrap_or((0.0, 0.0)))
+    // mesma regra de vw_fluxo_caixa_mensal, por intervalo de data_pagamento (indexado)
+    let (e, s): (f64, f64) = sqlx::query_as(
+        "SELECT COALESCE(SUM(CASE WHEN tipo = 'receita' THEN COALESCE(valor_pago, valor) END), 0.0),
+                COALESCE(SUM(CASE WHEN tipo = 'despesa' THEN COALESCE(valor_pago, valor) END), 0.0)
+         FROM lancamentos WHERE cliente_id = ? AND data_pagamento >= ? AND data_pagamento < ? AND status = 'quitado'",
+    )
+    .bind(cliente_id)
+    .bind(mes(competencia).0)
+    .bind(mes(competencia).1)
+    .fetch_one(pool)
+    .await?;
+    Ok((arred2(e), arred2(s)))
 }
 
 /// Vencidos no fim do mês (ou hoje, se o mês está em curso): títulos com
@@ -124,14 +142,18 @@ async fn vencidos(pool: &SqlitePool, cliente_id: i64, competencia: &str, tipo: &
     // referência: fim do mês, ou hoje se o mês ainda não terminou
     let hoje = chrono::Local::now().date_naive();
     let fim = fim_do_mes(competencia).map(|f| iso(f.min(hoje))).unwrap_or_default();
+    // "em aberto na data" = ainda não pago OU pago depois dela; as duas partes
+    // usam o índice (cliente, data_pagamento) sem ler o histórico inteiro.
     let (v, q): (f64, i64) = sqlx::query_as(
-        "SELECT COALESCE(SUM(valor), 0.0), COUNT(*) FROM lancamentos
-         WHERE cliente_id = ? AND tipo = ? AND status <> 'cancelado' AND data_vencimento IS NOT NULL
-           AND data_vencimento < ? AND (data_pagamento IS NULL OR data_pagamento > ?)",
+        "SELECT COALESCE(SUM(valor), 0.0), COUNT(*) FROM (
+            SELECT valor FROM lancamentos WHERE cliente_id = ?1 AND data_pagamento IS NULL
+              AND tipo = ?2 AND status <> 'cancelado' AND data_vencimento IS NOT NULL AND data_vencimento < ?3
+            UNION ALL
+            SELECT valor FROM lancamentos WHERE cliente_id = ?1 AND data_pagamento > ?3
+              AND tipo = ?2 AND status <> 'cancelado' AND data_vencimento IS NOT NULL AND data_vencimento < ?3)",
     )
     .bind(cliente_id)
     .bind(tipo)
-    .bind(&fim)
     .bind(&fim)
     .fetch_one(pool)
     .await?;
@@ -140,21 +162,23 @@ async fn vencidos(pool: &SqlitePool, cliente_id: i64, competencia: &str, tipo: &
 
 async fn sem_categoria(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar(
-        "SELECT COUNT(*) FROM lancamentos WHERE cliente_id = ? AND substr(data_competencia, 1, 7) = ?
+        "SELECT COUNT(*) FROM lancamentos WHERE cliente_id = ? AND data_competencia >= ? AND data_competencia < ?
          AND status <> 'cancelado' AND categoria_id IS NULL",
     )
     .bind(cliente_id)
-    .bind(competencia)
+    .bind(mes(competencia).0)
+    .bind(mes(competencia).1)
     .fetch_one(pool)
     .await
 }
 
 async fn nao_conciliados(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar(
-        "SELECT COUNT(*) FROM movimentos_bancarios WHERE cliente_id = ? AND substr(data, 1, 7) = ? AND lancamento_id IS NULL",
+        "SELECT COUNT(*) FROM movimentos_bancarios WHERE cliente_id = ? AND data >= ? AND data < ? AND lancamento_id IS NULL",
     )
     .bind(cliente_id)
-    .bind(competencia)
+    .bind(mes(competencia).0)
+    .bind(mes(competencia).1)
     .fetch_one(pool)
     .await
 }
@@ -165,12 +189,13 @@ async fn duplicidades(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> 
     sqlx::query_scalar(
         "SELECT COALESCE(SUM(n - 1), 0) FROM (
             SELECT COUNT(*) AS n FROM lancamentos
-            WHERE cliente_id = ? AND substr(data_competencia, 1, 7) = ? AND status <> 'cancelado'
+            WHERE cliente_id = ? AND data_competencia >= ? AND data_competencia < ? AND status <> 'cancelado'
             GROUP BY tipo, valor, data_competencia, COALESCE(contraparte_id, -1), COALESCE(descricao, '')
             HAVING COUNT(*) > 1)",
     )
     .bind(cliente_id)
-    .bind(competencia)
+    .bind(mes(competencia).0)
+    .bind(mes(competencia).1)
     .fetch_one(pool)
     .await
 }
@@ -187,11 +212,13 @@ pub async fn resumo(pool: &SqlitePool, cliente_id: i64, competencia: Option<Stri
         "SELECT competencia,
                 ROUND(COALESCE(SUM(CASE WHEN tipo = 'receita' THEN valor END), 0.0), 2),
                 ROUND(COALESCE(SUM(CASE WHEN tipo = 'despesa' THEN valor END), 0.0), 2)
-         FROM vw_lancamentos WHERE cliente_id = ? AND status <> 'cancelado' AND grupo_dre <> 'nao_operacional' AND competencia <= ?
+         FROM vw_lancamentos WHERE cliente_id = ? AND data_competencia >= ? AND data_competencia < ?
+           AND status <> 'cancelado' AND grupo_dre <> 'nao_operacional'
          GROUP BY competencia ORDER BY competencia DESC LIMIT 12",
     )
     .bind(cliente_id)
-    .bind(&competencia)
+    .bind(intervalo(&somar_meses(&competencia, -11).unwrap_or_default(), &competencia).unwrap_or_default().0)
+    .bind(mes(&competencia).1)
     .fetch_all(pool)
     .await?;
     Ok(Resumo {
@@ -286,14 +313,17 @@ pub struct MetricasFechamento {
     pub qualidade: Qualidade,
 }
 
-async fn dre_mes(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<Vec<(String, f64)>, sqlx::Error> {
+pub(crate) async fn dre_mes(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<Vec<(String, f64)>, sqlx::Error> {
     sqlx::query_as(
         "SELECT CASE WHEN grupo_dre = 'nao_classificado' THEN 'nao_classificado_' || tipo ELSE grupo_dre END AS g,
                 ROUND(SUM(valor), 2)
-         FROM vw_dre_mensal WHERE cliente_id = ? AND competencia = ? GROUP BY g",
+         FROM vw_lancamentos WHERE cliente_id = ? AND data_competencia >= ? AND data_competencia < ?
+           AND status <> 'cancelado' AND grupo_dre <> 'nao_operacional'
+         GROUP BY g",
     )
         .bind(cliente_id)
-        .bind(competencia)
+        .bind(mes(competencia).0)
+        .bind(mes(competencia).1)
         .fetch_all(pool)
         .await
 }
@@ -301,11 +331,13 @@ async fn dre_mes(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Resul
 async fn despesas_por_categoria(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<Vec<(String, f64)>, sqlx::Error> {
     sqlx::query_as(
         "SELECT COALESCE(categoria, 'Sem categoria'), ROUND(SUM(valor), 2) FROM vw_lancamentos
-         WHERE cliente_id = ? AND competencia = ? AND tipo = 'despesa' AND status <> 'cancelado' AND grupo_dre <> 'nao_operacional'
+         WHERE cliente_id = ? AND data_competencia >= ? AND data_competencia < ? AND tipo = 'despesa'
+           AND status <> 'cancelado' AND grupo_dre <> 'nao_operacional'
          GROUP BY 1 ORDER BY 2 DESC",
     )
     .bind(cliente_id)
-    .bind(competencia)
+    .bind(mes(competencia).0)
+    .bind(mes(competencia).1)
     .fetch_all(pool)
     .await
 }
@@ -350,11 +382,13 @@ pub async fn fechamento(pool: &SqlitePool, cliente_id: i64, competencia: &str) -
 
     let conc: Vec<(String, f64)> = sqlx::query_as(
         "SELECT COALESCE(contraparte, 'Sem cliente identificado'), ROUND(SUM(valor), 2) FROM vw_lancamentos
-         WHERE cliente_id = ? AND competencia = ? AND tipo = 'receita' AND status <> 'cancelado' AND grupo_dre <> 'nao_operacional'
+         WHERE cliente_id = ? AND data_competencia >= ? AND data_competencia < ? AND tipo = 'receita'
+           AND status <> 'cancelado' AND grupo_dre <> 'nao_operacional'
          GROUP BY 1 ORDER BY 2 DESC LIMIT 5",
     )
     .bind(cliente_id)
-    .bind(competencia)
+    .bind(mes(competencia).0)
+    .bind(mes(competencia).1)
     .fetch_all(pool)
     .await?;
     let concentracao_receita = conc
@@ -364,10 +398,11 @@ pub async fn fechamento(pool: &SqlitePool, cliente_id: i64, competencia: &str) -
 
     let notas: f64 = sqlx::query_scalar(
         "SELECT COALESCE(ROUND(SUM(valor_total), 2), 0.0) FROM notas_fiscais
-         WHERE cliente_id = ? AND tipo = 'saida' AND COALESCE(situacao, 'autorizada') <> 'cancelada' AND substr(data_emissao, 1, 7) = ?",
+         WHERE cliente_id = ? AND data_emissao >= ? AND data_emissao < ? AND tipo = 'saida' AND COALESCE(situacao, 'autorizada') <> 'cancelada'",
     )
     .bind(cliente_id)
-    .bind(competencia)
+    .bind(mes(competencia).0)
+    .bind(mes(competencia).1)
     .fetch_one(pool)
     .await?;
     let receita_bruta = arred2(valor_de(&atual, "receita_bruta"));

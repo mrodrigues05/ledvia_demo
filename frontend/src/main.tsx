@@ -6,6 +6,7 @@ import { Painel } from "./pages/Painel";
 import { Assistente } from "./pages/Assistente";
 import { Fechamento } from "./pages/Fechamento";
 import { Fontes } from "./pages/Fontes";
+import { Fpa } from "./pages/Fpa";
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource/ibm-plex-mono/400.css";
 import "./estilos.css";
@@ -19,6 +20,7 @@ createRoot(document.getElementById("root")!).render(
           <Route index element={<Painel />} />
           <Route path="assistente" element={<Assistente />} />
           <Route path="fechamento" element={<Fechamento />} />
+          <Route path="fpa" element={<Fpa />} />
           <Route path="fontes" element={<Fontes />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

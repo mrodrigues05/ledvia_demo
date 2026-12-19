@@ -22,6 +22,14 @@ pub struct CalcularFechamento {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct AnalisarFpa {
+    /// Mês de referência no formato AAAA-MM, por exemplo 2026-11. A projeção cobre os 3 meses seguintes.
+    pub competencia: String,
+    /// Id do cliente. Obrigatório só quando a conversa é do escritório todo; ignorado quando a conversa já é de um cliente.
+    pub cliente_id: Option<i64>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct VerificarQualidade {
     /// Id do cliente para conversas do escritório todo; null = todos os clientes. Ignorado quando a conversa já é de um cliente.
     pub cliente_id: Option<i64>,
@@ -121,6 +129,35 @@ pub async fn executar(
                     }
                 }
                 Err(err) => erro(nome, entrada, format!("falha ao calcular: {err}")),
+            }
+        }
+        "analisar_fpa" => {
+            let Ok(e) = serde_json::from_value::<AnalisarFpa>(entrada.clone()) else {
+                return erro(nome, entrada, "entrada inválida: informe {\"competencia\": \"AAAA-MM\"}".into());
+            };
+            if dados::util::parse_competencia(&e.competencia).is_none() {
+                return erro(nome, entrada, "competência inválida; use AAAA-MM".into());
+            }
+            let Some(cliente) = cliente_sessao.or(e.cliente_id) else {
+                return erro(nome, entrada, "informe cliente_id (conversa do escritório todo)".into());
+            };
+            match dados::fpa::leitura(pool, cliente, &e.competencia).await {
+                Ok(l) => {
+                    let resumo = format!(
+                        "FP&A {}: resultado {} ({} do orçado)",
+                        e.competencia,
+                        dados::util::formatar_reais(l.totais.resultado_realizado),
+                        dados::util::formatar_reais(l.totais.desvio_resultado)
+                    );
+                    Execucao {
+                        para_modelo: serde_json::to_string(&l).unwrap_or_default(),
+                        erro: false,
+                        passo: json!({"ferramenta": nome, "entrada": entrada, "resumo": resumo}),
+                        sql_executado: None,
+                        resumo,
+                    }
+                }
+                Err(err) => erro(nome, entrada, format!("falha ao analisar: {err}")),
             }
         }
         "verificar_qualidade" => {

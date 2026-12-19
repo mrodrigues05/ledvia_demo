@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Ledvia — como funciona</title>
+<style>
+@font-face { font-family: "Jakarta"; src: url("../../frontend/node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2"); font-weight: 200 800; }
+@font-face { font-family: "Jakarta"; src: url("../../frontend/node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-ext-wght-normal.woff2") format("woff2"); font-weight: 200 800; unicode-range: U+0100-024F, U+1E00-1EFF, U+20A0-20CF; }
+@font-face { font-family: "Plex Mono"; src: url("../../frontend/node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
+
+:root {
+  --marca: #3B2BF5; --marca-escura: #2A1CC9; --marca-clara: #ECEAFE;
+  --tinta: #16142B; --texto: #24223A; --texto-2: #5B5970; --texto-3: #8A8899;
+  --fundo: #F7F7F4; --superficie: #FFFFFF; --linha: #E6E5EE;
+  --critico: #C42B3A; --atencao: #A35F00; --bom: #12784A;
+}
+@page { size: A4; margin: 18mm 17mm 18mm 17mm; }
+@page capa { margin: 0; }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font-family: "Jakarta", system-ui, sans-serif; color: var(--texto); font-size: 9.6pt; line-height: 1.5; }
+code, .mono { font-family: "Plex Mono", ui-monospace, monospace; font-size: 0.88em; }
+code { background: #F0EFF6; padding: 0 4px; border-radius: 4px; }
+h1, h2, h3 { color: var(--tinta); letter-spacing: -0.02em; line-height: 1.2; }
+h2 { font-size: 20pt; font-weight: 800; margin: 0 0 4mm; }
+h3 { font-size: 11pt; font-weight: 750; margin: 4.5mm 0 1.5mm; }
+p { margin: 0 0 2.4mm; }
+ul, ol { margin: 0 0 3mm; padding-left: 5mm; }
+li { margin-bottom: 0.8mm; }
+a { color: var(--marca); text-decoration: none; }
+strong { color: var(--tinta); font-weight: 700; }
+.secao { break-before: page; }
+.rotulo { font-size: 8pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--marca); margin-bottom: 2mm; }
+.lead { font-size: 11.5pt; color: var(--texto); line-height: 1.5; }
+.nota { font-size: 8.5pt; color: var(--texto-2); }
+.fontes { font-size: 7.8pt; color: var(--texto-2); line-height: 1.45; }
+.fontes li { margin-bottom: 0.6mm; }
+
+/* capa */
+.capa { page: capa; height: 297mm; width: 210mm; background: var(--marca); color: #fff; position: relative; padding: 24mm 20mm; overflow: hidden; }
+.capa .marca { display: flex; align-items: center; gap: 10px; font-size: 22pt; font-weight: 800; letter-spacing: -0.03em; }
+.capa h1 { color: #fff; font-size: 44pt; font-weight: 800; letter-spacing: -0.04em; line-height: 1.02; margin: 70mm 0 6mm; }
+.capa .sub { font-size: 13pt; opacity: 0.88; max-width: 140mm; line-height: 1.45; }
+.capa .rodape { position: absolute; left: 20mm; right: 20mm; bottom: 20mm; display: flex; justify-content: space-between; font-size: 9pt; opacity: 0.85; border-top: 1px solid rgba(255,255,255,0.3); padding-top: 4mm; }
+.capa .grafismo { position: absolute; right: -30mm; top: 40mm; opacity: 0.12; }
+
+/* blocos */
+.cartao { background: var(--fundo); border-radius: 14px; padding: 4mm 5mm; margin: 2.5mm 0 3mm; break-inside: avoid; }
+.cartao.ia { background: var(--tinta); color: #E9E8F5; }
+.cartao.ia strong { color: #fff; }
+.cartao.ia .rotulo { color: #A9A2FF; }
+.grade-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+.grade-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4mm; }
+.veredito { border-left: 4px solid var(--marca); background: var(--marca-clara); border-radius: 0 12px 12px 0; padding: 4mm 5mm; margin: 4mm 0; break-inside: avoid; }
+.veredito strong { color: var(--marca-escura); }
+
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 3mm; font-size: 8.8pt; break-inside: avoid; }
+th { text-align: left; font-weight: 700; color: var(--texto-2); font-size: 7.8pt; text-transform: uppercase; letter-spacing: 0.05em; padding: 1.5mm 2.5mm; border-bottom: 1.5px solid var(--tinta); }
+td { padding: 1.5mm 2.5mm; border-bottom: 1px solid var(--linha); vertical-align: top; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.ganho { color: var(--marca-escura); font-weight: 750; }
+
+.amostra { display: flex; gap: 3mm; margin: 3mm 0 4mm; }
+.amostra div { flex: 1; border-radius: 12px; padding: 14mm 3mm 3mm; font-size: 8pt; font-weight: 600; }
+.amostra span { display: block; font-family: "Plex Mono", monospace; font-weight: 400; opacity: 0.85; }
+
+figure { margin: 3mm 0 4mm; break-inside: avoid; }
+figure img { width: 100%; border-radius: 10px; display: block; box-shadow: 0 0 0 1px var(--linha); }
+figure.corte img { height: 66mm; object-fit: cover; object-position: top; }
+figcaption { font-size: 8pt; color: var(--texto-2); margin-top: 1.5mm; }
+
+.passos { counter-reset: p; list-style: none; padding: 0; }
+.passos li { counter-increment: p; position: relative; padding-left: 9mm; margin-bottom: 1.6mm; }
+.passos li::before { content: counter(p); position: absolute; left: 0; top: 0; width: 6mm; height: 6mm; border-radius: 50%; background: var(--marca); color: #fff; font-size: 8pt; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.selo { display: inline-block; font-size: 7.5pt; font-weight: 700; padding: 0.4mm 2.2mm; border-radius: 99px; background: #E9E8EF; color: var(--texto); }
+.selo.feito { background: #DDF3E7; color: var(--bom); }
+.selo.prox { background: var(--marca-clara); color: var(--marca-escura); }
+.diario td:first-child { white-space: nowrap; font-family: "Plex Mono", monospace; font-size: 8pt; color: var(--texto-2); }
+svg text { font-family: "Jakarta", sans-serif; }
+</style>
+</head>
+<body>
+
+<!-- CAPA -->
+<section class="capa">
+  <div class="marca">
+    <svg width="40" height="40" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="#fff"/><path d="M11.5 8.5V22.5H24" stroke="#3B2BF5" stroke-width="4.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.5 27H24" stroke="#3B2BF5" stroke-width="1.8" stroke-linecap="round"/><circle cx="23" cy="10.5" r="2.7" fill="#3B2BF5"/></svg>
+    ledvia
+  </div>
+  <svg class="grafismo" width="420" height="420" viewBox="0 0 34 34"><path d="M11.5 8.5V22.5H24" stroke="#fff" stroke-width="4.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.5 27H24" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="23" cy="10.5" r="2.7" fill="#fff"/></svg>
+  <h1>Como a Ledvia<br>funciona</h1>
+  <p class="sub">O que estamos construindo, como os dados do cliente entram, quão rápido o motor responde, como o chat explica o “por quê” e o que é o FP&amp;A agêntico.</p>
+  <div class="rodape"><span>Versão 0 · documento vivo</span><span>19 de dezembro de 2026</span></div>
+</section>
+
+<!-- 1 -->
+<section>
+  <div class="rotulo">1 · Visão geral</div>
+  <h2>O que é a Ledvia</h2>
+  <p class="lead">A Ledvia é um analista contábil e financeiro de IA para escritórios de contabilidade. Ela junta os dados de cada cliente, de qualquer fonte, organiza tudo numa base única e entrega três coisas.</p>
+  <div class="grade-3">
+    <div class="cartao"><div class="rotulo">Fechamento explicado</div>O fechamento do mês com DRE, caixa, vencidos e qualidade dos dados, escrito em português com alertas e perguntas para o cliente.</div>
+    <div class="cartao"><div class="rotulo">Chat que explica</div>O cliente ou o contador pergunta “por que o lucro caiu?” e o agente consulta os dados, mostra cada passo e o SQL usado, e responde.</div>
+    <div class="cartao"><div class="rotulo">FP&amp;A agêntico</div>Orçado × realizado, projeção de 3 meses, indicadores e os achados mais importantes, em milissegundos, assim que os dados entram.</div>
+  </div>
+  <h3>O princípio que guia tudo</h3>
+  <div class="cartao ia">
+    <div class="rotulo">Números determinísticos, IA que explica</div>
+    Todo número que aparece na tela vem de SQL e Rust, calculado do mesmo jeito todas as vezes. A IA <strong>não calcula</strong>. Ela escolhe quais consultas fazer, lê os resultados e explica. Por isso a resposta é auditável: cada valor tem uma consulta por trás, e o contador pode refazer a conta.
+  </div>
+  <h3>Onde estamos</h3>
+  <table>
+    <tr><th>Parte</th><th>Situação</th></tr>
+    <tr><td>Camada de dados em 3 camadas, 6 tipos de fonte</td><td><span class="selo feito">pronto na v0</span></td></tr>
+    <tr><td>Back-end em Rust com agente de IA e guarda de SQL</td><td><span class="selo feito">pronto na v0</span></td></tr>
+    <tr><td>Interface: Painel, Assistente, Fechamento, FP&amp;A, Fontes</td><td><span class="selo feito">pronto na v0</span></td></tr>
+    <tr><td>Identidade de marca e design system “Assinatura”</td><td><span class="selo feito">pronto</span></td></tr>
+    <tr><td>FP&amp;A: orçado × realizado, projeção, indicadores</td><td><span class="selo feito">pronto, nesta etapa</span></td></tr>
+    <tr><td>Otimização do motor para volumes grandes</td><td><span class="selo feito">pronto, nesta etapa</span></td></tr>
+    <tr><td>Sincronização agendada, Postgres, multi-escritório</td><td><span class="selo prox">próximo</span></td></tr>
+  </table>
+</section>
+
+<!-- 2 -->
+<section class="secao">
+  <div class="rotulo">2 · Marca</div>
+  <h2>Identidade: “Assinatura”</h2>
+  <p>Nome: <strong>Ledvia</strong>, de <em>ledger</em> (livro-razão) + <em>via</em> (caminho). Direção fintech: uma cor-assinatura forte, superfícies calmas, tipografia geométrica e nenhum ornamento.</p>
+  <div class="amostra">
+    <div style="background:#3B2BF5;color:#fff">Ultramarino<span>#3B2BF5 · a assinatura</span></div>
+    <div style="background:#16142B;color:#fff">Tinta<span>#16142B · superfície da IA</span></div>
+    <div style="background:#F7F7F4;color:#16142B;box-shadow:inset 0 0 0 1px #E6E5EE">Base<span>#F7F7F4 · quase branco</span></div>
+    <div style="background:#ECEAFE;color:#2A1CC9">Ultramarino claro<span>#ECEAFE · apoio</span></div>
+  </div>
+  <p><strong>Tipografia:</strong> Plus Jakarta Sans (texto e números) e IBM Plex Mono (SQL e códigos). <strong>Forma:</strong> botões em pílula, cartões com cantos de 18 px e sem borda, alertas com fundo neutro e só o selo de severidade colorido. O tema escuro é desenhado à parte, não invertido. Todos os pares de cor passam no contraste WCAG AA. Manual completo em <code>docs/MARCA.md</code>.</p>
+
+  <h3>As cores estão em alta?</h3>
+  <p>Pesquisamos o que existe de evidência pública:</p>
+  <ul>
+    <li><strong>Azul domina o setor financeiro.</strong> Um levantamento da FXC Intelligence com 144 empresas de pagamentos encontrou azul na paleta de <strong>63%</strong> delas.<sup>1</sup></li>
+    <li><strong>Azul é a cor de confiança.</strong> Em pesquisa citada pela Adobe, <strong>54%</strong> dos consumidores apontam o azul como a cor em que mais confiam.<sup>2</sup></li>
+    <li><strong>Violeta é o acento das fintechs desafiantes.</strong> Marcas como Mercury e Monese usam roxo e violeta para se diferenciar dos bancos tradicionais.<sup>3</sup> (fontes de menor autoridade)</li>
+    <li><strong>A cor do ano Pantone 2026 é Cloud Dancer</strong>, um branco suave.<sup>4</sup> As bases claras e calmas seguem essa linha.</li>
+  </ul>
+  <div class="veredito"><strong>Veredito: sim.</strong> O ultramarino fica exatamente entre os dois movimentos: tem a confiança do azul, a cor mais usada no setor, e puxa para o violeta das fintechs desafiantes. A base quase branca acompanha a Pantone 2026. Uma ressalva honesta: não existe um relatório oficial de “cor das fintechs em 2026”, então isso é uma leitura de tendência, não uma medição. Como azul é comum, a diferenciação vem do tom (ultramarino, não azul-banco), do símbolo e da tipografia.</div>
+  <ol class="fontes">
+    <li>FXC Intelligence, “Why blue dominates payments industry branding”, jul/2026. fxcintel.com/research/reports/ct-blue-dominate-payments-industry-branding</li>
+    <li>Adobe Express, “Color psychology of branding”. adobe.com/express/learn/blog/color-psychology-of-branding</li>
+    <li>Progress, “How to choose the right colors for fintech”; Inkbot Design, “Brand colour trends”. progress.com/blogs/how-choose-right-colors-fintech · inkbotdesign.com/brand-colour-trends</li>
+    <li>Pantone, “Color of the Year 2026: Cloud Dancer”; NPR, 04/12/2025. pantone.com · npr.org/2025/12/04/nx-s1-5632651</li>
+  </ol>
+  <p class="nota">Pendente antes de lançar: busca de marca no INPI (classes 9, 35, 36 e 42) e registro de domínio.</p>
+</section>
+
+<!-- 3 -->
+<section class="secao">
+  <div class="rotulo">3 · Arquitetura</div>
+  <h2>Como as peças se encaixam</h2>
+  <p>Os dados percorrem cinco etapas. Cada uma tem uma responsabilidade só, e a IA fica no fim, quando os números já estão prontos.</p>
+  <figure>
+  <svg viewBox="0 0 700 330" width="100%">
+    <defs><marker id="s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8A8899"/></marker></defs>
+    <!-- fontes -->
+    <text x="0" y="14" font-size="10" font-weight="700" fill="#5B5970" letter-spacing="1">FONTES</text>
+    <g font-size="10.5" fill="#16142B" font-weight="600">
+      <rect x="0" y="26" width="118" height="30" rx="8" fill="#F7F7F4"/><text x="12" y="45">Omie · Conta Azul</text>
+      <rect x="0" y="64" width="118" height="30" rx="8" fill="#F7F7F4"/><text x="12" y="83">Bling (API)</text>
+      <rect x="0" y="102" width="118" height="30" rx="8" fill="#F7F7F4"/><text x="12" y="121">Planilha CSV/XLSX</text>
+      <rect x="0" y="140" width="118" height="30" rx="8" fill="#F7F7F4"/><text x="12" y="159">Extrato OFX</text>
+      <rect x="0" y="178" width="118" height="30" rx="8" fill="#F7F7F4"/><text x="12" y="197">XML de NF-e</text>
+    </g>
+    <path d="M122 117H150" stroke="#8A8899" stroke-width="1.5" marker-end="url(#s)"/>
+    <!-- camadas -->
+    <text x="156" y="14" font-size="10" font-weight="700" fill="#5B5970" letter-spacing="1">CAMADA DE DADOS</text>
+    <rect x="156" y="26" width="170" height="182" rx="12" fill="#ECEAFE"/>
+    <g font-size="10.5">
+      <rect x="168" y="38" width="146" height="46" rx="8" fill="#fff"/><text x="180" y="57" font-weight="700" fill="#16142B">1 · Bruto</text><text x="180" y="73" fill="#5B5970" font-size="9">payload original, por hash</text>
+      <rect x="168" y="94" width="146" height="46" rx="8" fill="#fff"/><text x="180" y="113" font-weight="700" fill="#16142B">2 · Padronizado</text><text x="180" y="129" fill="#5B5970" font-size="9">modelo contábil único</text>
+      <rect x="168" y="150" width="146" height="46" rx="8" fill="#fff"/><text x="180" y="169" font-weight="700" fill="#16142B">3 · Analítico</text><text x="180" y="185" fill="#5B5970" font-size="9">DRE, caixa, títulos (views)</text>
+    </g>
+    <path d="M330 117H358" stroke="#8A8899" stroke-width="1.5" marker-end="url(#s)"/>
+    <!-- motor -->
+    <text x="364" y="14" font-size="10" font-weight="700" fill="#5B5970" letter-spacing="1">MOTOR</text>
+    <rect x="364" y="26" width="138" height="182" rx="12" fill="#3B2BF5"/>
+    <text x="378" y="54" font-size="12" font-weight="800" fill="#fff">Determinístico</text>
+    <g font-size="9.5" fill="#E2DFFF"><text x="378" y="78">SQL + Rust</text><text x="378" y="96">DRE e caixa</text><text x="378" y="114">vencidos e qualidade</text><text x="378" y="132">orçado × realizado</text><text x="378" y="150">projeção</text><text x="378" y="168">indicadores</text><text x="378" y="186" fill="#fff" font-weight="700">mesmo dado,</text><text x="378" y="199" fill="#fff" font-weight="700">mesmo número</text></g>
+    <path d="M506 117H534" stroke="#8A8899" stroke-width="1.5" marker-end="url(#s)"/>
+    <!-- saidas -->
+    <text x="540" y="14" font-size="10" font-weight="700" fill="#5B5970" letter-spacing="1">IA E ENTREGAS</text>
+    <g font-size="10.5" font-weight="700" fill="#fff">
+      <rect x="540" y="26" width="160" height="54" rx="10" fill="#16142B"/><text x="554" y="49">Agente (chat)</text><text x="554" y="66" font-size="9" font-weight="400" fill="#C9C6E6">ferramentas + SQL guardado</text>
+      <rect x="540" y="90" width="160" height="54" rx="10" fill="#16142B"/><text x="554" y="113">Fechamento</text><text x="554" y="130" font-size="9" font-weight="400" fill="#C9C6E6">métricas + texto explicado</text>
+      <rect x="540" y="154" width="160" height="54" rx="10" fill="#16142B"/><text x="554" y="177">FP&amp;A</text><text x="554" y="194" font-size="9" font-weight="400" fill="#C9C6E6">leitura rápida + achados</text>
+    </g>
+    <!-- interface -->
+    <path d="M620 212V244" stroke="#8A8899" stroke-width="1.5" marker-end="url(#s)"/>
+    <rect x="0" y="250" width="700" height="44" rx="12" fill="#F7F7F4"/>
+    <text x="16" y="277" font-size="11" font-weight="700" fill="#16142B">Interface web</text>
+    <text x="120" y="277" font-size="10" fill="#5B5970">Painel · Assistente · Fechamento · FP&amp;A · Fontes de dados   (React, servido pelo mesmo binário Rust)</text>
+    <text x="0" y="318" font-size="9" fill="#8A8899">Cada consulta é filtrada pelo cliente: um cliente nunca enxerga dados de outro, inclusive quando a IA escreve o SQL.</text>
+  </svg>
+  <figcaption>Figura 1. Fluxo dos dados, da fonte até a tela.</figcaption>
+  </figure>
+  <table>
+    <tr><th>Peça</th><th>Tecnologia</th><th>Por quê</th></tr>
+    <tr><td>Camada de dados</td><td>Rust (crate <code>dados</code>), SQLite com migrações</td><td>Um modelo só para qualquer fonte. Trocar para Postgres é mudar o driver.</td></tr>
+    <tr><td>API e agente</td><td>Rust (axum), SDK da Anthropic, Claude Opus 5.5</td><td>Um binário pequeno, rápido e com tipos verificados de ponta a ponta.</td></tr>
+    <tr><td>Interface</td><td>React 19 + TypeScript</td><td>Respostas do agente chegam em fluxo (SSE): cada passo aparece na hora.</td></tr>
+  </table>
+</section>
+
+<!-- 4 -->
+<section class="secao">
+  <div class="rotulo">4 · Dados do cliente</div>
+  <h2>Como a Ledvia consome os dados</h2>
+  <p>Existem dois caminhos de entrada. Os dois terminam no mesmo pipeline: <strong>extrair → gravar o bruto → padronizar → gravar → conciliar</strong>.</p>
+  <div class="grade-2">
+    <div class="cartao"><div class="rotulo">Direto do ERP (API)</div>
+      <ul>
+        <li>Omie, Conta Azul e Bling, conectados com a credencial do cliente.</li>
+        <li>A credencial fica <strong>cifrada</strong> (ChaCha20-Poly1305) e nunca aparece na tela nem nos logs.</li>
+        <li>A sincronização busca um período (padrão: últimos 90 dias) direto da API do ERP.</li>
+      </ul>
+    </div>
+    <div class="cartao"><div class="rotulo">Arquivos</div>
+      <ul>
+        <li>Planilha CSV ou XLSX, com mapeamento de colunas.</li>
+        <li>Extrato bancário OFX.</li>
+        <li>XML de NF-e (entrada e saída).</li>
+        <li>Para atualizar, basta enviar o arquivo novo.</li>
+      </ul>
+    </div>
+  </div>
+  <h3>O que acontece em cada sincronização</h3>
+  <ol class="passos">
+    <li><strong>Extrair.</strong> O plugin da fonte traz os registros como vieram (JSON da API, linhas da planilha, transações do OFX).</li>
+    <li><strong>Gravar o bruto, versionado.</strong> Cada registro recebe um <em>hash</em> do conteúdo. Se nada mudou desde a última vez, ele é ignorado. Se mudou, entra uma nova versão. Assim dá para reprocessar tudo sem chamar o ERP de novo e auditar o que veio de onde.</li>
+    <li><strong>Padronizar.</strong> Cada fonte é traduzida para o mesmo modelo contábil: lançamentos, movimentos bancários, notas, categorias e contrapartes. Cada linha guarda o vínculo com o registro bruto de origem.</li>
+    <li><strong>Gravar sem duplicar.</strong> A gravação usa o identificador externo da fonte. Sincronizar duas vezes dá o mesmo resultado (idempotente).</li>
+    <li><strong>Conciliar.</strong> Os movimentos do extrato são casados com os lançamentos pagos (valor e data próximos). O que sobra vira alerta de qualidade.</li>
+  </ol>
+  <p><strong>Fonte nova</strong> = um plugin com duas funções (<code>extrair</code> e <code>normalizar</code>). O plugin não escreve SQL; o pipeline cuida do resto.</p>
+  <h3>Hoje e próximo passo</h3>
+  <table>
+    <tr><th>Como é hoje (v0)</th><th>Próximo passo</th></tr>
+    <tr><td>Sincronização sob demanda (botão “Sincronizar” ou chamada à API)</td><td>Sincronização agendada (por hora ou de madrugada) e <em>webhooks</em> onde o ERP oferece</td></tr>
+    <tr><td>Mapeamento de Omie, Conta Azul e Bling segue a documentação pública</td><td>Validar com contas reais de clientes piloto</td></tr>
+    <tr><td>Arquivos enviados pela interface</td><td>Caixa de e-mail e pasta compartilhada que recebem arquivos automaticamente</td></tr>
+  </table>
+  <p>Ingestão real medida: os 3 clientes de demonstração (1.180 lançamentos, mais extratos e notas) passam pelo pipeline completo em <strong>0,75 s</strong>.</p>
+</section>
+
+<!-- 5 -->
+<section class="secao">
+  <div class="rotulo">5 · Velocidade</div>
+  <h2>Quão rápido o motor responde</h2>
+  <p>Medimos o tempo de resposta da API com o binário de produção, em três volumes por cliente: os dados de demonstração, um cliente com <strong>100 mil</strong> lançamentos e outro com <strong>1 milhão</strong> (2 anos de dados). A medida é a mediana (p50) de várias requisições em sequência.</p>
+  <table>
+    <tr><th>Volume por cliente</th><th>Tela</th><th class="n">Antes</th><th class="n">Depois</th><th class="n">Ganho</th></tr>
+    <tr><td rowspan="3">Demo (~400)</td><td>Painel</td><td class="n">3,4 ms</td><td class="n">2,8 ms</td><td class="n ganho">1,2×</td></tr>
+    <tr><td>FP&amp;A</td><td class="n">8,3 ms</td><td class="n">5,3 ms</td><td class="n ganho">1,6×</td></tr>
+    <tr><td>Fechamento</td><td class="n">6,5 ms</td><td class="n">6,3 ms</td><td class="n ganho">1,0×</td></tr>
+    <tr><td rowspan="3">100 mil</td><td>Painel</td><td class="n">409 ms</td><td class="n">125 ms</td><td class="n ganho">3,3×</td></tr>
+    <tr><td>FP&amp;A</td><td class="n">1.101 ms</td><td class="n">171 ms</td><td class="n ganho">6,4×</td></tr>
+    <tr><td>Fechamento</td><td class="n">953 ms</td><td class="n">75 ms</td><td class="n ganho">12,7×</td></tr>
+    <tr><td rowspan="3">1 milhão</td><td>Painel</td><td class="n">5,4 s</td><td class="n">1,5 s</td><td class="n ganho">3,5×</td></tr>
+    <tr><td>FP&amp;A</td><td class="n">16,5 s</td><td class="n">2,0 s</td><td class="n ganho">8,2×</td></tr>
+    <tr><td>Fechamento</td><td class="n">13,5 s</td><td class="n">0,84 s</td><td class="n ganho">16,1×</td></tr>
+  </table>
+  <figure>
+  <svg viewBox="0 0 700 150" width="88%">
+    <text x="0" y="12" font-size="10" font-weight="700" fill="#16142B">Cliente com 1 milhão de lançamentos (segundos, mediana)</text>
+    <g font-size="9" fill="#5B5970"><rect x="430" y="2" width="10" height="10" rx="2" fill="#C9C7D6"/><text x="444" y="11">antes</text><rect x="490" y="2" width="10" height="10" rx="2" fill="#3B2BF5"/><text x="504" y="11">depois da otimização</text></g>
+    <g font-size="9.5" fill="#24223A">
+      <text x="0" y="40">Painel</text><text x="0" y="82">FP&amp;A</text><text x="0" y="124">Fechamento</text>
+    </g>
+    <!-- escala: 16.5 s = 520 px, x0 = 80 -->
+    <g>
+      <rect x="80" y="28" width="170" height="12" rx="3" fill="#C9C7D6"/><text x="256" y="38" font-size="9" fill="#5B5970">5,4</text>
+      <rect x="80" y="42" width="47" height="12" rx="3" fill="#3B2BF5"/><text x="133" y="52" font-size="9" fill="#16142B" font-weight="700">1,5</text>
+      <rect x="80" y="70" width="520" height="12" rx="3" fill="#C9C7D6"/><text x="606" y="80" font-size="9" fill="#5B5970">16,5</text>
+      <rect x="80" y="84" width="63" height="12" rx="3" fill="#3B2BF5"/><text x="149" y="94" font-size="9" fill="#16142B" font-weight="700">2,0</text>
+      <rect x="80" y="112" width="425" height="12" rx="3" fill="#C9C7D6"/><text x="511" y="122" font-size="9" fill="#5B5970">13,5</text>
+      <rect x="80" y="126" width="26" height="12" rx="3" fill="#3B2BF5"/><text x="112" y="136" font-size="9" fill="#16142B" font-weight="700">0,84</text>
+    </g>
+    <line x1="80" y1="22" x2="80" y2="142" stroke="#8A8899" stroke-width="1"/>
+  </svg>
+  <figcaption>Figura 2. Os valores do FP&amp;A e do painel foram conferidos: os números são idênticos antes e depois. Só a velocidade mudou.</figcaption>
+  </figure>
+  <h3>O que mudou no motor</h3>
+  <ul>
+    <li><strong>Filtro por intervalo de datas</strong> em vez de recortar o texto da data (<code>substr</code>). Assim o banco usa o índice em vez de ler a tabela inteira.</li>
+    <li><strong>Um índice “de cobertura”</strong> em lançamentos, com todas as colunas que as telas leem. A consulta é respondida só pelo índice.</li>
+    <li><strong>Títulos em aberto em duas partes</strong> (nunca pagos + pagos depois da data), cada uma usando o índice.</li>
+    <li><strong>Saldos de caixa calculados uma vez</strong> e acumulados mês a mês, em vez de uma consulta por mês.</li>
+  </ul>
+  <div class="cartao"><div class="rotulo">Para clientes acima de 1 milhão de lançamentos</div>O próximo passo é uma <strong>tabela de agregados mensais</strong> na camada analítica, atualizada a cada ingestão. As telas passam a ler 12 a 24 linhas por cliente em vez de milhões, e o tempo fica na casa dos milissegundos para qualquer volume. Junto com a migração para Postgres, esse é o caminho de escala. Pela nossa estimativa, a maioria das pequenas empresas atendidas por escritórios fica em até algumas dezenas de milhares de lançamentos por ano. Nesse volume, todas as telas já respondem em menos de 200 ms.</div>
+  <p class="nota">Scripts de carga e de medição: <code>scripts/bench/carga.py</code> e <code>scripts/bench/medir.py</code>.</p>
+</section>
+
+<!-- 6 -->
+<section class="secao">
+  <div class="rotulo">6 · Chat</div>
+  <h2>Como o chat responde o “por quê”</h2>
+  <p>O assistente é um <strong>agente</strong>: em vez de responder de memória, ele decide quais ferramentas usar, olha os resultados e só então escreve. Ele roda no Claude Opus 5.5.</p>
+  <table>
+    <tr><th>Ferramenta</th><th>O que faz</th></tr>
+    <tr><td><code>consultar_sql</code></td><td>Escreve e executa uma consulta SELECT na base do cliente, passando pela guarda de SQL.</td></tr>
+    <tr><td><code>calcular_fechamento</code></td><td>Traz as métricas oficiais do mês: DRE, caixa, vencidos, concentração de receita.</td></tr>
+    <tr><td><code>analisar_fpa</code></td><td>Traz a leitura de FP&amp;A: orçado × realizado, projeção, indicadores e achados.</td></tr>
+    <tr><td><code>verificar_qualidade</code></td><td>Aponta lançamentos sem categoria, duplicidades e movimentos não conciliados.</td></tr>
+    <tr><td><code>listar_fontes</code></td><td>Mostra de onde vieram os dados e quando foram atualizados.</td></tr>
+  </table>
+  <div class="cartao ia">
+    <div class="rotulo">Exemplo: “Por que o resultado caiu em novembro?”</div>
+    <ol style="margin:0">
+      <li>O agente chama <code style="background:#2A2745;color:#fff">analisar_fpa</code>: o resultado ficou R$&nbsp;35,8&nbsp;mil abaixo da média dos 3 meses anteriores, e o principal fator foram os custos (CMV), 12,7% acima do esperado.</li>
+      <li>Ele chama <code style="background:#2A2745;color:#fff">consultar_sql</code> para abrir o CMV por fornecedor e encontrar quem puxou o aumento.</li>
+      <li>Ele responde em português, cita os valores e sugere o que perguntar ao cliente. Cada passo e cada SQL ficam visíveis na tela.</li>
+    </ol>
+  </div>
+  <h3>A guarda de SQL: a IA nunca enxerga o que não deve</h3>
+  <ul>
+    <li>Só aceita <strong>um SELECT</strong>. Nada de INSERT, UPDATE, DELETE ou comandos do banco.</li>
+    <li>Só tabelas e funções de uma lista permitida.</li>
+    <li>Toda tabela recebe à força o filtro do cliente atual. Mesmo que o modelo erre, a consulta não alcança outro cliente.</li>
+    <li>Conexão somente leitura, no máximo 200 linhas e 8 segundos por consulta.</li>
+  </ul>
+  <h3>Quanto tempo o chat leva</h3>
+  <p>O chat soma duas partes. <strong>As consultas aos dados</strong> custam os milissegundos medidos na seção 5. <strong>O modelo de IA</strong> leva o resto: pela nossa estimativa, de 1 a 3 s até o primeiro texto e de 5 a 15 s para uma resposta completa que faz de 1 a 3 consultas. <em>Esses tempos do modelo são estimativa, não medição: este ambiente não tem chave de API.</em> Para o usuário não esperar no escuro, a resposta chega em fluxo: cada passo (“Consultou os dados”, “Analisou o FP&amp;A”) aparece assim que acontece.</p>
+  <p>Sem chave de IA configurada, a Ledvia continua funcionando: o fechamento e o FP&amp;A são gerados em “modo regras”, com textos montados a partir dos números.</p>
+</section>
+
+<!-- 7 -->
+<section class="secao">
+  <div class="rotulo">7 · FP&amp;A agêntico</div>
+  <h2>A leitura rápida de FP&amp;A</h2>
+  <p>Assim que os dados do cliente entram, conectados ou enviados, a tela de FP&amp;A mostra em poucos milissegundos o que importa no mês. Nenhuma configuração é necessária.</p>
+  <figure class="corte"><img src="../../design/telas/fpa-1-claro.png" alt="Tela de FP&amp;A da Ledvia"><figcaption>Figura 3. Tela de FP&amp;A com os dados de demonstração: leitura rápida, indicadores, orçado × realizado e projeção.</figcaption></figure>
+  <h3>O que ela entrega</h3>
+  <div class="grade-2">
+    <div>
+      <p><strong>Orçado × realizado por grupo da DRE.</strong> Sem orçamento cadastrado, a referência é a média dos 3 meses anteriores. Com orçamento (editável na própria tela), a comparação é com ele. Cada desvio é marcado como favorável ou desfavorável, conforme a linha seja receita ou despesa.</p>
+      <p><strong>Projeção de 3 meses</strong> de receita, despesa, resultado e caixa, com faixa de incerteza.</p>
+    </div>
+    <div>
+      <p><strong>Indicadores:</strong> margem bruta e líquida, ponto de equilíbrio e folga até ele, prazos médios de recebimento e pagamento, crescimento da receita, caixa e fôlego de caixa (meses até zerar).</p>
+      <p><strong>Achados</strong> em ordem de gravidade (crítico, atenção, bom), com o principal fator de cada desvio.</p>
+    </div>
+  </div>
+  <h3>Como a projeção é feita</h3>
+  <p>Média móvel ponderada dos 3 últimos meses (pesos 3, 2 e 1) somada à metade da tendência linear dos últimos 6 meses. A faixa de incerteza é o desvio-padrão dos erros da série de resultado e cresce a cada mês à frente. O caixa projetado é o saldo atual mais o resultado projetado. É simples de propósito: dá para explicar em uma frase ao cliente.</p>
+  <div class="veredito"><strong>Achado real nos dados de demonstração.</strong> Dois clientes aparecem com saldo bancário negativo (−R$&nbsp;87&nbsp;mil e −R$&nbsp;215&nbsp;mil). A Ledvia marca isso como crítico e diz o que verificar: ou a empresa usa limite (cheque especial, conta garantida), ou faltam extratos ou o saldo inicial de alguma conta. É o tipo de achado que o FP&amp;A agêntico existe para levantar antes de alguém confiar na projeção.</div>
+  <h3>Limitações desta versão</h3>
+  <ul>
+    <li>A projeção não modela sazonalidade. Isso exige pelo menos 24 meses de histórico e entra quando houver.</li>
+    <li>O orçamento é por grupo da DRE, digitado na tela. Importar orçamento por planilha e orçar por categoria são os próximos passos.</li>
+    <li>O agente explica a leitura no chat, mas ainda não dispara alertas sozinho. Isso chega com a sincronização agendada.</li>
+  </ul>
+</section>
+
+<!-- 8 -->
+<section class="secao">
+  <div class="rotulo">8 · Confiabilidade</div>
+  <h2>Por que dá para confiar, e como não “viciar”</h2>
+  <div class="grade-2">
+    <div class="cartao"><div class="rotulo">Números</div>Vêm sempre do motor determinístico. Mesma base, mesmo número. Há testes automáticos que conferem que o resultado bate com receita menos despesa e que a projeção se comporta em séries estáveis e com tendência.</div>
+    <div class="cartao"><div class="rotulo">Texto</div>A IA só redige a partir das métricas que recebeu. Sem chave de IA, um texto de regras ocupa o lugar dela. Cada afirmação aponta para um número que o contador pode conferir.</div>
+  </div>
+  <h3>Não repetir o mesmo texto todo mês</h3>
+  <p>Os achados já mudam com os dados: só aparece o que é relevante no mês, ordenado por gravidade. Para o texto escrito pela IA não ficar repetitivo, o plano é:</p>
+  <ul>
+    <li><strong>Memória do mês anterior:</strong> o fechamento recebe o que foi dito no mês passado, com a instrução de destacar só o que mudou.</li>
+    <li><strong>Avaliação automática:</strong> uma bateria de testes gera fechamentos de vários meses seguidos e mede se os textos se repetem e se cada número citado existe nas métricas.</li>
+    <li><strong>Ajuste com o retorno dos contadores:</strong> as correções feitas pelos escritórios piloto viram exemplos de “bom” e “ruim” para orientar o modelo.</li>
+  </ul>
+  <p class="nota">Esses três itens ainda não estão implementados. Estão no plano da próxima etapa.</p>
+</section>
+
+<!-- 9 -->
+<section class="secao">
+  <div class="rotulo">9 · Operação</div>
+  <h2>Como o projeto roda</h2>
+  <h3>Em desenvolvimento</h3>
+  <table>
+    <tr><th>Passo</th><th>Comando</th></tr>
+    <tr><td>Credencial da IA (opcional)</td><td><code>ant auth login</code> ou <code>ANTHROPIC_API_KEY</code></td></tr>
+    <tr><td>Back-end (porta 8080)</td><td><code>cargo run -p backend</code></td></tr>
+    <tr><td>Front-end (porta 5173)</td><td><code>cd frontend &amp;&amp; npm install &amp;&amp; npm run dev</code></td></tr>
+    <tr><td>Testes</td><td><code>cargo test --workspace</code> e <code>npm test</code></td></tr>
+  </table>
+  <p>Na tela inicial, “Carregar dados de demonstração” cria 3 empresas com 12 meses de dados passando pelo pipeline real.</p>
+  <h3>Em produção</h3>
+  <ul>
+    <li><strong>Um binário só.</strong> O back-end Rust serve a API e a interface já compilada. Cabe num container pequeno, em qualquer nuvem.</li>
+    <li><strong>Banco:</strong> SQLite na v0; Postgres na versão com vários escritórios. O código usa sqlx e migrações versionadas, então a troca é contida.</li>
+    <li><strong>Configuração por variáveis:</strong> <code>DATABASE_URL</code>, <code>PORT</code>, <code>MODELO_IA</code>, <code>ANTHROPIC_API_KEY</code> e <code>CHAVE_CREDENCIAIS</code> (obrigatória em produção, cifra as credenciais dos ERPs).</li>
+  </ul>
+  <h3>Qualidade verificada nesta etapa</h3>
+  <table>
+    <tr><th>Verificação</th><th>Resultado</th></tr>
+    <tr><td>Testes Rust (dados, back-end, HTTP)</td><td>48 passando</td></tr>
+    <tr><td>Testes do front-end</td><td>17 passando</td></tr>
+    <tr><td>Clippy (análise estática Rust) e TypeScript estrito</td><td>sem avisos</td></tr>
+    <tr><td>Navegação automatizada nas telas, temas claro e escuro</td><td>0 erros no console</td></tr>
+  </table>
+</section>
+
+<!-- 10 -->
+<section class="secao">
+  <div class="rotulo">10 · Diário</div>
+  <h2>O que foi feito, em ordem</h2>
+  <table class="diario">
+    <tr><th>Etapa</th><th>O que entrou</th></tr>
+    <tr><td>v0</td><td>Camada de dados em 3 camadas e 6 fontes (planilha, OFX, NF-e, Omie, Conta Azul, Bling). Back-end Rust com agente de IA, guarda de SQL e fechamento explicado. Front-end com Painel, Assistente, Fechamento e Fontes. Dados de demonstração.</td></tr>
+    <tr><td>Marca</td><td>Primeira proposta descartada. Escolha do nome Ledvia e da direção fintech “Assinatura”. Design system em 3 camadas de tokens, símbolo, tema escuro desenhado, manual de marca e telas de referência.</td></tr>
+    <tr><td>FP&amp;A</td><td>Motor de FP&amp;A determinístico (orçado × realizado, projeção, indicadores, achados), orçamento editável, ferramenta <code>analisar_fpa</code> no agente e tela nova.</td></tr>
+    <tr><td>Velocidade</td><td>Medição com 100 mil e 1 milhão de lançamentos, índice de cobertura e consultas por intervalo: de 3 a 16 vezes mais rápido nos volumes grandes, com números idênticos.</td></tr>
+    <tr><td>Documento</td><td>Este PDF, gerado do HTML em <code>docs/documento/</code> (para atualizar: <code>node docs/documento/gerar.js</code>).</td></tr>
+  </table>
+
+  <h2 style="margin-top:10mm">Próximos passos</h2>
+  <ol>
+    <li><strong>Pilotos com escritórios:</strong> validar os conectores com contas reais de Omie, Conta Azul e Bling.</li>
+    <li><strong>Sincronização agendada</strong> e alertas automáticos do FP&amp;A quando algo crítico aparecer.</li>
+    <li><strong>Contábil ↔ FP&amp;A:</strong> o fechamento do contador alimenta o FP&amp;A do cliente, e o cliente vê os dois na mesma conversa.</li>
+    <li><strong>Chat para a empresa inteira:</strong> responder sobre qualquer área com as mesmas garantias (números do motor, IA que explica).</li>
+    <li><strong>Memória entre meses e avaliações</strong> para o texto não se repetir.</li>
+    <li><strong>Escala:</strong> agregados mensais materializados e Postgres.</li>
+    <li><strong>Marca:</strong> busca no INPI e registro de domínio.</li>
+  </ol>
+</section>
+
+</body>
+</html>

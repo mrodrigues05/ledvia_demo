@@ -116,6 +116,63 @@ export interface Fechamento {
   };
 }
 
+// ---------- FP&A ----------
+
+export type Efeito = "favoravel" | "desfavoravel" | "neutro";
+export type TomInsight = "critico" | "atencao" | "bom" | "neutro";
+
+export interface LinhaOrcamento {
+  grupo: string;
+  rotulo: string;
+  natureza: "receita" | "despesa";
+  orcado: number;
+  realizado: number;
+  desvio: number;
+  desvio_pct: number | null;
+  efeito: Efeito;
+}
+
+export interface PontoProjecao {
+  competencia: string;
+  projetado: boolean;
+  receita: number;
+  despesa: number;
+  resultado: number;
+  faixa: number;
+  caixa: number | null;
+}
+
+export interface LeituraFpa {
+  competencia: string;
+  orcamento_origem: "manual" | "referencia_automatica";
+  orcado_vs_realizado: LinhaOrcamento[];
+  totais: {
+    receita_orcada: number;
+    receita_realizada: number;
+    despesa_orcada: number;
+    despesa_realizada: number;
+    resultado_orcado: number;
+    resultado_realizado: number;
+    desvio_resultado: number;
+  };
+  projecao: PontoProjecao[];
+  metodo_projecao: string;
+  indicadores: {
+    margem_bruta: number | null;
+    margem_liquida: number | null;
+    ponto_equilibrio: number | null;
+    folga_equilibrio: number | null;
+    prazo_recebimento_dias: number | null;
+    prazo_pagamento_dias: number | null;
+    crescimento_receita_3m: number | null;
+    caixa: number | null;
+    runway_meses: number | null;
+  };
+  resumo: string;
+  insights: { tom: TomInsight; titulo: string; texto: string }[];
+  calculado_em_ms: number;
+}
+
 export interface MensagemChat {
   role: "user" | "assistant";
   content: string;
@@ -207,6 +264,11 @@ export const api = {
     return req<Ingestao>(`/api/clientes/${id}/arquivos`, { method: "POST", body: fd });
   },
   ingestoes: (id: number) => req<Ingestao[]>(`/api/clientes/${id}/ingestoes`),
+
+  fpa: (id: number, competencia?: string) =>
+    req<LeituraFpa>(`/api/clientes/${id}/fpa${competencia ? `?competencia=${encodeURIComponent(competencia)}` : ""}`),
+  salvarOrcamento: (id: number, competencia: string, linhas: { grupo: string; valor: number }[]) =>
+    req<LeituraFpa>(`/api/clientes/${id}/orcamento`, json("PUT", { competencia, linhas })),
 
   fechamentos: (id: number) => req<Fechamento[]>(`/api/clientes/${id}/fechamentos`),
   gerarFechamento: (id: number, competencia: string) =>

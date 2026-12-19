@@ -1,0 +1,361 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { api, textoErro, type LeituraFpa, type LinhaOrcamento, type PontoProjecao, type TomInsight } from "../api";
+import { useEstado } from "../estado";
+import { useAssincrono } from "../hooks";
+import { competencia, competenciaLonga, moeda, pct, variacao } from "../format";
+import { Icone } from "../components/Icone";
+import { PrecisaCliente } from "../components/PrecisaCliente";
+import { Badge, CaixaErro, Cartao, Modal, SeletorCompetencia, Skeleton, type Tom } from "../components/ui";
+
+export const PERGUNTAS_FPA = [
+  "Por que o resultado ficou abaixo do esperado?",
+  "O caixa aguenta os próximos 3 meses?",
+  "Onde cortar para ganhar folga no ponto de equilíbrio?",
+];
+
+const ROTULO_TOM: Record<TomInsight, string> = { critico: "Crítico", atencao: "Atenção", bom: "Bom", neutro: "Projeção" };
+const TOM_BADGE: Record<TomInsight, Tom> = { critico: "critico", atencao: "atencao", bom: "bom", neutro: "info" };
+
+function dias(v: number | null): string {
+  return v === null ? "—" : `${Math.round(v)} dias`;
+}
+
+// ---------------------------------------------------------------- leitura rápida
+
+function LeituraRapida({ l }: { l: LeituraFpa }) {
+  return (
+    <section className="fpa-leitura" aria-label="Leitura rápida">
+      <header className="fpa-leitura-cab">
+        <h3>Leitura rápida · {competenciaLonga(l.competencia)}</h3>
+        <span className="fpa-tempo" title="Tempo de cálculo no servidor">
+          <Icone nome="relogio" tamanho={13} /> calculado em {String(l.calculado_em_ms).replace(".", ",")} ms
+        </span>
+      </header>
+      <ul className="fpa-insights">
+        {l.insights.map((i) => (
+          <li key={i.titulo}>
+            <Badge tom={TOM_BADGE[i.tom]}>{ROTULO_TOM[i.tom]}</Badge>
+            <div>
+              <strong>{i.titulo}</strong>
+              <p>{i.texto}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- indicadores
+
+function Indicadores({ l }: { l: LeituraFpa }) {
+  const t = l.totais;
+  const ind = l.indicadores;
+  const ultimo = l.projecao.filter((p) => p.projetado).at(-1);
+  const base = l.orcamento_origem === "manual" ? "o orçado" : "a média de 3 meses";
+  return (
+    <div className="tiles fpa-tiles">
+      <div className="tile">
+        <span className="tile-rotulo">Resultado do mês</span>
+        <span className="tile-valor">{moeda(t.resultado_realizado)}</span>
+        <span className="tile-delta">
+          {t.desvio_resultado >= 0 ? "+" : "−"}
+          {moeda(Math.abs(t.desvio_resultado))} vs {base}
+        </span>
+      </div>
+      <div className="tile">
+        <span className="tile-rotulo">Ponto de equilíbrio</span>
+        <span className="tile-valor">{ind.ponto_equilibrio === null ? "—" : moeda(ind.ponto_equilibrio)}</span>
+        <span className="tile-delta">
+          {ind.folga_equilibrio === null ? "receita mensal necessária" : `folga de ${pct(ind.folga_equilibrio)} na receita`}
+        </span>
+      </div>
+      <div className="tile">
+        <span className="tile-rotulo">Caixa em {ultimo ? competencia(ultimo.competencia) : "3 meses"}</span>
+        <span className={`tile-valor${(ultimo?.caixa ?? 0) < 0 ? " negativo" : ""}`}>{ultimo?.caixa == null ? "—" : moeda(ultimo.caixa)}</span>
+        <span className="tile-delta">{ind.caixa === null ? "sem extrato bancário" : `hoje ${moeda(ind.caixa)}`}</span>
+      </div>
+      <div className="tile">
+        <span className="tile-rotulo">Recebe x paga</span>
+        <span className="tile-valor">
+          {dias(ind.prazo_recebimento_dias)}
+          <small className="tile-sep"> / </small>
+          {dias(ind.prazo_pagamento_dias)}
+        </span>
+        <span className="tile-delta">margem bruta {pct(ind.margem_bruta)}</span>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- orçado x realizado
+
+/** Desvio colorido pelo EFEITO (não pelo sinal): despesa acima do orçado é ruim. */
+function Desvio({ l }: { l: LinhaOrcamento }) {
+  const rotulo = l.efeito === "favoravel" ? "favorável" : l.efeito === "desfavoravel" ? "desfavorável" : "no esperado";
+  return (
+    <span className={`desvio desvio-${l.efeito}`} title={rotulo}>
+      {l.efeito !== "neutro" ? <Icone nome={l.desvio > 0 ? "seta_cima" : "seta_baixo"} tamanho={13} titulo={rotulo} /> : <span />}
+      {moeda(l.desvio)}
+      {l.desvio_pct !== null && <small>{variacao(l.desvio_pct)}</small>}
+    </span>
+  );
+}
+
+function TabelaOrcamento({ l }: { l: LeituraFpa }) {
+  const t = l.totais;
+  return (
+    <div className="tabela-rolagem">
+      <table className="tabela">
+        <thead>
+          <tr>
+            <th>Grupo</th>
+            <th className="num">{l.orcamento_origem === "manual" ? "Orçado" : "Referência"}</th>
+            <th className="num">Realizado</th>
+            <th className="num">Desvio</th>
+          </tr>
+        </thead>
+        <tbody>
+          {l.orcado_vs_realizado.map((x) => (
+            <tr key={x.grupo}>
+              <td>{x.rotulo}</td>
+              <td className="num">{moeda(x.orcado)}</td>
+              <td className="num">{moeda(x.realizado)}</td>
+              <td className="num"><Desvio l={x} /></td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">Resultado</th>
+            <td className="num">{moeda(t.resultado_orcado)}</td>
+            <td className={`num${t.resultado_realizado < 0 ? " negativo" : ""}`}>{moeda(t.resultado_realizado)}</td>
+            <td className={`num${t.desvio_resultado < 0 ? " negativo" : ""}`}>{moeda(t.desvio_resultado)}</td>
+          </tr>
+        </tfoot>
+      </table>
+      <p className="fpa-legenda-desvio">
+        Verde: favorável. Vermelho: desfavorável. A cor segue o efeito no resultado: receita acima e despesa abaixo do esperado são favoráveis.
+      </p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- projeção
+
+/** Barras de resultado: realizado (sólido) e projetado (contorno tracejado + faixa). */
+function GraficoProjecao({ pontos }: { pontos: PontoProjecao[] }) {
+  const L = 560;
+  const A = 190;
+  const topo = 18;
+  const base = 22;
+  const alto = Math.max(...pontos.map((p) => p.resultado + p.faixa), 0);
+  const baixo = Math.min(...pontos.map((p) => p.resultado - p.faixa), 0);
+  const amp = alto - baixo || 1;
+  const y = (v: number) => topo + ((alto - v) / amp) * (A - topo - base);
+  const passo = L / pontos.length;
+  const larg = Math.min(34, passo * 0.56);
+  const zero = y(0);
+  return (
+    <figure className="fpa-grafico">
+      <svg viewBox={`0 0 ${L} ${A}`} role="img" aria-label="Resultado mensal realizado e projetado">
+        <line x1={0} x2={L} y1={zero} y2={zero} className="g-zero" />
+        {pontos.map((p, i) => {
+          const cx = passo * i + passo / 2;
+          const y0 = Math.min(zero, y(p.resultado));
+          const h = Math.max(Math.abs(y(p.resultado) - zero), 1.5);
+          return (
+            <g key={p.competencia}>
+              <title>
+                {`${competencia(p.competencia)} · ${p.projetado ? "projetado" : "realizado"}: ${moeda(p.resultado)}${p.projetado ? ` (± ${moeda(p.faixa)})` : ""}`}
+              </title>
+              <rect x={cx - passo / 2} y={0} width={passo} height={A} fill="transparent" />
+              {p.projetado && <line x1={cx} x2={cx} y1={y(p.resultado + p.faixa)} y2={y(p.resultado - p.faixa)} className="g-faixa" />}
+              <rect x={cx - larg / 2} y={y0} width={larg} height={h} rx={4} className={p.projetado ? "g-proj" : p.resultado < 0 ? "g-neg" : "g-real"} />
+              <text x={cx} y={A - 6} textAnchor="middle" className="g-eixo">{competencia(p.competencia)}</text>
+            </g>
+          );
+        })}
+      </svg>
+      <figcaption className="fpa-legenda">
+        <span><i className="lg-real" /> Realizado</span>
+        <span><i className="lg-proj" /> Projetado</span>
+        <span><i className="lg-faixa" /> Faixa de incerteza</span>
+      </figcaption>
+    </figure>
+  );
+}
+
+function Projecao({ l }: { l: LeituraFpa }) {
+  const futuros = l.projecao.filter((p) => p.projetado);
+  return (
+    <>
+      <GraficoProjecao pontos={l.projecao} />
+      <table className="tabela tabela-compacta">
+        <thead>
+          <tr>
+            <th>Mês</th>
+            <th className="num">Receita</th>
+            <th className="num">Despesa</th>
+            <th className="num">Resultado</th>
+            <th className="num">Caixa</th>
+          </tr>
+        </thead>
+        <tbody>
+          {futuros.map((p) => (
+            <tr key={p.competencia}>
+              <td>{competencia(p.competencia)}</td>
+              <td className="num">{moeda(p.receita)}</td>
+              <td className="num">{moeda(p.despesa)}</td>
+              <td className={`num${p.resultado < 0 ? " negativo" : ""}`}>{moeda(p.resultado)}</td>
+              <td className={`num${(p.caixa ?? 0) < 0 ? " negativo" : ""}`}>{p.caixa === null ? "—" : moeda(p.caixa)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <details className="fpa-metodo">
+        <summary>Como a projeção é feita</summary>
+        <p>{l.metodo_projecao}</p>
+      </details>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- orçamento
+
+function EditorOrcamento({ l, aoSalvar, aoFechar }: { l: LeituraFpa; aoSalvar: (x: LeituraFpa) => void; aoFechar: () => void }) {
+  const [valores, setValores] = useState<Record<string, string>>(
+    Object.fromEntries(l.orcado_vs_realizado.map((x) => [x.grupo, x.orcado.toFixed(2)])),
+  );
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const { cliente } = useEstado();
+
+  async function salvar() {
+    if (!cliente) return;
+    setSalvando(true);
+    setErro(null);
+    try {
+      const linhas = Object.entries(valores).map(([grupo, v]) => ({ grupo, valor: Number(v.replace(",", ".")) || 0 }));
+      aoSalvar(await api.salvarOrcamento(cliente.id, l.competencia, linhas));
+    } catch (e) {
+      setErro(textoErro(e));
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  return (
+    <Modal titulo={`Orçamento de ${competenciaLonga(l.competencia)}`} aoFechar={aoFechar}>
+      <p className="suave">
+        {l.orcamento_origem === "manual"
+          ? "Valores mensais por grupo da DRE. Salvar substitui o orçamento do mês."
+          : "Sem orçamento carregado, a Ledvia usa a média dos 3 meses anteriores. Ajuste e salve para usar o seu orçado."}
+      </p>
+      <div className="form-coluna fpa-form">
+        {l.orcado_vs_realizado.map((x) => (
+          <label key={x.grupo} className="campo">
+            <span>{x.rotulo}</span>
+            <input inputMode="decimal" value={valores[x.grupo] ?? ""} onChange={(e) => setValores({ ...valores, [x.grupo]: e.target.value })} />
+          </label>
+        ))}
+      </div>
+      {erro && <CaixaErro mensagem={erro} />}
+      <div className="acoes-linha fim">
+        <button type="button" className="btn btn-sec" onClick={aoFechar}>Cancelar</button>
+        <button type="button" className="btn btn-pri" onClick={() => void salvar()} disabled={salvando}>
+          {salvando ? "Salvando…" : "Salvar orçamento"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- página
+
+export function Fpa() {
+  const { cliente, selecao } = useEstado();
+  const navegar = useNavigate();
+  const [comp, setComp] = useState("");
+  const [editando, setEditando] = useState(false);
+  const [salvo, setSalvo] = useState<LeituraFpa | null>(null);
+  const id = cliente?.id ?? null;
+  const res = useAssincrono(id !== null ? () => api.fpa(id, comp || undefined) : null, [id, comp]);
+
+  if (selecao === "todos") return <PrecisaCliente titulo="FP&A" />;
+  if (!cliente) return null;
+
+  const l = salvo && salvo.competencia === (comp || res.dados?.competencia) ? salvo : res.dados;
+  return (
+    <div className="pagina">
+      <header className="pagina-cab">
+        <div>
+          <h1>FP&amp;A</h1>
+          <p className="suave">
+            {cliente.nome} · orçado x realizado, projeção e indicadores, calculados na base e explicados em português
+          </p>
+        </div>
+        <div className="acoes-linha">
+          <SeletorCompetencia valor={comp || l?.competencia || ""} aoMudar={(c) => { setSalvo(null); setComp(c); }} />
+          <button type="button" className="btn btn-sec" disabled={!l} onClick={() => setEditando(true)}>
+            Editar orçamento
+          </button>
+        </div>
+      </header>
+
+      <div className="chips" aria-label="Perguntas rápidas">
+        <span className="chips-rotulo">
+          <Icone nome="assistente" tamanho={15} /> Pergunte à IA:
+        </span>
+        {PERGUNTAS_FPA.map((p) => (
+          <button key={p} type="button" className="chip" onClick={() => navegar("/assistente", { state: { pergunta: p } })}>
+            {p}
+          </button>
+        ))}
+      </div>
+
+      {res.erro && <CaixaErro mensagem={res.erro} aoTentar={res.recarregar} />}
+      {res.carregando && !l && (
+        <div className="pilha">
+          <Skeleton altura={140} />
+          <Skeleton altura={110} />
+        </div>
+      )}
+
+      {l && (
+        <div className={`pilha${res.carregando ? " atualizando" : ""}`}>
+          <LeituraRapida l={l} />
+          <Indicadores l={l} />
+          <div className="grade-fpa">
+            <Cartao
+              titulo="Orçado x realizado"
+              className="fpa-orcado"
+              acao={
+                <Badge tom={l.orcamento_origem === "manual" ? "bom" : "neutro"} semIcone>
+                  {l.orcamento_origem === "manual" ? "orçamento carregado" : "referência: média de 3 meses"}
+                </Badge>
+              }
+            >
+              <TabelaOrcamento l={l} />
+            </Cartao>
+            <Cartao titulo="Projeção · próximos 3 meses">
+              <Projecao l={l} />
+            </Cartao>
+          </div>
+        </div>
+      )}
+
+      {editando && l && (
+        <EditorOrcamento
+          l={l}
+          aoFechar={() => setEditando(false)}
+          aoSalvar={(x) => {
+            setSalvo(x);
+            setEditando(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}

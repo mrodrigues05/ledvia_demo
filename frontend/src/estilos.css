@@ -93,8 +93,8 @@
     --pri-texto: #FFFFFF;
     --ia: #A49BFF;
     --ia-suave: #24205A;
-    --ia-superficie: #0A0914;
-    --ia-superficie-2: #17152A;
+    --ia-superficie: #17134A;
+    --ia-superficie-2: #221D5E;
     --ia-linha: #2A2745;
     --bom: #5FD49B;
     --bom-suave: #10301F;
@@ -466,3 +466,43 @@ details[open] > summary .passo-chevron { transform: rotate(90deg); }
   .tabela thead th { background: #eee; }
 }
 .pilha { display: flex; flex-direction: column; gap: 16px; }
+
+/* ---------- FP&A ---------- */
+.fpa-leitura { background: var(--ia-superficie); color: var(--ia-texto); border-radius: var(--raio); padding: 22px 24px; display: flex; flex-direction: column; gap: 14px; }
+.fpa-leitura-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.fpa-leitura h3 { color: var(--ia-acento); margin: 0; }
+.fpa-tempo { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ia-texto-2); font-variant-numeric: tabular-nums; }
+.fpa-insights { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; }
+.fpa-insights li { display: flex; gap: 12px; align-items: flex-start; background: var(--ia-superficie-2); border-radius: var(--raio-md); padding: 12px 14px; }
+.fpa-insights li .badge { flex-shrink: 0; margin-top: 1px; }
+.fpa-insights strong { display: block; font-size: 13.5px; }
+.fpa-insights p { color: var(--ia-texto-2); font-size: 13px; margin-top: 2px; line-height: 1.5; }
+.fpa-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1600px) { .fpa-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.tile-sep { color: var(--texto-3); font-weight: 500; }
+.grade-fpa { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.fpa-grafico { margin: 0 0 12px; }
+.fpa-grafico svg { width: 100%; height: auto; display: block; }
+.g-zero { stroke: var(--texto-3); stroke-width: 1; }
+.g-real { fill: var(--pri); }
+.g-neg { fill: var(--critico); }
+.g-proj { fill: var(--pri-suave); stroke: var(--pri); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.g-faixa { stroke: var(--texto-3); stroke-width: 2; stroke-linecap: round; }
+.g-eixo { font-size: 11px; fill: var(--texto-3); font-family: var(--sans); }
+.fpa-legenda { display: flex; gap: 16px; font-size: 12px; color: var(--texto-2); margin-top: 6px; flex-wrap: wrap; }
+.fpa-legenda span { display: inline-flex; align-items: center; gap: 6px; }
+.fpa-legenda i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.lg-real { background: var(--pri); }
+.lg-proj { background: var(--pri-suave); border: 1.5px dashed var(--pri); }
+.lg-faixa { width: 2px !important; height: 14px !important; background: var(--texto-3); border-radius: 1px !important; }
+.fpa-metodo { margin-top: 12px; font-size: 12.5px; color: var(--texto-2); }
+.fpa-metodo summary { cursor: pointer; font-weight: 650; color: var(--ia); }
+.fpa-metodo p { margin-top: 6px; line-height: 1.55; }
+.fpa-form { margin: 14px 0; max-height: 52vh; overflow-y: auto; padding-right: 4px; }
+@media (max-width: 1180px) { .grade-fpa, .fpa-tiles { grid-template-columns: minmax(0, 1fr); } }
+.desvio { display: inline-grid; grid-template-columns: auto auto; column-gap: 4px; justify-items: end; align-items: center; font-weight: 650; }
+.desvio small { grid-column: 2; font-weight: 550; font-size: 11.5px; opacity: 0.85; }
+.desvio-favoravel { color: var(--bom); }
+.desvio-desfavoravel { color: var(--critico); }
+.desvio-neutro { color: var(--texto-2); }
+.fpa-legenda-desvio { font-size: 12px; color: var(--texto-3); margin-top: 10px; }

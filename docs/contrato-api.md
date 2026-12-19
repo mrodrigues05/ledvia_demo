@@ -84,3 +84,32 @@ Sem `ANTHROPIC_API_KEY`/credencial: responde `event: erro` explicando como confi
   }
 }
 ```
+
+## FP&A (leitura rápida, orçado × realizado, projeção)
+Tudo é calculado em SQL/Rust, de forma determinística; a IA só explica (ferramenta `analisar_fpa` do agente).
+
+- `GET /api/clientes/:id/fpa?competencia=AAAA-MM` (padrão: último mês fechado) → `LeituraFpa`.
+  400 se a competência for inválida, 404 se o cliente não existir.
+- `PUT /api/clientes/:id/orcamento` `{"competencia": "2026-11", "linhas": [{"grupo": "receita_bruta", "valor": 450000}]}`
+  → `LeituraFpa` já recalculada. Substitui o orçamento do mês inteiro. 400 para grupo desconhecido ou valor negativo.
+  Sem orçamento salvo, a referência é a **média dos 3 meses anteriores** (`orcamento_origem: "referencia_automatica"`).
+
+```json
+{
+  "competencia": "2026-11",
+  "orcamento_origem": "manual" | "referencia_automatica",
+  "orcado_vs_realizado": [{"grupo": "receita_bruta", "rotulo": "Receita bruta", "natureza": "receita" | "despesa",
+    "orcado": 0, "realizado": 0, "desvio": 0, "desvio_pct": 0.0, "efeito": "favoravel" | "desfavoravel" | "neutro"}],
+  "totais": {"receita_orcada": 0, "receita_realizada": 0, "despesa_orcada": 0, "despesa_realizada": 0,
+    "resultado_orcado": 0, "resultado_realizado": 0, "desvio_resultado": 0},
+  "projecao": [{"competencia": "2027-01", "projetado": true, "receita": 0, "despesa": 0, "resultado": 0,
+    "faixa": 0, "caixa": 0}],
+  "metodo_projecao": "texto",
+  "indicadores": {"margem_bruta": 0.0, "margem_liquida": 0.0, "ponto_equilibrio": 0, "folga_equilibrio": 0.0,
+    "prazo_recebimento_dias": 0, "prazo_pagamento_dias": 0, "crescimento_receita_3m": 0.0,
+    "caixa": 0, "runway_meses": null},
+  "resumo": "os 3 achados mais importantes, em texto",
+  "insights": [{"tom": "critico" | "atencao" | "bom" | "neutro", "titulo": "...", "texto": "..."}],
+  "calculado_em_ms": 4.4
+}
+```

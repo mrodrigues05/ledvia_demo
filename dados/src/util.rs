@@ -191,6 +191,27 @@ pub fn competencia_anterior(c: &str) -> Option<String> {
     })
 }
 
+/// Soma `k` meses a uma competência AAAA-MM (k pode ser negativo).
+pub fn somar_meses(c: &str, k: i32) -> Option<String> {
+    let (a, m) = parse_competencia(c)?;
+    let total = a * 12 + (m as i32 - 1) + k;
+    Some(format!("{:04}-{:02}", total.div_euclid(12), total.rem_euclid(12) + 1))
+}
+
+/// Intervalo semiaberto [início, fim) das datas de uma faixa de competências,
+/// de `de` até `ate` inclusive: ("2026-09", "2026-11") → ("2026-09-01", "2026-12-01").
+/// Comparar `data >= início AND data < fim` usa os índices por data (ao contrário
+/// de `substr(data, 1, 7) = ?`, que obriga a ler todas as linhas do cliente).
+pub fn intervalo(de: &str, ate: &str) -> Option<(String, String)> {
+    parse_competencia(de)?;
+    Some((format!("{de}-01"), format!("{}-01", somar_meses(ate, 1)?)))
+}
+
+/// Intervalo de um único mês.
+pub fn intervalo_mes(c: &str) -> Option<(String, String)> {
+    intervalo(c, c)
+}
+
 /// Último dia do mês da competência.
 pub fn fim_do_mes(c: &str) -> Option<NaiveDate> {
     let (a, m) = parse_competencia(c)?;

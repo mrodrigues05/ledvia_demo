@@ -8,7 +8,7 @@ use axum::extract::{DefaultBodyLimit, Multipart, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use chrono::{Duration, Local, NaiveDate};
 use dados::cofre::Cofre;
@@ -98,6 +98,8 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/arquivos", post(enviar_arquivo))
         .route("/api/clientes/{id}/ingestoes", get(listar_ingestoes))
         .route("/api/clientes/{id}/fechamentos", get(listar_fechamentos).post(gerar_fechamento))
+        .route("/api/clientes/{id}/fpa", get(fpa))
+        .route("/api/clientes/{id}/orcamento", put(salvar_orcamento))
         .route("/api/chat", post(chat))
         .fallback(|| async { ErroApi::nao_encontrado("rota não encontrada") })
         .layer(DefaultBodyLimit::max(25 * 1024 * 1024))
@@ -170,6 +172,38 @@ async fn resumo(
             return Err(ErroApi::requisicao("competência inválida; use AAAA-MM"));
         }
     Ok(Json(dados::metricas::resumo(&e.pool, id, competencia).await?))
+}
+
+/// Leitura rápida de FP&A (orçado x realizado, projeção, indicadores, insights).
+async fn fpa(
+    State(e): State<AppEstado>,
+    Path(id): Path<i64>,
+    Query(f): Query<FiltroCompetencia>,
+) -> Resultado<dados::fpa::LeituraFpa> {
+    exigir_cliente(&e.pool, id).await?;
+    let competencia = match f.competencia.filter(|c| !c.trim().is_empty()) {
+        Some(c) if dados::util::parse_competencia(&c).is_none() => return Err(ErroApi::requisicao("competência inválida; use AAAA-MM")),
+        Some(c) => c,
+        None => dados::metricas::competencia_padrao(&e.pool, id).await?,
+    };
+    Ok(Json(dados::fpa::leitura(&e.pool, id, &competencia).await?))
+}
+
+#[derive(Deserialize)]
+struct NovoOrcamento {
+    competencia: String,
+    linhas: Vec<dados::fpa::LinhaOrcamentoEntrada>,
+}
+
+/// Grava (substitui) o orçamento de um mês e devolve a leitura de FP&A atualizada.
+async fn salvar_orcamento(
+    State(e): State<AppEstado>,
+    Path(id): Path<i64>,
+    Json(o): Json<NovoOrcamento>,
+) -> Resultado<dados::fpa::LeituraFpa> {
+    exigir_cliente(&e.pool, id).await?;
+    dados::fpa::salvar_orcamento(&e.pool, id, &o.competencia, &o.linhas).await.map_err(ErroApi::requisicao)?;
+    Ok(Json(dados::fpa::leitura(&e.pool, id, &o.competencia).await?))
 }
 
 async fn catalogo() -> Json<Vec<fontes::Plugin>> {
