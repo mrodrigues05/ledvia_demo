@@ -506,3 +506,21 @@ details[open] > summary .passo-chevron { transform: rotate(90deg); }
 .desvio-desfavoravel { color: var(--critico); }
 .desvio-neutro { color: var(--texto-2); }
 .fpa-legenda-desvio { font-size: 12px; color: var(--texto-3); margin-top: 10px; }
+
+/* ── A IA não calcula: selo de conferência e catálogo de fórmulas ── */
+.selo-conferencia { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 8px 0 0; padding: 4px 10px 4px 8px; border-radius: 99px; font-size: 12.5px; font-weight: 600; background: var(--bom-suave); color: var(--bom); }
+.selo-conferencia.alerta { background: var(--atencao-suave); color: var(--atencao); }
+.selo-conferencia .selo-link { color: inherit; opacity: 0.8; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.formulas-principio h3 { font-size: 15px; }
+.formulas-regras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 28px; }
+.formulas-regras p { margin: 0; line-height: 1.5; }
+.formulas-regras strong { color: var(--ia-acento); }
+.formulas-lista { margin: 0; display: flex; flex-direction: column; }
+.formula-item { display: grid; grid-template-columns: 220px 1fr; gap: 16px; padding: 14px 0; border-top: 1px solid var(--borda); }
+.formula-item:first-child { border-top: 0; padding-top: 2px; }
+.formula-item dt { font-weight: 700; color: var(--texto); }
+.formula-item dd { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.formula-item dd p { margin: 0; color: var(--texto-2); }
+.formula-conta { font-family: var(--mono); font-size: 13px; background: var(--superficie-2); padding: 6px 10px; border-radius: 8px; align-self: flex-start; white-space: normal; }
+.mono { font-family: var(--mono); }
+@media (max-width: 820px) { .formulas-regras, .formula-item { grid-template-columns: 1fr; } }

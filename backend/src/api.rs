@@ -83,11 +83,17 @@ async fn exigir_cliente(pool: &SqlitePool, id: i64) -> Result<pipeline::Cliente,
     pipeline::obter_cliente(pool, id).await?.ok_or_else(|| ErroApi::nao_encontrado(format!("cliente {id} não encontrado")))
 }
 
+/// Catálogo das fórmulas do motor (a IA não calcula; estas contas, sim).
+async fn formulas() -> Json<&'static [dados::formulas::Formula]> {
+    Json(dados::formulas::FORMULAS)
+}
+
 // ---------- rotas ----------
 
 pub fn rotas(estado: AppEstado) -> Router {
     let api = Router::new()
         .route("/api/saude", get(saude))
+        .route("/api/formulas", get(formulas))
         .route("/api/clientes", get(listar_clientes).post(criar_cliente))
         .route("/api/demo", post(demo))
         .route("/api/clientes/{id}/resumo", get(resumo))

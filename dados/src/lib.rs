@@ -9,6 +9,8 @@
 pub mod classificar;
 pub mod cofre;
 pub mod demo;
+pub mod calculadora;
+pub mod formulas;
 pub mod fpa;
 pub mod fontes;
 pub mod metricas;

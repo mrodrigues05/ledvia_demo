@@ -101,6 +101,8 @@ export function nomeFerramenta(f: string): string {
     analisar_fpa: "Analisou o FP&A",
     verificar_qualidade: "Verificou a qualidade dos dados",
     listar_fontes: "Listou as fontes",
+    calcular: "Calculou no motor",
+    verificar_numeros: "Conferiu os números",
   };
   if (mapa[f]) return mapa[f];
   const t = f.replace(/_/g, " ").trim();

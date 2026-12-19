@@ -30,6 +30,21 @@ pub struct AnalisarFpa {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct Conta {
+    /// Nome curto do que está sendo calculado, por exemplo "variação da receita".
+    pub rotulo: String,
+    /// Expressão com números em ponto decimal (1234.56, sem separador de milhar), + - * / ( ) e as funções
+    /// soma, media, min, max, abs, arred(x, casas), variacao(atual, base), participacao(parte, todo).
+    pub expressao: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct Calcular {
+    /// Uma ou mais contas; cada uma é calculada pelo motor em Rust.
+    pub contas: Vec<Conta>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct VerificarQualidade {
     /// Id do cliente para conversas do escritório todo; null = todos os clientes. Ignorado quando a conversa já é de um cliente.
     pub cliente_id: Option<i64>,
@@ -158,6 +173,29 @@ pub async fn executar(
                     }
                 }
                 Err(err) => erro(nome, entrada, format!("falha ao analisar: {err}")),
+            }
+        }
+        "calcular" => {
+            let Ok(e) = serde_json::from_value::<Calcular>(entrada.clone()) else {
+                return erro(nome, entrada, "entrada inválida: informe {\"contas\": [{\"rotulo\": \"...\", \"expressao\": \"...\"}]}".into());
+            };
+            if e.contas.is_empty() || e.contas.len() > 50 {
+                return erro(nome, entrada, "envie de 1 a 50 contas".into());
+            }
+            let itens: Vec<(String, String)> = e.contas.into_iter().map(|c| (c.rotulo, c.expressao)).collect();
+            let r = dados::calculadora::avaliar_lote(&itens);
+            let falhas = r.iter().filter(|x| x.erro.is_some()).count();
+            let resumo = if falhas == 0 {
+                format!("{} conta(s) feitas pelo motor", r.len())
+            } else {
+                format!("{} conta(s), {falhas} com erro", r.len())
+            };
+            Execucao {
+                para_modelo: json!({"resultados": r}).to_string(),
+                erro: falhas == r.len(),
+                passo: json!({"ferramenta": nome, "entrada": entrada, "resumo": resumo, "resultados": r}),
+                sql_executado: None,
+                resumo,
             }
         }
         "verificar_qualidade" => {

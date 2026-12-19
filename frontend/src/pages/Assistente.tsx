@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { mensagemDeErro, type MensagemChat, type PassoAgente } from "../api";
+import { mensagemDeErro, type MensagemChat, type PassoAgente, type Verificacao } from "../api";
+import { SeloConferencia } from "../components/Conferencia";
 import { useEstado } from "../estado";
 import { lerSSE } from "../sse";
 import { nomeFerramenta } from "../format";
@@ -15,6 +16,7 @@ interface Turno {
   role: "user" | "assistant";
   texto: string;
   passos: PassoAgente[];
+  verificacao?: Verificacao;
   erro?: string;
   emAndamento?: boolean;
   interrompido?: boolean;
@@ -49,7 +51,9 @@ const SUGESTOES_ESCRITORIO = [
 
 function PassoCard({ passo, indice }: { passo: PassoAgente; indice: number }) {
   const temSql = !!passo.sql;
-  const temTabela = !!passo.colunas && passo.colunas.length > 0 && !!passo.linhas;
+  const contas = passo.resultados;
+  const temContas = !!contas && contas.length > 0;
+  const temTabela = (!!passo.colunas && passo.colunas.length > 0 && !!passo.linhas) || temContas;
   const expansivel = temSql || temTabela;
   const cabecalho = (
     <>
@@ -80,8 +84,17 @@ function PassoCard({ passo, indice }: { passo: PassoAgente; indice: number }) {
         )}
         {temTabela && (
           <>
-            <TabelaDados colunas={passo.colunas!} linhas={passo.linhas!} />
-            {passo.linhas!.length >= 50 && <small className="suave">Mostrando as primeiras 50 linhas.</small>}
+            {temContas ? (
+              <TabelaDados
+                colunas={["conta", "expressão", "resultado do motor"]}
+                linhas={contas!.map((c) => [c.rotulo, c.expressao, c.erro ?? c.valor])}
+              />
+            ) : (
+              <>
+                <TabelaDados colunas={passo.colunas!} linhas={passo.linhas!} />
+                {passo.linhas!.length >= 50 && <small className="suave">Mostrando as primeiras 50 linhas.</small>}
+              </>
+            )}
           </>
         )}
       </div>
@@ -116,6 +129,7 @@ function Mensagem({ t }: { t: Turno }) {
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{t.texto}</ReactMarkdown>
           </div>
         )}
+        {t.texto && !t.emAndamento && <SeloConferencia v={t.verificacao} />}
         {t.erro && (
           <div className="caixa-erro caixa-erro-inline" role="alert">
             <Icone nome="erro" />
@@ -223,6 +237,8 @@ export function Assistente() {
         }
         if (ev.event === "passo") {
           atualizarUltimo((t) => ({ ...t, passos: [...t.passos, d as unknown as PassoAgente] }));
+        } else if (ev.event === "verificacao") {
+          atualizarUltimo((t) => ({ ...t, verificacao: d as unknown as Verificacao }));
         } else if (ev.event === "resposta") {
           const tx = typeof d.texto === "string" ? d.texto : "";
           atualizarUltimo((t) => ({ ...t, texto: t.texto ? `${t.texto}\n\n${tx}` : tx }));

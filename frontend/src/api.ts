@@ -95,6 +95,7 @@ export interface Fechamento {
   competencia: string;
   gerado_por: string; // "regras" ou id do modelo
   gerado_em: string;
+  verificacao?: Verificacao | null;
   metricas: {
     dre: LinhaDre[];
     resultado: number;
@@ -185,6 +186,25 @@ export interface PassoAgente {
   sql?: string;
   colunas?: string[];
   linhas?: unknown[][];
+  /** Contas feitas pela calculadora do motor (ferramenta `calcular`). */
+  resultados?: { rotulo: string; expressao: string; valor: number | null; erro: string | null }[];
+}
+
+/** Conferência dos números citados pela IA contra os resultados do motor. */
+export interface Verificacao {
+  total: number;
+  verificados: number;
+  nao_verificados: string[];
+}
+
+/** Uma fórmula do motor (GET /api/formulas). */
+export interface Formula {
+  id: string;
+  grupo: string;
+  nome: string;
+  formula: string;
+  detalhes: string;
+  codigo: string;
 }
 
 export class ErroApi extends Error {
@@ -242,6 +262,7 @@ function json(method: string, corpo?: unknown): RequestInit {
 
 export const api = {
   saude: () => req<Saude>("/api/saude"),
+  formulas: () => req<Formula[]>("/api/formulas"),
   clientes: () => req<Cliente[]>("/api/clientes"),
   criarCliente: (c: NovoCliente) => req<Cliente>("/api/clientes", json("POST", c)),
   demo: () => req<{ clientes: Cliente[] }>("/api/demo", json("POST", {})),

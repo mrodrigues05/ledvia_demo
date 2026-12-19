@@ -6,6 +6,7 @@ pub mod fechamento;
 pub mod ferramentas;
 pub mod guarda_sql;
 pub mod prompt;
+pub mod verificador;
 
 use anthropic::types::beta::messages::{BetaContentBlock, BetaMessage};
 

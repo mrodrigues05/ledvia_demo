@@ -25,6 +25,8 @@ const PATHS: Record<string, string> = {
   nuvem: "M7 18a5 5 0 01-.6-10A6 6 0 0118 9a4.5 4.5 0 01-1 9z",
   relogio: "M12 22a10 10 0 100-20 10 10 0 000 20zM12 7v5l3 2",
   fpa: "M3 17l6-6 4 4 8-8M15 7h6v6",
+  formula: "M17 5H7l6 7-6 7h10",
+  conferido: "M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3zM9 12l2 2 4-4",
   pessoa: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0",
 };
 

@@ -53,6 +53,25 @@ pub struct Fechamento {
     pub gerado_em: String,
     pub metricas: serde_json::Value,
     pub explicacao: serde_json::Value,
+    /// Conferência dos números citados na explicação contra as métricas do motor.
+    pub verificacao: Option<serde_json::Value>,
+}
+
+/// Todo o texto da explicação, para a conferência de números.
+pub fn texto_da_explicacao(e: &Explicacao) -> String {
+    let mut t = vec![e.resumo_executivo.clone()];
+    t.extend(e.destaques.iter().flat_map(|d| [d.titulo.clone(), d.explicacao.clone()]));
+    t.extend(e.alertas.iter().flat_map(|a| [a.titulo.clone(), a.detalhe.clone(), a.acao_sugerida.clone()]));
+    t.extend(e.perguntas_para_o_cliente.iter().cloned());
+    t.extend(e.pendencias.iter().cloned());
+    t.join("\n")
+}
+
+/// Confere a explicação contra as métricas (os únicos números que ela pode citar).
+pub fn conferir_explicacao(e: &Explicacao, m: &MetricasFechamento) -> super::verificador::Conferencia {
+    let mut refs = super::verificador::Referencias::default();
+    refs.adicionar_json(&serde_json::to_string(m).unwrap_or_default());
+    super::verificador::conferir(&texto_da_explicacao(e), &refs)
 }
 
 fn pct(f: f64) -> String {
@@ -217,16 +236,30 @@ pub fn explicacao_por_regras(nome_cliente: &str, m: &MetricasFechamento) -> Expl
 
 const INSTRUCAO: &str = "Você é um analista contábil sênior. Escreva a explicação do fechamento mensal de um cliente do escritório \
 para o CONTADOR, em português do Brasil. Use SOMENTE os números do JSON de métricas fornecido — não invente nem recalcule valores \
-que não estejam lá. Percentuais no JSON são frações (0.12 = 12%); escreva-os como 12,0%. Dinheiro como R$ 1.234,56. \
+que não estejam lá. Você não faz contas: se uma diferença ou variação não estiver no JSON, descreva-a em palavras sem citar \
+o número. Um verificador automático confere cada número do texto contra o JSON. Percentuais no JSON são frações (0.12 = 12%); escreva-os como 12,0%. Dinheiro como R$ 1.234,56. \
 Seja acionável: destaque o que mudou e por quê importa, gere alertas com severidade (alta | media | baixa) e ação sugerida, \
 perguntas objetivas para enviar ao cliente e pendências de dados a resolver (categorias, conciliação, duplicidades, NF x receita).";
 
-async fn explicar_com_ia(ia: &Ia, nome_cliente: &str, regime: &str, m: &MetricasFechamento) -> Result<Explicacao, String> {
+async fn explicar_com_ia(
+    ia: &Ia,
+    nome_cliente: &str,
+    regime: &str,
+    m: &MetricasFechamento,
+    correcao: Option<&[String]>,
+) -> Result<Explicacao, String> {
     let metricas = serde_json::to_string_pretty(m).map_err(|e| e.to_string())?;
-    let pedido = format!(
+    let mut pedido = format!(
         "{INSTRUCAO}\n\nCliente: {nome_cliente} (regime: {regime}).\nCompetência: {}.\n\nMétricas (JSON):\n{metricas}",
         m.competencia
     );
+    if let Some(numeros) = correcao {
+        pedido.push_str(&format!(
+            "\n\nATENÇÃO: numa versão anterior você citou números que não estão no JSON ({}). Não faça contas: use só os \
+             números do JSON (arredondar para exibir é permitido) ou descreva sem o número.",
+            numeros.join(", ")
+        ));
+    }
     let params = MessageCreateParams::new(ia.modelo.clone(), [BetaMessageParam::user(pedido)], 16000)
         .thinking(BetaThinkingConfigAdaptive::new())
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Low))
@@ -234,6 +267,23 @@ async fn explicar_com_ia(ia: &Ia, nome_cliente: &str, regime: &str, m: &Metricas
         .fallbacks(BetaFallbacksParam::Default);
     let resposta = ia.cliente.beta().messages().parse::<Explicacao>(params).await.map_err(|e| e.to_string())?;
     resposta.parsed_output.map_err(|e| e.to_string())
+}
+
+/// Explicação da IA conferida: uma segunda tentativa se citar número sem origem;
+/// se ainda assim não conferir, a explicação por regras (100% do motor) assume.
+async fn explicar_conferido(ia: &Ia, nome_cliente: &str, regime: &str, m: &MetricasFechamento) -> Result<Explicacao, String> {
+    let primeira = explicar_com_ia(ia, nome_cliente, regime, m, None).await?;
+    let c = conferir_explicacao(&primeira, m);
+    if c.ok() {
+        return Ok(primeira);
+    }
+    let segunda = explicar_com_ia(ia, nome_cliente, regime, m, Some(&c.nao_verificados)).await?;
+    let c2 = conferir_explicacao(&segunda, m);
+    if c2.ok() {
+        Ok(segunda)
+    } else {
+        Err(format!("a explicação citou números sem origem no motor: {}", c2.nao_verificados.join(", ")))
+    }
 }
 
 /// Gera (ou regera) o fechamento e grava. Um por cliente e competência.
@@ -254,7 +304,7 @@ pub async fn gerar(
     let regime = cliente.regime_tributario.clone().unwrap_or_else(|| "não informado".into());
 
     let (explicacao, gerado_por) = match ia {
-        Some(ia) => match explicar_com_ia(ia, &cliente.nome, &regime, &metricas).await {
+        Some(ia) => match explicar_conferido(ia, &cliente.nome, &regime, &metricas).await {
             Ok(e) => (e, ia.modelo.clone()),
             Err(erro) => {
                 tracing::warn!("explicação por IA falhou ({erro}); usando regras");
@@ -265,10 +315,12 @@ pub async fn gerar(
     };
     let metricas_json = serde_json::to_value(&metricas).unwrap_or_default();
     let explicacao_json = serde_json::to_value(&explicacao).unwrap_or_default();
+    let verificacao = conferir_explicacao(&explicacao, &metricas);
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO fechamentos (cliente_id, competencia, gerado_por, metricas, explicacao) VALUES (?, ?, ?, ?, ?)
+        "INSERT INTO fechamentos (cliente_id, competencia, gerado_por, metricas, explicacao, verificacao) VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (cliente_id, competencia) DO UPDATE SET gerado_por = excluded.gerado_por,
-            gerado_em = datetime('now'), metricas = excluded.metricas, explicacao = excluded.explicacao
+            gerado_em = datetime('now'), metricas = excluded.metricas, explicacao = excluded.explicacao,
+            verificacao = excluded.verificacao
          RETURNING id",
     )
     .bind(cliente_id)
@@ -276,6 +328,7 @@ pub async fn gerar(
     .bind(&gerado_por)
     .bind(metricas_json.to_string())
     .bind(explicacao_json.to_string())
+    .bind(serde_json::to_string(&verificacao).unwrap_or_default())
     .fetch_one(pool)
     .await?;
     Ok(listar(pool, cliente_id).await?.into_iter().find(|f| f.id == id).expect("acabou de ser gravado"))
@@ -283,7 +336,7 @@ pub async fn gerar(
 
 pub async fn listar(pool: &SqlitePool, cliente_id: i64) -> Result<Vec<Fechamento>, sqlx::Error> {
     let linhas = sqlx::query(
-        "SELECT id, competencia, gerado_por, gerado_em, metricas, explicacao FROM fechamentos
+        "SELECT id, competencia, gerado_por, gerado_em, metricas, explicacao, verificacao FROM fechamentos
          WHERE cliente_id = ? ORDER BY competencia DESC, id DESC",
     )
     .bind(cliente_id)
@@ -298,6 +351,7 @@ pub async fn listar(pool: &SqlitePool, cliente_id: i64) -> Result<Vec<Fechamento
             gerado_em: r.get(3),
             metricas: serde_json::from_str(&r.get::<String, _>(4)).unwrap_or_default(),
             explicacao: serde_json::from_str(&r.get::<String, _>(5)).unwrap_or_default(),
+            verificacao: r.get::<Option<String>, _>(6).and_then(|v| serde_json::from_str(&v).ok()),
         })
         .collect())
 }

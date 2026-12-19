@@ -4,6 +4,7 @@ import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competencia, competenciaAnterior, competenciaLonga, dataHora, inteiro, moeda, pct, rotuloModelo, variacao } from "../format";
 import { Icone } from "../components/Icone";
+import { SeloConferencia } from "../components/Conferencia";
 import { PrecisaCliente } from "../components/PrecisaCliente";
 import { Badge, CaixaErro, SeletorCompetencia, Skeleton, Spinner, Vazio, type Tom } from "../components/ui";
 
@@ -119,6 +120,7 @@ function Relatorio({ f, cliente }: { f: TFechamento; cliente: Cliente }) {
             Gerado em {dataHora(f.gerado_em)}
             {ia && <span> · {f.gerado_por}</span>}
           </p>
+          <SeloConferencia v={f.verificacao} />
         </div>
         <div className="rel-acoes nao-imprimir">
           <button type="button" className="btn btn-sec btn-sm" onClick={aoCopiar}>

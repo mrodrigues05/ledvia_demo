@@ -1,0 +1,238 @@
+//! Catálogo das fórmulas do motor. É a fonte que a tela "Como calculamos" e o
+//! documento mostram: cada número da Ledvia sai de uma destas contas, feitas
+//! em SQL e Rust. A IA não calcula; ela lê os resultados e explica.
+//!
+//! Ao mudar uma conta no código, atualize a entrada correspondente aqui. O
+//! teste `codigo_aponta_para_funcoes_existentes` confere que cada referência
+//! de código existe no arquivo indicado.
+
+use serde::Serialize;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Formula {
+    pub id: &'static str,
+    pub grupo: &'static str,
+    pub nome: &'static str,
+    /// A conta, em notação legível.
+    pub formula: &'static str,
+    /// Premissas e regras de borda, em português simples.
+    pub detalhes: &'static str,
+    /// Onde a conta está no código: `arquivo::função`.
+    pub codigo: &'static str,
+}
+
+pub const FORMULAS: &[Formula] = &[
+    // ── DRE e resultado ────────────────────────────────────────────────
+    Formula {
+        id: "receita",
+        grupo: "Resultado (competência)",
+        nome: "Receita do mês",
+        formula: "Σ valor dos lançamentos de receita com data de competência no mês",
+        detalhes: "Ignora cancelados e o grupo não operacional (transferências, aportes, empréstimos). Valores sempre positivos; o sentido vem do tipo.",
+        codigo: "dados/src/metricas.rs::receita_despesa",
+    },
+    Formula {
+        id: "despesa",
+        grupo: "Resultado (competência)",
+        nome: "Despesa do mês",
+        formula: "Σ valor dos lançamentos de despesa com data de competência no mês",
+        detalhes: "Mesmas exclusões da receita.",
+        codigo: "dados/src/metricas.rs::receita_despesa",
+    },
+    Formula {
+        id: "resultado",
+        grupo: "Resultado (competência)",
+        nome: "Resultado",
+        formula: "Receita − Despesa",
+        detalhes: "Arredondado a 2 casas.",
+        codigo: "dados/src/metricas.rs::resumo",
+    },
+    Formula {
+        id: "margem",
+        grupo: "Resultado (competência)",
+        nome: "Margem (líquida)",
+        formula: "Resultado ÷ Receita",
+        detalhes: "Fração com 4 casas (0,1234 = 12,34%). Receita zero → 0.",
+        codigo: "dados/src/metricas.rs::fracao",
+    },
+    Formula {
+        id: "dre_grupo",
+        grupo: "Resultado (competência)",
+        nome: "DRE por grupo",
+        formula: "Σ valor por grupo da DRE da categoria (receita bruta, deduções, custos, despesas operacionais, financeiras, impostos sobre o lucro, outras)",
+        detalhes: "Lançamento sem categoria entra como “não classificado”, separado por tipo. O grupo vem do plano de contas do cliente, editável pelo contador.",
+        codigo: "dados/src/metricas.rs::dre_mes",
+    },
+    Formula {
+        id: "variacao",
+        grupo: "Resultado (competência)",
+        nome: "Variação contra o mês anterior",
+        formula: "(Atual − Anterior) ÷ |Anterior|",
+        detalhes: "Sem valor quando o mês anterior é zero (não existe variação de zero).",
+        codigo: "dados/src/metricas.rs::variacao",
+    },
+    // ── Caixa ──────────────────────────────────────────────────────────
+    Formula {
+        id: "caixa_mes",
+        grupo: "Caixa",
+        nome: "Entradas e saídas de caixa",
+        formula: "Σ valor pago (ou valor do título) dos lançamentos quitados com data de pagamento no mês, por tipo",
+        detalhes: "Regime de caixa: conta a data em que o dinheiro entrou ou saiu, não a competência.",
+        codigo: "dados/src/metricas.rs::caixa",
+    },
+    Formula {
+        id: "saldo_bancario",
+        grupo: "Caixa",
+        nome: "Saldo bancário no fim do mês",
+        formula: "Σ saldo inicial das contas + Σ créditos − Σ débitos do extrato até o fim do mês",
+        detalhes: "Calculado uma vez e acumulado mês a mês. Saldo negativo vira achado crítico: ou há limite em uso, ou faltam extratos ou saldo inicial.",
+        codigo: "dados/src/fpa.rs::saldos_fim_de_mes",
+    },
+    Formula {
+        id: "vencidos",
+        grupo: "Caixa",
+        nome: "Vencidos a receber / a pagar",
+        formula: "Σ valor dos títulos em aberto na data de referência com vencimento anterior a ela",
+        detalhes: "“Em aberto na data” = nunca pago, ou pago depois da data. Cancelados ficam de fora.",
+        codigo: "dados/src/metricas.rs::vencidos",
+    },
+    // ── FP&A ───────────────────────────────────────────────────────────
+    Formula {
+        id: "orcado",
+        grupo: "FP&A",
+        nome: "Orçado (referência)",
+        formula: "Orçamento salvo do mês; sem ele, média de cada grupo nos 3 meses anteriores",
+        detalhes: "A tela informa qual das duas origens foi usada.",
+        codigo: "dados/src/fpa.rs::leitura",
+    },
+    Formula {
+        id: "desvio",
+        grupo: "FP&A",
+        nome: "Desvio e efeito",
+        formula: "Desvio = Realizado − Orçado; Desvio % = Desvio ÷ |Orçado|",
+        detalhes: "Efeito favorável quando a receita fica acima ou a despesa abaixo do orçado. Desvios abaixo de 2% são neutros.",
+        codigo: "dados/src/fpa.rs::leitura",
+    },
+    Formula {
+        id: "projecao",
+        grupo: "FP&A",
+        nome: "Projeção de 3 meses",
+        formula: "Base = (3·m₀ + 2·m₋₁ + 1·m₋₂) ÷ 6; Projeção(k) = Base + 0,5 · inclinação · k",
+        detalhes: "Inclinação = regressão linear dos últimos 6 meses. Valores projetados nunca ficam negativos. Feita separadamente para receita e despesa.",
+        codigo: "dados/src/fpa.rs::projetar",
+    },
+    Formula {
+        id: "faixa",
+        grupo: "FP&A",
+        nome: "Faixa de incerteza",
+        formula: "σ dos resíduos da série de resultado × (1 + 0,25·k)",
+        detalhes: "k = meses à frente. Usa o resultado (e não receita e despesa somadas) porque as duas andam juntas.",
+        codigo: "dados/src/fpa.rs::projetar",
+    },
+    Formula {
+        id: "caixa_projetado",
+        grupo: "FP&A",
+        nome: "Caixa projetado",
+        formula: "Saldo bancário atual + Σ resultados projetados até o mês",
+        detalhes: "Supõe que o resultado vira caixa no próprio mês (aproximação; prazos de recebimento e pagamento ficam nos indicadores).",
+        codigo: "dados/src/fpa.rs::leitura",
+    },
+    Formula {
+        id: "margem_bruta",
+        grupo: "FP&A",
+        nome: "Margem bruta",
+        formula: "(Receita líquida − Custos) ÷ Receita líquida; Receita líquida = Receita bruta − Deduções",
+        detalhes: "Média mensal dos últimos 3 meses.",
+        codigo: "dados/src/fpa.rs::leitura",
+    },
+    Formula {
+        id: "ponto_equilibrio",
+        grupo: "FP&A",
+        nome: "Ponto de equilíbrio",
+        formula: "Despesas fixas ÷ Margem de contribuição; MC = (Receita bruta − Deduções − Custos) ÷ Receita bruta",
+        detalhes: "Despesas fixas = operacionais + financeiras + outras + não classificadas. Média dos últimos 3 meses. Sem valor se a MC não for positiva.",
+        codigo: "dados/src/fpa.rs::leitura",
+    },
+    Formula {
+        id: "folga",
+        grupo: "FP&A",
+        nome: "Folga até o equilíbrio",
+        formula: "(Receita bruta média − Ponto de equilíbrio) ÷ Ponto de equilíbrio",
+        detalhes: "Positiva = a empresa vende acima do mínimo para empatar.",
+        codigo: "dados/src/fpa.rs::leitura",
+    },
+    Formula {
+        id: "prazos",
+        grupo: "FP&A",
+        nome: "Prazo médio de recebimento / pagamento",
+        formula: "Em aberto no fim do mês ÷ (Receita ou Despesa média dos últimos 3 meses ÷ 30)",
+        detalhes: "Em dias, arredondado. Recebimento bem acima do pagamento vira achado de atenção.",
+        codigo: "dados/src/fpa.rs::leitura",
+    },
+    Formula {
+        id: "crescimento",
+        grupo: "FP&A",
+        nome: "Crescimento da receita",
+        formula: "(Σ receita dos últimos 3 meses − Σ dos 3 anteriores) ÷ Σ dos 3 anteriores",
+        detalhes: "Precisa de 6 meses de histórico.",
+        codigo: "dados/src/fpa.rs::leitura",
+    },
+    Formula {
+        id: "runway",
+        grupo: "FP&A",
+        nome: "Fôlego de caixa (runway)",
+        formula: "Saldo bancário ÷ |Resultado médio mensal|",
+        detalhes: "Só existe quando o resultado médio é negativo e o saldo é positivo. Em meses, 1 casa.",
+        codigo: "dados/src/fpa.rs::leitura",
+    },
+    // ── Qualidade ──────────────────────────────────────────────────────
+    Formula {
+        id: "duplicidades",
+        grupo: "Qualidade dos dados",
+        nome: "Duplicidades suspeitas",
+        formula: "Σ (n − 1) dos grupos de lançamentos com mesmo tipo, valor, competência e contraparte",
+        detalhes: "Suspeita, não certeza: o contador confirma.",
+        codigo: "dados/src/metricas.rs::duplicidades",
+    },
+    Formula {
+        id: "conciliacao",
+        grupo: "Qualidade dos dados",
+        nome: "Movimentos não conciliados",
+        formula: "Contagem de movimentos do extrato sem lançamento correspondente",
+        detalhes: "Conciliação automática: mesmo valor, mesmo sentido e data próxima.",
+        codigo: "dados/src/metricas.rs::nao_conciliados",
+    },
+    // ── Contas pedidas pela IA ─────────────────────────────────────────
+    Formula {
+        id: "calculadora",
+        grupo: "Contas pedidas pela IA",
+        nome: "Calculadora do motor",
+        formula: "+ − × ÷, parênteses e soma, media, min, max, abs, arred, variacao, participacao",
+        detalhes: "Quando a IA precisa de uma conta que nenhuma ferramenta trouxe pronta, ela envia a expressão e o Rust calcula. Depois, cada número da resposta é conferido contra os resultados do motor.",
+        codigo: "dados/src/calculadora.rs::avaliar",
+    },
+];
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn ids_unicos() {
+        let mut ids: Vec<&str> = FORMULAS.iter().map(|f| f.id).collect();
+        ids.sort();
+        let n = ids.len();
+        ids.dedup();
+        assert_eq!(ids.len(), n);
+    }
+
+    #[test]
+    fn codigo_aponta_para_funcoes_existentes() {
+        let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        for f in FORMULAS {
+            let (arquivo, funcao) = f.codigo.split_once("::").expect("formato arquivo::função");
+            let fonte = std::fs::read_to_string(raiz.join(arquivo)).unwrap_or_else(|_| panic!("{arquivo} não existe"));
+            assert!(fonte.contains(&format!("fn {funcao}(")), "{}: função {funcao} não está em {arquivo}", f.id);
+        }
+    }
+}

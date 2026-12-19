@@ -11,6 +11,7 @@ const NAV = [
   { para: "/fechamento", rotulo: "Fechamento", icone: "fechamento" },
   { para: "/fpa", rotulo: "FP&A", icone: "fpa" },
   { para: "/fontes", rotulo: "Fontes de dados", icone: "fontes" },
+  { para: "/formulas", rotulo: "Como calculamos", icone: "formula" },
 ];
 
 export function Layout() {

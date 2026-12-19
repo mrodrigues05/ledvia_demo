@@ -209,7 +209,7 @@ async fn agente_usa_ferramenta_sql_com_escopo() {
     assert_eq!(req["fallbacks"], "default");
     assert_eq!(req["thinking"]["type"], "adaptive");
     assert_eq!(req["output_config"]["effort"], "medium");
-    assert_eq!(req["tools"].as_array().unwrap().len(), 5); // inclui analisar_fpa
+    assert_eq!(req["tools"].as_array().unwrap().len(), 6); // inclui analisar_fpa e calcular
     // segunda chamada devolve o resultado da ferramenta
     let req2 = api.requests()[1].json();
     let ultimo = req2["messages"].as_array().unwrap().last().unwrap().clone();
@@ -279,4 +279,87 @@ async fn fpa_leitura_e_orcamento() {
     assert_eq!(s, StatusCode::BAD_REQUEST);
     let (s, _) = json_de(&app, "GET", "/api/clientes/999/fpa", None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+/// A IA não calcula: um número sem origem no motor volta para correção.
+#[tokio::test]
+async fn numero_inventado_pela_ia_volta_para_correcao() {
+    let api = MockHttpClient::new();
+    api.push_message(BetaMessage::mock("A receita de novembro foi R$ 999.999,99, alta de 37,5%."));
+    api.push_message(BetaMessage::mock("Não tenho esse número; preciso consultar os dados."));
+    let ia = Ia { cliente: api.client(), modelo: "claude-opus-5-5".into() };
+    let (est, _d) = estado(Some(ia)).await;
+    let app = rotas(est.clone());
+    json_de(&app, "POST", "/api/demo", None).await;
+    let (_, texto) = chamar(
+        &app,
+        "POST",
+        "/api/chat",
+        Some(json!({"cliente_id": 1, "mensagens": [{"role": "user", "content": "Qual a receita?"}]})),
+    )
+    .await;
+    assert!(texto.contains("verificar_numeros"), "{texto}");
+    assert!(texto.contains("event: verificacao"), "{texto}");
+    assert!(!texto.contains("999.999,99\""), "a resposta final não cita o número inventado: {texto}");
+    let req2 = api.requests()[1].json();
+    let aviso = req2["messages"].as_array().unwrap().last().unwrap()["content"].to_string();
+    assert!(aviso.contains("R$ 999.999,99") && aviso.contains("37,5%"), "{aviso}");
+    let v: String = sqlx::query_scalar("SELECT verificacao FROM conversas").fetch_one(&est.pool).await.unwrap();
+    assert!(v.contains("\"nao_verificados\":[]"), "{v}");
+}
+
+/// Conta feita pela calculadora do motor: o número da resposta confere.
+#[tokio::test]
+async fn conta_pela_calculadora_confere() {
+    let api = MockHttpClient::new();
+    let chamada = BetaToolUseBlockParam::builder()
+        .id("toolu_1")
+        .name("calcular")
+        .input(json!({"contas": [{"rotulo": "diferença", "expressao": "455849.83 - 469149.12"}]}))
+        .build();
+    api.push_message(BetaMessage::mock([chamada]));
+    api.push_message(BetaMessage::mock("A diferença é de R$ 13.299,29 (calculada pelo motor)."));
+    let ia = Ia { cliente: api.client(), modelo: "claude-opus-5-5".into() };
+    let (est, _d) = estado(Some(ia)).await;
+    let app = rotas(est);
+    json_de(&app, "POST", "/api/demo", None).await;
+    let (_, texto) = chamar(
+        &app,
+        "POST",
+        "/api/chat",
+        Some(json!({"cliente_id": 1, "mensagens": [{"role": "user", "content": "Diferença entre 455849.83 e 469149.12?"}]})),
+    )
+    .await;
+    assert!(texto.contains("\"ferramenta\":\"calcular\""), "{texto}");
+    assert!(texto.contains("-13299.29"), "{texto}");
+    assert!(texto.contains("\"verificados\":1"), "{texto}");
+    assert!(!texto.contains("verificar_numeros"), "{texto}");
+}
+
+/// O fechamento por regras só cita números que vieram das métricas do motor.
+#[tokio::test]
+async fn fechamento_por_regras_so_cita_numeros_do_motor() {
+    let (est, _d) = estado(None).await;
+    let app = rotas(est);
+    let (_, demo) = json_de(&app, "POST", "/api/demo", None).await;
+    for c in demo["clientes"].as_array().unwrap() {
+        let id = c["id"].as_i64().unwrap();
+        for comp in ["2026-09", "2026-10", "2026-11"] {
+            let (s, f) = json_de(&app, "POST", &format!("/api/clientes/{id}/fechamentos"), Some(json!({"competencia": comp}))).await;
+            assert_eq!(s, StatusCode::OK);
+            assert_eq!(f["verificacao"]["nao_verificados"], json!([]), "cliente {id} {comp}: {}", f["verificacao"]);
+            assert!(f["verificacao"]["total"].as_u64().unwrap() > 3);
+        }
+    }
+}
+
+#[tokio::test]
+async fn catalogo_de_formulas() {
+    let (est, _d) = estado(None).await;
+    let app = rotas(est);
+    let (s, f) = json_de(&app, "GET", "/api/formulas", None).await;
+    assert_eq!(s, StatusCode::OK);
+    let lista = f.as_array().unwrap();
+    assert!(lista.len() >= 20);
+    assert!(lista.iter().any(|x| x["id"] == "ponto_equilibrio" && x["codigo"].as_str().unwrap().contains("fpa.rs")));
 }

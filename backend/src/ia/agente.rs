@@ -10,10 +10,11 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use tokio::sync::mpsc;
 
-use super::ferramentas::{self, AnalisarFpa, CalcularFechamento, ConsultarSql, ListarFontes, VerificarQualidade};
+use super::ferramentas::{self, AnalisarFpa, Calcular, CalcularFechamento, ConsultarSql, ListarFontes, VerificarQualidade};
+use super::verificador::{self, Referencias};
 use super::{BETA_FALLBACK, Ia, limpar_antes_do_fallback, prompt::PROMPT_SISTEMA};
 
-const MAX_ITERACOES: usize = 8;
+const MAX_ITERACOES: usize = 10;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct MensagemChat {
@@ -48,6 +49,11 @@ fn ferramentas_disponiveis() -> Vec<BetaTool> {
              sem ele, média dos 3 meses anteriores), desvios favoráveis/desfavoráveis, projeção de receita, despesa, resultado e caixa \
              para os 3 meses seguintes (com faixa de incerteza), ponto de equilíbrio, margens, prazos médios, runway e insights. \
              Percentuais em fração (0.12 = 12%).",
+        ),
+        BetaTool::strict_for_type::<Calcular>("calcular").description(
+            "Calculadora do motor. Você não faz contas: toda soma, diferença, divisão, média, variação ou participação que não veio \
+             pronta de outra ferramenta deve ser enviada aqui, com os números copiados dos resultados (ponto decimal, sem separador \
+             de milhar). Devolve o valor de cada conta, calculado em Rust.",
         ),
         BetaTool::strict_for_type::<VerificarQualidade>("verificar_qualidade").description(
             "Lista problemas de qualidade dos dados: lançamentos sem categoria, movimentos bancários não conciliados, duplicidades \
@@ -105,10 +111,21 @@ async fn registrar_conversa(pool: &SqlitePool, cliente_id: Option<i64>, pergunta
 }
 
 async fn finalizar_conversa(pool: &SqlitePool, conversa: Option<i64>, resposta: Option<&str>, erro: Option<&str>) {
+    finalizar_conversa_verificada(pool, conversa, resposta, erro, None).await
+}
+
+async fn finalizar_conversa_verificada(
+    pool: &SqlitePool,
+    conversa: Option<i64>,
+    resposta: Option<&str>,
+    erro: Option<&str>,
+    verificacao: Option<&verificador::Conferencia>,
+) {
     if let Some(id) = conversa {
-        let _ = sqlx::query("UPDATE conversas SET resposta = ?, erro = ?, finalizada_em = datetime('now') WHERE id = ?")
+        let _ = sqlx::query("UPDATE conversas SET resposta = ?, erro = ?, verificacao = ?, finalizada_em = datetime('now') WHERE id = ?")
             .bind(resposta)
             .bind(erro)
+            .bind(verificacao.and_then(|v| serde_json::to_string(v).ok()))
             .bind(id)
             .execute(pool)
             .await;
@@ -153,6 +170,12 @@ async fn conversar_interno(
     let conversa = registrar_conversa(pool, cliente_id, &pergunta, &ia.modelo).await;
 
     let contexto = contexto_conversa(pool, cliente_id).await;
+    // números que a IA pode citar: o que as ferramentas devolverem e o que o usuário disse
+    let mut referencias = Referencias::default();
+    for m in mensagens.iter().filter(|m| m.role == "user") {
+        referencias.adicionar_texto(&m.content);
+    }
+    let mut revisou = false;
     let mut historico: Vec<BetaMessageParam> = Vec::new();
     for (i, m) in mensagens.iter().enumerate() {
         let texto = if i == 0 { format!("{contexto}\n\n{}", m.content) } else { m.content.clone() };
@@ -203,6 +226,9 @@ async fn conversar_interno(
                         .execute(pool)
                         .await;
                     }
+                    if !ex.erro {
+                        referencias.adicionar_json(&ex.para_modelo);
+                    }
                     let _ = tx.send(evento("passo", ex.passo.clone())).await;
                     resultados.push(if ex.erro { chamada.error_result(ex.para_modelo) } else { chamada.result(ex.para_modelo) });
                 }
@@ -211,7 +237,24 @@ async fn conversar_interno(
             Some(BetaStopReason::PauseTurn) => params = params.add_message(resposta),
             Some(BetaStopReason::EndTurn) | Some(BetaStopReason::StopSequence) => {
                 let texto = resposta.text();
-                finalizar_conversa(pool, conversa, Some(&texto), None).await;
+                let conferencia = verificador::conferir(&texto, &referencias);
+                if !conferencia.ok() && !revisou {
+                    // Uma chance de corrigir: a IA citou número que o motor não produziu.
+                    revisou = true;
+                    let aviso = format!(
+                        "[Verificação automática do motor] Estes números da sua resposta não aparecem em nenhum resultado de \
+                         ferramenta nem na pergunta: {}. Você não faz contas. Se o número é resultado de uma conta, peça à \
+                         ferramenta calcular; se não for necessário, retire-o. Depois escreva a resposta completa de novo.",
+                        conferencia.nao_verificados.join(", ")
+                    );
+                    let _ = tx
+                        .send(evento("passo", json!({"ferramenta": "verificar_numeros", "entrada": {}, "resumo": format!("{} número(s) sem origem no motor; pedindo correção", conferencia.nao_verificados.len())})))
+                        .await;
+                    params = params.add_message(resposta).add_message(BetaMessageParam::user(aviso));
+                    continue;
+                }
+                finalizar_conversa_verificada(pool, conversa, Some(&texto), None, Some(&conferencia)).await;
+                let _ = tx.send(evento("verificacao", serde_json::to_value(&conferencia).unwrap_or_default())).await;
                 let _ = tx.send(evento("resposta", json!({"texto": texto}))).await;
                 return Ok(());
             }
