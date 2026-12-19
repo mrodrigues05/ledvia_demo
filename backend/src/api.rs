@@ -136,6 +136,8 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/orcamento", put(salvar_orcamento))
         .route("/api/clientes/{id}/orcamento/importar", post(importar_orcamento))
         .route("/api/clientes/{id}/plano-contas", get(plano_contas))
+        .route("/api/clientes/{id}/avisos", get(listar_avisos))
+        .route("/api/carteira", get(carteira))
         .route("/api/clientes/{id}/plano-contas/{categoria}", put(reclassificar))
         .route("/api/clientes/{id}/fechamentos/{competencia}/revisao", post(revisar_fechamento).delete(reabrir_fechamento))
         .route("/api/chat", post(chat))
@@ -418,15 +420,36 @@ struct PedidoRevisao {
     nota: Option<String>,
 }
 
+#[derive(Serialize)]
+struct FechamentoRevisado {
+    #[serde(flatten)]
+    fechamento: ia::fechamento::Fechamento,
+    /// Avisos por e-mail enfileirados para os acessos de cliente da empresa.
+    avisos_enfileirados: usize,
+}
+
 async fn revisar_fechamento(
     State(e): State<AppEstado>,
     Extension(u): Extension<Usuario>,
     Path((id, competencia)): Path<(i64, String)>,
     corpo: Option<Json<PedidoRevisao>>,
-) -> Resultado<ia::fechamento::Fechamento> {
+) -> Resultado<FechamentoRevisado> {
     exigir_cliente(&e.pool, id).await?;
     let nota = corpo.map(|Json(p)| p.nota).unwrap_or_default();
-    Ok(Json(ia::fechamento::definir_revisao(&e.pool, id, &competencia, Some((&u.nome, nota.as_deref()))).await?))
+    let fechamento = ia::fechamento::definir_revisao(&e.pool, id, &competencia, Some((&u.nome, nota.as_deref()))).await?;
+    let avisos_enfileirados = dados::avisos::fechamento_revisado(&e.pool, id, &competencia, &u.escritorio).await?;
+    Ok(Json(FechamentoRevisado { fechamento, avisos_enfileirados }))
+}
+
+async fn listar_avisos(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<Vec<dados::avisos::Aviso>> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(dados::avisos::listar(&e.pool, id).await?))
+}
+
+/// Carteira do escritório: clientes visíveis ordenados por prioridade de atenção.
+async fn carteira(State(e): State<AppEstado>, Extension(u): Extension<Usuario>) -> Resultado<Vec<dados::carteira::LinhaCarteira>> {
+    let ids = acesso::clientes_visiveis(&e.pool, &u).await?;
+    Ok(Json(dados::carteira::carteira(&e.pool, &ids, dados::agenda::agora()).await?))
 }
 
 async fn reabrir_fechamento(

@@ -96,12 +96,15 @@ function Revisao({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Cliente
   const [nota, setNota] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [avisos, setAvisos] = useState<number | null>(null);
 
-  async function executar(acao: () => Promise<TFechamento>) {
+  async function executar(acao: () => Promise<TFechamento & { avisos_enfileirados?: number }>) {
     setOcupado(true);
     setErro(null);
     try {
-      aoAtualizar(await acao());
+      const f = await acao();
+      setAvisos(f.avisos_enfileirados ?? null);
+      aoAtualizar(f);
       setAbrindo(false);
       setNota("");
     } catch (e) {
@@ -119,6 +122,13 @@ function Revisao({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Cliente
           <strong>Revisado por {f.revisado_por}</strong> em {dataHora(f.revisado_em)}. Este é o número oficial do mês:
           o FP&amp;A usa esta DRE como realizado{ehCliente ? "" : " e o cliente já pode ver o fechamento"}.
           {f.nota_revisao && <p className="nota-revisao">“{f.nota_revisao}”</p>}
+          {avisos !== null && !ehCliente && (
+            <p className="nota-revisao">
+              {avisos > 0
+                ? `${avisos} ${avisos === 1 ? "aviso por e-mail entrou" : "avisos por e-mail entraram"} na fila para o cliente.`
+                : "Nenhum acesso de cliente cadastrado para esta empresa: crie um em Equipe e acesso para avisá-la."}
+            </p>
+          )}
         </div>
         {!ehCliente && (
           <button type="button" className="btn btn-sec btn-sm nao-imprimir" disabled={ocupado} onClick={() => executar(() => api.reabrirFechamento(cliente.id, f.competencia))}>

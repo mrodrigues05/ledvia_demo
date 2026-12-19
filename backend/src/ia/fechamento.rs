@@ -95,6 +95,69 @@ fn competencia_por_extenso(c: &str) -> String {
     }
 }
 
+/// O que o fechamento do mês anterior já disse: base da memória entre meses.
+/// Só títulos e perguntas (sem os números do mês passado, que não estão nas
+/// métricas de agora e não poderiam ser citados).
+#[derive(Debug, Clone, Default)]
+pub struct Memoria {
+    pub competencia: String,
+    pub alertas: Vec<String>,
+    pub perguntas: Vec<String>,
+}
+
+impl Memoria {
+    fn mes(&self) -> String {
+        competencia_por_extenso(&self.competencia)
+    }
+}
+
+/// Lê o fechamento do mês anterior, se houver.
+pub async fn memoria_do_mes_anterior(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<Option<Memoria>, sqlx::Error> {
+    let Some(anterior) = dados::util::competencia_anterior(competencia) else { return Ok(None) };
+    let explicacao: Option<String> = sqlx::query_scalar("SELECT explicacao FROM fechamentos WHERE cliente_id = ? AND competencia = ?")
+        .bind(cliente_id)
+        .bind(&anterior)
+        .fetch_optional(pool)
+        .await?;
+    let Some(e) = explicacao.and_then(|e| serde_json::from_str::<Explicacao>(&e).ok()) else { return Ok(None) };
+    Ok(Some(Memoria {
+        competencia: anterior,
+        alertas: e.alertas.into_iter().map(|a| a.titulo).collect(),
+        perguntas: e.perguntas_para_o_cliente,
+    }))
+}
+
+/// Modo regras: marca o que é recorrente em vez de repetir igual ao mês passado.
+pub fn aplicar_memoria(e: &mut Explicacao, mem: &Memoria) {
+    let mes = mem.mes();
+    for a in &mut e.alertas {
+        if mem.alertas.iter().any(|t| t == &a.titulo) {
+            a.detalhe.push_str(&format!(" Ponto recorrente: já apontado no fechamento de {mes}."));
+        }
+    }
+    for p in &mut e.perguntas_para_o_cliente {
+        if mem.perguntas.iter().any(|q| q == p) {
+            *p = format!("Retomando a pergunta de {mes}: {p}");
+        }
+    }
+}
+
+/// Seção do pedido à IA com o que já foi dito no mês anterior.
+fn secao_memoria(mem: &Memoria) -> String {
+    let lista = |v: &[String]| if v.is_empty() { "(nenhum)".to_string() } else { v.iter().map(|x| format!("- {x}")).collect::<Vec<_>>().join("\n") };
+    format!(
+        "\n\nMemória do mês anterior ({}): o cliente já recebeu estes pontos. Não repita o mesmo texto. \
+         Se um alerta continua valendo, diga que é recorrente e o que mudou de um mês para o outro, usando os números do JSON \
+         (o JSON traz o valor do mês anterior em 'anterior'). Não refaça uma pergunta igual: retome-a dizendo que segue em aberto, \
+         ou deixe-a de fora se os números mostram que foi resolvida.\nAlertas de {}:\n{}\nPerguntas de {}:\n{}",
+        mem.mes(),
+        mem.mes(),
+        lista(&mem.alertas),
+        mem.mes(),
+        lista(&mem.perguntas)
+    )
+}
+
 /// Narrativa determinística a partir das métricas (modo offline).
 pub fn explicacao_por_regras(nome_cliente: &str, m: &MetricasFechamento) -> Explicacao {
     let mut destaques = Vec::new();
@@ -251,6 +314,7 @@ async fn explicar_com_ia(
     nome_cliente: &str,
     regime: &str,
     m: &MetricasFechamento,
+    memoria: Option<&Memoria>,
     correcao: Option<&[String]>,
 ) -> Result<Explicacao, String> {
     let metricas = serde_json::to_string_pretty(m).map_err(|e| e.to_string())?;
@@ -258,6 +322,9 @@ async fn explicar_com_ia(
         "{INSTRUCAO}\n\nCliente: {nome_cliente} (regime: {regime}).\nCompetência: {}.\n\nMétricas (JSON):\n{metricas}",
         m.competencia
     );
+    if let Some(mem) = memoria {
+        pedido.push_str(&secao_memoria(mem));
+    }
     if let Some(numeros) = correcao {
         pedido.push_str(&format!(
             "\n\nATENÇÃO: numa versão anterior você citou números que não estão no JSON ({}). Não faça contas: use só os \
@@ -276,13 +343,19 @@ async fn explicar_com_ia(
 
 /// Explicação da IA conferida: uma segunda tentativa se citar número sem origem;
 /// se ainda assim não conferir, a explicação por regras (100% do motor) assume.
-async fn explicar_conferido(ia: &Ia, nome_cliente: &str, regime: &str, m: &MetricasFechamento) -> Result<Explicacao, String> {
-    let primeira = explicar_com_ia(ia, nome_cliente, regime, m, None).await?;
+async fn explicar_conferido(
+    ia: &Ia,
+    nome_cliente: &str,
+    regime: &str,
+    m: &MetricasFechamento,
+    memoria: Option<&Memoria>,
+) -> Result<Explicacao, String> {
+    let primeira = explicar_com_ia(ia, nome_cliente, regime, m, memoria, None).await?;
     let c = conferir_explicacao(&primeira, m);
     if c.ok() {
         return Ok(primeira);
     }
-    let segunda = explicar_com_ia(ia, nome_cliente, regime, m, Some(&c.nao_verificados)).await?;
+    let segunda = explicar_com_ia(ia, nome_cliente, regime, m, memoria, Some(&c.nao_verificados)).await?;
     let c2 = conferir_explicacao(&segunda, m);
     if c2.ok() {
         Ok(segunda)
@@ -318,16 +391,24 @@ pub async fn gerar(
     }
     let metricas = dados::metricas::fechamento(pool, cliente_id, competencia).await?;
     let regime = cliente.regime_tributario.clone().unwrap_or_else(|| "não informado".into());
+    let memoria = memoria_do_mes_anterior(pool, cliente_id, competencia).await?;
+    let por_regras = || {
+        let mut e = explicacao_por_regras(&cliente.nome, &metricas);
+        if let Some(mem) = &memoria {
+            aplicar_memoria(&mut e, mem);
+        }
+        e
+    };
 
     let (explicacao, gerado_por) = match ia {
-        Some(ia) => match explicar_conferido(ia, &cliente.nome, &regime, &metricas).await {
+        Some(ia) => match explicar_conferido(ia, &cliente.nome, &regime, &metricas, memoria.as_ref()).await {
             Ok(e) => (e, ia.modelo.clone()),
             Err(erro) => {
                 tracing::warn!("explicação por IA falhou ({erro}); usando regras");
-                (explicacao_por_regras(&cliente.nome, &metricas), "regras".to_string())
+                (por_regras(), "regras".to_string())
             }
         },
-        None => (explicacao_por_regras(&cliente.nome, &metricas), "regras".to_string()),
+        None => (por_regras(), "regras".to_string()),
     };
     let metricas_json = serde_json::to_value(&metricas).unwrap_or_default();
     let explicacao_json = serde_json::to_value(&explicacao).unwrap_or_default();

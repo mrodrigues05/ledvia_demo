@@ -5,7 +5,7 @@ import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competencia, inteiro, moeda, pct, variacao } from "../format";
 import { Icone } from "../components/Icone";
-import { PrecisaCliente } from "../components/PrecisaCliente";
+import { Carteira } from "./Carteira";
 import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Vazio } from "../components/ui";
 
 export const PERGUNTAS_RAPIDAS = [
@@ -138,7 +138,8 @@ export function Painel() {
   const id = cliente?.id ?? null;
   const res = useAssincrono(id !== null ? () => api.resumo(id, comp || undefined) : null, [id, comp]);
 
-  if (selecao === "todos") return <PrecisaCliente titulo="Painel" />;
+  // "Todos os clientes" no painel = a carteira do escritório
+  if (selecao === "todos") return <Carteira />;
   if (!cliente) return null;
 
   const r = res.dados;

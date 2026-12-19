@@ -306,6 +306,21 @@ export interface ContaGerencial {
   total: number;
 }
 
+export interface LinhaCarteira {
+  cliente_id: number;
+  nome: string;
+  competencia: string;
+  receita: number;
+  resultado: number;
+  margem: number;
+  a_receber_vencido: number;
+  a_pagar_vencido: number;
+  fechamento: "revisado" | "rascunho" | null;
+  fontes_com_problema: number;
+  sinais: { tom: "critico" | "atencao"; texto: string }[];
+  prioridade: number;
+}
+
 export interface PlanoContas {
   grupos: { grupo: string; rotulo: string }[];
   contas: ContaGerencial[];
@@ -389,10 +404,11 @@ export const api = {
   gerarFechamento: (id: number, competencia: string) =>
     req<Fechamento>(`/api/clientes/${id}/fechamentos`, json("POST", { competencia })),
   revisarFechamento: (id: number, competencia: string, nota?: string) =>
-    req<Fechamento>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, json("POST", { nota: nota ?? null })),
+    req<Fechamento & { avisos_enfileirados: number }>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, json("POST", { nota: nota ?? null })),
   reabrirFechamento: (id: number, competencia: string) =>
     req<Fechamento>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, { method: "DELETE" }),
 
+  carteira: () => req<LinhaCarteira[]>("/api/carteira"),
   planoContas: (id: number) => req<PlanoContas>(`/api/clientes/${id}/plano-contas`),
   reclassificar: (id: number, categoria: number, grupo: string | null) =>
     req<ContaGerencial>(`/api/clientes/${id}/plano-contas/${categoria}`, json("PUT", { grupo })),

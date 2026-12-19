@@ -10,6 +10,7 @@ import { Fpa } from "./pages/Fpa";
 import { Formulas } from "./pages/Formulas";
 import { Equipe } from "./pages/Equipe";
 import { PlanoContas } from "./pages/PlanoContas";
+import { Carteira } from "./pages/Carteira";
 import { Portao } from "./components/Acesso";
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource/ibm-plex-mono/400.css";
@@ -30,6 +31,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="formulas" element={<Formulas />} />
           <Route path="equipe" element={<Equipe />} />
           <Route path="plano-contas" element={<PlanoContas />} />
+          <Route path="carteira" element={<Carteira />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

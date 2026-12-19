@@ -587,3 +587,27 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
 .selos { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 @media print { .revisao.revisado .btn { display: none; } }
 .plano-contas td.mono, .plano-contas td.direita { white-space: nowrap; }
+
+/* ---------- carteira ---------- */
+.carteira-resumo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.carteira-resumo > div { background: var(--superficie); border: 1px solid var(--borda); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
+.carteira-resumo strong { font-size: 26px; letter-spacing: -0.02em; }
+.carteira-resumo span { font-size: 13px; color: var(--texto-2); }
+.carteira-resumo .tom-critico strong { color: var(--critico); }
+.carteira-resumo .tom-atencao strong { color: var(--atencao); }
+.carteira-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.carteira-item { padding: 16px 0; border-top: 1px solid var(--borda); display: grid; gap: 10px; }
+.carteira-item:first-child { border-top: 0; padding-top: 4px; }
+.carteira-cab { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.carteira-nome { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; font-size: 16px; color: inherit; cursor: pointer; }
+.carteira-nome:hover { color: var(--ia); text-decoration: underline; }
+.carteira-numeros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.carteira-numeros dt { font-size: 12px; color: var(--texto-2); }
+.carteira-numeros dd { margin: 2px 0 0; font-size: 14px; }
+.carteira-numeros dd.negativo { color: var(--critico); }
+.carteira-sinais { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.carteira-sinais li { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 4px 10px; border-radius: 999px; }
+.carteira-sinais li.tom-critico { background: var(--critico-suave); color: var(--critico); }
+.carteira-sinais li.tom-atencao { background: var(--atencao-suave); color: var(--atencao); }
+.carteira-acoes { display: flex; gap: 8px; }
+@media (max-width: 900px) { .carteira-numeros, .carteira-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

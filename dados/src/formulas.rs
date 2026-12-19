@@ -235,6 +235,14 @@ pub const FORMULAS: &[Formula] = &[
         detalhes: "Quando a IA precisa de uma conta que nenhuma ferramenta trouxe pronta, ela envia a expressão e o Rust calcula. Depois, cada número da resposta é conferido contra os resultados do motor.",
         codigo: "dados/src/calculadora.rs::avaliar",
     },
+    Formula {
+        id: "carteira_sinais",
+        grupo: "Carteira do escritório",
+        nome: "Sinais e prioridade",
+        formula: "Prioridade = 3 · (sinais críticos) + 1 · (sinais de atenção)",
+        detalhes: "Crítico: prejuízo no mês; vencidos a receber acima de 30% da receita; fonte com erro. Atenção: margem abaixo de 5%; vencidos acima de 10% da receita; fonte desatualizada; fechamento não gerado ou não revisado; pendências de dados.",
+        codigo: "dados/src/carteira.rs::sinais",
+    },
 ];
 
 #[cfg(test)]

@@ -7,6 +7,7 @@ import { Assinatura } from "./Marca";
 import { useAcesso } from "./Acesso";
 
 const NAV: { para: string; rotulo: string; icone: string; soSocio?: boolean; soEscritorio?: boolean }[] = [
+  { para: "/carteira", rotulo: "Carteira", icone: "carteira", soEscritorio: true },
   { para: "/", rotulo: "Painel", icone: "painel" },
   { para: "/assistente", rotulo: "Assistente", icone: "assistente" },
   { para: "/fechamento", rotulo: "Fechamento", icone: "fechamento" },
@@ -74,7 +75,7 @@ export function Layout() {
             ))}
           </select>
           {selecao === "todos" && !noAssistente && (
-            <small className="dica">A visão do escritório vale para o Assistente. Escolha um cliente para as demais telas.</small>
+            <small className="dica">A visão do escritório vale para o Painel (carteira) e o Assistente. Escolha um cliente para as demais telas.</small>
           )}
         </label>
 
