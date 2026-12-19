@@ -1,0 +1,282 @@
+//! Catálogo de plugins de fontes de dados.
+//!
+//! Cada plugin tem dois papéis:
+//! - EXTRATOR (`Extrator`): busca na API ou lê o arquivo e devolve registros
+//!   brutos. Precisa da configuração (credenciais).
+//! - NORMALIZADOR (`normalizar`): converte UM registro bruto em registros
+//!   padronizados. Função pura, sem credenciais nem rede — por isso dá para
+//!   reprocessar tudo a partir da camada bruta sem chamar a fonte de novo.
+//!
+//! Para adicionar uma fonte nova (outro ERP, open finance, banco via CSV...)
+//! basta implementar os dois papéis e registrá-la em `catalogo()`,
+//! `criar_extrator()` e `normalizar()`.
+
+pub mod bling;
+pub mod conta_azul;
+pub mod http;
+pub mod nfe_xml;
+pub mod ofx;
+pub mod omie;
+pub mod planilha;
+
+use chrono::NaiveDate;
+use serde::Serialize;
+
+use crate::modelo::{Contexto, Padronizado, RegistroBruto};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CampoConfig {
+    pub nome: &'static str,
+    pub rotulo: &'static str,
+    pub segredo: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Plugin {
+    pub tipo: &'static str,
+    pub nome: &'static str,
+    pub descricao: &'static str,
+    /// "api" | "arquivo"
+    pub modo: &'static str,
+    pub campos_config: Vec<CampoConfig>,
+    pub extensoes: Vec<&'static str>,
+}
+
+const fn campo(nome: &'static str, rotulo: &'static str, segredo: bool) -> CampoConfig {
+    CampoConfig { nome, rotulo, segredo }
+}
+
+/// Catálogo exposto em `GET /api/fontes/catalogo`.
+pub fn catalogo() -> Vec<Plugin> {
+    vec![
+        Plugin {
+            tipo: "planilha",
+            nome: "Planilha (CSV/XLSX)",
+            descricao: "Lançamentos financeiros em planilha. Colunas reconhecidas automaticamente \
+                        (data, vencimento, pagamento, descrição, valor, tipo, categoria, conta, \
+                        cliente/fornecedor, status, documento), formatos brasileiros.",
+            modo: "arquivo",
+            campos_config: vec![],
+            extensoes: vec![".csv", ".xlsx", ".xls"],
+        },
+        Plugin {
+            tipo: "ofx",
+            nome: "Extrato bancário OFX",
+            descricao: "Extrato no padrão OFX exportado pelo internet banking. Vira movimentos \
+                        bancários e é conciliado automaticamente com os lançamentos.",
+            modo: "arquivo",
+            campos_config: vec![],
+            extensoes: vec![".ofx"],
+        },
+        Plugin {
+            tipo: "nfe_xml",
+            nome: "XML de NF-e",
+            descricao: "XML de nota fiscal eletrônica (ou lote com várias). Notas emitidas pelo \
+                        CNPJ do cliente são de saída; as demais, de entrada.",
+            modo: "arquivo",
+            campos_config: vec![],
+            extensoes: vec![".xml"],
+        },
+        Plugin {
+            tipo: "omie",
+            nome: "Omie",
+            descricao: "ERP Omie via API (categorias, contas correntes, clientes/fornecedores, \
+                        contas a receber e a pagar).",
+            modo: "api",
+            campos_config: vec![campo("app_key", "App Key", false), campo("app_secret", "App Secret", true)],
+            extensoes: vec![],
+        },
+        Plugin {
+            tipo: "conta_azul",
+            nome: "Conta Azul",
+            descricao: "Conta Azul via API v2 (OAuth2): categorias, contas financeiras, pessoas, \
+                        contas a receber e a pagar.",
+            modo: "api",
+            campos_config: vec![
+                campo("client_id", "Client ID", false),
+                campo("client_secret", "Client Secret", true),
+                campo("refresh_token", "Refresh token", true),
+            ],
+            extensoes: vec![],
+        },
+        Plugin {
+            tipo: "bling",
+            nome: "Bling",
+            descricao: "Bling via API v3 (OAuth2): categorias, contas, contatos, contas a receber \
+                        e a pagar, NF-e.",
+            modo: "api",
+            campos_config: vec![
+                campo("client_id", "Client ID", false),
+                campo("client_secret", "Client Secret", true),
+                campo("refresh_token", "Refresh token", true),
+            ],
+            extensoes: vec![],
+        },
+    ]
+}
+
+pub fn plugin(tipo: &str) -> Option<Plugin> {
+    catalogo().into_iter().find(|p| p.tipo == tipo)
+}
+
+/// Tipo de plugin de arquivo pela extensão do nome.
+pub fn detectar_tipo_arquivo(nome: &str) -> Option<&'static str> {
+    let n = nome.to_lowercase();
+    if n.ends_with(".csv") || n.ends_with(".xlsx") || n.ends_with(".xls") || n.ends_with(".txt") {
+        Some("planilha")
+    } else if n.ends_with(".ofx") {
+        Some("ofx")
+    } else if n.ends_with(".xml") {
+        Some("nfe_xml")
+    } else {
+        None
+    }
+}
+
+/// O que o extrator recebe.
+#[derive(Debug, Clone)]
+pub enum Entrada {
+    /// Fontes de API: período a consultar.
+    Periodo { de: NaiveDate, ate: NaiveDate },
+    /// Fontes de arquivo.
+    Arquivo { nome: String, bytes: Vec<u8> },
+}
+
+impl Entrada {
+    pub fn descricao(&self) -> String {
+        match self {
+            Entrada::Periodo { de, ate } => format!("Período {} a {}", de.format("%d/%m/%Y"), ate.format("%d/%m/%Y")),
+            Entrada::Arquivo { nome, .. } => format!("Arquivo {nome}"),
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Extracao {
+    pub registros: Vec<RegistroBruto>,
+    pub avisos: Vec<String>,
+    /// Configuração alterada durante a extração (ex.: token OAuth renovado);
+    /// o pipeline cifra e grava de novo.
+    pub config_atualizada: Option<serde_json::Value>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ErroFonte {
+    #[error("tipo de fonte desconhecido: {0}")]
+    TipoDesconhecido(String),
+    #[error("configuração inválida: {0}")]
+    Config(String),
+    #[error("entrada inválida para esta fonte: {0}")]
+    Entrada(String),
+    #[error("arquivo inválido: {0}")]
+    Arquivo(String),
+    #[error("credenciais recusadas pela fonte: {0}")]
+    Autenticacao(String),
+    #[error("erro na API da fonte: {0}")]
+    Api(String),
+    #[error("erro de rede: {0}")]
+    Rede(#[from] reqwest::Error),
+}
+
+#[async_trait::async_trait]
+pub trait Extrator: Send {
+    async fn extrair(&mut self, entrada: &Entrada) -> Result<Extracao, ErroFonte>;
+}
+
+/// Cria o extrator de um tipo de fonte com a configuração (já decifrada).
+pub fn criar_extrator(tipo: &str, config: serde_json::Value) -> Result<Box<dyn Extrator>, ErroFonte> {
+    Ok(match tipo {
+        "planilha" => Box::new(planilha::ExtratorPlanilha),
+        "ofx" => Box::new(ofx::ExtratorOfx),
+        "nfe_xml" => Box::new(nfe_xml::ExtratorNfe),
+        "omie" => Box::new(omie::ExtratorOmie::novo(config)?),
+        "conta_azul" => Box::new(conta_azul::ExtratorContaAzul::novo(config)?),
+        "bling" => Box::new(bling::ExtratorBling::novo(config)?),
+        outro => return Err(ErroFonte::TipoDesconhecido(outro.into())),
+    })
+}
+
+/// Normaliza um registro bruto de qualquer plugin. Erros são por registro e
+/// viram avisos na ingestão.
+pub fn normalizar(tipo: &str, registro: &RegistroBruto, ctx: &Contexto) -> Result<Vec<Padronizado>, String> {
+    match tipo {
+        "planilha" => planilha::normalizar(registro, ctx),
+        "ofx" => ofx::normalizar(registro, ctx),
+        "nfe_xml" => nfe_xml::normalizar(registro, ctx),
+        "omie" => omie::normalizar(registro, ctx),
+        "conta_azul" => conta_azul::normalizar(registro, ctx),
+        "bling" => bling::normalizar(registro, ctx),
+        outro => Err(format!("tipo de fonte desconhecido: {outro}")),
+    }
+}
+
+// ---------- utilitários para ler payloads JSON de APIs ----------
+
+/// Primeiro campo presente e não vazio, como texto.
+pub(crate) fn texto(v: &serde_json::Value, caminhos: &[&str]) -> Option<String> {
+    for c in caminhos {
+        let mut atual = v;
+        let mut ok = true;
+        for parte in c.split('.') {
+            match atual.get(parte) {
+                Some(x) => atual = x,
+                None => {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if !ok {
+            continue;
+        }
+        let s = match atual {
+            serde_json::Value::String(s) => s.trim().to_string(),
+            serde_json::Value::Number(n) => n.to_string(),
+            serde_json::Value::Bool(b) => b.to_string(),
+            _ => continue,
+        };
+        if !s.is_empty() {
+            return Some(s);
+        }
+    }
+    None
+}
+
+/// Primeiro campo numérico presente (número JSON ou texto em formato BR).
+pub(crate) fn numero(v: &serde_json::Value, caminhos: &[&str]) -> Option<f64> {
+    for c in caminhos {
+        let mut atual = v;
+        let mut ok = true;
+        for parte in c.split('.') {
+            match atual.get(parte) {
+                Some(x) => atual = x,
+                None => {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if !ok {
+            continue;
+        }
+        let n = match atual {
+            serde_json::Value::Number(n) => n.as_f64(),
+            serde_json::Value::String(s) => crate::util::parse_valor(s),
+            _ => None,
+        };
+        if n.is_some() {
+            return n;
+        }
+    }
+    None
+}
+
+/// Primeira data presente, em ISO.
+pub(crate) fn data(v: &serde_json::Value, caminhos: &[&str]) -> Option<String> {
+    for c in caminhos {
+        if let Some(d) = texto(v, &[c]).and_then(|s| crate::util::parse_data(&s)) {
+            return Some(crate::util::iso(d));
+        }
+    }
+    None
+}

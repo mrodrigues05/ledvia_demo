@@ -1,0 +1,80 @@
+//! IA agêntica: agente com ferramentas (chat) e explicação do fechamento.
+//! Usa o SDK oficial da Anthropic para Rust (`anthropic`).
+
+pub mod agente;
+pub mod fechamento;
+pub mod ferramentas;
+pub mod guarda_sql;
+pub mod prompt;
+
+use anthropic::types::beta::messages::{BetaContentBlock, BetaMessage};
+
+pub const MODELO_PADRAO: &str = "claude-opus-5-5";
+pub const BETA_FALLBACK: &str = "server-side-fallback-2026-07-01";
+
+/// Cliente da API + modelo configurado.
+#[derive(Clone)]
+pub struct Ia {
+    pub cliente: anthropic::Client,
+    pub modelo: String,
+}
+
+impl Ia {
+    /// Cria a partir do ambiente (ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN ou
+    /// perfil do `ant auth login`). `None` se não houver credencial.
+    pub fn do_ambiente() -> Option<Ia> {
+        let modelo = modelo_configurado();
+        // `Client::from_env()` adia a falha de credencial para a primeira
+        // requisição; por isso verificamos antes se existe alguma credencial.
+        if !credencial_disponivel() {
+            tracing::warn!("IA não configurada: defina ANTHROPIC_API_KEY (ou faça `ant auth login`) para habilitar o assistente.");
+            return None;
+        }
+        match anthropic::Client::from_env() {
+            Ok(cliente) => Some(Ia { cliente, modelo }),
+            Err(e) => {
+                tracing::warn!("IA não configurada ({e}). Defina ANTHROPIC_API_KEY para habilitar o assistente.");
+                None
+            }
+        }
+    }
+}
+
+fn env_definida(nome: &str) -> bool {
+    std::env::var(nome).is_ok_and(|v| !v.trim().is_empty())
+}
+
+/// Há credencial para a API? Chave/token no ambiente, perfil do `ant` CLI
+/// (ANTHROPIC_PROFILE, ANTHROPIC_CONFIG_DIR ou ~/.config/anthropic) ou
+/// identidade de workload.
+pub fn credencial_disponivel() -> bool {
+    if ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE", "ANTHROPIC_CONFIG_DIR", "ANTHROPIC_FEDERATION_RULE_ID"]
+        .iter()
+        .any(|v| env_definida(v))
+    {
+        return true;
+    }
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")));
+    base.is_some_and(|b| b.join("anthropic").is_dir())
+}
+
+/// Modelo configurado (para /api/saude), mesmo sem credencial.
+pub fn modelo_configurado() -> String {
+    std::env::var("MODELO_IA").ok().filter(|m| !m.trim().is_empty()).unwrap_or_else(|| MODELO_PADRAO.into())
+}
+
+/// Depois de um fallback no servidor, blocos de raciocínio e chamadas de
+/// ferramenta ANTES do último bloco `fallback` vieram do modelo que recusou:
+/// removemos esses blocos (mantendo textos e o próprio `fallback`) antes de
+/// devolver a mensagem na conversa.
+pub fn limpar_antes_do_fallback(msg: &mut BetaMessage) {
+    let Some(pos) = msg.content.iter().rposition(|b| b.kind() == "fallback") else { return };
+    let mut i = 0;
+    msg.content.retain(|b| {
+        let manter = i >= pos || matches!(b, BetaContentBlock::Text(_));
+        i += 1;
+        manter
+    });
+}

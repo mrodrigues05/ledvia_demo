@@ -1,0 +1,110 @@
+import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { useEstado } from "../estado";
+import { Icone } from "./Icone";
+import { BoasVindas } from "./BoasVindas";
+import { CaixaErro, Spinner } from "./ui";
+
+const NAV = [
+  { para: "/", rotulo: "Painel", icone: "painel" },
+  { para: "/assistente", rotulo: "Assistente", icone: "assistente" },
+  { para: "/fechamento", rotulo: "Fechamento", icone: "fechamento" },
+  { para: "/fontes", rotulo: "Fontes de dados", icone: "fontes" },
+];
+
+export function Layout() {
+  const { clientes, carregandoClientes, erroClientes, recarregarClientes, selecao, selecionar, saude, erroSaude } = useEstado();
+  const local = useLocation();
+  const noAssistente = local.pathname.startsWith("/assistente");
+
+  let conteudo;
+  if (carregandoClientes && clientes.length === 0) {
+    conteudo = (
+      <div className="centro">
+        <Spinner rotulo="Carregando clientes…" />
+      </div>
+    );
+  } else if (erroClientes && clientes.length === 0) {
+    conteudo = (
+      <div className="pagina">
+        <h1>Contábil IA</h1>
+        <CaixaErro mensagem={erroClientes} aoTentar={() => void recarregarClientes()} />
+      </div>
+    );
+  } else if (clientes.length === 0) {
+    conteudo = <BoasVindas />;
+  } else {
+    conteudo = <Outlet />;
+  }
+
+  return (
+    <div className="app">
+      <aside className="lateral">
+        <div className="marca">
+          <span className="marca-logo" aria-hidden="true">
+            <Icone nome="assistente" tamanho={18} />
+          </span>
+          <div>
+            <strong>Contábil IA</strong>
+            <small>para escritórios contábeis</small>
+          </div>
+        </div>
+
+        <label className="seletor-cliente">
+          <span>Cliente</span>
+          <select
+            value={selecao === null ? "" : String(selecao)}
+            onChange={(e) => selecionar(e.target.value === "todos" ? "todos" : Number(e.target.value))}
+            disabled={clientes.length === 0}
+          >
+            {clientes.length === 0 && <option value="">Nenhum cliente</option>}
+            {clientes.length > 0 && <option value="todos">Todos os clientes (escritório)</option>}
+            {clientes.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nome}
+              </option>
+            ))}
+          </select>
+          {selecao === "todos" && !noAssistente && (
+            <small className="dica">A visão do escritório vale para o Assistente. Escolha um cliente para as demais telas.</small>
+          )}
+        </label>
+
+        <nav className="nav" aria-label="Principal">
+          {NAV.map((n) => (
+            <NavLink key={n.para} to={n.para} end={n.para === "/"} className={({ isActive }) => `nav-item${isActive ? " ativo" : ""}`}>
+              <Icone nome={n.icone} />
+              <span>{n.rotulo}</span>
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="lateral-rodape">
+          {saude ? (
+            <span className="status-servidor">
+              <span className={`ponto ${saude.ia_configurada ? "ponto-ok" : "ponto-aviso"}`} aria-hidden="true" />
+              {saude.ia_configurada ? `IA ativa · ${saude.modelo}` : "IA não configurada"}
+            </span>
+          ) : erroSaude ? (
+            <span className="status-servidor">
+              <span className="ponto ponto-erro" aria-hidden="true" />
+              Servidor indisponível
+            </span>
+          ) : null}
+        </div>
+      </aside>
+
+      <main className="principal">
+        {saude && !saude.ia_configurada && (
+          <div className="banner" role="status">
+            <Icone nome="alerta" />
+            <span>
+              <strong>IA não configurada</strong> — defina <code>ANTHROPIC_API_KEY</code> ou rode <code>ant auth login</code> no servidor.
+              Fechamento funciona em modo regras.
+            </span>
+          </div>
+        )}
+        {conteudo}
+      </main>
+    </div>
+  );
+}

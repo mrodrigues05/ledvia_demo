@@ -1,0 +1,30 @@
+[package]
+name = "backend"
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anthropic = { version = "0.3", features = ["schemars"] }
+anyhow = "1.0.105"
+async-stream = "0.3.6"
+axum = { version = "0.8.9", features = ["multipart", "macros"] }
+chrono = "0.4.46"
+dados = { version = "0.1.0", path = "../dados" }
+futures = "0.3.34"
+schemars = "1.2.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sqlparser = { version = "0.64.0", features = ["visitor"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "chrono", "json"] }
+thiserror = "2.0.21"
+tokio = { version = "1.54.2", features = ["full"] }
+tower-http = { version = "0.7.1", features = ["cors", "fs", "trace", "limit"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+
+[dev-dependencies]
+anthropic = { version = "0.3", features = ["test-util"] }
+http-body-util = "0.1.5"
+tempfile = "3.27.0"
+tower = { version = "0.5.3", features = ["util"] }

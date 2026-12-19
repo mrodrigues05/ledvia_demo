@@ -1,0 +1,824 @@
+//! Pipeline de ingestão: extrair → gravar bruto (versionado por hash) →
+//! normalizar → gravar padronizado (uma transação, cadastros primeiro) →
+//! classificar categorias na DRE → conciliar banco → finalizar.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use serde::Serialize;
+use serde_json::Value;
+use sqlx::{Row, Sqlite, SqlitePool, Transaction};
+
+use crate::classificar::classificar;
+use crate::cofre::Cofre;
+use crate::fontes::{self, Entrada};
+use crate::modelo::{Contexto, Padronizado, RegistroBruto};
+use crate::util::hash_json;
+
+const MAX_AVISOS: usize = 50;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ErroPipeline {
+    #[error("{0}")]
+    NaoEncontrado(String),
+    #[error("{0}")]
+    Invalido(String),
+    #[error("erro de banco de dados: {0}")]
+    Banco(#[from] sqlx::Error),
+    #[error(transparent)]
+    Cofre(#[from] crate::cofre::ErroCofre),
+}
+
+// ---------- cadastro de clientes e fontes ----------
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct Cliente {
+    pub id: i64,
+    pub nome: String,
+    pub cnpj: Option<String>,
+    pub regime_tributario: Option<String>,
+    pub segmento: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct Fonte {
+    pub id: i64,
+    pub tipo: String,
+    pub nome: String,
+    pub status: String,
+    pub ultima_ingestao: Option<String>,
+}
+
+pub async fn listar_clientes(pool: &SqlitePool) -> Result<Vec<Cliente>, sqlx::Error> {
+    sqlx::query_as("SELECT id, nome, cnpj, regime_tributario, segmento FROM clientes ORDER BY nome")
+        .fetch_all(pool)
+        .await
+}
+
+pub async fn obter_cliente(pool: &SqlitePool, id: i64) -> Result<Option<Cliente>, sqlx::Error> {
+    sqlx::query_as("SELECT id, nome, cnpj, regime_tributario, segmento FROM clientes WHERE id = ?")
+        .bind(id)
+        .fetch_optional(pool)
+        .await
+}
+
+pub async fn criar_cliente(
+    pool: &SqlitePool,
+    nome: &str,
+    cnpj: Option<&str>,
+    regime: Option<&str>,
+    segmento: Option<&str>,
+) -> Result<Cliente, ErroPipeline> {
+    if nome.trim().is_empty() {
+        return Err(ErroPipeline::Invalido("o nome do cliente é obrigatório".into()));
+    }
+    let cnpj = cnpj.map(crate::util::so_digitos).filter(|c| !c.is_empty());
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO clientes (nome, cnpj, regime_tributario, segmento) VALUES (?, ?, ?, ?) RETURNING id",
+    )
+    .bind(nome.trim())
+    .bind(&cnpj)
+    .bind(regime)
+    .bind(segmento)
+    .fetch_one(pool)
+    .await?;
+    Ok(obter_cliente(pool, id).await?.expect("acabou de ser criado"))
+}
+
+pub async fn listar_fontes(pool: &SqlitePool, cliente_id: i64) -> Result<Vec<Fonte>, sqlx::Error> {
+    sqlx::query_as("SELECT id, tipo, nome, status, ultima_ingestao FROM fontes WHERE cliente_id = ? ORDER BY id")
+        .bind(cliente_id)
+        .fetch_all(pool)
+        .await
+}
+
+pub async fn obter_fonte(pool: &SqlitePool, id: i64) -> Result<Option<Fonte>, sqlx::Error> {
+    sqlx::query_as("SELECT id, tipo, nome, status, ultima_ingestao FROM fontes WHERE id = ?")
+        .bind(id)
+        .fetch_optional(pool)
+        .await
+}
+
+/// Cria uma fonte; a configuração (credenciais) é cifrada antes de gravar.
+pub async fn criar_fonte(
+    pool: &SqlitePool,
+    cofre: &Cofre,
+    cliente_id: i64,
+    tipo: &str,
+    nome: &str,
+    config: Option<&Value>,
+) -> Result<Fonte, ErroPipeline> {
+    let plugin = fontes::plugin(tipo).ok_or_else(|| ErroPipeline::Invalido(format!("tipo de fonte desconhecido: {tipo}")))?;
+    if obter_cliente(pool, cliente_id).await?.is_none() {
+        return Err(ErroPipeline::NaoEncontrado(format!("cliente {cliente_id} não encontrado")));
+    }
+    let config = config.cloned().unwrap_or(Value::Object(Default::default()));
+    for campo in &plugin.campos_config {
+        let preenchido = config.get(campo.nome).and_then(|v| v.as_str()).is_some_and(|s| !s.trim().is_empty());
+        if !preenchido {
+            return Err(ErroPipeline::Invalido(format!("o campo '{}' é obrigatório para {}", campo.rotulo, plugin.nome)));
+        }
+    }
+    let nome = if nome.trim().is_empty() { plugin.nome } else { nome.trim() };
+    let cifrada = cofre.cifrar(&config);
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO fontes (cliente_id, tipo, nome, config_cifrada) VALUES (?, ?, ?, ?) RETURNING id",
+    )
+    .bind(cliente_id)
+    .bind(tipo)
+    .bind(nome)
+    .bind(cifrada)
+    .fetch_one(pool)
+    .await?;
+    Ok(obter_fonte(pool, id).await?.expect("acabou de ser criada"))
+}
+
+/// Fonte de arquivo de um tipo para o cliente (cria se não existir).
+pub async fn fonte_de_arquivo(
+    pool: &SqlitePool,
+    cofre: &Cofre,
+    cliente_id: i64,
+    tipo: &str,
+    nome: &str,
+) -> Result<Fonte, ErroPipeline> {
+    let existente: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM fontes WHERE cliente_id = ? AND tipo = ? AND nome = ? ORDER BY id LIMIT 1")
+            .bind(cliente_id)
+            .bind(tipo)
+            .bind(nome)
+            .fetch_optional(pool)
+            .await?;
+    match existente {
+        Some(id) => Ok(obter_fonte(pool, id).await?.expect("existe")),
+        None => criar_fonte(pool, cofre, cliente_id, tipo, nome, None).await,
+    }
+}
+
+// ---------- ingestões ----------
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Ingestao {
+    pub id: i64,
+    pub fonte_id: i64,
+    pub fonte_nome: String,
+    pub fonte_tipo: String,
+    pub status: String,
+    pub descricao: Option<String>,
+    pub brutos_novos: i64,
+    pub brutos_iguais: i64,
+    pub padronizados: BTreeMap<String, i64>,
+    pub avisos: Vec<String>,
+    pub erro: Option<String>,
+    pub iniciada_em: String,
+}
+
+const SQL_INGESTAO: &str = "SELECT i.id, i.fonte_id, f.nome AS fonte_nome, f.tipo AS fonte_tipo, i.status, i.descricao,
+       i.brutos_novos, i.brutos_iguais, i.padronizados, i.avisos, i.erro, i.iniciada_em
+FROM ingestoes i JOIN fontes f ON f.id = i.fonte_id";
+
+fn ingestao_da_linha(r: &sqlx::sqlite::SqliteRow) -> Ingestao {
+    let padronizados: Option<String> = r.get("padronizados");
+    let avisos: Option<String> = r.get("avisos");
+    Ingestao {
+        id: r.get("id"),
+        fonte_id: r.get("fonte_id"),
+        fonte_nome: r.get("fonte_nome"),
+        fonte_tipo: r.get("fonte_tipo"),
+        status: r.get("status"),
+        descricao: r.get("descricao"),
+        brutos_novos: r.get("brutos_novos"),
+        brutos_iguais: r.get("brutos_iguais"),
+        padronizados: padronizados.and_then(|p| serde_json::from_str(&p).ok()).unwrap_or_default(),
+        avisos: avisos.and_then(|a| serde_json::from_str(&a).ok()).unwrap_or_default(),
+        erro: r.get("erro"),
+        iniciada_em: r.get("iniciada_em"),
+    }
+}
+
+pub async fn obter_ingestao(pool: &SqlitePool, id: i64) -> Result<Ingestao, sqlx::Error> {
+    let r = sqlx::query(sqlx::AssertSqlSafe(format!("{SQL_INGESTAO} WHERE i.id = ?"))).bind(id).fetch_one(pool).await?;
+    Ok(ingestao_da_linha(&r))
+}
+
+pub async fn listar_ingestoes(pool: &SqlitePool, cliente_id: i64) -> Result<Vec<Ingestao>, sqlx::Error> {
+    let linhas = sqlx::query(sqlx::AssertSqlSafe(format!("{SQL_INGESTAO} WHERE i.cliente_id = ? ORDER BY i.id DESC LIMIT 200")))
+        .bind(cliente_id)
+        .fetch_all(pool)
+        .await?;
+    Ok(linhas.iter().map(ingestao_da_linha).collect())
+}
+
+struct DadosFonte {
+    cliente_id: i64,
+    tipo: String,
+    config_cifrada: Option<String>,
+    cliente_cnpj: Option<String>,
+}
+
+async fn carregar_fonte(pool: &SqlitePool, fonte_id: i64) -> Result<DadosFonte, ErroPipeline> {
+    let r = sqlx::query(
+        "SELECT f.cliente_id, f.tipo, f.config_cifrada, c.cnpj FROM fontes f JOIN clientes c ON c.id = f.cliente_id WHERE f.id = ?",
+    )
+    .bind(fonte_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| ErroPipeline::NaoEncontrado(format!("fonte {fonte_id} não encontrada")))?;
+    Ok(DadosFonte {
+        cliente_id: r.get(0),
+        tipo: r.get(1),
+        config_cifrada: r.get(2),
+        cliente_cnpj: r.get(3),
+    })
+}
+
+async fn iniciar_ingestao(pool: &SqlitePool, fonte_id: i64, cliente_id: i64, descricao: &str) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar(
+        "INSERT INTO ingestoes (fonte_id, cliente_id, status, descricao) VALUES (?, ?, 'executando', ?) RETURNING id",
+    )
+    .bind(fonte_id)
+    .bind(cliente_id)
+    .bind(descricao)
+    .fetch_one(pool)
+    .await
+}
+
+async fn registrar_erro(pool: &SqlitePool, ingestao_id: i64, fonte_id: i64, erro: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE ingestoes SET status = 'erro', erro = ?, finalizada_em = datetime('now') WHERE id = ?")
+        .bind(erro)
+        .bind(ingestao_id)
+        .execute(pool)
+        .await?;
+    sqlx::query("UPDATE fontes SET status = 'erro' WHERE id = ?").bind(fonte_id).execute(pool).await?;
+    Ok(())
+}
+
+/// Ingestão completa de uma fonte. Erro do extrator (rede, credencial,
+/// arquivo inválido) não vira `Err`: a ingestão é registrada com status
+/// "erro" e devolvida, para a interface mostrar o motivo.
+pub async fn ingerir(pool: &SqlitePool, cofre: &Cofre, fonte_id: i64, entrada: Entrada) -> Result<Ingestao, ErroPipeline> {
+    let fonte = carregar_fonte(pool, fonte_id).await?;
+    let ingestao_id = iniciar_ingestao(pool, fonte_id, fonte.cliente_id, &entrada.descricao()).await?;
+
+    let config = match &fonte.config_cifrada {
+        Some(c) => match cofre.decifrar(c) {
+            Ok(v) => v,
+            Err(e) => {
+                registrar_erro(pool, ingestao_id, fonte_id, &e.to_string()).await?;
+                return Ok(obter_ingestao(pool, ingestao_id).await?);
+            }
+        },
+        None => Value::Object(Default::default()),
+    };
+    let extracao = match fontes::criar_extrator(&fonte.tipo, config) {
+        Ok(mut extrator) => extrator.extrair(&entrada).await,
+        Err(e) => Err(e),
+    };
+    let extracao = match extracao {
+        Ok(e) => e,
+        Err(e) => {
+            tracing::warn!(fonte_id, erro = %e, "falha na extração");
+            registrar_erro(pool, ingestao_id, fonte_id, &e.to_string()).await?;
+            return Ok(obter_ingestao(pool, ingestao_id).await?);
+        }
+    };
+    if let Some(nova) = &extracao.config_atualizada {
+        sqlx::query("UPDATE fontes SET config_cifrada = ? WHERE id = ?")
+            .bind(cofre.cifrar(nova))
+            .bind(fonte_id)
+            .execute(pool)
+            .await?;
+    }
+
+    // camada 1: bruto, versionado por hash
+    let mut tx = pool.begin().await?;
+    let (mut novos, mut iguais) = (0i64, 0i64);
+    let mut com_bruto: Vec<(i64, RegistroBruto)> = Vec::with_capacity(extracao.registros.len());
+    for reg in extracao.registros {
+        let hash = hash_json(&reg.payload);
+        let res = sqlx::query(
+            "INSERT OR IGNORE INTO registros_brutos (ingestao_id, fonte_id, cliente_id, entidade, id_externo, payload, hash)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(ingestao_id)
+        .bind(fonte_id)
+        .bind(fonte.cliente_id)
+        .bind(&reg.entidade)
+        .bind(&reg.id_externo)
+        .bind(reg.payload.to_string())
+        .bind(&hash)
+        .execute(&mut *tx)
+        .await?;
+        let bruto_id = if res.rows_affected() == 1 {
+            novos += 1;
+            res.last_insert_rowid()
+        } else {
+            iguais += 1;
+            sqlx::query_scalar(
+                "SELECT id FROM registros_brutos WHERE fonte_id = ? AND entidade = ? AND id_externo = ? AND hash = ?",
+            )
+            .bind(fonte_id)
+            .bind(&reg.entidade)
+            .bind(&reg.id_externo)
+            .bind(&hash)
+            .fetch_one(&mut *tx)
+            .await?
+        };
+        com_bruto.push((bruto_id, reg));
+    }
+    tx.commit().await?;
+    sqlx::query("UPDATE ingestoes SET brutos_novos = ?, brutos_iguais = ? WHERE id = ?")
+        .bind(novos)
+        .bind(iguais)
+        .bind(ingestao_id)
+        .execute(pool)
+        .await?;
+
+    processar(pool, ingestao_id, fonte_id, &fonte, com_bruto, extracao.avisos).await
+}
+
+/// Reprocessa uma fonte a partir da última versão de cada registro bruto,
+/// sem chamar a fonte (útil quando o normalizador ou o classificador mudam).
+pub async fn reprocessar(pool: &SqlitePool, fonte_id: i64) -> Result<Ingestao, ErroPipeline> {
+    let fonte = carregar_fonte(pool, fonte_id).await?;
+    let ingestao_id = iniciar_ingestao(pool, fonte_id, fonte.cliente_id, "Reprocessamento da camada bruta").await?;
+    let linhas = sqlx::query(
+        "SELECT r.id, r.entidade, r.id_externo, r.payload FROM registros_brutos r
+         WHERE r.fonte_id = ? AND r.id = (SELECT MAX(r2.id) FROM registros_brutos r2
+               WHERE r2.fonte_id = r.fonte_id AND r2.entidade = r.entidade AND r2.id_externo = r.id_externo)
+         ORDER BY r.id",
+    )
+    .bind(fonte_id)
+    .fetch_all(pool)
+    .await?;
+    let mut regs = Vec::with_capacity(linhas.len());
+    for l in linhas {
+        let payload: String = l.get(3);
+        regs.push((
+            l.get::<i64, _>(0),
+            RegistroBruto {
+                entidade: l.get(1),
+                id_externo: l.get(2),
+                payload: serde_json::from_str(&payload).unwrap_or(Value::Null),
+            },
+        ));
+    }
+    let n = regs.len() as i64;
+    sqlx::query("UPDATE ingestoes SET brutos_iguais = ? WHERE id = ?").bind(n).bind(ingestao_id).execute(pool).await?;
+    processar(pool, ingestao_id, fonte_id, &fonte, regs, vec![]).await
+}
+
+/// Normaliza, grava a camada padronizada, concilia e finaliza a ingestão.
+async fn processar(
+    pool: &SqlitePool,
+    ingestao_id: i64,
+    fonte_id: i64,
+    fonte: &DadosFonte,
+    registros: Vec<(i64, RegistroBruto)>,
+    mut avisos: Vec<String>,
+) -> Result<Ingestao, ErroPipeline> {
+    let ctx = Contexto { cliente_cnpj: fonte.cliente_cnpj.clone() };
+    let mut itens: Vec<(i64, Padronizado)> = Vec::new();
+    let mut falhas = 0usize;
+    for (bruto_id, reg) in &registros {
+        match fontes::normalizar(&fonte.tipo, reg, &ctx) {
+            Ok(ps) => itens.extend(ps.into_iter().map(|p| (*bruto_id, p))),
+            Err(e) => {
+                falhas += 1;
+                if avisos.len() < MAX_AVISOS {
+                    avisos.push(e);
+                }
+            }
+        }
+    }
+    if falhas > 0 && avisos.len() >= MAX_AVISOS {
+        avisos.push(format!("{falhas} registros não puderam ser normalizados no total"));
+    }
+    // cadastros primeiro (ordenação estável mantém a ordem original dentro do tipo)
+    itens.sort_by_key(|(_, p)| p.ordem());
+
+    let mut tx = pool.begin().await?;
+    let resultado = gravar_padronizados(&mut tx, fonte_id, fonte.cliente_id, &itens, &mut avisos).await;
+    let contagem = match resultado {
+        Ok(c) => {
+            tx.commit().await?;
+            c
+        }
+        Err(e) => {
+            tx.rollback().await.ok();
+            registrar_erro(pool, ingestao_id, fonte_id, &format!("falha ao gravar dados padronizados: {e}")).await?;
+            return Ok(obter_ingestao(pool, ingestao_id).await?);
+        }
+    };
+    let conciliados = conciliar(pool, fonte.cliente_id).await?;
+
+    let mut padronizados = contagem;
+    if conciliados > 0 {
+        padronizados.insert("conciliacoes".into(), conciliados);
+    }
+    sqlx::query(
+        "UPDATE ingestoes SET status = 'sucesso', finalizada_em = datetime('now'), padronizados = ?, avisos = ? WHERE id = ?",
+    )
+    .bind(serde_json::to_string(&padronizados).unwrap_or_default())
+    .bind(serde_json::to_string(&avisos).unwrap_or_default())
+    .bind(ingestao_id)
+    .execute(pool)
+    .await?;
+    sqlx::query("UPDATE fontes SET status = 'ativa', ultima_ingestao = datetime('now') WHERE id = ?")
+        .bind(fonte_id)
+        .execute(pool)
+        .await?;
+    Ok(obter_ingestao(pool, ingestao_id).await?)
+}
+
+/// Resolve uma referência por id_externo: primeiro no lote atual, depois no banco.
+async fn resolver(
+    tx: &mut Transaction<'_, Sqlite>,
+    mapa: &HashMap<(&'static str, String), i64>,
+    tabela: &'static str,
+    fonte_id: i64,
+    id_externo: Option<&String>,
+    avisos: &mut Vec<String>,
+    avisados: &mut HashSet<(&'static str, String)>,
+) -> Result<Option<i64>, sqlx::Error> {
+    let Some(id) = id_externo else { return Ok(None) };
+    if let Some(v) = mapa.get(&(tabela, id.clone())) {
+        return Ok(Some(*v));
+    }
+    // `tabela` vem de uma lista fixa interna, nunca de entrada externa.
+    let achado: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT id FROM {tabela} WHERE fonte_id = ? AND id_externo = ?")))
+        .bind(fonte_id)
+        .bind(id)
+        .fetch_optional(&mut **tx)
+        .await?;
+    if achado.is_none() && avisados.insert((tabela, id.clone())) && avisos.len() < MAX_AVISOS {
+        avisos.push(format!("referência não encontrada em {tabela}: '{id}' (o registro foi gravado sem o vínculo)"));
+    }
+    Ok(achado)
+}
+
+fn id_externo_de(item: &Padronizado) -> &String {
+    match item {
+        Padronizado::Categoria(c) => &c.id_externo,
+        Padronizado::ContaBancaria(c) => &c.id_externo,
+        Padronizado::Contraparte(c) => &c.id_externo,
+        Padronizado::Lancamento(l) => &l.id_externo,
+        Padronizado::Movimento(m) => &m.id_externo,
+        Padronizado::NotaFiscal(n) => &n.id_externo,
+    }
+}
+
+async fn gravar_padronizados(
+    tx: &mut Transaction<'_, Sqlite>,
+    fonte_id: i64,
+    cliente_id: i64,
+    itens: &[(i64, Padronizado)],
+    avisos: &mut Vec<String>,
+) -> Result<BTreeMap<String, i64>, sqlx::Error> {
+    let mut mapa: HashMap<(&'static str, String), i64> = HashMap::new();
+    let mut tocados: HashSet<(&'static str, i64)> = HashSet::new();
+    let mut avisados = HashSet::new();
+    for (bruto_id, item) in itens {
+        let tabela = item.tabela();
+        let chave = (tabela, id_externo_de(item).clone());
+        // cadastros repetidos no mesmo lote (ex.: a mesma categoria em várias linhas)
+        if item.ordem() <= 2
+            && let Some(id) = mapa.get(&chave) {
+                tocados.insert((tabela, *id));
+                continue;
+            }
+        let id: i64 = match item {
+            Padronizado::Categoria(c) => {
+                sqlx::query_scalar(
+                    "INSERT INTO categorias (cliente_id, nome, tipo, grupo_dre, fonte_id, id_externo, bruto_id)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)
+                     ON CONFLICT (fonte_id, id_externo) DO UPDATE SET
+                        nome = excluded.nome, tipo = excluded.tipo, bruto_id = excluded.bruto_id,
+                        grupo_dre = CASE WHEN categorias.grupo_dre_manual = 1 THEN categorias.grupo_dre ELSE excluded.grupo_dre END
+                     RETURNING id",
+                )
+                .bind(cliente_id)
+                .bind(&c.nome)
+                .bind(&c.tipo)
+                .bind(classificar(&c.nome, &c.tipo))
+                .bind(fonte_id)
+                .bind(&c.id_externo)
+                .bind(bruto_id)
+                .fetch_one(&mut **tx)
+                .await?
+            }
+            Padronizado::ContaBancaria(c) => {
+                sqlx::query_scalar(
+                    "INSERT INTO contas_bancarias (cliente_id, nome, banco, agencia, numero, saldo_inicial, data_saldo_inicial, fonte_id, id_externo, bruto_id)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     ON CONFLICT (fonte_id, id_externo) DO UPDATE SET
+                        nome = excluded.nome, banco = excluded.banco, agencia = excluded.agencia, numero = excluded.numero,
+                        saldo_inicial = excluded.saldo_inicial, data_saldo_inicial = excluded.data_saldo_inicial, bruto_id = excluded.bruto_id
+                     RETURNING id",
+                )
+                .bind(cliente_id)
+                .bind(&c.nome)
+                .bind(&c.banco)
+                .bind(&c.agencia)
+                .bind(&c.numero)
+                .bind(c.saldo_inicial)
+                .bind(&c.data_saldo_inicial)
+                .bind(fonte_id)
+                .bind(&c.id_externo)
+                .bind(bruto_id)
+                .fetch_one(&mut **tx)
+                .await?
+            }
+            Padronizado::Contraparte(c) => {
+                sqlx::query_scalar(
+                    "INSERT INTO contrapartes (cliente_id, nome, documento, fonte_id, id_externo, bruto_id)
+                     VALUES (?, ?, ?, ?, ?, ?)
+                     ON CONFLICT (fonte_id, id_externo) DO UPDATE SET
+                        nome = excluded.nome, documento = COALESCE(excluded.documento, contrapartes.documento), bruto_id = excluded.bruto_id
+                     RETURNING id",
+                )
+                .bind(cliente_id)
+                .bind(&c.nome)
+                .bind(&c.documento)
+                .bind(fonte_id)
+                .bind(&c.id_externo)
+                .bind(bruto_id)
+                .fetch_one(&mut **tx)
+                .await?
+            }
+            Padronizado::Lancamento(l) => {
+                let categoria = resolver(tx, &mapa, "categorias", fonte_id, l.categoria.as_ref(), avisos, &mut avisados).await?;
+                let conta = resolver(tx, &mapa, "contas_bancarias", fonte_id, l.conta_bancaria.as_ref(), avisos, &mut avisados).await?;
+                let contraparte = resolver(tx, &mapa, "contrapartes", fonte_id, l.contraparte.as_ref(), avisos, &mut avisados).await?;
+                sqlx::query_scalar(
+                    "INSERT INTO lancamentos (cliente_id, tipo, descricao, valor, valor_pago, data_competencia, data_vencimento,
+                        data_pagamento, status, categoria_id, conta_bancaria_id, contraparte_id, documento, fonte_id, id_externo, bruto_id)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     ON CONFLICT (fonte_id, id_externo) DO UPDATE SET
+                        tipo = excluded.tipo, descricao = excluded.descricao, valor = excluded.valor, valor_pago = excluded.valor_pago,
+                        data_competencia = excluded.data_competencia, data_vencimento = excluded.data_vencimento,
+                        data_pagamento = excluded.data_pagamento, status = excluded.status, categoria_id = excluded.categoria_id,
+                        conta_bancaria_id = excluded.conta_bancaria_id, contraparte_id = excluded.contraparte_id,
+                        documento = excluded.documento, bruto_id = excluded.bruto_id
+                     RETURNING id",
+                )
+                .bind(cliente_id)
+                .bind(&l.tipo)
+                .bind(&l.descricao)
+                .bind(l.valor)
+                .bind(l.valor_pago)
+                .bind(&l.data_competencia)
+                .bind(&l.data_vencimento)
+                .bind(&l.data_pagamento)
+                .bind(&l.status)
+                .bind(categoria)
+                .bind(conta)
+                .bind(contraparte)
+                .bind(&l.documento)
+                .bind(fonte_id)
+                .bind(&l.id_externo)
+                .bind(bruto_id)
+                .fetch_one(&mut **tx)
+                .await?
+            }
+            Padronizado::Movimento(m) => {
+                let conta = resolver(tx, &mapa, "contas_bancarias", fonte_id, m.conta_bancaria.as_ref(), avisos, &mut avisados).await?;
+                // a conciliação (lancamento_id) é preservada no update
+                sqlx::query_scalar(
+                    "INSERT INTO movimentos_bancarios (cliente_id, conta_bancaria_id, data, tipo, valor, descricao, fonte_id, id_externo, bruto_id)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     ON CONFLICT (fonte_id, id_externo) DO UPDATE SET
+                        conta_bancaria_id = excluded.conta_bancaria_id, data = excluded.data, tipo = excluded.tipo,
+                        valor = excluded.valor, descricao = excluded.descricao, bruto_id = excluded.bruto_id
+                     RETURNING id",
+                )
+                .bind(cliente_id)
+                .bind(conta)
+                .bind(&m.data)
+                .bind(&m.tipo)
+                .bind(m.valor)
+                .bind(&m.descricao)
+                .bind(fonte_id)
+                .bind(&m.id_externo)
+                .bind(bruto_id)
+                .fetch_one(&mut **tx)
+                .await?
+            }
+            Padronizado::NotaFiscal(n) => {
+                let contraparte = resolver(tx, &mapa, "contrapartes", fonte_id, n.contraparte.as_ref(), avisos, &mut avisados).await?;
+                sqlx::query_scalar(
+                    "INSERT INTO notas_fiscais (cliente_id, chave, numero, serie, modelo, tipo, data_emissao, valor_total, valor_impostos,
+                        situacao, contraparte_id, fonte_id, id_externo, bruto_id)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     ON CONFLICT (fonte_id, id_externo) DO UPDATE SET
+                        chave = excluded.chave, numero = excluded.numero, serie = excluded.serie, modelo = excluded.modelo,
+                        tipo = excluded.tipo, data_emissao = excluded.data_emissao, valor_total = excluded.valor_total,
+                        valor_impostos = excluded.valor_impostos, situacao = excluded.situacao,
+                        contraparte_id = excluded.contraparte_id, bruto_id = excluded.bruto_id
+                     RETURNING id",
+                )
+                .bind(cliente_id)
+                .bind(&n.chave)
+                .bind(&n.numero)
+                .bind(&n.serie)
+                .bind(&n.modelo)
+                .bind(&n.tipo)
+                .bind(&n.data_emissao)
+                .bind(n.valor_total)
+                .bind(n.valor_impostos)
+                .bind(&n.situacao)
+                .bind(contraparte)
+                .bind(fonte_id)
+                .bind(&n.id_externo)
+                .bind(bruto_id)
+                .fetch_one(&mut **tx)
+                .await?
+            }
+        };
+        mapa.insert(chave, id);
+        tocados.insert((tabela, id));
+    }
+    let mut contagem = BTreeMap::new();
+    for (tabela, _) in tocados {
+        *contagem.entry(tabela.to_string()).or_insert(0) += 1;
+    }
+    Ok(contagem)
+}
+
+/// Conciliação bancária automática do cliente: liga cada movimento ainda não
+/// conciliado a um lançamento quitado de mesmo sentido (crédito↔receita,
+/// débito↔despesa), mesmo valor (±0,01) e pagamento a até 3 dias do
+/// movimento. Cada lançamento é usado uma única vez. Retorna quantos ligou.
+pub async fn conciliar(pool: &SqlitePool, cliente_id: i64) -> Result<i64, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let movimentos: Vec<(i64, String, f64, String)> = sqlx::query_as(
+        "SELECT id, tipo, valor, data FROM movimentos_bancarios
+         WHERE cliente_id = ? AND lancamento_id IS NULL ORDER BY data, id",
+    )
+    .bind(cliente_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut ligados = 0;
+    for (mov_id, tipo, valor, data) in movimentos {
+        let tipo_lanc = if tipo == "credito" { "receita" } else { "despesa" };
+        let lanc: Option<i64> = sqlx::query_scalar(
+            "SELECT l.id FROM lancamentos l
+             WHERE l.cliente_id = ? AND l.status = 'quitado' AND l.tipo = ? AND l.data_pagamento IS NOT NULL
+               AND ABS(COALESCE(l.valor_pago, l.valor) - ?) <= 0.011
+               AND ABS(julianday(l.data_pagamento) - julianday(?)) <= 3
+               AND NOT EXISTS (SELECT 1 FROM movimentos_bancarios m2 WHERE m2.lancamento_id = l.id)
+             ORDER BY ABS(julianday(l.data_pagamento) - julianday(?)), l.id
+             LIMIT 1",
+        )
+        .bind(cliente_id)
+        .bind(tipo_lanc)
+        .bind(valor)
+        .bind(&data)
+        .bind(&data)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(l) = lanc {
+            sqlx::query("UPDATE movimentos_bancarios SET lancamento_id = ? WHERE id = ?")
+                .bind(l)
+                .bind(mov_id)
+                .execute(&mut *tx)
+                .await?;
+            ligados += 1;
+        }
+    }
+    tx.commit().await?;
+    Ok(ligados)
+}
+
+#[cfg(test)]
+pub(crate) mod testes {
+    use super::*;
+
+    pub(crate) async fn banco() -> (SqlitePool, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}?mode=rwc", dir.path().join("t.db").display());
+        (crate::conectar(&url).await.unwrap(), dir)
+    }
+
+    fn arquivo(nome: &str, conteudo: &str) -> Entrada {
+        Entrada::Arquivo { nome: nome.into(), bytes: conteudo.as_bytes().to_vec() }
+    }
+
+    async fn contar(pool: &SqlitePool, tabela: &str) -> i64 {
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {tabela}"))).fetch_one(pool).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn ingestao_idempotente() {
+        let (pool, _d) = banco().await;
+        let cofre = Cofre::com_chave(&[1; 32]);
+        let cli = criar_cliente(&pool, "Teste Ltda", Some("12.345.678/0001-90"), None, None).await.unwrap();
+        let fonte = fonte_de_arquivo(&pool, &cofre, cli.id, "planilha", "Planilha").await.unwrap();
+        let csv = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/exemplos/lancamentos_modelo.csv")).unwrap();
+
+        let i1 = ingerir(&pool, &cofre, fonte.id, arquivo("l.csv", &csv)).await.unwrap();
+        assert_eq!(i1.status, "sucesso", "{:?}", i1.erro);
+        assert_eq!(i1.brutos_novos, 7);
+        assert_eq!(i1.brutos_iguais, 0);
+        assert_eq!(i1.padronizados["lancamentos"], 7);
+        let lanc = contar(&pool, "lancamentos").await;
+        let cats = contar(&pool, "categorias").await;
+
+        let i2 = ingerir(&pool, &cofre, fonte.id, arquivo("l.csv", &csv)).await.unwrap();
+        assert_eq!(i2.brutos_novos, 0);
+        assert_eq!(i2.brutos_iguais, 7);
+        assert_eq!(contar(&pool, "lancamentos").await, lanc);
+        assert_eq!(contar(&pool, "categorias").await, cats);
+        assert_eq!(contar(&pool, "registros_brutos").await, 7);
+
+        let grupo: String = sqlx::query_scalar("SELECT grupo_dre FROM categorias WHERE nome = 'Aluguel'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(grupo, "despesas_operacionais");
+
+        let r = reprocessar(&pool, fonte.id).await.unwrap();
+        assert_eq!(r.status, "sucesso");
+        assert_eq!(contar(&pool, "lancamentos").await, lanc);
+        assert_eq!(listar_ingestoes(&pool, cli.id).await.unwrap().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn classificacao_manual_nao_e_sobrescrita() {
+        let (pool, _d) = banco().await;
+        let cofre = Cofre::com_chave(&[1; 32]);
+        let cli = criar_cliente(&pool, "Teste", None, None, None).await.unwrap();
+        let fonte = fonte_de_arquivo(&pool, &cofre, cli.id, "planilha", "P").await.unwrap();
+        let csv = "Data;Descrição;Valor;Categoria\n01/11/2026;Aluguel;-100,00;Aluguel\n";
+        ingerir(&pool, &cofre, fonte.id, arquivo("a.csv", csv)).await.unwrap();
+        sqlx::query("UPDATE categorias SET grupo_dre = 'custos', grupo_dre_manual = 1").execute(&pool).await.unwrap();
+        let csv2 = "Data;Descrição;Valor;Categoria\n02/11/2026;Aluguel dez;-100,00;Aluguel\n";
+        ingerir(&pool, &cofre, fonte.id, arquivo("b.csv", csv2)).await.unwrap();
+        let grupo: String = sqlx::query_scalar("SELECT grupo_dre FROM categorias").fetch_one(&pool).await.unwrap();
+        assert_eq!(grupo, "custos");
+        reprocessar(&pool, fonte.id).await.unwrap();
+        let grupo: String = sqlx::query_scalar("SELECT grupo_dre FROM categorias").fetch_one(&pool).await.unwrap();
+        assert_eq!(grupo, "custos");
+    }
+
+    #[tokio::test]
+    async fn conciliacao_planilha_com_ofx() {
+        let (pool, _d) = banco().await;
+        let cofre = Cofre::com_chave(&[1; 32]);
+        let cli = criar_cliente(&pool, "Padaria", Some("12345678000190"), None, None).await.unwrap();
+        let planilha = fonte_de_arquivo(&pool, &cofre, cli.id, "planilha", "P").await.unwrap();
+        let ofx = fonte_de_arquivo(&pool, &cofre, cli.id, "ofx", "Extrato").await.unwrap();
+        let csv = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/exemplos/lancamentos_modelo.csv")).unwrap();
+        ingerir(&pool, &cofre, planilha.id, arquivo("l.csv", &csv)).await.unwrap();
+        let extrato = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/exemplos/extrato_exemplo.ofx")).unwrap();
+        let i = ingerir(&pool, &cofre, ofx.id, arquivo("e.ofx", &extrato)).await.unwrap();
+        assert_eq!(i.status, "sucesso", "{:?}", i.erro);
+        assert_eq!(i.padronizados["movimentos_bancarios"], 4);
+        // venda 4.850, aluguel 3.200 e folha 8.400 conciliam; a tarifa não
+        assert_eq!(i.padronizados.get("conciliacoes"), Some(&3));
+        let sem: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM movimentos_bancarios WHERE lancamento_id IS NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(sem, 1);
+        let i2 = ingerir(&pool, &cofre, ofx.id, arquivo("e.ofx", &extrato)).await.unwrap();
+        assert_eq!(i2.brutos_iguais, 5);
+        assert_eq!(contar(&pool, "movimentos_bancarios").await, 4);
+        let ligados: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM movimentos_bancarios WHERE lancamento_id IS NOT NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(ligados, 3);
+    }
+
+    #[tokio::test]
+    async fn nfe_e_erro_de_arquivo() {
+        let (pool, _d) = banco().await;
+        let cofre = Cofre::com_chave(&[1; 32]);
+        let cli = criar_cliente(&pool, "Padaria", Some("12345678000190"), None, None).await.unwrap();
+        let f = fonte_de_arquivo(&pool, &cofre, cli.id, "nfe_xml", "NF-e").await.unwrap();
+        let xml = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/exemplos/nfe_exemplo.xml")).unwrap();
+        let i = ingerir(&pool, &cofre, f.id, arquivo("n.xml", &xml)).await.unwrap();
+        assert_eq!(i.padronizados["notas_fiscais"], 1);
+        let tipo: String = sqlx::query_scalar("SELECT tipo FROM notas_fiscais").fetch_one(&pool).await.unwrap();
+        assert_eq!(tipo, "saida");
+
+        let ruim = ingerir(&pool, &cofre, f.id, arquivo("x.xml", "isto não é xml")).await.unwrap();
+        assert_eq!(ruim.status, "erro");
+        assert!(ruim.erro.is_some());
+        assert_eq!(obter_fonte(&pool, f.id).await.unwrap().unwrap().status, "erro");
+    }
+
+    #[tokio::test]
+    async fn fonte_api_exige_campos_e_cifra_config() {
+        let (pool, _d) = banco().await;
+        let cofre = Cofre::com_chave(&[1; 32]);
+        let cli = criar_cliente(&pool, "X", None, None, None).await.unwrap();
+        assert!(criar_fonte(&pool, &cofre, cli.id, "omie", "Omie", Some(&serde_json::json!({"app_key": "k"}))).await.is_err());
+        let f = criar_fonte(&pool, &cofre, cli.id, "omie", "Omie", Some(&serde_json::json!({"app_key": "k", "app_secret": "segredo"})))
+            .await
+            .unwrap();
+        let cifrada: String =
+            sqlx::query_scalar("SELECT config_cifrada FROM fontes WHERE id = ?").bind(f.id).fetch_one(&pool).await.unwrap();
+        assert!(!cifrada.contains("segredo"));
+        assert_eq!(cofre.decifrar(&cifrada).unwrap()["app_secret"], "segredo");
+    }
+}

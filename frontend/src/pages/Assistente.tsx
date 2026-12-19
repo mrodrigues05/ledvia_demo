@@ -1,0 +1,359 @@
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { mensagemDeErro, type MensagemChat, type PassoAgente } from "../api";
+import { useEstado } from "../estado";
+import { lerSSE } from "../sse";
+import { nomeFerramenta } from "../format";
+import { Icone } from "../components/Icone";
+import { Spinner, TabelaDados } from "../components/ui";
+
+interface Turno {
+  id: number;
+  role: "user" | "assistant";
+  texto: string;
+  passos: PassoAgente[];
+  erro?: string;
+  emAndamento?: boolean;
+  interrompido?: boolean;
+}
+
+// Conversas mantidas em memória por cliente enquanto a aba estiver aberta.
+const conversas = new Map<string, Turno[]>();
+let proximoId = 1;
+
+/** Conversa salva; um turno que ficou "em andamento" (tela fechada no meio) vira interrompido. */
+function carregarConversa(chave: string): Turno[] {
+  return (conversas.get(chave) ?? []).map((t) =>
+    t.emAndamento ? { ...t, emAndamento: false, interrompido: !t.texto && !t.erro } : t,
+  );
+}
+
+const SUGESTOES_CLIENTE = [
+  "Por que o resultado caiu este mês?",
+  "Quais clientes do meu cliente estão inadimplentes?",
+  "Qual a maior despesa do ano?",
+  "Compare a receita deste trimestre com o anterior.",
+  "Existem lançamentos sem categoria ou duplicados?",
+  "De onde vêm os dados deste cliente?",
+];
+
+const SUGESTOES_ESCRITORIO = [
+  "Quais clientes tiveram prejuízo no último mês?",
+  "Ranking dos clientes por receita no ano.",
+  "Quais clientes têm mais títulos vencidos a receber?",
+  "Quais clientes têm problemas de qualidade nos dados?",
+];
+
+function PassoCard({ passo, indice }: { passo: PassoAgente; indice: number }) {
+  const temSql = !!passo.sql;
+  const temTabela = !!passo.colunas && passo.colunas.length > 0 && !!passo.linhas;
+  const expansivel = temSql || temTabela;
+  const cabecalho = (
+    <>
+      <span className="passo-num" aria-hidden="true">{indice + 1}</span>
+      <span className="passo-nome">{nomeFerramenta(passo.ferramenta)}</span>
+      {passo.resumo && <span className="passo-resumo">· {passo.resumo}</span>}
+    </>
+  );
+  if (!expansivel) {
+    return (
+      <div className="passo">
+        <div className="passo-cab">{cabecalho}</div>
+      </div>
+    );
+  }
+  return (
+    <details className="passo">
+      <summary className="passo-cab">
+        {cabecalho}
+        <span className="passo-chevron" aria-hidden="true"><Icone nome="chevron" tamanho={14} /></span>
+      </summary>
+      <div className="passo-corpo">
+        {temSql && (
+          <details className="passo-sql" open>
+            <summary>SQL executado</summary>
+            <pre><code>{passo.sql}</code></pre>
+          </details>
+        )}
+        {temTabela && (
+          <>
+            <TabelaDados colunas={passo.colunas!} linhas={passo.linhas!} />
+            {passo.linhas!.length >= 50 && <small className="suave">Mostrando as primeiras 50 linhas.</small>}
+          </>
+        )}
+      </div>
+    </details>
+  );
+}
+
+function Mensagem({ t }: { t: Turno }) {
+  if (t.role === "user") {
+    return (
+      <div className="msg msg-usuario">
+        <div className="bolha">{t.texto}</div>
+      </div>
+    );
+  }
+  return (
+    <div className="msg msg-ia">
+      <span className="avatar-ia" aria-hidden="true"><Icone nome="assistente" tamanho={16} /></span>
+      <div className="msg-ia-corpo">
+        {t.passos.length > 0 && (
+          <div className="passos" aria-label="Passos do agente">
+            {t.passos.map((p, i) => <PassoCard key={i} passo={p} indice={i} />)}
+          </div>
+        )}
+        {t.emAndamento && !t.texto && (
+          <div className="pensando">
+            <Spinner rotulo={t.passos.length === 0 ? "Pensando…" : "Analisando os resultados…"} />
+          </div>
+        )}
+        {t.texto && (
+          <div className="markdown">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{t.texto}</ReactMarkdown>
+          </div>
+        )}
+        {t.erro && (
+          <div className="caixa-erro caixa-erro-inline" role="alert">
+            <Icone nome="erro" />
+            <span>{t.erro}</span>
+          </div>
+        )}
+        {t.interrompido && <small className="suave">Interrompido.</small>}
+      </div>
+    </div>
+  );
+}
+
+export function Assistente() {
+  const { selecao, cliente, clientes } = useEstado();
+  const chave = selecao === "todos" ? "todos" : String(selecao ?? "");
+  const [turnos, setTurnosState] = useState<Turno[]>(() => carregarConversa(chave));
+  const [texto, setTexto] = useState("");
+  const [rodando, setRodando] = useState(false);
+  const abort = useRef<AbortController | null>(null);
+  const fimRef = useRef<HTMLDivElement>(null);
+  const entradaRef = useRef<HTMLTextAreaElement>(null);
+  const local = useLocation();
+  const navegar = useNavigate();
+  const prefillFeito = useRef<string | null>(null);
+
+  // Troca de cliente: aborta e carrega a conversa daquele cliente.
+  const chaveAnterior = useRef(chave);
+  useEffect(() => {
+    if (chaveAnterior.current === chave) return;
+    chaveAnterior.current = chave;
+    const c = abort.current;
+    abort.current = null; // o fluxo antigo para de atualizar a tela
+    c?.abort();
+    setTurnosState(carregarConversa(chave));
+    setRodando(false);
+  }, [chave]);
+
+  useEffect(() => () => abort.current?.abort(), []);
+
+  useEffect(() => {
+    fimRef.current?.scrollIntoView({ block: "end" });
+  }, [turnos]);
+
+  function setTurnos(f: (t: Turno[]) => Turno[]) {
+    setTurnosState((atual) => {
+      const novo = f(atual);
+      conversas.set(chave, novo);
+      return novo;
+    });
+  }
+
+  function atualizarUltimoTurno(f: (t: Turno) => Turno) {
+    setTurnos((ts) => (ts.length ? [...ts.slice(0, -1), f(ts[ts.length - 1])] : ts));
+  }
+
+  async function enviar(pergunta: string) {
+    const q = pergunta.trim();
+    if (!q || rodando) return;
+    const historico: MensagemChat[] = [];
+    for (const t of turnos) {
+      if (t.role === "user") historico.push({ role: "user", content: t.texto });
+      else if (t.texto) historico.push({ role: "assistant", content: t.texto });
+    }
+    // Garante alternância user/assistant (pergunta sem resposta anterior é descartada).
+    const limpo: MensagemChat[] = [];
+    for (const m of historico) {
+      if (limpo.length && limpo[limpo.length - 1].role === m.role) limpo[limpo.length - 1] = m;
+      else limpo.push(m);
+    }
+    if (limpo.length && limpo[limpo.length - 1].role === "user") limpo.pop();
+    limpo.push({ role: "user", content: q });
+
+    setTexto("");
+    setTurnos((ts) => [
+      ...ts,
+      { id: proximoId++, role: "user", texto: q, passos: [] },
+      { id: proximoId++, role: "assistant", texto: "", passos: [], emAndamento: true },
+    ]);
+    setRodando(true);
+    const ctrl = new AbortController();
+    abort.current = ctrl;
+    let terminou = false;
+    const atualizarUltimo = (f: (t: Turno) => Turno) => {
+      if (abort.current === ctrl) atualizarUltimoTurno(f);
+    };
+
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+        body: JSON.stringify({ cliente_id: selecao === "todos" ? null : selecao, mensagens: limpo }),
+        signal: ctrl.signal,
+      });
+      if (!res.ok || !res.body) {
+        const msg = res.ok ? "Resposta vazia do servidor." : await mensagemDeErro(res);
+        atualizarUltimo((t) => ({ ...t, erro: msg }));
+        return;
+      }
+      await lerSSE(res.body, (ev) => {
+        let d: Record<string, unknown> = {};
+        try {
+          d = ev.data ? (JSON.parse(ev.data) as Record<string, unknown>) : {};
+        } catch {
+          d = {};
+        }
+        if (ev.event === "passo") {
+          atualizarUltimo((t) => ({ ...t, passos: [...t.passos, d as unknown as PassoAgente] }));
+        } else if (ev.event === "resposta") {
+          const tx = typeof d.texto === "string" ? d.texto : "";
+          atualizarUltimo((t) => ({ ...t, texto: t.texto ? `${t.texto}\n\n${tx}` : tx }));
+        } else if (ev.event === "erro") {
+          const m = typeof d.mensagem === "string" ? d.mensagem : "Erro no assistente.";
+          atualizarUltimo((t) => ({ ...t, erro: m }));
+        } else if (ev.event === "fim") {
+          terminou = true;
+        }
+      });
+      if (!terminou) {
+        atualizarUltimo((t) => (t.texto || t.erro ? t : { ...t, erro: "A conexão terminou antes da resposta. Tente novamente." }));
+      }
+    } catch (e) {
+      if (ctrl.signal.aborted) {
+        atualizarUltimo((t) => ({ ...t, interrompido: true }));
+      } else {
+        atualizarUltimo((t) => ({
+          ...t,
+          erro: e instanceof TypeError ? "Sem conexão com o servidor. Verifique se o back-end está rodando." : String(e),
+        }));
+      }
+    } finally {
+      if (abort.current === ctrl) {
+        atualizarUltimo((t) => ({ ...t, emAndamento: false }));
+        abort.current = null;
+        setRodando(false);
+      }
+      entradaRef.current?.focus();
+    }
+  }
+
+  // Pergunta vinda de outra tela (chips do Painel): envia direto.
+  useEffect(() => {
+    const p = (local.state as { pergunta?: string } | null)?.pergunta;
+    if (p && prefillFeito.current !== local.key && selecao !== null) {
+      prefillFeito.current = local.key;
+      navegar(".", { replace: true, state: null });
+      void enviar(p);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [local.key, selecao]);
+
+  function aoTeclar(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      void enviar(texto);
+    }
+  }
+
+  function parar() {
+    abort.current?.abort();
+  }
+
+  function novaConversa() {
+    const c = abort.current;
+    abort.current = null;
+    c?.abort();
+    setRodando(false);
+    conversas.delete(chave);
+    setTurnosState([]);
+  }
+
+  const escopo = selecao === "todos" ? `Todos os clientes (${clientes.length})` : (cliente?.nome ?? "—");
+  const sugestoes = selecao === "todos" ? SUGESTOES_ESCRITORIO : SUGESTOES_CLIENTE;
+
+  return (
+    <div className="pagina pagina-chat">
+      <header className="pagina-cab">
+        <div>
+          <h1>Assistente</h1>
+          <p className="suave">
+            Consultando: <strong>{escopo}</strong> · a IA consulta a base SQL e mostra cada passo
+          </p>
+        </div>
+        {turnos.length > 0 && (
+          <button type="button" className="btn btn-sec btn-sm" onClick={novaConversa}>
+            <Icone nome="mais" tamanho={15} /> Nova conversa
+          </button>
+        )}
+      </header>
+
+      <div className="chat-rolagem">
+        {turnos.length === 0 ? (
+          <div className="chat-vazio">
+            <span className="bv-logo" aria-hidden="true"><Icone nome="assistente" tamanho={26} /></span>
+            <h2>Pergunte em português sobre os dados {selecao === "todos" ? "do escritório" : "do cliente"}</h2>
+            <p className="suave">O assistente escreve SQL, consulta a base e explica o que encontrou.</p>
+            <div className="sugestoes">
+              {sugestoes.map((s) => (
+                <button key={s} type="button" className="sugestao" onClick={() => void enviar(s)}>
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="chat-lista">
+            {turnos.map((t) => <Mensagem key={t.id} t={t} />)}
+            <div ref={fimRef} />
+          </div>
+        )}
+      </div>
+
+      <form
+        className="chat-entrada"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void enviar(texto);
+        }}
+      >
+        <textarea
+          ref={entradaRef}
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          onKeyDown={aoTeclar}
+          placeholder="Ex.: Qual foi a margem de outubro e o que mais pesou nas despesas?"
+          rows={2}
+          aria-label="Sua pergunta"
+          autoFocus
+        />
+        {rodando ? (
+          <button type="button" className="btn btn-sec" onClick={parar}>
+            <Icone nome="parar" tamanho={15} /> Parar
+          </button>
+        ) : (
+          <button type="submit" className="btn btn-pri" disabled={!texto.trim()}>
+            <Icone nome="enviar" tamanho={15} /> Enviar
+          </button>
+        )}
+      </form>
+      <small className="chat-dica suave">Enter envia · Shift+Enter quebra linha</small>
+    </div>
+  );
+}

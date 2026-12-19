@@ -1,0 +1,26 @@
+import { createRoot } from "react-dom/client";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { ProvedorEstado } from "./estado";
+import { Layout } from "./components/Layout";
+import { Painel } from "./pages/Painel";
+import { Assistente } from "./pages/Assistente";
+import { Fechamento } from "./pages/Fechamento";
+import { Fontes } from "./pages/Fontes";
+import "./estilos.css";
+
+// Sem StrictMode de propósito: o duplo efeito em dev abortaria o fluxo SSE do assistente.
+createRoot(document.getElementById("root")!).render(
+  <BrowserRouter>
+    <ProvedorEstado>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<Painel />} />
+          <Route path="assistente" element={<Assistente />} />
+          <Route path="fechamento" element={<Fechamento />} />
+          <Route path="fontes" element={<Fontes />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </ProvedorEstado>
+  </BrowserRouter>,
+);

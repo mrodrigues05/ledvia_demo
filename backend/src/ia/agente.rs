@@ -1,0 +1,232 @@
+//! Agente do assistente: laço manual de ferramentas sobre a Messages API
+//! (o SDK Rust não tem tool runner), transmitido ao front-end como SSE.
+
+use anthropic::types::beta::messages::{
+    BetaCacheControl, BetaContentBlock, BetaEffortLevel, BetaFallbacksParam, BetaMessageParam, BetaOutputConfig,
+    BetaStopReason, BetaTextBlockParam, BetaThinkingConfigAdaptive, BetaTool, BetaToolResultBlockParam, MessageCreateParams,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sqlx::SqlitePool;
+use tokio::sync::mpsc;
+
+use super::ferramentas::{self, CalcularFechamento, ConsultarSql, ListarFontes, VerificarQualidade};
+use super::{BETA_FALLBACK, Ia, limpar_antes_do_fallback, prompt::PROMPT_SISTEMA};
+
+const MAX_ITERACOES: usize = 8;
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct MensagemChat {
+    pub role: String,
+    pub content: String,
+}
+
+/// Evento SSE: nome (`passo`, `resposta`, `erro`, `fim`) + dados JSON.
+#[derive(Debug, Clone)]
+pub struct Evento {
+    pub nome: &'static str,
+    pub dados: Value,
+}
+
+pub fn evento(nome: &'static str, dados: Value) -> Evento {
+    Evento { nome, dados }
+}
+
+fn ferramentas_disponiveis() -> Vec<BetaTool> {
+    vec![
+        BetaTool::strict_for_type::<ConsultarSql>("consultar_sql").description(
+            "Executa UMA consulta SQL somente leitura (SELECT/WITH, dialeto SQLite) nas tabelas e views do dicionário de dados \
+             e devolve colunas e linhas (máx. 200). Na conversa de um cliente, o filtro por cliente é aplicado automaticamente.",
+        ),
+        BetaTool::strict_for_type::<CalcularFechamento>("calcular_fechamento").description(
+            "Calcula as métricas oficiais e determinísticas do fechamento mensal de um cliente: DRE por grupo com mês anterior e \
+             variação, resultado e margem, caixa, vencidos a receber/pagar no fim do mês, maiores despesas, concentração de receita, \
+             NF de saída x receita lançada e indicadores de qualidade. Percentuais em fração (0.12 = 12%).",
+        ),
+        BetaTool::strict_for_type::<VerificarQualidade>("verificar_qualidade").description(
+            "Lista problemas de qualidade dos dados: lançamentos sem categoria, movimentos bancários não conciliados, duplicidades \
+             suspeitas, títulos quitados sem conta bancária e títulos vencidos, com quantidades, valores e exemplos.",
+        ),
+        BetaTool::strict_for_type::<ListarFontes>("listar_fontes").description(
+            "Lista as fontes de dados conectadas (ERPs, planilhas, extratos, NF-e), status, última ingestão e volume em cada camada.",
+        ),
+    ]
+}
+
+/// Contexto anexado à primeira mensagem do usuário (fora do prompt de sistema,
+/// que fica estável para o cache).
+async fn contexto_conversa(pool: &SqlitePool, cliente_id: Option<i64>) -> String {
+    let hoje = chrono::Local::now().date_naive();
+    match cliente_id {
+        Some(id) => {
+            let cli = dados::pipeline::obter_cliente(pool, id).await.ok().flatten();
+            let ultima = dados::metricas::ultima_competencia(pool, id).await.ok().flatten();
+            match cli {
+                Some(c) => format!(
+                    "[Contexto] Conversa sobre o cliente id={} \"{}\" (CNPJ {}, regime {}, segmento {}). \
+                     Último mês com dados: {}. Data de hoje: {}.",
+                    c.id,
+                    c.nome,
+                    c.cnpj.unwrap_or_else(|| "-".into()),
+                    c.regime_tributario.unwrap_or_else(|| "-".into()),
+                    c.segmento.unwrap_or_else(|| "-".into()),
+                    ultima.unwrap_or_else(|| "nenhum".into()),
+                    hoje
+                ),
+                None => format!("[Contexto] Cliente id={id} não encontrado. Data de hoje: {hoje}."),
+            }
+        }
+        None => {
+            let clientes = dados::pipeline::listar_clientes(pool).await.unwrap_or_default();
+            let lista: Vec<String> = clientes.iter().map(|c| format!("id={} {}", c.id, c.nome)).collect();
+            format!(
+                "[Contexto] Conversa do escritório todo (sem cliente selecionado). Clientes: {}. Data de hoje: {hoje}.",
+                if lista.is_empty() { "nenhum cadastrado".into() } else { lista.join("; ") }
+            )
+        }
+    }
+}
+
+async fn registrar_conversa(pool: &SqlitePool, cliente_id: Option<i64>, pergunta: &str, modelo: &str) -> Option<i64> {
+    sqlx::query_scalar("INSERT INTO conversas (cliente_id, pergunta, modelo) VALUES (?, ?, ?) RETURNING id")
+        .bind(cliente_id)
+        .bind(pergunta)
+        .bind(modelo)
+        .fetch_one(pool)
+        .await
+        .map_err(|e| tracing::warn!("auditoria: {e}"))
+        .ok()
+}
+
+async fn finalizar_conversa(pool: &SqlitePool, conversa: Option<i64>, resposta: Option<&str>, erro: Option<&str>) {
+    if let Some(id) = conversa {
+        let _ = sqlx::query("UPDATE conversas SET resposta = ?, erro = ?, finalizada_em = datetime('now') WHERE id = ?")
+            .bind(resposta)
+            .bind(erro)
+            .bind(id)
+            .execute(pool)
+            .await;
+    }
+}
+
+/// Executa o agente e envia os eventos no canal. Sempre termina com `fim`.
+pub async fn conversar(
+    ia: Option<Ia>,
+    pool: SqlitePool,
+    pool_leitura: SqlitePool,
+    cliente_id: Option<i64>,
+    mensagens: Vec<MensagemChat>,
+    tx: mpsc::Sender<Evento>,
+) {
+    let resultado = conversar_interno(ia, &pool, &pool_leitura, cliente_id, mensagens, &tx).await;
+    if let Err(msg) = resultado {
+        let _ = tx.send(evento("erro", json!({"mensagem": msg}))).await;
+    }
+    let _ = tx.send(evento("fim", json!({}))).await;
+}
+
+async fn conversar_interno(
+    ia: Option<Ia>,
+    pool: &SqlitePool,
+    pool_leitura: &SqlitePool,
+    cliente_id: Option<i64>,
+    mensagens: Vec<MensagemChat>,
+    tx: &mpsc::Sender<Evento>,
+) -> Result<(), String> {
+    let Some(ia) = ia else {
+        return Err("O assistente de IA não está configurado. Defina a variável de ambiente ANTHROPIC_API_KEY \
+                    (ou faça login com `ant auth login`) e reinicie o back-end. Painel, fontes e fechamento \
+                    continuam funcionando sem IA."
+            .into());
+    };
+    let mensagens: Vec<MensagemChat> = mensagens.into_iter().filter(|m| !m.content.trim().is_empty()).collect();
+    let Some(ultima) = mensagens.last().filter(|m| m.role == "user") else {
+        return Err("envie ao menos uma mensagem do usuário (a última deve ser do usuário)".into());
+    };
+    let pergunta = ultima.content.clone();
+    let conversa = registrar_conversa(pool, cliente_id, &pergunta, &ia.modelo).await;
+
+    let contexto = contexto_conversa(pool, cliente_id).await;
+    let mut historico: Vec<BetaMessageParam> = Vec::new();
+    for (i, m) in mensagens.iter().enumerate() {
+        let texto = if i == 0 { format!("{contexto}\n\n{}", m.content) } else { m.content.clone() };
+        historico.push(if m.role == "assistant" { BetaMessageParam::assistant(texto) } else { BetaMessageParam::user(texto) });
+    }
+
+    let sistema = BetaTextBlockParam::new(PROMPT_SISTEMA).cache_control(BetaCacheControl::ephemeral());
+    let mut params = MessageCreateParams::new(ia.modelo.clone(), historico, 16000)
+        .system(vec![sistema])
+        .thinking(BetaThinkingConfigAdaptive::new())
+        .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
+        .add_beta(BETA_FALLBACK)
+        .fallbacks(BetaFallbacksParam::Default);
+    for f in ferramentas_disponiveis() {
+        params = params.add_tool(f);
+    }
+
+    for _ in 0..MAX_ITERACOES {
+        let mut resposta = match ia.cliente.beta().messages().create(&params).await {
+            Ok(r) => r,
+            Err(e) => {
+                let msg = format!("Falha ao chamar a IA: {e}");
+                tracing::error!("{msg}");
+                finalizar_conversa(pool, conversa, None, Some(&msg)).await;
+                return Err(msg);
+            }
+        };
+        limpar_antes_do_fallback(&mut resposta);
+        // a API rejeita blocos de texto vazios numa requisição
+        resposta.content.retain(|b| !matches!(b, BetaContentBlock::Text(t) if t.text.is_empty()));
+
+        match &resposta.stop_reason {
+            Some(BetaStopReason::ToolUse) => {
+                let chamadas: Vec<_> = resposta.tool_uses().cloned().collect();
+                let mut resultados: Vec<BetaToolResultBlockParam> = Vec::new();
+                for chamada in chamadas {
+                    let ex = ferramentas::executar(pool, pool_leitura, cliente_id, &chamada.name, &chamada.input).await;
+                    if let Some(c) = conversa {
+                        let _ = sqlx::query(
+                            "INSERT INTO perguntas (conversa_id, ferramenta, entrada, sql_executado, resumo, erro) VALUES (?, ?, ?, ?, ?, ?)",
+                        )
+                        .bind(c)
+                        .bind(&chamada.name)
+                        .bind(chamada.input.to_string())
+                        .bind(&ex.sql_executado)
+                        .bind(&ex.resumo)
+                        .bind(ex.erro.then_some(&ex.para_modelo))
+                        .execute(pool)
+                        .await;
+                    }
+                    let _ = tx.send(evento("passo", ex.passo.clone())).await;
+                    resultados.push(if ex.erro { chamada.error_result(ex.para_modelo) } else { chamada.result(ex.para_modelo) });
+                }
+                params = params.add_message(resposta).add_message(BetaMessageParam::user(resultados));
+            }
+            Some(BetaStopReason::PauseTurn) => params = params.add_message(resposta),
+            Some(BetaStopReason::EndTurn) | Some(BetaStopReason::StopSequence) => {
+                let texto = resposta.text();
+                finalizar_conversa(pool, conversa, Some(&texto), None).await;
+                let _ = tx.send(evento("resposta", json!({"texto": texto}))).await;
+                return Ok(());
+            }
+            Some(BetaStopReason::Refusal) => {
+                let msg = "A IA não pôde responder a esta pergunta. Reformule com foco nos dados contábeis do cliente.";
+                finalizar_conversa(pool, conversa, None, Some(msg)).await;
+                return Err(msg.into());
+            }
+            Some(BetaStopReason::MaxTokens) => {
+                let msg = "A resposta ficou longa demais e foi interrompida. Tente uma pergunta mais específica.";
+                finalizar_conversa(pool, conversa, None, Some(msg)).await;
+                return Err(msg.into());
+            }
+            outro => {
+                let msg = format!("A IA parou de forma inesperada ({outro:?}).");
+                finalizar_conversa(pool, conversa, None, Some(&msg)).await;
+                return Err(msg);
+            }
+        }
+    }
+    let msg = format!("O agente não chegou a uma resposta em {MAX_ITERACOES} passos. Tente dividir a pergunta.");
+    finalizar_conversa(pool, conversa, None, Some(&msg)).await;
+    Err(msg)
+}

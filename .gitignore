@@ -1,0 +1,7 @@
+target/
+*.db
+*.db-*
+.chave_credenciais
+node_modules/
+frontend/dist/
+.env

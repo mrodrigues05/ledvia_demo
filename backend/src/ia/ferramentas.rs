@@ -1,0 +1,259 @@
+//! Ferramentas do agente. Cada execução devolve o texto para o modelo e o
+//! evento `passo` para a interface.
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sqlx::SqlitePool;
+
+use super::guarda_sql;
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct ConsultarSql {
+    /// Um único comando SELECT (ou WITH ... SELECT) em SQLite sobre as tabelas/views do dicionário de dados.
+    pub sql: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct CalcularFechamento {
+    /// Mês no formato AAAA-MM, por exemplo 2026-11.
+    pub competencia: String,
+    /// Id do cliente. Obrigatório só quando a conversa é do escritório todo; ignorado quando a conversa já é de um cliente.
+    pub cliente_id: Option<i64>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct VerificarQualidade {
+    /// Id do cliente para conversas do escritório todo; null = todos os clientes. Ignorado quando a conversa já é de um cliente.
+    pub cliente_id: Option<i64>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct ListarFontes {
+    /// Id do cliente para conversas do escritório todo; null = todos os clientes. Ignorado quando a conversa já é de um cliente.
+    pub cliente_id: Option<i64>,
+}
+
+pub struct Execucao {
+    /// Conteúdo devolvido ao modelo (JSON em texto).
+    pub para_modelo: String,
+    pub erro: bool,
+    /// Evento `passo` do contrato.
+    pub passo: Value,
+    /// SQL efetivamente executado (auditoria).
+    pub sql_executado: Option<String>,
+    pub resumo: String,
+}
+
+fn erro(ferramenta: &str, entrada: &Value, msg: String) -> Execucao {
+    Execucao {
+        para_modelo: msg.clone(),
+        erro: true,
+        passo: json!({"ferramenta": ferramenta, "entrada": entrada, "resumo": format!("erro: {msg}")}),
+        sql_executado: None,
+        resumo: format!("erro: {msg}"),
+    }
+}
+
+pub async fn executar(
+    pool: &SqlitePool,
+    pool_leitura: &SqlitePool,
+    cliente_sessao: Option<i64>,
+    nome: &str,
+    entrada: &Value,
+) -> Execucao {
+    match nome {
+        "consultar_sql" => {
+            let Ok(e) = serde_json::from_value::<ConsultarSql>(entrada.clone()) else {
+                return erro(nome, entrada, "entrada inválida: informe {\"sql\": \"...\"}".into());
+            };
+            match guarda_sql::executar(pool_leitura, &e.sql, cliente_sessao).await {
+                Ok(r) => {
+                    let n = r.linhas.len();
+                    let resumo = if r.truncado {
+                        format!("{n} linhas (resultado truncado)")
+                    } else if n == 1 {
+                        "1 linha".to_string()
+                    } else {
+                        format!("{n} linhas")
+                    };
+                    let para_modelo = json!({
+                        "colunas": r.colunas, "linhas": r.linhas, "total_linhas": n,
+                        "truncado": r.truncado,
+                    })
+                    .to_string();
+                    let passo = json!({
+                        "ferramenta": nome, "entrada": entrada, "resumo": resumo,
+                        "sql": e.sql, "colunas": r.colunas,
+                        "linhas": r.linhas.iter().take(50).collect::<Vec<_>>(),
+                    });
+                    Execucao { para_modelo, erro: false, passo, sql_executado: Some(r.sql), resumo }
+                }
+                Err(msg) => {
+                    let mut ex = erro(nome, entrada, msg);
+                    ex.passo["sql"] = json!(e.sql);
+                    ex
+                }
+            }
+        }
+        "calcular_fechamento" => {
+            let Ok(e) = serde_json::from_value::<CalcularFechamento>(entrada.clone()) else {
+                return erro(nome, entrada, "entrada inválida: informe {\"competencia\": \"AAAA-MM\"}".into());
+            };
+            if dados::util::parse_competencia(&e.competencia).is_none() {
+                return erro(nome, entrada, "competência inválida; use AAAA-MM".into());
+            }
+            let Some(cliente) = cliente_sessao.or(e.cliente_id) else {
+                return erro(nome, entrada, "informe cliente_id (conversa do escritório todo)".into());
+            };
+            match dados::metricas::fechamento(pool, cliente, &e.competencia).await {
+                Ok(m) => {
+                    let resumo = format!(
+                        "Fechamento {}: resultado {}",
+                        e.competencia,
+                        dados::util::formatar_reais(m.resultado)
+                    );
+                    Execucao {
+                        para_modelo: serde_json::to_string(&m).unwrap_or_default(),
+                        erro: false,
+                        passo: json!({"ferramenta": nome, "entrada": entrada, "resumo": resumo}),
+                        sql_executado: None,
+                        resumo,
+                    }
+                }
+                Err(err) => erro(nome, entrada, format!("falha ao calcular: {err}")),
+            }
+        }
+        "verificar_qualidade" => {
+            let e = serde_json::from_value::<VerificarQualidade>(entrada.clone()).unwrap_or(VerificarQualidade { cliente_id: None });
+            match qualidade(pool, cliente_sessao.or(e.cliente_id)).await {
+                Ok(v) => {
+                    let resumo = format!("{} verificações de qualidade", v.as_array().map(|a| a.len()).unwrap_or(0));
+                    Execucao {
+                        para_modelo: v.to_string(),
+                        erro: false,
+                        passo: json!({"ferramenta": nome, "entrada": entrada, "resumo": resumo}),
+                        sql_executado: None,
+                        resumo,
+                    }
+                }
+                Err(err) => erro(nome, entrada, format!("falha na verificação: {err}")),
+            }
+        }
+        "listar_fontes" => {
+            let e = serde_json::from_value::<ListarFontes>(entrada.clone()).unwrap_or(ListarFontes { cliente_id: None });
+            match fontes(pool, cliente_sessao.or(e.cliente_id)).await {
+                Ok(v) => {
+                    let resumo = format!("{} fontes", v.as_array().map(|a| a.len()).unwrap_or(0));
+                    Execucao {
+                        para_modelo: v.to_string(),
+                        erro: false,
+                        passo: json!({"ferramenta": nome, "entrada": entrada, "resumo": resumo}),
+                        sql_executado: None,
+                        resumo,
+                    }
+                }
+                Err(err) => erro(nome, entrada, format!("falha ao listar fontes: {err}")),
+            }
+        }
+        outro => erro(outro, entrada, format!("ferramenta desconhecida: {outro}")),
+    }
+}
+
+/// Verificações de qualidade (por cliente), com exemplos.
+pub async fn qualidade(pool: &SqlitePool, cliente_id: Option<i64>) -> Result<Value, sqlx::Error> {
+    // (nome, descrição, SQL de contagem, SQL de exemplos); `?1` = cliente_id ou NULL
+    let checagens: &[(&str, &str, &str)] = &[
+        (
+            "lancamentos_sem_categoria",
+            "Lançamentos não cancelados sem categoria (entram como não classificados na DRE)",
+            "SELECT l.cliente_id, COUNT(*) AS qtd, ROUND(SUM(l.valor), 2) AS valor,
+                    group_concat(l.descricao || ' (' || l.data_competencia || ')', '; ') AS exemplos
+             FROM lancamentos l WHERE l.categoria_id IS NULL AND l.status <> 'cancelado'
+               AND (?1 IS NULL OR l.cliente_id = ?1) GROUP BY l.cliente_id",
+        ),
+        (
+            "movimentos_nao_conciliados",
+            "Movimentos do extrato sem lançamento correspondente",
+            "SELECT m.cliente_id, COUNT(*) AS qtd, ROUND(SUM(m.valor), 2) AS valor,
+                    group_concat(m.data || ' ' || m.tipo || ' ' || m.valor || ' ' || COALESCE(m.descricao, ''), '; ') AS exemplos
+             FROM movimentos_bancarios m WHERE m.lancamento_id IS NULL
+               AND (?1 IS NULL OR m.cliente_id = ?1) GROUP BY m.cliente_id",
+        ),
+        (
+            "duplicidades_suspeitas",
+            "Lançamentos com mesmo tipo, valor, data de competência e contraparte",
+            "SELECT cliente_id, SUM(n - 1) AS qtd, ROUND(SUM((n - 1) * valor), 2) AS valor,
+                    group_concat(data_competencia || ' ' || valor || ' ' || COALESCE(descricao, ''), '; ') AS exemplos
+             FROM (SELECT cliente_id, tipo, valor, data_competencia, contraparte_id, MAX(descricao) AS descricao, COUNT(*) AS n
+                   FROM lancamentos WHERE status <> 'cancelado' AND (?1 IS NULL OR cliente_id = ?1)
+                   GROUP BY cliente_id, tipo, valor, data_competencia, contraparte_id HAVING COUNT(*) > 1)
+             GROUP BY cliente_id",
+        ),
+        (
+            "quitados_sem_conta",
+            "Títulos quitados sem conta bancária informada",
+            "SELECT cliente_id, COUNT(*) AS qtd, ROUND(SUM(valor), 2) AS valor,
+                    group_concat(descricao || ' (' || data_pagamento || ')', '; ') AS exemplos
+             FROM lancamentos WHERE status = 'quitado' AND conta_bancaria_id IS NULL
+               AND (?1 IS NULL OR cliente_id = ?1) GROUP BY cliente_id",
+        ),
+        (
+            "titulos_vencidos",
+            "Títulos em aberto com vencimento já passado (hoje)",
+            "SELECT cliente_id, COUNT(*) AS qtd, ROUND(SUM(valor), 2) AS valor,
+                    group_concat(tipo || ' ' || COALESCE(contraparte, '?') || ' ' || valor || ' venc. ' || data_vencimento, '; ') AS exemplos
+             FROM vw_titulos_abertos WHERE dias_atraso > 0 AND (?1 IS NULL OR cliente_id = ?1) GROUP BY cliente_id",
+        ),
+    ];
+    let mut saida = Vec::new();
+    for (nome, descricao, sql) in checagens {
+        let linhas: Vec<(i64, i64, Option<f64>, Option<String>)> =
+            sqlx::query_as(*sql).bind(cliente_id).fetch_all(pool).await?;
+        let por_cliente: Vec<Value> = linhas
+            .into_iter()
+            .map(|(c, q, v, ex)| {
+                let ex: String = ex.unwrap_or_default().chars().take(600).collect();
+                json!({"cliente_id": c, "qtd": q, "valor": v.unwrap_or(0.0), "exemplos": ex})
+            })
+            .collect();
+        let total: i64 = por_cliente.iter().filter_map(|v| v["qtd"].as_i64()).sum();
+        saida.push(json!({"verificacao": nome, "descricao": descricao, "total": total, "por_cliente": por_cliente}));
+    }
+    Ok(Value::Array(saida))
+}
+
+/// (fonte, cliente, nome do cliente, tipo, status, última ingestão, brutos, lançamentos, movimentos, notas)
+type LinhaFonte = (i64, i64, String, String, String, Option<String>, i64, i64, i64, i64);
+
+/// Fontes, últimas ingestões e volumes por camada.
+pub async fn fontes(pool: &SqlitePool, cliente_id: Option<i64>) -> Result<Value, sqlx::Error> {
+    let linhas: Vec<LinhaFonte> = sqlx::query_as(
+        "SELECT f.id, f.cliente_id, c.nome, f.tipo, f.status, f.ultima_ingestao,
+                (SELECT COUNT(*) FROM registros_brutos r WHERE r.fonte_id = f.id),
+                (SELECT COUNT(*) FROM lancamentos l WHERE l.fonte_id = f.id),
+                (SELECT COUNT(*) FROM movimentos_bancarios m WHERE m.fonte_id = f.id),
+                (SELECT COUNT(*) FROM notas_fiscais n WHERE n.fonte_id = f.id)
+         FROM fontes f JOIN clientes c ON c.id = f.cliente_id
+         WHERE (?1 IS NULL OR f.cliente_id = ?1) ORDER BY f.cliente_id, f.id",
+    )
+    .bind(cliente_id)
+    .fetch_all(pool)
+    .await?;
+    let mut saida = Vec::new();
+    for (id, cli, cli_nome, tipo, status, ultima, brutos, lanc, movs, nfs) in linhas {
+        let ultima_ing: Option<(String, String, i64, i64, Option<String>)> = sqlx::query_as(
+            "SELECT status, iniciada_em, brutos_novos, brutos_iguais, erro FROM ingestoes WHERE fonte_id = ? ORDER BY id DESC LIMIT 1",
+        )
+        .bind(id)
+        .fetch_optional(pool)
+        .await?;
+        saida.push(json!({
+            "fonte_id": id, "cliente_id": cli, "cliente": cli_nome, "tipo": tipo, "status": status,
+            "ultima_ingestao": ultima,
+            "camada_bruta": {"registros": brutos},
+            "camada_padronizada": {"lancamentos": lanc, "movimentos_bancarios": movs, "notas_fiscais": nfs},
+            "ultima_execucao": ultima_ing.map(|(s, em, n, i, e)| json!({"status": s, "em": em, "brutos_novos": n, "brutos_iguais": i, "erro": e})),
+        }));
+    }
+    Ok(Value::Array(saida))
+}

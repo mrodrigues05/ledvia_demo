@@ -1,0 +1,249 @@
+//! Testes de fumaça da API HTTP (sem rede e sem chave de API).
+
+use std::sync::Arc;
+
+use anthropic::transport::mock::MockHttpClient;
+use anthropic::types::beta::messages::{BetaMessage, BetaToolUseBlockParam};
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use backend::ia::Ia;
+use backend::{Estado, rotas};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+async fn estado(ia: Option<Ia>) -> (Arc<Estado>, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let url = format!("sqlite://{}?mode=rwc", dir.path().join("api.db").display());
+    let pool = dados::conectar(&url).await.unwrap();
+    let pool_leitura = dados::conectar_leitura(&url).await.unwrap();
+    let cofre = dados::cofre::Cofre::com_chave(&[9; 32]);
+    (Arc::new(Estado { pool, pool_leitura, cofre, ia }), dir)
+}
+
+async fn chamar(app: &Router, metodo: &str, uri: &str, corpo: Option<Value>) -> (StatusCode, String) {
+    let mut req = Request::builder().method(metodo).uri(uri);
+    let body = match corpo {
+        Some(v) => {
+            req = req.header("content-type", "application/json");
+            Body::from(v.to_string())
+        }
+        None => Body::empty(),
+    };
+    let resp = app.clone().oneshot(req.body(body).unwrap()).await.unwrap();
+    let status = resp.status();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8_lossy(&bytes).to_string())
+}
+
+async fn json_de(app: &Router, metodo: &str, uri: &str, corpo: Option<Value>) -> (StatusCode, Value) {
+    let (s, t) = chamar(app, metodo, uri, corpo).await;
+    (s, serde_json::from_str(&t).unwrap_or(Value::Null))
+}
+
+#[tokio::test]
+async fn fluxo_completo_sem_ia() {
+    let (est, _d) = estado(None).await;
+    let app = rotas(est);
+
+    let (s, saude) = json_de(&app, "GET", "/api/saude", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(saude["ok"], true);
+    assert!(saude["modelo"].is_string());
+
+    let (s, demo) = json_de(&app, "POST", "/api/demo", None).await;
+    assert_eq!(s, StatusCode::OK, "{demo}");
+    let clientes = demo["clientes"].as_array().unwrap();
+    assert_eq!(clientes.len(), 3);
+    let id = clientes[0]["id"].as_i64().unwrap();
+    for campo in ["id", "nome", "cnpj", "regime_tributario", "segmento"] {
+        assert!(clientes[0].get(campo).is_some(), "Cliente sem {campo}");
+    }
+
+    let (s, r) = json_de(&app, "GET", &format!("/api/clientes/{id}/resumo"), None).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    // padrão = último mês FECHADO com dados (o mês corrente é parcial)
+    let mes_atual = chrono::Local::now().format("%Y-%m").to_string();
+    assert!(r["competencia"].as_str().unwrap() < mes_atual.as_str(), "{r}");
+    for campo in ["receita", "despesa", "resultado", "margem", "caixa_entradas", "caixa_saidas", "a_receber_vencido", "a_pagar_vencido"] {
+        assert!(r[campo].is_number(), "resumo sem {campo}: {r}");
+    }
+    assert!(r["serie"].as_array().unwrap().len() >= 11, "{r}");
+    assert!(r["qualidade"]["sem_categoria"].is_number());
+
+    let (_, r11) = json_de(&app, "GET", &format!("/api/clientes/{id}/resumo?competencia=2026-11"), None).await;
+    assert_eq!(r11["competencia"], "2026-11");
+    assert!(r11["margem"].as_f64().unwrap().abs() < 1.0, "margem deve ser fração");
+
+    // fechamento offline (regras)
+    let (s, f) = json_de(&app, "POST", &format!("/api/clientes/{id}/fechamentos"), Some(json!({"competencia": "2026-11"}))).await;
+    assert_eq!(s, StatusCode::OK, "{f}");
+    assert_eq!(f["gerado_por"], "regras");
+    assert_eq!(f["competencia"], "2026-11");
+    let m = &f["metricas"];
+    assert!(m["dre"].as_array().unwrap().iter().any(|l| l["grupo"] == "receita_bruta"));
+    for campo in ["resultado", "margem"] {
+        assert!(m[campo].is_number());
+    }
+    assert!(m["caixa"]["saldo"].is_number());
+    assert!(m["a_receber_vencido"]["qtd"].is_number());
+    assert!(m["notas_vs_receita"]["diferenca"].is_number());
+    assert!(m["qualidade"]["duplicidades_suspeitas"].is_number());
+    let e = &f["explicacao"];
+    assert!(e["resumo_executivo"].as_str().unwrap().len() > 20);
+    assert!(!e["alertas"].as_array().unwrap().is_empty());
+    assert!(["alta", "media", "baixa"].contains(&e["alertas"][0]["severidade"].as_str().unwrap()));
+    // regerar não duplica
+    json_de(&app, "POST", &format!("/api/clientes/{id}/fechamentos"), Some(json!({"competencia": "2026-11"}))).await;
+    let (_, lista) = json_de(&app, "GET", &format!("/api/clientes/{id}/fechamentos"), None).await;
+    assert_eq!(lista.as_array().unwrap().len(), 1);
+
+    // fontes e ingestões
+    let (_, cat) = json_de(&app, "GET", "/api/fontes/catalogo", None).await;
+    assert_eq!(cat.as_array().unwrap().len(), 6);
+    let (_, fontes) = json_de(&app, "GET", &format!("/api/clientes/{id}/fontes"), None).await;
+    assert_eq!(fontes.as_array().unwrap().len(), 3);
+    let (_, ings) = json_de(&app, "GET", &format!("/api/clientes/{id}/ingestoes"), None).await;
+    assert_eq!(ings[0]["status"], "sucesso");
+    assert!(ings[0]["padronizados"].is_object());
+
+    // fonte de API: credenciais obrigatórias e nunca devolvidas
+    let (s, erro) = json_de(&app, "POST", &format!("/api/clientes/{id}/fontes"), Some(json!({"tipo": "omie", "nome": "Omie", "config": {}}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert!(erro["erro"].is_string());
+    let (s, fonte) = json_de(
+        &app,
+        "POST",
+        &format!("/api/clientes/{id}/fontes"),
+        Some(json!({"tipo": "omie", "nome": "Omie", "config": {"app_key": "k", "app_secret": "segredo"}})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED);
+    assert!(!fonte.to_string().contains("segredo"));
+
+    // erros JSON
+    let (s, e404) = json_de(&app, "GET", "/api/clientes/999/resumo", None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    assert!(e404["erro"].is_string());
+}
+
+#[tokio::test]
+async fn upload_multipart_csv() {
+    let (est, _d) = estado(None).await;
+    let app = rotas(est);
+    let (_, cli) = json_de(&app, "POST", "/api/clientes", Some(json!({"nome": "Loja Teste", "cnpj": "11.111.111/0001-11"}))).await;
+    let id = cli["id"].as_i64().unwrap();
+    let csv = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../dados/exemplos/lancamentos_modelo.csv")).unwrap();
+    let fronteira = "XYZfronteira";
+    let mut corpo = Vec::new();
+    corpo.extend_from_slice(
+        format!("--{fronteira}\r\nContent-Disposition: form-data; name=\"arquivo\"; filename=\"lancamentos.csv\"\r\nContent-Type: text/csv\r\n\r\n").as_bytes(),
+    );
+    corpo.extend_from_slice(&csv);
+    corpo.extend_from_slice(format!("\r\n--{fronteira}--\r\n").as_bytes());
+    let req = Request::builder()
+        .method("POST")
+        .uri(format!("/api/clientes/{id}/arquivos"))
+        .header("content-type", format!("multipart/form-data; boundary={fronteira}"))
+        .body(Body::from(corpo))
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let ing: Value = serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(ing["status"], "sucesso", "{ing}");
+    assert_eq!(ing["fonte_tipo"], "planilha");
+    assert_eq!(ing["brutos_novos"], 7);
+    assert_eq!(ing["padronizados"]["lancamentos"], 7);
+}
+
+#[tokio::test]
+async fn chat_sem_ia_emite_erro_e_fim() {
+    let (est, _d) = estado(None).await;
+    let app = rotas(est);
+    let (s, texto) = chamar(
+        &app,
+        "POST",
+        "/api/chat",
+        Some(json!({"cliente_id": null, "mensagens": [{"role": "user", "content": "Oi"}]})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(texto.contains("event: erro"), "{texto}");
+    assert!(texto.contains("ANTHROPIC_API_KEY"));
+    assert!(texto.contains("event: fim"));
+}
+
+#[tokio::test]
+async fn agente_usa_ferramenta_sql_com_escopo() {
+    let api = MockHttpClient::new();
+    let chamada = BetaToolUseBlockParam::builder()
+        .id("toolu_1")
+        .name("consultar_sql")
+        .input(json!({"sql": "SELECT COUNT(*) AS n FROM lancamentos"}))
+        .build();
+    api.push_message(BetaMessage::mock([chamada]));
+    api.push_message(BetaMessage::mock("A empresa tem **muitos** lançamentos."));
+    let ia = Ia { cliente: api.client(), modelo: "claude-opus-5-5".into() };
+    let (est, _d) = estado(Some(ia)).await;
+    let app = rotas(est.clone());
+    json_de(&app, "POST", "/api/demo", None).await;
+
+    let (s, texto) = chamar(
+        &app,
+        "POST",
+        "/api/chat",
+        Some(json!({"cliente_id": 1, "mensagens": [{"role": "user", "content": "Quantos lançamentos?"}]})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(texto.contains("event: passo"), "{texto}");
+    assert!(texto.contains("\"ferramenta\":\"consultar_sql\""), "{texto}");
+    assert!(texto.contains("event: resposta"), "{texto}");
+    assert!(texto.contains("muitos"));
+    assert!(texto.trim_end().ends_with("data: {}") || texto.contains("event: fim"));
+
+    // a requisição usa o beta de fallback, effort e pensamento adaptativo
+    let req = api.requests()[0].json();
+    assert_eq!(req["model"], "claude-opus-5-5");
+    assert_eq!(req["fallbacks"], "default");
+    assert_eq!(req["thinking"]["type"], "adaptive");
+    assert_eq!(req["output_config"]["effort"], "medium");
+    assert_eq!(req["tools"].as_array().unwrap().len(), 4);
+    // segunda chamada devolve o resultado da ferramenta
+    let req2 = api.requests()[1].json();
+    let ultimo = req2["messages"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(ultimo["content"][0]["type"], "tool_result");
+
+    // auditoria com o SQL reescrito pelo escopo do cliente
+    let sql: String = sqlx::query_scalar("SELECT sql_executado FROM perguntas WHERE ferramenta = 'consultar_sql'")
+        .fetch_one(&est.pool)
+        .await
+        .unwrap();
+    assert!(sql.contains("cliente_id = 1"), "{sql}");
+}
+
+#[tokio::test]
+async fn fechamento_com_ia_usa_saida_estruturada() {
+    let api = MockHttpClient::new();
+    let explicacao = json!({
+        "resumo_executivo": "Mês com resultado positivo.",
+        "destaques": [{"titulo": "Receita", "explicacao": "Cresceu."}],
+        "alertas": [{"severidade": "alta", "titulo": "Vencidos", "detalhe": "Há títulos vencidos.", "acao_sugerida": "Cobrar."}],
+        "perguntas_para_o_cliente": ["Por que a manutenção subiu?"],
+        "pendencias": ["Classificar lançamentos."]
+    });
+    api.push_message(BetaMessage::mock(explicacao.to_string()));
+    let ia = Ia { cliente: api.client(), modelo: "claude-opus-5-5".into() };
+    let (est, _d) = estado(Some(ia)).await;
+    let app = rotas(est);
+    json_de(&app, "POST", "/api/demo", None).await;
+    let (s, f) = json_de(&app, "POST", "/api/clientes/1/fechamentos", Some(json!({"competencia": "2026-11"}))).await;
+    assert_eq!(s, StatusCode::OK, "{f}");
+    assert_eq!(f["gerado_por"], "claude-opus-5-5");
+    assert_eq!(f["explicacao"]["alertas"][0]["severidade"], "alta");
+    let req = api.requests()[0].json();
+    assert_eq!(req["output_config"]["effort"], "low");
+    assert_eq!(req["output_config"]["format"]["type"], "json_schema");
+    assert_eq!(req["fallbacks"], "default");
+}

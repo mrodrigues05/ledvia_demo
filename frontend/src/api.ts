@@ -1,0 +1,220 @@
+// Cliente HTTP tipado — espelha docs/contrato-api.md.
+
+export interface Saude {
+  ok: boolean;
+  ia_configurada: boolean;
+  modelo: string;
+}
+
+export interface Cliente {
+  id: number;
+  nome: string;
+  cnpj: string | null;
+  regime_tributario: string | null;
+  segmento: string | null;
+}
+
+export interface NovoCliente {
+  nome: string;
+  cnpj?: string;
+  regime_tributario?: string;
+  segmento?: string;
+}
+
+export interface PontoSerie {
+  competencia: string;
+  receita: number;
+  despesa: number;
+  resultado: number;
+}
+
+export interface Resumo {
+  competencia: string;
+  receita: number;
+  despesa: number;
+  resultado: number;
+  margem: number;
+  caixa_entradas: number;
+  caixa_saidas: number;
+  a_receber_vencido: number;
+  a_pagar_vencido: number;
+  serie: PontoSerie[];
+  qualidade: { sem_categoria: number; movimentos_nao_conciliados: number };
+}
+
+export interface CampoConfig {
+  nome: string;
+  rotulo: string;
+  segredo: boolean;
+}
+
+export interface Plugin {
+  tipo: string;
+  nome: string;
+  descricao: string;
+  modo: "api" | "arquivo";
+  campos_config: CampoConfig[];
+  extensoes: string[];
+}
+
+export interface Fonte {
+  id: number;
+  tipo: string;
+  nome: string;
+  status: string;
+  ultima_ingestao: string | null;
+}
+
+export type StatusIngestao = "executando" | "sucesso" | "erro";
+
+export interface Ingestao {
+  id: number;
+  fonte_id: number;
+  fonte_nome: string;
+  fonte_tipo: string;
+  status: StatusIngestao;
+  descricao: string | null;
+  brutos_novos: number;
+  brutos_iguais: number;
+  padronizados: Record<string, number>;
+  avisos: string[];
+  erro: string | null;
+  iniciada_em: string;
+}
+
+export interface LinhaDre {
+  grupo: string;
+  rotulo: string;
+  valor: number;
+  anterior: number | null;
+  variacao_pct: number | null;
+}
+
+export interface Fechamento {
+  id: number;
+  competencia: string;
+  gerado_por: string; // "regras" ou id do modelo
+  gerado_em: string;
+  metricas: {
+    dre: LinhaDre[];
+    resultado: number;
+    margem: number | null;
+    caixa: { entradas: number; saidas: number; saldo: number };
+    a_receber_vencido: { valor: number; qtd: number };
+    a_pagar_vencido: { valor: number; qtd: number };
+    maiores_despesas: { categoria: string; valor: number; anterior: number | null; variacao_pct: number | null }[];
+    concentracao_receita: { contraparte: string; valor: number; participacao: number }[];
+    notas_vs_receita: { notas_saida: number; receita_lancada: number; diferenca: number };
+    qualidade: { sem_categoria: number; movimentos_nao_conciliados: number; duplicidades_suspeitas: number };
+  };
+  explicacao: {
+    resumo_executivo: string;
+    destaques: { titulo: string; explicacao: string }[];
+    alertas: { severidade: "alta" | "media" | "baixa"; titulo: string; detalhe: string; acao_sugerida: string }[];
+    perguntas_para_o_cliente: string[];
+    pendencias: string[];
+  };
+}
+
+export interface MensagemChat {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface PassoAgente {
+  ferramenta: string;
+  entrada?: unknown;
+  resumo?: string;
+  sql?: string;
+  colunas?: string[];
+  linhas?: unknown[][];
+}
+
+export class ErroApi extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+    this.name = "ErroApi";
+  }
+}
+
+/** Extrai a mensagem amigável de uma resposta de erro (`{"erro": "..."}`). */
+export async function mensagemDeErro(res: Response): Promise<string> {
+  try {
+    const texto = await res.text();
+    try {
+      const j = JSON.parse(texto) as { erro?: unknown };
+      if (j && typeof j.erro === "string" && j.erro) return j.erro;
+    } catch {
+      /* não é JSON */
+    }
+    if (res.status === 502 || res.status === 503 || res.status === 504 || (res.status === 500 && !texto)) {
+      return "Não foi possível falar com o servidor. Verifique se o back-end está rodando na porta 8080.";
+    }
+    return texto && texto.length < 300 ? texto : `Erro ${res.status} ao falar com o servidor.`;
+  } catch {
+    return `Erro ${res.status} ao falar com o servidor.`;
+  }
+}
+
+async function req<T>(caminho: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(caminho, init);
+  } catch {
+    throw new ErroApi("Sem conexão com o servidor. Verifique se o back-end está rodando.", 0);
+  }
+  if (!res.ok) throw new ErroApi(await mensagemDeErro(res), res.status);
+  if (res.status === 204) return undefined as T;
+  const tipo = res.headers.get("content-type") ?? "";
+  if (!tipo.includes("json")) {
+    throw new ErroApi("Resposta inesperada do servidor. Verifique se o back-end está rodando.", res.status);
+  }
+  return (await res.json()) as T;
+}
+
+function json(method: string, corpo?: unknown): RequestInit {
+  return {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: corpo === undefined ? undefined : JSON.stringify(corpo),
+  };
+}
+
+export const api = {
+  saude: () => req<Saude>("/api/saude"),
+  clientes: () => req<Cliente[]>("/api/clientes"),
+  criarCliente: (c: NovoCliente) => req<Cliente>("/api/clientes", json("POST", c)),
+  demo: () => req<{ clientes: Cliente[] }>("/api/demo", json("POST", {})),
+
+  resumo: (id: number, competencia?: string) =>
+    req<Resumo>(
+      `/api/clientes/${id}/resumo${competencia ? `?competencia=${encodeURIComponent(competencia)}` : ""}`,
+    ),
+
+  catalogo: () => req<Plugin[]>("/api/fontes/catalogo"),
+  fontes: (id: number) => req<Fonte[]>(`/api/clientes/${id}/fontes`),
+  criarFonte: (id: number, corpo: { tipo: string; nome: string; config: Record<string, string> }) =>
+    req<Fonte>(`/api/clientes/${id}/fontes`, json("POST", corpo)),
+  sincronizar: (fonteId: number, periodo: { de?: string; ate?: string } = {}) =>
+    req<Ingestao>(`/api/fontes/${fonteId}/sincronizar`, json("POST", periodo)),
+  enviarArquivo: (id: number, arquivo: File, tipo?: string) => {
+    const fd = new FormData();
+    fd.append("arquivo", arquivo);
+    if (tipo) fd.append("tipo", tipo);
+    return req<Ingestao>(`/api/clientes/${id}/arquivos`, { method: "POST", body: fd });
+  },
+  ingestoes: (id: number) => req<Ingestao[]>(`/api/clientes/${id}/ingestoes`),
+
+  fechamentos: (id: number) => req<Fechamento[]>(`/api/clientes/${id}/fechamentos`),
+  gerarFechamento: (id: number, competencia: string) =>
+    req<Fechamento>(`/api/clientes/${id}/fechamentos`, json("POST", { competencia })),
+};
+
+export function textoErro(e: unknown): string {
+  if (e instanceof ErroApi) return e.message;
+  if (e instanceof Error) return e.message;
+  return "Erro inesperado.";
+}

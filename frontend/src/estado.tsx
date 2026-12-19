@@ -1,0 +1,109 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { api, textoErro, type Cliente, type Saude } from "./api";
+
+/** Cliente selecionado: id, "todos" (visão do escritório — só no assistente) ou nenhum. */
+export type Selecao = number | "todos" | null;
+
+const CHAVE = "contabil-ia:cliente";
+
+function lerSelecao(): Selecao {
+  try {
+    const v = localStorage.getItem(CHAVE);
+    if (v === "todos") return "todos";
+    const n = v ? Number(v) : NaN;
+    return Number.isFinite(n) ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+interface Estado {
+  clientes: Cliente[];
+  carregandoClientes: boolean;
+  erroClientes: string | null;
+  recarregarClientes: () => Promise<Cliente[]>;
+  selecao: Selecao;
+  selecionar: (s: Selecao) => void;
+  /** Cliente concreto selecionado (null se "todos" ou nenhum). */
+  cliente: Cliente | null;
+  saude: Saude | null;
+  erroSaude: string | null;
+}
+
+const Ctx = createContext<Estado | null>(null);
+
+export function ProvedorEstado({ children }: { children: ReactNode }) {
+  const [clientes, setClientes] = useState<Cliente[]>([]);
+  const [carregandoClientes, setCarregando] = useState(true);
+  const [erroClientes, setErro] = useState<string | null>(null);
+  const [selecao, setSelecao] = useState<Selecao>(lerSelecao);
+  const [saude, setSaude] = useState<Saude | null>(null);
+  const [erroSaude, setErroSaude] = useState<string | null>(null);
+
+  const selecionar = useCallback((s: Selecao) => {
+    setSelecao(s);
+    try {
+      if (s === null) localStorage.removeItem(CHAVE);
+      else localStorage.setItem(CHAVE, String(s));
+    } catch {
+      /* sem localStorage */
+    }
+  }, []);
+
+  const recarregarClientes = useCallback(async () => {
+    setCarregando(true);
+    try {
+      const lista = await api.clientes();
+      setClientes(lista);
+      setErro(null);
+      return lista;
+    } catch (e) {
+      setErro(textoErro(e));
+      return [];
+    } finally {
+      setCarregando(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void recarregarClientes();
+    api.saude().then(
+      (s) => {
+        setSaude(s);
+        setErroSaude(null);
+      },
+      (e) => setErroSaude(textoErro(e)),
+    );
+  }, [recarregarClientes]);
+
+  // Seleção inválida (cliente removido) ou vazia → primeiro cliente.
+  useEffect(() => {
+    if (carregandoClientes || clientes.length === 0) return;
+    if (selecao === "todos") return;
+    if (selecao === null || !clientes.some((c) => c.id === selecao)) selecionar(clientes[0].id);
+  }, [clientes, carregandoClientes, selecao, selecionar]);
+
+  const cliente = useMemo(
+    () => (typeof selecao === "number" ? (clientes.find((c) => c.id === selecao) ?? null) : null),
+    [clientes, selecao],
+  );
+
+  const valor: Estado = {
+    clientes,
+    carregandoClientes,
+    erroClientes,
+    recarregarClientes,
+    selecao,
+    selecionar,
+    cliente,
+    saude,
+    erroSaude,
+  };
+  return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;
+}
+
+export function useEstado(): Estado {
+  const v = useContext(Ctx);
+  if (!v) throw new Error("useEstado fora do ProvedorEstado");
+  return v;
+}

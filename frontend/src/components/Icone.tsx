@@ -1,0 +1,49 @@
+// Ícones SVG inline (traço), sem dependências.
+const PATHS: Record<string, string> = {
+  painel: "M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z",
+  assistente: "M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z",
+  fechamento: "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6",
+  fontes: "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6",
+  seta_cima: "M12 19V5M6 11l6-6 6 6",
+  seta_baixo: "M12 5v14M6 13l6 6 6-6",
+  alerta: "M12 3l10 18H2zM12 10v5M12 18h.01",
+  info: "M12 22a10 10 0 100-20 10 10 0 000 20zM12 11v6M12 7h.01",
+  ok: "M20 6L9 17l-5-5",
+  erro: "M12 22a10 10 0 100-20 10 10 0 000 20zM15 9l-6 6M9 9l6 6",
+  enviar: "M4 12l16-8-6 16-2-6z",
+  parar: "M7 7h10v10H7z",
+  copiar: "M9 9h11v11H9zM5 15H4V4h11v1",
+  imprimir: "M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z",
+  upload: "M12 16V4M7 9l5-5 5 5M4 16v4h16v-4",
+  sync: "M20 11a8 8 0 00-14.9-3M4 4v4h4M4 13a8 8 0 0014.9 3M20 20v-4h-4",
+  mais: "M12 5v14M5 12h14",
+  fechar: "M6 6l12 12M18 6L6 18",
+  chevron: "M9 6l6 6-6 6",
+  banco: "M3 10l9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 21h18",
+  planilha: "M4 3h16v18H4zM4 9h16M4 15h16M10 3v18",
+  xml: "M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14",
+  nuvem: "M7 18a5 5 0 01-.6-10A6 6 0 0118 9a4.5 4.5 0 01-1 9z",
+  relogio: "M12 22a10 10 0 100-20 10 10 0 000 20zM12 7v5l3 2",
+  pessoa: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0",
+};
+
+export function Icone({ nome, tamanho = 18, titulo }: { nome: keyof typeof PATHS | string; tamanho?: number; titulo?: string }) {
+  return (
+    <svg
+      width={tamanho}
+      height={tamanho}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden={titulo ? undefined : true}
+      role={titulo ? "img" : undefined}
+      className="icone"
+    >
+      {titulo && <title>{titulo}</title>}
+      <path d={PATHS[nome] ?? PATHS.info} />
+    </svg>
+  );
+}

@@ -1,0 +1,137 @@
+// Formatadores pt-BR.
+
+const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const MESES_LONGOS = [
+  "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+  "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+];
+
+const fmtMoeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const fmtPct = new Intl.NumberFormat("pt-BR", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const fmtNum = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+const fmtInt = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
+
+/** Remove espaços não separáveis do Intl para facilitar copiar/testar. */
+function limpa(s: string): string {
+  return s.replace(/[\u00a0\u202f]/g, " ");
+}
+
+export function moeda(v: number | null | undefined): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return "—";
+  return limpa(fmtMoeda.format(v === 0 ? 0 : v)); // evita "-R$ 0,00"
+}
+
+/** Fração (0.123) → "12,3%". */
+export function pct(v: number | null | undefined): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+  return limpa(fmtPct.format(v));
+}
+
+/**
+ * Variação percentual com sinal: "+12,3%", "−4,0%", "0,0%".
+ * O contrato não fixa a escala de `variacao_pct`; tratamos como fração (0.12 = 12%),
+ * igual a `margem` e `participacao`. Ver `normalizaPct`.
+ */
+export function variacao(v: number | null | undefined): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+  const base = pct(Math.abs(v));
+  if (Math.abs(v) < 0.0005) return pct(0);
+  return (v > 0 ? "+" : "−") + base;
+}
+
+export function numero(v: number | null | undefined): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return "—";
+  return limpa(fmtNum.format(v));
+}
+
+export function inteiro(v: number | null | undefined): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return "—";
+  return limpa(fmtInt.format(v));
+}
+
+/** "2026-11" → "nov/2026". */
+export function competencia(c: string | null | undefined): string {
+  if (!c) return "—";
+  const m = /^(\d{4})-(\d{2})/.exec(c);
+  if (!m) return c;
+  const mes = Number(m[2]);
+  if (mes < 1 || mes > 12) return c;
+  return `${MESES[mes - 1]}/${m[1]}`;
+}
+
+/** "2026-11" → "novembro de 2026". */
+export function competenciaLonga(c: string | null | undefined): string {
+  if (!c) return "—";
+  const m = /^(\d{4})-(\d{2})/.exec(c);
+  if (!m) return c;
+  const mes = Number(m[2]);
+  if (mes < 1 || mes > 12) return c;
+  return `${MESES_LONGOS[mes - 1]} de ${m[1]}`;
+}
+
+/** "2026-11-05" ou ISO com hora → "05/11/2026". */
+export function data(d: string | null | undefined): string {
+  if (!d) return "—";
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d);
+  if (!m) return d;
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+/** ISO com hora → "05/11/2026 14:32" (hora local). */
+export function dataHora(d: string | null | undefined): string {
+  if (!d) return "—";
+  const dt = new Date(d);
+  if (Number.isNaN(dt.getTime())) return data(d);
+  if (!/[T ]\d{2}:\d{2}/.test(d)) return data(d);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(dt.getDate())}/${p(dt.getMonth() + 1)}/${dt.getFullYear()} ${p(dt.getHours())}:${p(dt.getMinutes())}`;
+}
+
+/** Competência do mês anterior ao de `hoje` ("AAAA-MM"). */
+export function competenciaAnterior(hoje = new Date()): string {
+  const d = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** "consultar_sql" → "Consultou os dados" etc. */
+export function nomeFerramenta(f: string): string {
+  const mapa: Record<string, string> = {
+    consultar_sql: "Consultou os dados",
+    calcular_fechamento: "Calculou o fechamento",
+    verificar_qualidade: "Verificou a qualidade dos dados",
+    listar_fontes: "Listou as fontes",
+  };
+  if (mapa[f]) return mapa[f];
+  const t = f.replace(/_/g, " ").trim();
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : "Ferramenta";
+}
+
+/** Renderiza uma célula vinda de uma consulta SQL. */
+export function celula(v: unknown): string {
+  if (v === null || v === undefined) return "—";
+  if (typeof v === "number") return numero(v);
+  if (typeof v === "boolean") return v ? "sim" : "não";
+  if (typeof v === "string") {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return data(v);
+    return v;
+  }
+  return JSON.stringify(v);
+}
+
+export function rotuloModelo(geradoPor: string): "IA" | "Regras" {
+  return geradoPor === "regras" ? "Regras" : "IA";
+}
+
+const ROTULOS_TABELA: Record<string, string> = {
+  lancamentos: "lançamentos",
+  movimentos_bancarios: "movimentos bancários",
+  notas_fiscais: "notas fiscais",
+  contas_bancarias: "contas bancárias",
+  categorias: "categorias",
+  contrapartes: "contrapartes",
+  conciliacoes: "conciliações",
+};
+
+export function nomeTipoTabela(t: string): string {
+  return ROTULOS_TABELA[t] ?? t.replace(/_/g, " ");
+}

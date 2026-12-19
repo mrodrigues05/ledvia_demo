@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import {
+  celula, competencia, competenciaAnterior, competenciaLonga, data, moeda, nomeFerramenta, pct, rotuloModelo, variacao,
+} from "./format";
+
+describe("format", () => {
+  it("moeda em BRL", () => {
+    expect(moeda(1234.5)).toBe("R$ 1.234,50");
+    expect(moeda(-10)).toBe("-R$ 10,00");
+    expect(moeda(-0)).toBe("R$ 0,00");
+    expect(moeda(null)).toBe("—");
+  });
+
+  it("percentuais pt-BR", () => {
+    expect(pct(0.123)).toBe("12,3%");
+    expect(pct(null)).toBe("—");
+    expect(pct(Infinity)).toBe("—");
+  });
+
+  it("variação com sinal textual", () => {
+    expect(variacao(0.1)).toBe("+10,0%");
+    expect(variacao(-0.045)).toBe("−4,5%");
+    expect(variacao(0)).toBe("0,0%");
+    expect(variacao(null)).toBe("—");
+  });
+
+  it("competência", () => {
+    expect(competencia("2026-11")).toBe("nov/2026");
+    expect(competencia("2026-01-15")).toBe("jan/2026");
+    expect(competencia("xx")).toBe("xx");
+    expect(competenciaLonga("2026-03")).toBe("março de 2026");
+  });
+
+  it("datas dd/mm/aaaa", () => {
+    expect(data("2026-11-05")).toBe("05/11/2026");
+    expect(data("2026-11-05T10:00:00Z")).toBe("05/11/2026");
+    expect(data(null)).toBe("—");
+  });
+
+  it("competência anterior", () => {
+    expect(competenciaAnterior(new Date(2026, 0, 10))).toBe("2025-12");
+    expect(competenciaAnterior(new Date(2026, 11, 18))).toBe("2026-11");
+  });
+
+  it("nomes de ferramentas", () => {
+    expect(nomeFerramenta("consultar_sql")).toBe("Consultou os dados");
+    expect(nomeFerramenta("listar_fontes")).toBe("Listou as fontes");
+    expect(nomeFerramenta("nova_coisa")).toBe("Nova coisa");
+  });
+
+  it("células e rótulos", () => {
+    expect(celula(null)).toBe("—");
+    expect(celula(1234.5)).toBe("1.234,5");
+    expect(celula("2026-02-01")).toBe("01/02/2026");
+    expect(rotuloModelo("regras")).toBe("Regras");
+    expect(rotuloModelo("claude-opus-5-5")).toBe("IA");
+  });
+});

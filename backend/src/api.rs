@@ -1,0 +1,321 @@
+//! Rotas HTTP (contrato em docs/contrato-api.md).
+
+use std::convert::Infallible;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use axum::extract::{DefaultBodyLimit, Multipart, Path, Query, State};
+use axum::http::StatusCode;
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use chrono::{Duration, Local, NaiveDate};
+use dados::cofre::Cofre;
+use dados::fontes::{self, Entrada};
+use dados::pipeline::{self, ErroPipeline};
+use futures::Stream;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sqlx::SqlitePool;
+use tokio::sync::mpsc;
+use tower_http::cors::CorsLayer;
+use tower_http::services::{ServeDir, ServeFile};
+use tower_http::trace::TraceLayer;
+
+use crate::ia::{self, Ia, agente};
+
+pub struct Estado {
+    pub pool: SqlitePool,
+    pub pool_leitura: SqlitePool,
+    pub cofre: Cofre,
+    pub ia: Option<Ia>,
+}
+
+pub type AppEstado = Arc<Estado>;
+
+// ---------- erros JSON ----------
+
+#[derive(Debug)]
+pub struct ErroApi {
+    status: StatusCode,
+    mensagem: String,
+}
+
+impl ErroApi {
+    pub fn requisicao(m: impl Into<String>) -> Self {
+        ErroApi { status: StatusCode::BAD_REQUEST, mensagem: m.into() }
+    }
+    pub fn nao_encontrado(m: impl Into<String>) -> Self {
+        ErroApi { status: StatusCode::NOT_FOUND, mensagem: m.into() }
+    }
+}
+
+impl IntoResponse for ErroApi {
+    fn into_response(self) -> Response {
+        (self.status, Json(json!({"erro": self.mensagem}))).into_response()
+    }
+}
+
+impl From<sqlx::Error> for ErroApi {
+    fn from(e: sqlx::Error) -> Self {
+        tracing::error!("erro de banco: {e}");
+        ErroApi { status: StatusCode::INTERNAL_SERVER_ERROR, mensagem: format!("erro de banco de dados: {e}") }
+    }
+}
+
+impl From<ErroPipeline> for ErroApi {
+    fn from(e: ErroPipeline) -> Self {
+        match e {
+            ErroPipeline::NaoEncontrado(m) => ErroApi::nao_encontrado(m),
+            ErroPipeline::Invalido(m) => ErroApi::requisicao(m),
+            outro => {
+                tracing::error!("erro no pipeline: {outro}");
+                ErroApi { status: StatusCode::INTERNAL_SERVER_ERROR, mensagem: outro.to_string() }
+            }
+        }
+    }
+}
+
+type Resultado<T> = Result<Json<T>, ErroApi>;
+
+async fn exigir_cliente(pool: &SqlitePool, id: i64) -> Result<pipeline::Cliente, ErroApi> {
+    pipeline::obter_cliente(pool, id).await?.ok_or_else(|| ErroApi::nao_encontrado(format!("cliente {id} não encontrado")))
+}
+
+// ---------- rotas ----------
+
+pub fn rotas(estado: AppEstado) -> Router {
+    let api = Router::new()
+        .route("/api/saude", get(saude))
+        .route("/api/clientes", get(listar_clientes).post(criar_cliente))
+        .route("/api/demo", post(demo))
+        .route("/api/clientes/{id}/resumo", get(resumo))
+        .route("/api/fontes/catalogo", get(catalogo))
+        .route("/api/clientes/{id}/fontes", get(listar_fontes).post(criar_fonte))
+        .route("/api/fontes/{id}/sincronizar", post(sincronizar))
+        .route("/api/fontes/{id}/reprocessar", post(reprocessar))
+        .route("/api/clientes/{id}/arquivos", post(enviar_arquivo))
+        .route("/api/clientes/{id}/ingestoes", get(listar_ingestoes))
+        .route("/api/clientes/{id}/fechamentos", get(listar_fechamentos).post(gerar_fechamento))
+        .route("/api/chat", post(chat))
+        .fallback(|| async { ErroApi::nao_encontrado("rota não encontrada") })
+        .layer(DefaultBodyLimit::max(25 * 1024 * 1024))
+        .with_state(estado);
+
+    let mut app = Router::new().merge(api);
+    if let Some(dist) = pasta_frontend() {
+        tracing::info!("servindo o front-end de {}", dist.display());
+        let index = dist.join("index.html");
+        app = app.fallback_service(ServeDir::new(&dist).fallback(ServeFile::new(index)));
+    }
+    app.layer(CorsLayer::permissive()).layer(TraceLayer::new_for_http())
+}
+
+/// Front-end compilado (`frontend/dist`), se existir.
+fn pasta_frontend() -> Option<PathBuf> {
+    let candidatos = [
+        std::env::var("FRONTEND_DIST").ok().map(PathBuf::from),
+        Some(PathBuf::from("../frontend/dist")),
+        Some(PathBuf::from("frontend/dist")),
+    ];
+    candidatos.into_iter().flatten().find(|p| p.join("index.html").exists())
+}
+
+async fn saude(State(e): State<AppEstado>) -> Json<Value> {
+    let configurada = e.ia.is_some();
+    Json(json!({
+        "ok": true,
+        "ia_configurada": configurada,
+        "modelo": e.ia.as_ref().map(|i| i.modelo.clone()).unwrap_or_else(ia::modelo_configurado),
+    }))
+}
+
+async fn listar_clientes(State(e): State<AppEstado>) -> Resultado<Vec<pipeline::Cliente>> {
+    Ok(Json(pipeline::listar_clientes(&e.pool).await?))
+}
+
+#[derive(Deserialize)]
+struct NovoCliente {
+    nome: String,
+    cnpj: Option<String>,
+    regime_tributario: Option<String>,
+    segmento: Option<String>,
+}
+
+async fn criar_cliente(State(e): State<AppEstado>, Json(c): Json<NovoCliente>) -> Result<(StatusCode, Json<pipeline::Cliente>), ErroApi> {
+    let cli = pipeline::criar_cliente(&e.pool, &c.nome, c.cnpj.as_deref(), c.regime_tributario.as_deref(), c.segmento.as_deref()).await?;
+    Ok((StatusCode::CREATED, Json(cli)))
+}
+
+async fn demo(State(e): State<AppEstado>) -> Resultado<Value> {
+    let clientes = dados::demo::carregar_demo(&e.pool, &e.cofre).await?;
+    Ok(Json(json!({"clientes": clientes})))
+}
+
+#[derive(Deserialize)]
+struct FiltroCompetencia {
+    competencia: Option<String>,
+}
+
+async fn resumo(
+    State(e): State<AppEstado>,
+    Path(id): Path<i64>,
+    Query(f): Query<FiltroCompetencia>,
+) -> Resultado<dados::metricas::Resumo> {
+    exigir_cliente(&e.pool, id).await?;
+    let competencia = f.competencia.filter(|c| !c.trim().is_empty());
+    if let Some(c) = &competencia
+        && dados::util::parse_competencia(c).is_none() {
+            return Err(ErroApi::requisicao("competência inválida; use AAAA-MM"));
+        }
+    Ok(Json(dados::metricas::resumo(&e.pool, id, competencia).await?))
+}
+
+async fn catalogo() -> Json<Vec<fontes::Plugin>> {
+    Json(fontes::catalogo())
+}
+
+async fn listar_fontes(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<Vec<pipeline::Fonte>> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(pipeline::listar_fontes(&e.pool, id).await?))
+}
+
+#[derive(Deserialize)]
+struct NovaFonte {
+    tipo: String,
+    #[serde(default)]
+    nome: String,
+    config: Option<Value>,
+}
+
+async fn criar_fonte(
+    State(e): State<AppEstado>,
+    Path(id): Path<i64>,
+    Json(f): Json<NovaFonte>,
+) -> Result<(StatusCode, Json<pipeline::Fonte>), ErroApi> {
+    let fonte = pipeline::criar_fonte(&e.pool, &e.cofre, id, &f.tipo, &f.nome, f.config.as_ref()).await?;
+    Ok((StatusCode::CREATED, Json(fonte)))
+}
+
+#[derive(Deserialize, Default)]
+struct Periodo {
+    de: Option<NaiveDate>,
+    ate: Option<NaiveDate>,
+}
+
+async fn sincronizar(
+    State(e): State<AppEstado>,
+    Path(id): Path<i64>,
+    corpo: Option<Json<Periodo>>,
+) -> Resultado<pipeline::Ingestao> {
+    let fonte = pipeline::obter_fonte(&e.pool, id).await?.ok_or_else(|| ErroApi::nao_encontrado("fonte não encontrada"))?;
+    let plugin = fontes::plugin(&fonte.tipo).ok_or_else(|| ErroApi::requisicao("tipo de fonte desconhecido"))?;
+    if plugin.modo != "api" {
+        return Err(ErroApi::requisicao("fontes de arquivo são atualizadas enviando um novo arquivo"));
+    }
+    let p = corpo.map(|Json(p)| p).unwrap_or_default();
+    let hoje = Local::now().date_naive();
+    let ate = p.ate.unwrap_or(hoje);
+    let de = p.de.unwrap_or(ate - Duration::days(90));
+    if de > ate {
+        return Err(ErroApi::requisicao("'de' deve ser anterior a 'ate'"));
+    }
+    Ok(Json(pipeline::ingerir(&e.pool, &e.cofre, id, Entrada::Periodo { de, ate }).await?))
+}
+
+async fn reprocessar(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<pipeline::Ingestao> {
+    Ok(Json(pipeline::reprocessar(&e.pool, id).await?))
+}
+
+async fn enviar_arquivo(
+    State(e): State<AppEstado>,
+    Path(id): Path<i64>,
+    mut multipart: Multipart,
+) -> Resultado<pipeline::Ingestao> {
+    exigir_cliente(&e.pool, id).await?;
+    let mut arquivo: Option<(String, Vec<u8>)> = None;
+    let mut tipo: Option<String> = None;
+    while let Some(campo) = multipart.next_field().await.map_err(|err| ErroApi::requisicao(format!("multipart inválido: {err}")))? {
+        match campo.name() {
+            Some("arquivo") => {
+                let nome = campo.file_name().unwrap_or("arquivo").to_string();
+                let bytes = campo.bytes().await.map_err(|err| ErroApi::requisicao(format!("falha ao ler o arquivo: {err}")))?;
+                arquivo = Some((nome, bytes.to_vec()));
+            }
+            Some("tipo") => {
+                let t = campo.text().await.unwrap_or_default();
+                if !t.trim().is_empty() {
+                    tipo = Some(t.trim().to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    let (nome, bytes) = arquivo.ok_or_else(|| ErroApi::requisicao("envie o arquivo no campo 'arquivo'"))?;
+    if bytes.is_empty() {
+        return Err(ErroApi::requisicao("arquivo vazio"));
+    }
+    let tipo = match tipo {
+        Some(t) => t,
+        None => fontes::detectar_tipo_arquivo(&nome)
+            .ok_or_else(|| ErroApi::requisicao("extensão não reconhecida; use .csv, .xlsx, .ofx ou .xml (ou informe 'tipo')"))?
+            .to_string(),
+    };
+    let plugin = fontes::plugin(&tipo).ok_or_else(|| ErroApi::requisicao(format!("tipo de fonte desconhecido: {tipo}")))?;
+    if plugin.modo != "arquivo" {
+        return Err(ErroApi::requisicao(format!("{} é uma fonte de API, não de arquivo", plugin.nome)));
+    }
+    let fonte = pipeline::fonte_de_arquivo(&e.pool, &e.cofre, id, &tipo, plugin.nome).await?;
+    Ok(Json(pipeline::ingerir(&e.pool, &e.cofre, fonte.id, Entrada::Arquivo { nome, bytes }).await?))
+}
+
+async fn listar_ingestoes(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<Vec<pipeline::Ingestao>> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(pipeline::listar_ingestoes(&e.pool, id).await?))
+}
+
+#[derive(Deserialize)]
+struct PedidoFechamento {
+    competencia: String,
+}
+
+async fn gerar_fechamento(
+    State(e): State<AppEstado>,
+    Path(id): Path<i64>,
+    Json(p): Json<PedidoFechamento>,
+) -> Resultado<ia::fechamento::Fechamento> {
+    Ok(Json(ia::fechamento::gerar(&e.pool, e.ia.as_ref(), id, p.competencia.trim()).await?))
+}
+
+async fn listar_fechamentos(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<Vec<ia::fechamento::Fechamento>> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(ia::fechamento::listar(&e.pool, id).await?))
+}
+
+#[derive(Deserialize)]
+struct PedidoChat {
+    cliente_id: Option<i64>,
+    #[serde(default)]
+    mensagens: Vec<agente::MensagemChat>,
+}
+
+async fn chat(State(e): State<AppEstado>, Json(p): Json<PedidoChat>) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    let (tx, rx) = mpsc::channel::<agente::Evento>(32);
+    let estado = e.clone();
+    tokio::spawn(async move {
+        if let Some(id) = p.cliente_id
+            && matches!(pipeline::obter_cliente(&estado.pool, id).await, Ok(None)) {
+                let _ = tx.send(agente::evento("erro", json!({"mensagem": format!("cliente {id} não encontrado")}))).await;
+                let _ = tx.send(agente::evento("fim", json!({}))).await;
+                return;
+            }
+        agente::conversar(estado.ia.clone(), estado.pool.clone(), estado.pool_leitura.clone(), p.cliente_id, p.mensagens, tx).await;
+    });
+    let stream = futures::stream::unfold(rx, |mut rx| async move {
+        let ev = rx.recv().await?;
+        let evento = Event::default().event(ev.nome).data(ev.dados.to_string());
+        Some((Ok(evento), rx))
+    });
+    Sse::new(stream).keep_alive(KeepAlive::default())
+}

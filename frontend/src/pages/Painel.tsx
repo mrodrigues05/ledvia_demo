@@ -1,0 +1,202 @@
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { api, type PontoSerie, type Resumo } from "../api";
+import { useEstado } from "../estado";
+import { useAssincrono } from "../hooks";
+import { competencia, inteiro, moeda, pct, variacao } from "../format";
+import { Icone } from "../components/Icone";
+import { PrecisaCliente } from "../components/PrecisaCliente";
+import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Vazio } from "../components/ui";
+
+export const PERGUNTAS_RAPIDAS = [
+  "Por que o resultado caiu este mês?",
+  "Quais clientes do meu cliente estão inadimplentes?",
+  "Qual a maior despesa do ano?",
+];
+
+function variacaoRel(atual: number, anterior: number | undefined): number | null {
+  if (anterior === undefined || anterior === 0) return null;
+  return (atual - anterior) / Math.abs(anterior);
+}
+
+function Delta({ v, rotuloAnterior }: { v: number | null; rotuloAnterior: string }) {
+  if (v === null) return <span className="tile-delta">sem comparação com {rotuloAnterior}</span>;
+  const sobe = v > 0.0005;
+  const desce = v < -0.0005;
+  return (
+    <span className="tile-delta">
+      {sobe && <Icone nome="seta_cima" tamanho={13} titulo="aumento" />}
+      {desce && <Icone nome="seta_baixo" tamanho={13} titulo="queda" />}
+      {variacao(v)} vs {rotuloAnterior}
+    </span>
+  );
+}
+
+function Tile({ rotulo, valor, linha, destaque }: { rotulo: string; valor: string; linha: React.ReactNode; destaque?: "neg" }) {
+  return (
+    <div className="tile">
+      <span className="tile-rotulo">{rotulo}</span>
+      <span className={`tile-valor${destaque === "neg" ? " negativo" : ""}`}>{valor}</span>
+      {linha}
+    </div>
+  );
+}
+
+function Tiles({ r }: { r: Resumo }) {
+  const idx = r.serie.findIndex((p) => p.competencia === r.competencia);
+  const ant: PontoSerie | undefined = idx > 0 ? r.serie[idx - 1] : undefined;
+  const rotAnt = ant ? competencia(ant.competencia) : "mês anterior";
+  const caixa = r.caixa_entradas - r.caixa_saidas;
+  return (
+    <div className="tiles">
+      <Tile rotulo="Receita" valor={moeda(r.receita)} linha={<Delta v={variacaoRel(r.receita, ant?.receita)} rotuloAnterior={rotAnt} />} />
+      <Tile rotulo="Despesa" valor={moeda(r.despesa)} linha={<Delta v={variacaoRel(r.despesa, ant?.despesa)} rotuloAnterior={rotAnt} />} />
+      <Tile
+        rotulo="Resultado"
+        valor={moeda(r.resultado)}
+        destaque={r.resultado < 0 ? "neg" : undefined}
+        linha={<span className="tile-delta">Margem {pct(r.margem)}</span>}
+      />
+      <Tile
+        rotulo="Caixa líquido"
+        valor={moeda(caixa)}
+        destaque={caixa < 0 ? "neg" : undefined}
+        linha={
+          <span className="tile-delta">
+            Entradas {moeda(r.caixa_entradas)} · Saídas {moeda(r.caixa_saidas)}
+          </span>
+        }
+      />
+      <Tile rotulo="Vencidos a receber" valor={moeda(r.a_receber_vencido)} linha={<span className="tile-delta">títulos em atraso de clientes</span>} />
+      <Tile rotulo="Vencidos a pagar" valor={moeda(r.a_pagar_vencido)} linha={<span className="tile-delta">contas em atraso</span>} />
+    </div>
+  );
+}
+
+function TabelaSerie({ serie, atual }: { serie: PontoSerie[]; atual: string }) {
+  if (serie.length === 0) return <p className="suave">Ainda não há meses com dados.</p>;
+  const totais = serie.reduce((a, p) => ({ r: a.r + p.receita, d: a.d + p.despesa, s: a.s + p.resultado }), { r: 0, d: 0, s: 0 });
+  return (
+    <div className="tabela-rolagem">
+      <table className="tabela">
+        <thead>
+          <tr>
+            <th>Competência</th>
+            <th className="num">Receita</th>
+            <th className="num">Despesa</th>
+            <th className="num">Resultado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {serie.map((p) => (
+            <tr key={p.competencia} className={p.competencia === atual ? "linha-atual" : undefined}>
+              <td>{competencia(p.competencia)}</td>
+              <td className="num">{moeda(p.receita)}</td>
+              <td className="num">{moeda(p.despesa)}</td>
+              <td className={`num${p.resultado < 0 ? " negativo" : ""}`}>{moeda(p.resultado)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">Total</th>
+            <td className="num">{moeda(totais.r)}</td>
+            <td className="num">{moeda(totais.d)}</td>
+            <td className={`num${totais.s < 0 ? " negativo" : ""}`}>{moeda(totais.s)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+function Qualidade({ q }: { q: Resumo["qualidade"] }) {
+  const ok = q.sem_categoria === 0 && q.movimentos_nao_conciliados === 0;
+  return (
+    <Cartao titulo="Qualidade dos dados" acao={<Link to="/fontes" className="link">Ver fontes →</Link>}>
+      <div className="qualidade">
+        {ok ? <Badge tom="bom">Tudo em ordem</Badge> : <Badge tom="atencao">Requer atenção</Badge>}
+        <dl className="lista-def">
+          <div>
+            <dt>Lançamentos sem categoria</dt>
+            <dd>{inteiro(q.sem_categoria)}</dd>
+          </div>
+          <div>
+            <dt>Movimentos não conciliados</dt>
+            <dd>{inteiro(q.movimentos_nao_conciliados)}</dd>
+          </div>
+        </dl>
+      </div>
+    </Cartao>
+  );
+}
+
+export function Painel() {
+  const { cliente, selecao } = useEstado();
+  const navegar = useNavigate();
+  const [comp, setComp] = useState("");
+  const id = cliente?.id ?? null;
+  const res = useAssincrono(id !== null ? () => api.resumo(id, comp || undefined) : null, [id, comp]);
+
+  if (selecao === "todos") return <PrecisaCliente titulo="Painel" />;
+  if (!cliente) return null;
+
+  const r = res.dados;
+  return (
+    <div className="pagina">
+      <header className="pagina-cab">
+        <div>
+          <h1>Painel</h1>
+          <p className="suave">{cliente.nome}{r ? ` · ${competencia(r.competencia)}` : ""}</p>
+        </div>
+        <SeletorCompetencia valor={comp || r?.competencia || ""} aoMudar={setComp} />
+      </header>
+
+      <div className="chips" aria-label="Perguntas rápidas">
+        <span className="chips-rotulo">
+          <Icone nome="assistente" tamanho={15} /> Pergunte à IA:
+        </span>
+        {PERGUNTAS_RAPIDAS.map((p) => (
+          <button key={p} type="button" className="chip" onClick={() => navegar("/assistente", { state: { pergunta: p } })}>
+            {p}
+          </button>
+        ))}
+      </div>
+
+      {res.erro && <CaixaErro mensagem={res.erro} aoTentar={res.recarregar} />}
+
+      {res.carregando && !r && (
+        <div className="tiles">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div className="tile" key={i}>
+              <Skeleton altura={12} largura="50%" />
+              <Skeleton altura={28} largura="80%" />
+              <Skeleton altura={12} largura="60%" />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {r && (
+        <div className={`pilha${res.carregando ? " atualizando" : ""}`}>
+          {r.serie.length === 0 && r.receita === 0 && r.despesa === 0 ? (
+            <Vazio titulo="Sem dados para este cliente ainda" icone="fontes">
+              <p>Envie uma planilha, extrato OFX ou XML de NF-e, ou conecte um ERP.</p>
+              <Link to="/fontes" className="btn btn-pri">Ir para Fontes de dados</Link>
+            </Vazio>
+          ) : (
+            <>
+              <Tiles r={r} />
+              <div className="grade-2">
+                <Cartao titulo="Últimos 12 meses">
+                  <TabelaSerie serie={r.serie} atual={r.competencia} />
+                </Cartao>
+                <Qualidade q={r.qualidade} />
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

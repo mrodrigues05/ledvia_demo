@@ -1,0 +1,431 @@
+import { useEffect, useState } from "react";
+import { api, textoErro, type Cliente, type Fechamento as TFechamento } from "../api";
+import { useEstado } from "../estado";
+import { useAssincrono } from "../hooks";
+import { competencia, competenciaAnterior, competenciaLonga, dataHora, inteiro, moeda, pct, rotuloModelo, variacao } from "../format";
+import { Icone } from "../components/Icone";
+import { PrecisaCliente } from "../components/PrecisaCliente";
+import { Badge, CaixaErro, SeletorCompetencia, Skeleton, Spinner, Vazio, type Tom } from "../components/ui";
+
+const SEVERIDADE: Record<string, { tom: Tom; rotulo: string }> = {
+  alta: { tom: "critico", rotulo: "Alta" },
+  media: { tom: "atencao", rotulo: "Média" },
+  baixa: { tom: "info", rotulo: "Baixa" },
+};
+
+/** Variação com seta + sinal. `bomQuandoSobe` define a cor (sempre acompanhada de seta e texto). */
+function Variacao({ v, bomQuandoSobe = true }: { v: number | null | undefined; bomQuandoSobe?: boolean }) {
+  if (v === null || v === undefined || !Number.isFinite(v)) return <span className="suave">—</span>;
+  if (Math.abs(v) < 0.0005) return <span className="var var-neutra">{variacao(0)}</span>;
+  const sobe = v > 0;
+  const bom = sobe === bomQuandoSobe;
+  return (
+    <span className={`var ${bom ? "var-boa" : "var-ruim"}`}>
+      <Icone nome={sobe ? "seta_cima" : "seta_baixo"} tamanho={13} titulo={sobe ? "aumento" : "queda"} />
+      {variacao(v)}
+    </span>
+  );
+}
+
+function ehDespesa(grupo: string): boolean {
+  return /despesa|custo|deduc|dedução|imposto|tribut/i.test(grupo);
+}
+
+/** Versão em texto simples, pronta para e-mail/WhatsApp. */
+export function textoResumo(f: TFechamento, cliente: Cliente): string {
+  const m = f.metricas;
+  const e = f.explicacao;
+  const linhas: string[] = [];
+  linhas.push(`Fechamento de ${competenciaLonga(f.competencia)} — ${cliente.nome}`);
+  linhas.push("");
+  if (e.resumo_executivo) {
+    linhas.push(e.resumo_executivo.trim());
+    linhas.push("");
+  }
+  linhas.push("Números do mês:");
+  for (const l of m.dre) {
+    const v = l.variacao_pct !== null && l.variacao_pct !== undefined ? ` (${variacao(l.variacao_pct)} vs mês anterior)` : "";
+    linhas.push(`• ${l.rotulo}: ${moeda(l.valor)}${v}`);
+  }
+  linhas.push(`• Resultado: ${moeda(m.resultado)}${m.margem !== null && m.margem !== undefined ? ` — margem ${pct(m.margem)}` : ""}`);
+  linhas.push(`• Caixa: entradas ${moeda(m.caixa.entradas)}, saídas ${moeda(m.caixa.saidas)}, saldo ${moeda(m.caixa.saldo)}`);
+  if (m.a_receber_vencido.qtd > 0) linhas.push(`• A receber vencido: ${moeda(m.a_receber_vencido.valor)} (${m.a_receber_vencido.qtd} títulos)`);
+  if (m.a_pagar_vencido.qtd > 0) linhas.push(`• A pagar vencido: ${moeda(m.a_pagar_vencido.valor)} (${m.a_pagar_vencido.qtd} títulos)`);
+  if (e.destaques.length) {
+    linhas.push("", "Destaques:");
+    for (const d of e.destaques) linhas.push(`• ${d.titulo}: ${d.explicacao}`);
+  }
+  if (e.alertas.length) {
+    linhas.push("", "Pontos de atenção:");
+    for (const a of e.alertas) {
+      linhas.push(`• [${SEVERIDADE[a.severidade]?.rotulo ?? a.severidade}] ${a.titulo} — ${a.detalhe}${a.acao_sugerida ? ` Sugestão: ${a.acao_sugerida}` : ""}`);
+    }
+  }
+  if (e.perguntas_para_o_cliente.length) {
+    linhas.push("", "Precisamos que você nos confirme:");
+    e.perguntas_para_o_cliente.forEach((p, i) => linhas.push(`${i + 1}. ${p}`));
+  }
+  if (e.pendencias.length) {
+    linhas.push("", "Pendências:");
+    for (const p of e.pendencias) linhas.push(`• ${p}`);
+  }
+  return linhas.join("\n");
+}
+
+async function copiar(texto: string): Promise<void> {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(texto);
+    return;
+  }
+  const ta = document.createElement("textarea");
+  ta.value = texto;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand("copy");
+  ta.remove();
+}
+
+function Relatorio({ f, cliente }: { f: TFechamento; cliente: Cliente }) {
+  const [copiado, setCopiado] = useState<"" | "ok" | "erro">("");
+  const m = f.metricas;
+  const e = f.explicacao;
+  const ia = rotuloModelo(f.gerado_por) === "IA";
+
+  async function aoCopiar() {
+    try {
+      await copiar(textoResumo(f, cliente));
+      setCopiado("ok");
+    } catch {
+      setCopiado("erro");
+    }
+    setTimeout(() => setCopiado(""), 2500);
+  }
+
+  return (
+    <article className="relatorio">
+      <header className="rel-cab">
+        <div>
+          <p className="rel-sobre">Fechamento mensal</p>
+          <h2>
+            {cliente.nome} · {competenciaLonga(f.competencia)}
+          </h2>
+          <p className="suave">
+            <span className={`badge ${ia ? "badge-ia" : "badge-neutro"}`} title={f.gerado_por}>
+              <Icone nome={ia ? "assistente" : "fechamento"} tamanho={13} />
+              {ia ? "IA" : "Regras"}
+            </span>{" "}
+            Gerado em {dataHora(f.gerado_em)}
+            {ia && <span> · {f.gerado_por}</span>}
+          </p>
+        </div>
+        <div className="rel-acoes nao-imprimir">
+          <button type="button" className="btn btn-sec btn-sm" onClick={aoCopiar}>
+            <Icone nome={copiado === "ok" ? "ok" : "copiar"} tamanho={15} />
+            {copiado === "ok" ? "Copiado!" : copiado === "erro" ? "Não foi possível copiar" : "Copiar resumo"}
+          </button>
+          <button type="button" className="btn btn-sec btn-sm" onClick={() => window.print()}>
+            <Icone nome="imprimir" tamanho={15} /> Imprimir
+          </button>
+        </div>
+      </header>
+
+      {e.resumo_executivo && (
+        <section className="rel-secao rel-resumo">
+          <h3>Resumo executivo</h3>
+          {e.resumo_executivo.split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}
+        </section>
+      )}
+
+      {e.alertas.length > 0 && (
+        <section className="rel-secao">
+          <h3>Alertas</h3>
+          <ul className="alertas">
+            {e.alertas.map((a, i) => {
+              const s = SEVERIDADE[a.severidade] ?? { tom: "neutro" as Tom, rotulo: a.severidade };
+              return (
+                <li key={i} className={`alerta alerta-${s.tom}`}>
+                  <Badge tom={s.tom}>{s.rotulo}</Badge>
+                  <div>
+                    <strong>{a.titulo}</strong>
+                    {a.detalhe && <p>{a.detalhe}</p>}
+                    {a.acao_sugerida && (
+                      <p className="acao">
+                        <span>Ação sugerida:</span> {a.acao_sugerida}
+                      </p>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      <section className="rel-secao">
+        <h3>DRE gerencial</h3>
+        <div className="tabela-rolagem">
+          <table className="tabela">
+            <thead>
+              <tr>
+                <th>Conta</th>
+                <th className="num">{competencia(f.competencia)}</th>
+                <th className="num">Mês anterior</th>
+                <th className="num">Variação</th>
+              </tr>
+            </thead>
+            <tbody>
+              {m.dre.map((l) => (
+                <tr key={l.grupo}>
+                  <td>{l.rotulo}</td>
+                  <td className="num">{moeda(l.valor)}</td>
+                  <td className="num suave">{moeda(l.anterior)}</td>
+                  <td className="num">
+                    <Variacao v={l.variacao_pct} bomQuandoSobe={!ehDespesa(l.grupo)} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">Resultado</th>
+                <td className={`num${m.resultado < 0 ? " negativo" : ""}`}>{moeda(m.resultado)}</td>
+                <td className="num suave" colSpan={2}>
+                  margem {pct(m.margem)}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+
+      <div className="rel-grade">
+        <section className="rel-secao">
+          <h3>Caixa e vencidos</h3>
+          <dl className="lista-def">
+            <div><dt>Entradas</dt><dd>{moeda(m.caixa.entradas)}</dd></div>
+            <div><dt>Saídas</dt><dd>{moeda(m.caixa.saidas)}</dd></div>
+            <div className="forte"><dt>Saldo do mês</dt><dd className={m.caixa.saldo < 0 ? "negativo" : undefined}>{moeda(m.caixa.saldo)}</dd></div>
+            <div><dt>A receber vencido</dt><dd>{moeda(m.a_receber_vencido.valor)} <small className="suave">({inteiro(m.a_receber_vencido.qtd)} títulos)</small></dd></div>
+            <div><dt>A pagar vencido</dt><dd>{moeda(m.a_pagar_vencido.valor)} <small className="suave">({inteiro(m.a_pagar_vencido.qtd)} títulos)</small></dd></div>
+          </dl>
+
+        </section>
+
+        <section className="rel-secao">
+          <h3>Notas fiscais × receita</h3>
+          <dl className="lista-def">
+            <div><dt>Notas de saída emitidas</dt><dd>{moeda(m.notas_vs_receita.notas_saida)}</dd></div>
+            <div><dt>Receita lançada</dt><dd>{moeda(m.notas_vs_receita.receita_lancada)}</dd></div>
+            <div className="forte">
+              <dt>Diferença</dt>
+              <dd>
+                {moeda(m.notas_vs_receita.diferenca)}{" "}
+                {Math.abs(m.notas_vs_receita.diferenca) >= 0.01 ? <Badge tom="atencao">Divergente</Badge> : <Badge tom="bom">Confere</Badge>}
+              </dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+
+      <div className="rel-grade">
+        <section className="rel-secao">
+          <h3>Maiores despesas</h3>
+          {m.maiores_despesas.length === 0 ? (
+            <p className="suave">Nenhuma despesa no mês.</p>
+          ) : (
+            <table className="tabela">
+              <thead>
+                <tr>
+                  <th>Categoria</th>
+                  <th className="num">Valor</th>
+                  <th className="num">Variação</th>
+                </tr>
+              </thead>
+              <tbody>
+                {m.maiores_despesas.map((d, i) => (
+                  <tr key={i}>
+                    <td>{d.categoria}</td>
+                    <td className="num">{moeda(d.valor)}</td>
+                    <td className="num"><Variacao v={d.variacao_pct} bomQuandoSobe={false} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+
+        <section className="rel-secao">
+          <h3>Concentração de receita</h3>
+          {m.concentracao_receita.length === 0 ? (
+            <p className="suave">Sem receita identificada por cliente.</p>
+          ) : (
+            <table className="tabela">
+              <thead>
+                <tr>
+                  <th>Cliente</th>
+                  <th className="num">Valor</th>
+                  <th className="num">Participação</th>
+                </tr>
+              </thead>
+              <tbody>
+                {m.concentracao_receita.map((c, i) => (
+                  <tr key={i}>
+                    <td>{c.contraparte}</td>
+                    <td className="num">{moeda(c.valor)}</td>
+                    <td className="num">
+                      <span className="barra-part" aria-hidden="true">
+                        <span style={{ width: `${Math.min(100, Math.max(0, c.participacao * 100))}%` }} />
+                      </span>
+                      {pct(c.participacao)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      </div>
+
+      {e.destaques.length > 0 && (
+        <section className="rel-secao">
+          <h3>Destaques</h3>
+          <ul className="destaques">
+            {e.destaques.map((d, i) => (
+              <li key={i}>
+                <strong>{d.titulo}</strong>
+                <p>{d.explicacao}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <div className="rel-grade">
+        {e.perguntas_para_o_cliente.length > 0 && (
+          <section className="rel-secao">
+            <h3>Perguntas para o cliente</h3>
+            <ol className="lista">
+              {e.perguntas_para_o_cliente.map((p, i) => <li key={i}>{p}</li>)}
+            </ol>
+          </section>
+        )}
+        {e.pendencias.length > 0 && (
+          <section className="rel-secao">
+            <h3>Pendências</h3>
+            <ul className="lista">
+              {e.pendencias.map((p, i) => <li key={i}>{p}</li>)}
+            </ul>
+          </section>
+        )}
+      </div>
+
+      <section className="rel-secao rel-qualidade">
+        <h3>Qualidade dos dados</h3>
+        <p className="suave">
+          {inteiro(m.qualidade.sem_categoria)} sem categoria · {inteiro(m.qualidade.movimentos_nao_conciliados)} movimentos não conciliados ·{" "}
+          {inteiro(m.qualidade.duplicidades_suspeitas)} duplicidades suspeitas
+        </p>
+      </section>
+    </article>
+  );
+}
+
+export function Fechamento() {
+  const { cliente, selecao } = useEstado();
+  const id = cliente?.id ?? null;
+  const lista = useAssincrono(id !== null ? () => api.fechamentos(id) : null, [id]);
+  const [comp, setComp] = useState(competenciaAnterior());
+  const [selId, setSelId] = useState<number | null>(null);
+  const [gerando, setGerando] = useState(false);
+  const [erroGerar, setErroGerar] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelId(null);
+    setErroGerar(null);
+  }, [id]);
+
+  if (selecao === "todos") return <PrecisaCliente titulo="Fechamento" />;
+  if (!cliente) return null;
+
+  const fechamentos = lista.dados ?? [];
+  const atual = fechamentos.find((f) => f.id === selId) ?? fechamentos[0] ?? null;
+
+  async function gerar() {
+    if (id === null) return;
+    setGerando(true);
+    setErroGerar(null);
+    try {
+      const f = await api.gerarFechamento(id, comp);
+      lista.definir((l) => [f, ...(l ?? []).filter((x) => x.id !== f.id)]);
+      setSelId(f.id);
+    } catch (e) {
+      setErroGerar(textoErro(e));
+    } finally {
+      setGerando(false);
+    }
+  }
+
+  return (
+    <div className="pagina">
+      <header className="pagina-cab nao-imprimir">
+        <div>
+          <h1>Fechamento mensal</h1>
+          <p className="suave">{cliente.nome} · números calculados na base e explicados pela IA</p>
+        </div>
+        <div className="acoes-linha">
+          <SeletorCompetencia valor={comp} aoMudar={setComp} />
+          <button type="button" className="btn btn-pri" onClick={gerar} disabled={gerando}>
+            {gerando ? <Spinner rotulo="Gerando…" /> : <><Icone nome="assistente" tamanho={15} /> Gerar fechamento</>}
+          </button>
+        </div>
+      </header>
+
+      {erroGerar && <div className="nao-imprimir"><CaixaErro mensagem={erroGerar} /></div>}
+      {gerando && (
+        <div className="aviso-gerando nao-imprimir" role="status">
+          <Spinner /> Calculando DRE, caixa e vencidos de {competencia(comp)} e escrevendo a explicação… pode levar alguns segundos.
+        </div>
+      )}
+
+      <div className="fech-layout">
+        <aside className="fech-lista nao-imprimir" aria-label="Fechamentos anteriores">
+          <h2>Anteriores</h2>
+          {lista.carregando && !lista.dados && (
+            <>
+              <Skeleton altura={38} />
+              <Skeleton altura={38} />
+              <Skeleton altura={38} />
+            </>
+          )}
+          {lista.erro && <CaixaErro mensagem={lista.erro} aoTentar={lista.recarregar} />}
+          {lista.dados && fechamentos.length === 0 && <p className="suave">Nenhum fechamento gerado ainda.</p>}
+          <ul>
+            {fechamentos.map((f) => (
+              <li key={f.id}>
+                <button type="button" className={`fech-item${atual?.id === f.id ? " ativo" : ""}`} onClick={() => setSelId(f.id)}>
+                  <span>{competencia(f.competencia)}</span>
+                  <small>{rotuloModelo(f.gerado_por)} · {dataHora(f.gerado_em)}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </aside>
+
+        <div className="fech-conteudo">
+          {atual ? (
+            <Relatorio f={atual} cliente={cliente} />
+          ) : (
+            !lista.carregando &&
+            !lista.erro && (
+              <Vazio titulo="Gere o primeiro fechamento" icone="fechamento">
+                <p>Escolha a competência e clique em “Gerar fechamento”. A IA explica o mês em linguagem simples, aponta alertas e sugere perguntas para o cliente.</p>
+              </Vazio>
+            )
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

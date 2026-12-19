@@ -1,0 +1,8 @@
+Data de competência;Vencimento;Data de pagamento;Descrição;Valor;Tipo;Categoria;Conta;Cliente/Fornecedor;Situação;Documento
+03/11/2026;10/11/2026;10/11/2026;Venda de mercadorias - pedido 1021;4.850,00;Receita;Vendas de mercadorias;Banco do Brasil;Mercado Bom Preço Ltda;Pago;NF 1021
+05/11/2026;20/11/2026;;Venda de mercadorias - pedido 1022;2.310,50;Receita;Vendas de mercadorias;Banco do Brasil;Supermercado Central;Em aberto;NF 1022
+05/11/2026;05/11/2026;05/11/2026;Aluguel da loja - novembro;3.200,00;Despesa;Aluguel;Banco do Brasil;Imobiliária Lar Feliz;Pago;
+10/11/2026;10/11/2026;10/11/2026;Folha de pagamento - outubro;8.400,00;Despesa;Salários;Banco do Brasil;Funcionários;Pago;
+12/11/2026;20/11/2026;20/11/2026;DAS - Simples Nacional;1.180,35;Despesa;DAS - Simples Nacional;Banco do Brasil;Receita Federal;Pago;
+14/11/2026;28/11/2026;;Compra de farinha e insumos;(2.950,00);;Compra de mercadorias;Banco do Brasil;Moinho Santa Clara;Em aberto;NF 88812
+18/11/2026;18/11/2026;18/11/2026;Conta de energia;612,47;Despesa;Energia elétrica;Banco do Brasil;Enel;Pago;
