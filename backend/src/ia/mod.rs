@@ -8,6 +8,7 @@ pub mod fila;
 pub mod guarda_sql;
 pub mod planilha;
 pub mod prompt;
+pub mod registro;
 pub use motor::verificador;
 
 use anthropic::types::beta::messages::{BetaContentBlock, BetaMessage};
@@ -25,36 +26,66 @@ pub fn preco_por_mtok(modelo: &str) -> Option<(f64, f64, f64, f64)> {
     }
 }
 
-/// Registra os tokens de uma chamada. `cliente_ref` identifica o escritório
-/// (na conversa do escritório todo, qualquer cliente visível serve).
-pub async fn registrar_uso(
-    pool: &sqlx::SqlitePool,
-    cliente: Option<i64>,
-    cliente_ref: Option<i64>,
-    escritorio: Option<i64>,
-    origem: &str,
-    modelo: &str,
-    u: &anthropic::types::beta::messages::BetaUsage,
-) {
+/// Origens conhecidas de chamadas à IA (o banco aceita texto livre; quem valida é o código).
+pub const ORIGENS: [&str; 8] =
+    ["chat", "fechamento", "fechamento_correcao", "leitura_planilha", "classificacao_planilha", "correcao_planilha", "preparar_mes", "rotina"];
+
+/// A que se refere uma chamada à IA, para o registro.
+#[derive(Debug, Clone, Default)]
+pub struct Chamada {
+    pub origem: &'static str,
+    pub cliente: Option<i64>,
+    /// Cliente que identifica o escritório quando `cliente` é vazio (conversa do escritório todo).
+    pub cliente_ref: Option<i64>,
+    pub escritorio: Option<i64>,
+    /// "conversa:12", "importacao:5", "fechamento:2026-11"...
+    pub referencia: Option<String>,
+}
+
+/// Resultado de uma chamada, para o registro.
+#[derive(Debug, Default)]
+pub struct Desfecho<'a> {
+    pub usage: Option<&'a anthropic::types::beta::messages::BetaUsage>,
+    pub parada: Option<String>,
+    pub ferramentas: Vec<String>,
+    pub erro: Option<String>,
+}
+
+/// Nome do motivo de parada como a API escreve ("tool_use", "end_turn"...).
+pub fn nome_parada<T: serde::Serialize>(p: &T) -> Option<String> {
+    serde_json::to_value(p).ok().and_then(|v| v.as_str().map(str::to_string))
+}
+
+/// Registra uma chamada à IA (tokens, tempo, parada, ferramentas, erro). Nunca falha a operação.
+pub async fn registrar(pool: &sqlx::SqlitePool, c: &Chamada, modelo: &str, inicio: std::time::Instant, d: Desfecho<'_>) {
+    debug_assert!(ORIGENS.contains(&c.origem), "origem desconhecida: {}", c.origem);
+    let u = d.usage;
     let r = sqlx::query(
-        "INSERT INTO uso_ia (escritorio_id, cliente_id, origem, modelo, tokens_entrada, tokens_saida, tokens_cache_lido, tokens_cache_gravado)
-         VALUES (COALESCE(?, (SELECT escritorio_id FROM clientes WHERE id = ?)), ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO uso_ia (escritorio_id, cliente_id, origem, modelo, tokens_entrada, tokens_saida, tokens_cache_lido, tokens_cache_gravado,
+                             duracao_ms, parada, ferramentas, referencia, erro)
+         VALUES (COALESCE(?, (SELECT escritorio_id FROM clientes WHERE id = ?)), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
-    .bind(escritorio)
-    .bind(cliente_ref.or(cliente))
-    .bind(cliente)
-    .bind(origem)
+    .bind(c.escritorio)
+    .bind(c.cliente_ref.or(c.cliente))
+    .bind(c.cliente)
+    .bind(c.origem)
     .bind(modelo)
-    .bind(u.input_tokens)
-    .bind(u.output_tokens)
-    .bind(u.cache_read_input_tokens.unwrap_or(0))
-    .bind(u.cache_creation_input_tokens.unwrap_or(0))
+    .bind(u.map(|u| u.input_tokens).unwrap_or(0))
+    .bind(u.map(|u| u.output_tokens).unwrap_or(0))
+    .bind(u.and_then(|u| u.cache_read_input_tokens).unwrap_or(0))
+    .bind(u.and_then(|u| u.cache_creation_input_tokens).unwrap_or(0))
+    .bind(inicio.elapsed().as_millis() as i64)
+    .bind(d.parada)
+    .bind((!d.ferramentas.is_empty()).then(|| serde_json::to_string(&d.ferramentas).unwrap_or_default()))
+    .bind(&c.referencia)
+    .bind(d.erro)
     .execute(pool)
     .await;
     if let Err(e) = r {
         tracing::warn!("não foi possível registrar o uso da IA: {e}");
     }
 }
+
 pub const BETA_FALLBACK: &str = "server-side-fallback-2026-07-01";
 
 /// O que uma conversa pode enxergar: um cliente (conversa de cliente) ou

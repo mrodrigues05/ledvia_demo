@@ -210,17 +210,32 @@ async fn conversar_interno(
         params = params.add_tool(f);
     }
 
+    let chamada = super::Chamada {
+        origem: "chat",
+        cliente: escopo.cliente,
+        cliente_ref: escopo.permitidos.first().copied(),
+        escritorio: None,
+        referencia: conversa.map(|c| format!("conversa:{c}")),
+    };
     for _ in 0..MAX_ITERACOES {
+        let inicio = std::time::Instant::now();
         let mut resposta = match ia.cliente.beta().messages().create(&params).await {
             Ok(r) => r,
             Err(e) => {
                 let msg = format!("Falha ao chamar a IA: {e}");
                 tracing::error!("{msg}");
+                super::registrar(pool, &chamada, &ia.modelo, inicio, super::Desfecho { erro: Some(e.to_string()), ..Default::default() }).await;
                 finalizar_conversa(pool, conversa, None, Some(&msg)).await;
                 return Err(msg);
             }
         };
-        super::registrar_uso(pool, escopo.cliente, escopo.permitidos.first().copied(), None, "chat", &ia.modelo, &resposta.usage).await;
+        let desfecho = super::Desfecho {
+            usage: Some(&resposta.usage),
+            parada: resposta.stop_reason.as_ref().and_then(super::nome_parada),
+            ferramentas: resposta.tool_uses().map(|t| t.name.clone()).collect(),
+            erro: None,
+        };
+        super::registrar(pool, &chamada, &ia.modelo, inicio, desfecho).await;
         limpar_antes_do_fallback(&mut resposta);
         // a API rejeita blocos de texto vazios numa requisição
         resposta.content.retain(|b| !matches!(b, BetaContentBlock::Text(t) if t.text.is_empty()));

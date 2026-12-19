@@ -98,9 +98,27 @@ async fn explicar_com_ia(
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Low))
         .add_beta(BETA_FALLBACK)
         .fallbacks(BetaFallbacksParam::Default);
-    let resposta = ia.cliente.beta().messages().parse::<Explicacao>(params).await.map_err(|e| e.to_string())?;
-    let origem = if correcao.is_some() { "fechamento_correcao" } else { "fechamento" };
-    super::registrar_uso(uso.0, Some(uso.1), None, None, origem, &ia.modelo, &resposta.message.usage).await;
+    let chamada = super::Chamada {
+        origem: if correcao.is_some() { "fechamento_correcao" } else { "fechamento" },
+        cliente: Some(uso.1),
+        referencia: Some(format!("fechamento:{}", m.competencia)),
+        ..Default::default()
+    };
+    let inicio = std::time::Instant::now();
+    let resposta = match ia.cliente.beta().messages().parse::<Explicacao>(params).await {
+        Ok(r) => r,
+        Err(e) => {
+            super::registrar(uso.0, &chamada, &ia.modelo, inicio, super::Desfecho { erro: Some(e.to_string()), ..Default::default() }).await;
+            return Err(e.to_string());
+        }
+    };
+    let desfecho = super::Desfecho {
+        usage: Some(&resposta.message.usage),
+        parada: resposta.message.stop_reason.as_ref().and_then(super::nome_parada),
+        erro: resposta.parsed_output.as_ref().err().map(|e| e.to_string()),
+        ..Default::default()
+    };
+    super::registrar(uso.0, &chamada, &ia.modelo, inicio, desfecho).await;
     resposta.parsed_output.map_err(|e| e.to_string())
 }
 

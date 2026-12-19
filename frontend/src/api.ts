@@ -236,6 +236,39 @@ export interface DecisaoImportacao {
   fechamento: boolean;
 }
 
+export interface ChamadaIa {
+  id: number;
+  criado_em: string;
+  origem: string;
+  modelo: string;
+  cliente_id: number | null;
+  cliente: string | null;
+  referencia: string | null;
+  duracao_ms: number | null;
+  parada: string | null;
+  ferramentas: string[];
+  tokens_entrada: number;
+  tokens_saida: number;
+  tokens_cache_lido: number;
+  custo_usd: number | null;
+  erro: string | null;
+}
+export interface ResumoOrigemIa {
+  origem: string;
+  chamadas: number;
+  erros: number;
+  p50_ms: number | null;
+  p95_ms: number | null;
+  tokens_entrada: number;
+  tokens_saida: number;
+  taxa_cache: number | null;
+  custo_usd: number | null;
+}
+export interface RegistroIa {
+  chamadas: ChamadaIa[];
+  resumo_30d: ResumoOrigemIa[];
+}
+
 export interface Ingestao {
   id: number;
   fonte_id: number;
@@ -829,6 +862,7 @@ export const api = {
   responderPedido: (id: number, pedido: number, resposta: string) =>
     req<PedidoPendencia>(`/api/clientes/${id}/pedidos/${pedido}/resposta`, json("POST", { resposta })),
   operacao: () => req<Operacao>("/api/operacao"),
+  registroIa: (origem?: string) => req<RegistroIa>(`/api/ia/registro${origem ? `?origem=${encodeURIComponent(origem)}` : ""}`),
   planoContas: (id: number) => req<PlanoContas>(`/api/clientes/${id}/plano-contas`),
   reclassificar: (id: number, categoria: number, grupo: string | null) =>
     req<ContaGerencial>(`/api/clientes/${id}/plano-contas/${categoria}`, json("PUT", { grupo })),

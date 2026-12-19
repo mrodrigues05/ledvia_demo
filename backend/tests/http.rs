@@ -239,6 +239,11 @@ async fn agente_usa_ferramenta_sql_com_escopo() {
     // cada chamada à IA fica registrada (tokens para custo)
     let usos: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM uso_ia WHERE origem = 'chat'").fetch_one(&est.pool).await.unwrap();
     assert_eq!(usos, 2);
+    let (parada, ferramentas, referencia): (Option<String>, Option<String>, Option<String>) =
+        sqlx::query_as("SELECT parada, ferramentas, referencia FROM uso_ia WHERE origem = 'chat' ORDER BY id LIMIT 1").fetch_one(&est.pool).await.unwrap();
+    assert_eq!(parada.as_deref(), Some("tool_use"));
+    assert_eq!(ferramentas.as_deref(), Some("[\"consultar_sql\"]"));
+    assert!(referencia.unwrap().starts_with("conversa:"));
     // segunda chamada devolve o resultado da ferramenta
     let req2 = api.requests()[1].json();
     let ultimo = req2["messages"].as_array().unwrap().last().unwrap().clone();

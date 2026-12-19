@@ -235,10 +235,10 @@ pub async fn ler_com_ia(pool: &SqlitePool, ia: &Ia, nome: &str, bytes: &[u8]) ->
     let arq = planilha::ler(nome, bytes)?;
     let regras = planilha::sugerir(&arq);
     let amostra = planilha::amostra(&arq, 45);
-    let prop = crate::ia::planilha::mapear(crate::ia::planilha::Uso { pool, cliente: None, escritorio: None }, ia, nome, &amostra, &regras).await?;
+    let prop = crate::ia::planilha::mapear(crate::ia::planilha::Uso { pool, cliente: None, escritorio: None, importacao: None }, ia, nome, &amostra, &regras).await?;
     let l = planilha::aplicar(&arq, &prop.mapeamento)?;
     let atividade = prop.empresas.iter().filter_map(|e| e.atividade.clone()).collect::<Vec<_>>().join(", ");
-    let classes: HashMap<String, Classe> = crate::ia::planilha::classificar_contas(crate::ia::planilha::Uso { pool, cliente: None, escritorio: None }, ia, &atividade, &l.chaves).await?;
+    let classes: HashMap<String, Classe> = crate::ia::planilha::classificar_contas(crate::ia::planilha::Uso { pool, cliente: None, escritorio: None, importacao: None }, ia, &atividade, &l.chaves).await?;
     Ok(planilha::montar(&l, &classes, 1))
 }
 

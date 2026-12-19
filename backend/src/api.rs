@@ -136,6 +136,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/importar", post(crate::importar::rota))
         .route("/api/importar/previa", post(crate::importar::rota_previa))
         .route("/api/importacoes", get(crate::importar::rota_listar))
+        .route("/api/ia/registro", get(crate::ia::registro::rota))
         .route("/api/importacoes/{id}", get(crate::importar::rota_obter))
         .route("/api/importacoes/{id}/confirmar", post(crate::importar::rota_confirmar))
         .route("/api/importacoes/{id}/descartar", post(crate::importar::rota_descartar))

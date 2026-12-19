@@ -195,6 +195,20 @@ async fn com_ia_mapeamento_e_classificacao_entram_com_travas() {
     // o uso da IA na leitura e na classificação entra na conta do escritório (mapear + classificar + fechamento)
     let op = get(&app, "/api/operacao").await;
     assert_eq!(op["valor"]["ia_30d"]["chamadas"], 3, "{op}");
+
+    // registro de cada chamada: a que se refere, quanto demorou, por que parou
+    let reg = get(&app, "/api/ia/registro").await;
+    let ch = reg["chamadas"].as_array().unwrap();
+    assert_eq!(ch.len(), 3, "{reg}");
+    let origens: Vec<&str> = ch.iter().map(|c| c["origem"].as_str().unwrap()).collect();
+    assert_eq!(origens, ["fechamento", "classificacao_planilha", "leitura_planilha"]);
+    assert!(ch[2]["referencia"].as_str().unwrap().starts_with("importacao:"), "{reg}");
+    assert_eq!(ch[0]["referencia"], "fechamento:2026-11");
+    assert!(ch.iter().all(|c| c["duracao_ms"].is_i64() && c["erro"].is_null()));
+    assert_eq!(ch[2]["parada"], "end_turn");
+    assert_eq!(reg["resumo_30d"].as_array().unwrap().len(), 3);
+    let so_leitura = get(&app, "/api/ia/registro?origem=leitura_planilha").await;
+    assert_eq!(so_leitura["chamadas"].as_array().unwrap().len(), 1);
 }
 
 async fn json(app: &Router, metodo: &str, uri: &str, corpo: Value) -> StatusCode {

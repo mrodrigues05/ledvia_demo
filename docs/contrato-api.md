@@ -39,6 +39,14 @@ inexistente, para não revelar o que existe).
   avisos_pendentes, sessoes_ativas, agregado: {divergencias, ms} | null}`. Com `conferir=1`, compara o agregado
   mensal com a soma direta dos lançamentos (deve dar 0 divergências).
 
+- `GET /api/ia/registro?origem=&referencia=&limite=100` (usuários do escritório) → `{chamadas: [{id, criado_em,
+  origem, modelo, cliente_id, cliente, referencia, duracao_ms, parada, ferramentas: [nome], tokens_entrada,
+  tokens_saida, tokens_cache_lido, custo_usd, erro}], resumo_30d: [{origem, chamadas, erros, p50_ms, p95_ms,
+  tokens_entrada, tokens_saida, taxa_cache, custo_usd}]}`. Cada chamada ao modelo é registrada, inclusive as que
+  falham. `origem` ∈ chat, fechamento, fechamento_correcao, leitura_planilha, classificacao_planilha,
+  correcao_planilha, preparar_mes, rotina; `referencia` liga a chamada ao que ela serviu (`conversa:12`,
+  `fechamento:2026-11`, `importacao:7`). O custo é estimado pelo preço de lista.
+
 ## Fórmulas (a IA não calcula)
 `GET /api/formulas` (público) → `[{id, grupo, nome, formula, detalhes, codigo}]`. `codigo` aponta a função
 que faz a conta (`"dados/src/fpa.rs::projetar"`).

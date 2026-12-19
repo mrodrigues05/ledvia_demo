@@ -18,6 +18,7 @@ import { Carteira } from "./pages/Carteira";
 import { Conta } from "./pages/Conta";
 import { FilaFechamentos } from "./pages/FilaFechamentos";
 import { Pendencias } from "./pages/Pendencias";
+import { Agentes } from "./pages/Agentes";
 import { Cenarios } from "./pages/Cenarios";
 import { Portao } from "./components/Acesso";
 import "@fontsource-variable/plus-jakarta-sans";
@@ -55,6 +56,7 @@ function App() {
           <Route path="fila" element={<FilaFechamentos />} />
           <Route path="pendencias" element={<Pendencias />} />
           <Route path="cenarios" element={<Cenarios />} />
+          <Route path="agentes" element={<Agentes />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

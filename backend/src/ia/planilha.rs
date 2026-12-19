@@ -91,16 +91,33 @@ pub struct Uso<'a> {
     pub pool: &'a SqlitePool,
     pub cliente: Option<i64>,
     pub escritorio: Option<i64>,
+    /// Importação a que a chamada se refere.
+    pub importacao: Option<i64>,
 }
 
-async fn pedir(uso: Uso<'_>, ia: &Ia, origem: &str, pedido: String) -> Result<String, String> {
+async fn pedir(uso: Uso<'_>, ia: &Ia, origem: &'static str, pedido: String) -> Result<String, String> {
     let params = MessageCreateParams::new(ia.modelo.clone(), [BetaMessageParam::user(pedido)], 16000)
         .thinking(BetaThinkingConfigAdaptive::new())
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Low))
         .add_beta(BETA_FALLBACK)
         .fallbacks(BetaFallbacksParam::Default);
-    let r = ia.cliente.beta().messages().create(&params).await.map_err(|e| format!("a IA não respondeu: {e}"))?;
-    super::registrar_uso(uso.pool, uso.cliente, None, uso.escritorio, origem, &ia.modelo, &r.usage).await;
+    let chamada = super::Chamada {
+        origem,
+        cliente: uso.cliente,
+        escritorio: uso.escritorio,
+        referencia: uso.importacao.map(|i| format!("importacao:{i}")),
+        ..Default::default()
+    };
+    let inicio = std::time::Instant::now();
+    let r = match ia.cliente.beta().messages().create(&params).await {
+        Ok(r) => r,
+        Err(e) => {
+            super::registrar(uso.pool, &chamada, &ia.modelo, inicio, super::Desfecho { erro: Some(e.to_string()), ..Default::default() }).await;
+            return Err(format!("a IA não respondeu: {e}"));
+        }
+    };
+    let desfecho = super::Desfecho { usage: Some(&r.usage), parada: r.stop_reason.as_ref().and_then(super::nome_parada), ..Default::default() };
+    super::registrar(uso.pool, &chamada, &ia.modelo, inicio, desfecho).await;
     Ok(r.text())
 }
 

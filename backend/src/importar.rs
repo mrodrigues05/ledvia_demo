@@ -168,7 +168,7 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
     let arq = planilha::ler(nome, bytes).map_err(ErroApi::requisicao)?;
     let linhas: usize = arq.abas.iter().map(|a| a.linhas.len()).sum();
     prog.etapa("ler", "motor", format!("{} aba(s), {linhas} linha(s); original guardado", arq.abas.len())).await;
-    let uso = ia::planilha::Uso { pool: &e.pool, cliente: cliente_pedido, escritorio: Some(escritorio_id) };
+    let uso = ia::planilha::Uso { pool: &e.pool, cliente: cliente_pedido, escritorio: Some(escritorio_id), importacao: Some(prog.id) };
     let impressao = planilha::impressao(&arq);
     let regras = planilha::sugerir(&arq);
     let mut observacoes = Vec::new();
