@@ -3,6 +3,7 @@ import { useEstado } from "../estado";
 import { Icone } from "./Icone";
 import { BoasVindas } from "./BoasVindas";
 import { CaixaErro, Spinner } from "./ui";
+import { Assinatura } from "./Marca";
 
 const NAV = [
   { para: "/", rotulo: "Painel", icone: "painel" },
@@ -26,7 +27,7 @@ export function Layout() {
   } else if (erroClientes && clientes.length === 0) {
     conteudo = (
       <div className="pagina">
-        <h1>Contábil IA</h1>
+        <h1>Ledvia</h1>
         <CaixaErro mensagem={erroClientes} aoTentar={() => void recarregarClientes()} />
       </div>
     );
@@ -40,13 +41,8 @@ export function Layout() {
     <div className="app">
       <aside className="lateral">
         <div className="marca">
-          <span className="marca-logo" aria-hidden="true">
-            <Icone nome="assistente" tamanho={18} />
-          </span>
-          <div>
-            <strong>Contábil IA</strong>
-            <small>para escritórios contábeis</small>
-          </div>
+          <Assinatura tom="branco" />
+          <small>IA para escritórios contábeis</small>
         </div>
 
         <label className="seletor-cliente">

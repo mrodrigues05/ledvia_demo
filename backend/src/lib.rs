@@ -1,4 +1,4 @@
-//! Contábil IA — back-end (axum). Biblioteca para permitir testes HTTP.
+//! Ledvia — back-end (axum). Biblioteca para permitir testes HTTP.
 
 pub mod api;
 pub mod ia;

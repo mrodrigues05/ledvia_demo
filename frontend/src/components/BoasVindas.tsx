@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { api, textoErro } from "../api";
 import { useEstado } from "../estado";
-import { Icone } from "./Icone";
 import { CaixaErro, Spinner } from "./ui";
+import { Simbolo } from "./Marca";
 
 /** Estado vazio: nenhum cliente cadastrado. */
 export function BoasVindas() {
@@ -53,10 +53,8 @@ export function BoasVindas() {
   return (
     <div className="pagina boas-vindas">
       <div className="bv-hero">
-        <span className="bv-logo" aria-hidden="true">
-          <Icone nome="assistente" tamanho={28} />
-        </span>
-        <h1>Bem-vindo ao Contábil IA</h1>
+        <Simbolo tamanho={56} />
+        <h1>Bem-vindo à Ledvia</h1>
         <p>
           Conecte os dados dos seus clientes — ERPs, planilhas, extratos e notas — e deixe a IA organizar, responder perguntas e
           explicar o fechamento de cada mês.

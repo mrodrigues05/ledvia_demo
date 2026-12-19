@@ -1,4 +1,4 @@
-//! Contábil IA — camada de dados.
+//! Ledvia — camada de dados.
 //!
 //! Ingestão genérica em três camadas (bruto → padronizado → analítico):
 //! qualquer fonte (ERP via API, planilha, extrato OFX, XML de NF-e...) é um

@@ -1,0 +1,83 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Direção 1 — Institucional</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1440px;height:900px;display:grid;grid-template-columns:248px 1fr;background:var(--fundo);color:var(--texto);font-family:var(--ui);font-size:14px;-webkit-font-smoothing:antialiased}
+.lat{background:var(--lat);color:var(--lat-t);padding:24px 18px;display:flex;flex-direction:column;gap:28px;border-right:1px solid var(--lat-borda)}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:var(--r-sm);color:var(--lat-t2);text-decoration:none;font-weight:500}
+.nav a.on{background:var(--lat-on);color:var(--lat-t-on)}
+.nav i{width:16px;height:16px;border-radius:4px;border:1.6px solid currentColor;display:inline-block;opacity:.85}
+.cli{font-size:12px;color:var(--lat-t2)} .cli b{display:block;color:var(--lat-t);font-size:14px;font-weight:600;margin-top:4px}
+.rod{margin-top:auto;font-size:12px;color:var(--lat-t2)}
+main{padding:28px 36px;display:flex;flex-direction:column;gap:22px;overflow:hidden}
+.cab{display:flex;align-items:flex-end;justify-content:space-between}
+.sobre{font-size:12px;letter-spacing:var(--sobre-ls);text-transform:uppercase;color:var(--texto-3);font-weight:600}
+h1{font-family:var(--disp);font-weight:var(--disp-w);font-size:var(--h1);letter-spacing:var(--disp-ls);line-height:1.1;margin-top:6px}
+.acoes{display:flex;gap:10px}
+.btn{font:inherit;font-weight:600;padding:10px 16px;border-radius:var(--r-btn);border:1px solid var(--borda-f);background:var(--sup);color:var(--texto)}
+.btn.p{background:var(--pri);color:var(--pri-t);border-color:var(--pri)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--gap)}
+.card{background:var(--sup);border:var(--card-borda);border-radius:var(--r);box-shadow:var(--sombra)}
+.kpi{padding:18px 20px}
+.kpi span{font-size:12px;color:var(--texto-2);font-weight:500}
+.kpi strong{display:block;font-family:var(--num);font-weight:var(--num-w);font-size:30px;letter-spacing:-.02em;margin:6px 0 4px;font-variant-numeric:tabular-nums}
+.kpi small{font-size:12px;color:var(--texto-3)} .up{color:var(--bom);font-weight:600} .dn{color:var(--ruim);font-weight:600}
+.kpi.dest{background:var(--dest);color:var(--dest-t);border-color:transparent} .kpi.dest span,.kpi.dest small{color:var(--dest-t2)} .kpi.dest .up{color:var(--dest-t)}
+.grid{display:grid;grid-template-columns:1.45fr 1fr;gap:var(--gap);flex:1;min-height:0}
+.painel{padding:20px 22px;display:flex;flex-direction:column;gap:14px}
+.painel h2{font-family:var(--h2f);font-size:17px;font-weight:var(--h2w);letter-spacing:-.01em}
+.ph{display:flex;justify-content:space-between;align-items:baseline} .ph em{font-style:normal;font-size:12px;color:var(--texto-3)}
+.graf{width:100%;height:auto} .grade{stroke:var(--borda);stroke-width:1} .barra{fill:var(--barra)} .barra.atual{fill:var(--barra-on)}
+.eixo{font-size:11px;fill:var(--texto-3);font-family:var(--ui)} .rot{font-size:12px;font-weight:700;fill:var(--texto);font-family:var(--ui)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td{padding:7px 0;border-bottom:1px solid var(--borda)} td:last-child{text-align:right;font-family:var(--num-t)}
+tr.tot td{font-weight:700;border-bottom:0;border-top:1px solid var(--texto-2);padding-top:9px}
+.neg{color:var(--ruim)}
+.ia{background:var(--ia-fundo);color:var(--ia-t);border:var(--ia-borda)}
+.ia .tag{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ia-acento)}
+.ia .tag::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ia-acento)}
+.perg{align-self:flex-end;background:var(--ia-bolha);color:var(--ia-bolha-t);padding:9px 13px;border-radius:14px 14px 4px 14px;font-size:13px;max-width:85%}
+.resp{font-size:13.5px;line-height:1.55;color:var(--ia-t)} .resp b{font-weight:650}
+.resp ul{margin:8px 0 0 16px} .resp li{margin:3px 0}
+.campo{margin-top:auto;display:flex;align-items:center;justify-content:space-between;border:1px solid var(--ia-campo-b);background:var(--ia-campo);border-radius:var(--r-btn);padding:10px 12px;font-size:13px;color:var(--ia-t2)}
+.campo b{background:var(--pri);color:var(--pri-t);width:28px;height:28px;border-radius:var(--r-sm);display:grid;place-items:center;font-size:15px}
+.col{display:flex;flex-direction:column;gap:var(--gap);min-height:0} .col>.card:last-child{flex:1}
+:root{--fundo:#F7F7F5;--sup:#FFFFFF;--texto:#0E1A2B;--texto-2:#475263;--texto-3:#6B7584;--borda:#E3E5E8;--borda-f:#C6CBD2;
+--lat:#0B1F3A;--lat-t:#FFFFFF;--lat-t2:#A8B4C6;--lat-on:#17304F;--lat-t-on:#fff;--lat-borda:transparent;
+--pri:#0B1F3A;--pri-t:#fff;--bom:#1E6B4A;--ruim:#A3262A;--dest:#0B1F3A;--dest-t:#fff;--dest-t2:#A8B4C6;
+--barra:#C9CFD8;--barra-on:#0B1F3A;--ia-fundo:#FFFFFF;--ia-t:#0E1A2B;--ia-t2:#6B7584;--ia-acento:#9A7432;--ia-borda:1px solid #E3E5E8;
+--ia-bolha:#EEF0F3;--ia-bolha-t:#0E1A2B;--ia-campo:#F7F7F5;--ia-campo-b:#C6CBD2;
+--ui:"IBM Plex Sans",sans-serif;--disp:"Source Serif 4",serif;--disp-w:500;--disp-ls:-.015em;--h1:34px;--h2f:"Source Serif 4",serif;--h2w:600;
+--num:"Source Serif 4",serif;--num-w:500;--num-t:"IBM Plex Sans";--sobre-ls:.12em;
+--r:2px;--r-sm:2px;--r-btn:2px;--gap:16px;--card-borda:1px solid #E3E5E8;--sombra:none}
+</style></head><body>
+<aside class="lat"><div style="font-family:&quot;Source Serif 4&quot;,serif;font-size:25px;font-weight:600;letter-spacing:-.01em;color:#fff">Ledvia<div style="height:2px;width:28px;background:#C9A15B;margin-top:8px"></div></div>
+<div class="cli">Cliente<b>Padaria Bom Trigo Ltda.</b></div>
+<nav class="nav"><a class="on"><i></i>Painel</a><a><i></i>Fechamento</a><a><i></i>Assistente</a><a><i></i>Fontes de dados</a></nav>
+<div class="rod">Escritório Almeida &amp; Sousa<br>Dados atualizados há 12 min</div></aside>
+<main>
+<div class="cab"><div><div class="sobre">Fechamento · novembro de 2026</div><h1>Padaria Bom Trigo</h1></div>
+<div class="acoes"><button class="btn">Exportar PDF</button><button class="btn p">Gerar fechamento</button></div></div>
+<div class="kpis">
+<div class="card kpi dest"><span>Resultado do mês</span><strong>R$ 72.410</strong><small><b class="up">+9,7%</b> vs. outubro</small></div>
+<div class="card kpi"><span>Receita bruta</span><strong>R$ 318.950</strong><small><b class="up">+4,2%</b> vs. outubro</small></div>
+<div class="card kpi"><span>Margem líquida</span><strong>22,7%</strong><small><b class="up">+1,1 p.p.</b></small></div>
+<div class="card kpi"><span>Caixa disponível</span><strong>R$ 146.200</strong><small><b class="dn">−6,8%</b> vs. outubro</small></div>
+</div>
+<div class="grid">
+<div class="col">
+<div class="card painel"><div class="ph"><h2>Resultado mensal</h2><em>R$ mil · 2026</em></div><svg viewBox="0 0 640 172" class="graf" role="img" aria-label="Resultado mensal"><line x1="0" x2="640" y1="150.0" y2="150.0" class="grade"/><line x1="0" x2="640" y1="100.0" y2="100.0" class="grade"/><line x1="0" x2="640" y1="50.0" y2="50.0" class="grade"/><line x1="0" x2="640" y1="0.0" y2="0.0" class="grade"/><path d="M0.0,150 V90.7 Q0.0,86.7 4.0,86.7 H32.0 Q36.0,86.7 36.0,90.7 V150 Z" class="barra"/><text x="18.0" y="166" class="eixo" text-anchor="middle">jan</text><path d="M60.4,150 V84.0 Q60.4,80.0 64.4,80.0 H92.4 Q96.4,80.0 96.4,84.0 V150 Z" class="barra"/><text x="78.4" y="166" class="eixo" text-anchor="middle">fev</text><path d="M120.8,150 V102.3 Q120.8,98.3 124.8,98.3 H152.8 Q156.8,98.3 156.8,102.3 V150 Z" class="barra"/><text x="138.8" y="166" class="eixo" text-anchor="middle">mar</text><path d="M181.2,150 V75.7 Q181.2,71.7 185.2,71.7 H213.2 Q217.2,71.7 217.2,75.7 V150 Z" class="barra"/><text x="199.2" y="166" class="eixo" text-anchor="middle">abr</text><path d="M241.6,150 V67.3 Q241.6,63.3 245.6,63.3 H273.6 Q277.6,63.3 277.6,67.3 V150 Z" class="barra"/><text x="259.6" y="166" class="eixo" text-anchor="middle">mai</text><path d="M302.0,150 V80.7 Q302.0,76.7 306.0,76.7 H334.0 Q338.0,76.7 338.0,80.7 V150 Z" class="barra"/><text x="320.0" y="166" class="eixo" text-anchor="middle">jun</text><path d="M362.4,150 V57.3 Q362.4,53.3 366.4,53.3 H394.4 Q398.4,53.3 398.4,57.3 V150 Z" class="barra"/><text x="380.4" y="166" class="eixo" text-anchor="middle">jul</text><path d="M422.8,150 V52.3 Q422.8,48.3 426.8,48.3 H454.8 Q458.8,48.3 458.8,52.3 V150 Z" class="barra"/><text x="440.8" y="166" class="eixo" text-anchor="middle">ago</text><path d="M483.2,150 V72.3 Q483.2,68.3 487.2,68.3 H515.2 Q519.2,68.3 519.2,72.3 V150 Z" class="barra"/><text x="501.2" y="166" class="eixo" text-anchor="middle">set</text><path d="M543.6,150 V44.0 Q543.6,40.0 547.6,40.0 H575.6 Q579.6,40.0 579.6,44.0 V150 Z" class="barra"/><text x="561.6" y="166" class="eixo" text-anchor="middle">out</text><path d="M604.0,150 V34.0 Q604.0,30.0 608.0,30.0 H636.0 Q640.0,30.0 640.0,34.0 V150 Z" class="barra atual"/><text x="622.0" y="166" class="eixo" text-anchor="middle">nov</text><text x="640.0" y="22.0" class="rot" text-anchor="end">72,4 mil</text></svg></div>
+<div class="card painel"><div class="ph"><h2>DRE resumida</h2><em>novembro</em></div>
+<table><tr><td>Receita bruta</td><td>318.950</td></tr><tr><td>Deduções e impostos</td><td class="neg">−29.480</td></tr>
+<tr><td>Custo das mercadorias</td><td class="neg">−141.300</td></tr><tr><td>Despesas operacionais</td><td class="neg">−75.760</td></tr>
+<tr class="tot"><td>Resultado líquido</td><td>72.410</td></tr></table></div>
+</div>
+<div class="card painel ia"><span class="tag">Assistente</span>
+<div class="perg">Por que o caixa caiu se o lucro subiu?</div>
+<div class="resp">O resultado subiu <b>R$ 6,4 mil</b>, mas o caixa caiu <b>R$ 10,7 mil</b> por dois motivos:
+<ul><li><b>R$ 12,9 mil</b> em vendas a prazo ainda não recebidas (cartão, D+30).</li>
+<li><b>R$ 8,2 mil</b> de estoque comprado para dezembro.</li></ul>
+<p style="margin-top:8px">Nada fora do normal para a época. Sugiro conferir 2 recebíveis vencidos do iFood.</p></div>
+<div class="campo">Pergunte sobre os números do cliente…<b>↑</b></div></div>
+</div></main></body></html>

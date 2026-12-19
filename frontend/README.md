@@ -1,4 +1,4 @@
-# Contábil IA — front-end
+# Ledvia — front-end
 
 Vite + React 19 + TypeScript (strict) + react-router. CSS próprio (tema claro/escuro automático).
 

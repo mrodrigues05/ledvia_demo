@@ -6,6 +6,8 @@ import { Painel } from "./pages/Painel";
 import { Assistente } from "./pages/Assistente";
 import { Fechamento } from "./pages/Fechamento";
 import { Fontes } from "./pages/Fontes";
+import "@fontsource-variable/plus-jakarta-sans";
+import "@fontsource/ibm-plex-mono/400.css";
 import "./estilos.css";
 
 // Sem StrictMode de propósito: o duplo efeito em dev abortaria o fluxo SSE do assistente.

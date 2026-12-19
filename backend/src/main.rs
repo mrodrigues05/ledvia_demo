@@ -1,4 +1,4 @@
-//! Contábil IA — servidor HTTP.
+//! Ledvia — servidor HTTP.
 //!
 //! Variáveis: DATABASE_URL (padrão sqlite://contabil.db?mode=rwc), PORT (8080),
 //! ANTHROPIC_API_KEY (assistente e explicações), MODELO_IA (claude-opus-5-5),
@@ -19,7 +19,7 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!(
         banco = %url,
         ia = estado.ia.is_some(),
-        "Contábil IA iniciado em http://localhost:{porta}"
+        "Ledvia iniciado em http://localhost:{porta}"
     );
     let app = backend::rotas(estado);
     let ouvinte = tokio::net::TcpListener::bind(("0.0.0.0", porta)).await?;

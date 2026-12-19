@@ -1,4 +1,4 @@
-# Estratégia — Contábil IA
+# Estratégia — Ledvia
 
 ## A tese em uma frase
 

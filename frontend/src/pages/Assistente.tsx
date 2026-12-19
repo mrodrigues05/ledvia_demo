@@ -8,6 +8,7 @@ import { lerSSE } from "../sse";
 import { nomeFerramenta } from "../format";
 import { Icone } from "../components/Icone";
 import { Spinner, TabelaDados } from "../components/ui";
+import { Simbolo } from "../components/Marca";
 
 interface Turno {
   id: number;
@@ -98,7 +99,7 @@ function Mensagem({ t }: { t: Turno }) {
   }
   return (
     <div className="msg msg-ia">
-      <span className="avatar-ia" aria-hidden="true"><Icone nome="assistente" tamanho={16} /></span>
+      <span className="avatar-ia" aria-hidden="true"><Simbolo tamanho={28} /></span>
       <div className="msg-ia-corpo">
         {t.passos.length > 0 && (
           <div className="passos" aria-label="Passos do agente">
@@ -307,7 +308,7 @@ export function Assistente() {
       <div className="chat-rolagem">
         {turnos.length === 0 ? (
           <div className="chat-vazio">
-            <span className="bv-logo" aria-hidden="true"><Icone nome="assistente" tamanho={26} /></span>
+            <Simbolo tamanho={52} />
             <h2>Pergunte em português sobre os dados {selecao === "todos" ? "do escritório" : "do cliente"}</h2>
             <p className="suave">O assistente escreve SQL, consulta a base e explica o que encontrou.</p>
             <div className="sugestoes">

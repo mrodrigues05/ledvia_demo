@@ -1,0 +1,2 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1440,height:900},deviceScaleFactor:Number(process.argv[2]||1)});
+for(const f of ['1-institucional','2-assinatura','3-grafite']){await p.goto('file:///home/user/contabil-ia/design/direcoes/'+f+'.html');await p.waitForLoadState('networkidle');await p.evaluate(()=>document.fonts.ready);await p.screenshot({path:'/home/user/contabil-ia/design/direcoes/'+f+'.png'});}await b.close()})();

@@ -1,11 +1,11 @@
-# Contábil IA — v0
+# Ledvia — v0
 
 Analista contábil de IA para escritórios de contabilidade: junta os dados de cada cliente
 (**qualquer fonte**: ERPs, planilhas, extrato bancário, XML de NF-e), organiza numa base SQL
 em camadas, responde perguntas em português com um **agente** que consulta os dados (cada
 passo visível, com o SQL usado) e gera o **fechamento mensal explicado** de cada cliente.
 
-Estratégia de produto: [`docs/ESTRATEGIA.md`](docs/ESTRATEGIA.md) · Contrato da API: [`docs/contrato-api.md`](docs/contrato-api.md)
+Estratégia de produto: [`docs/ESTRATEGIA.md`](docs/ESTRATEGIA.md) · Contrato da API: [`docs/contrato-api.md`](docs/contrato-api.md) · Marca e design system: [`docs/MARCA.md`](docs/MARCA.md)
 
 ## Estrutura
 
@@ -20,7 +20,8 @@ contabil-ia/
 ├── backend/    API HTTP + agente de IA (crate Rust `backend`, axum)
 │   └── src/ia/       loop do agente, ferramentas, guarda de SQL (somente leitura + isolamento por cliente)
 ├── frontend/   React + TypeScript (Vite): Painel, Assistente, Fechamento, Fontes de dados
-└── docs/       estratégia e contrato da API
+├── docs/       estratégia, contrato da API e manual de marca
+└── design/     exploração visual e telas de referência
 ```
 
 ### Camadas de dados
