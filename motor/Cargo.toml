@@ -8,7 +8,11 @@ rust-version.workspace = true
 [lib]
 crate-type = ["rlib", "cdylib"]
 
+[features]
+schemars = ["dep:schemars"]
+
 [dependencies]
+schemars = { version = "1.2.3", optional = true }
 calamine = "0.40.0"
 chrono = { version = "0.4.46", default-features = false, features = ["serde", "alloc"] }
 csv = "1.4.0"

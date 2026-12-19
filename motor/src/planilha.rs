@@ -79,14 +79,30 @@ fn aparar(mut linhas: Vec<Vec<String>>) -> Vec<Vec<String>> {
     linhas
 }
 
+/// Separador do CSV: o que aparece no maior número das primeiras linhas (títulos
+/// e linhas soltas no topo não decidem sozinhos). Empate: `;` (padrão brasileiro).
+fn farejar_delimitador(texto: &str) -> u8 {
+    let amostra: Vec<&str> = texto.lines().filter(|l| !l.trim().is_empty()).take(30).collect();
+    (*b";\t,|")
+        .into_iter()
+        .map(|d| {
+            let contagens: Vec<usize> = amostra.iter().map(|l| l.matches(d as char).count()).collect();
+            let linhas = contagens.iter().filter(|&&c| c > 0).count();
+            (d, linhas, contagens.iter().sum::<usize>())
+        })
+        .max_by(|a, b| a.1.cmp(&b.1).then(a.2.cmp(&b.2)).then((b.0 == b';').cmp(&(a.0 == b';'))))
+        .filter(|x| x.1 > 0)
+        .map(|x| x.0)
+        .unwrap_or(b';')
+}
+
 /// Abre o arquivo e devolve todas as abas como texto.
 pub fn ler(nome: &str, bytes: &[u8]) -> Result<Arquivo, String> {
     let ext = nome.rsplit('.').next().unwrap_or("").to_lowercase();
     let abas = match ext.as_str() {
         "csv" | "txt" | "tsv" => {
             let texto = decodificar_texto(bytes);
-            let primeira = texto.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
-            let delim = (*b";\t,|").into_iter().max_by_key(|d| primeira.matches(*d as char).count()).unwrap_or(b';');
+            let delim = farejar_delimitador(&texto);
             let mut r = csv::ReaderBuilder::new().has_headers(false).flexible(true).delimiter(delim).from_reader(texto.as_bytes());
             let mut linhas = Vec::new();
             for reg in r.records() {
@@ -328,11 +344,20 @@ fn chave_de(descricao: Option<&str>, categoria: Option<&str>) -> String {
         None => {
             // descrição sem números, datas e códigos: "Venda de pães 1253" → "venda de paes"
             let n = normalizar_texto(descricao.unwrap_or(""));
-            let s: Vec<&str> = n.split(' ').filter(|p| !p.chars().any(|c| c.is_ascii_digit())).collect();
+            let s: Vec<&str> = n.split(' ').filter(|p| !p.chars().any(|c| c.is_ascii_digit()) && !e_mes(p)).collect();
             let s = s.join(" ");
             if s.is_empty() { "sem descricao".into() } else { s }
         }
     }
+}
+
+/// Nome de mês solto na descrição ("aluguel outubro"): não distingue a conta.
+fn e_mes(p: &str) -> bool {
+    const MESES: [&str; 24] = [
+        "janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro", "jan", "fev", "mar",
+        "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez",
+    ];
+    MESES.contains(&p)
 }
 
 /// "Vendas balcão dia 12" → "Vendas balcão dia"; sem exemplo, a própria chave.
@@ -341,7 +366,10 @@ fn rotulo_de(chave: &str, exemplos: &[String]) -> String {
     if normalizar_texto(e) == chave {
         return e.clone();
     }
-    let partes: Vec<&str> = e.split_whitespace().filter(|p| !p.chars().any(|c| c.is_ascii_digit())).collect();
+    let partes: Vec<&str> = e
+        .split_whitespace()
+        .filter(|p| !p.chars().any(|c| c.is_ascii_digit()) && !e_mes(&normalizar_texto(p)))
+        .collect();
     let r = partes.join(" ").trim_matches(|c: char| !c.is_alphanumeric()).to_string();
     if normalizar_texto(&r) == chave { r } else { chave.to_string() }
 }
@@ -908,12 +936,68 @@ pub fn sugerir(a: &Arquivo) -> Mapeamento {
         }
         tabelas.push(t);
     }
-    Mapeamento { empresa: (com_dados.len() <= 1).then(|| a.nome.rsplit_once('.').map(|(n, _)| n).unwrap_or(&a.nome).to_string()), tabelas }
+    let empresa = (com_dados.len() <= 1).then(|| {
+        com_dados.first().and_then(|aba| nome_no_titulo(&aba.linhas)).unwrap_or_else(|| nome_do_arquivo(&a.nome))
+    });
+    Mapeamento { empresa, tabelas }
+}
+
+/// Nome da empresa escrito no topo da planilha ("Extrato - Padaria Pão LTDA", "Empresa: X ME").
+fn nome_no_titulo(linhas: &[Vec<String>]) -> Option<String> {
+    const SUFIXOS: [&str; 8] = ["ltda", "me", "mei", "epp", "eireli", "s a", "sa", "slu"];
+    for l in linhas.iter().take(6) {
+        for c in l.iter().filter(|c| !c.trim().is_empty()) {
+            let n = normalizar_texto(c);
+            let rotulado = ["empresa", "razao social", "cliente"].iter().find_map(|r| {
+                let t = c.trim();
+                let i = normalizar_texto(t).find(r)?;
+                (i == 0).then(|| t.split_once(':').map(|(_, v)| v.trim().to_string())).flatten()
+            });
+            if let Some(v) = rotulado.filter(|v| !v.is_empty()) {
+                return Some(v);
+            }
+            if n.split(' ').next_back().is_some_and(|ult| SUFIXOS.contains(&ult)) || n.ends_with(" s a") {
+                let t = c.trim();
+                let v = t.rsplit_once(" - ").or_else(|| t.rsplit_once(" – ")).map(|(_, v)| v).unwrap_or(t);
+                return Some(v.trim().to_string());
+            }
+        }
+    }
+    None
+}
+
+/// "padaria-pao_2026.xlsx" → "Padaria Pao 2026".
+fn nome_do_arquivo(nome: &str) -> String {
+    let base = nome.rsplit_once('.').map(|(n, _)| n).unwrap_or(nome);
+    base.split(|c: char| c == '-' || c == '_' || c.is_whitespace())
+        .filter(|p| !p.is_empty())
+        .map(|p| {
+            let mut cs = p.chars();
+            cs.next().map(|f| f.to_uppercase().collect::<String>() + cs.as_str()).unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[cfg(test)]
 mod testes_sugerir {
     use super::*;
+
+    #[test]
+    fn csv_com_titulo_e_extrato_com_sinal() {
+        let csv = "Extrato conta corrente - Padaria Pão LTDA\n\nData;Histórico;Valor (R$)\n03/10/2026;VENDAS CARTAO DEBITO;1.234,50\n05/10/2026;PAG ALUGUEL OUTUBRO;-3.500,00\n04/11/2026;VENDAS PIX;5.600,10\n;SALDO FINAL;3.334,60\n";
+        let a = ler("padaria-pao.csv", csv.as_bytes()).unwrap();
+        assert_eq!(a.abas[0].linhas[1], vec!["Data", "Histórico", "Valor (R$)"]);
+        let m = sugerir(&a);
+        let l = aplicar(&a, &m).unwrap();
+        assert_eq!(l.linhas.len(), 3, "o saldo final fica de fora: {:?}", l.descartes);
+        assert_eq!(m.empresa.as_deref(), Some("Padaria Pão LTDA"));
+        assert_eq!(chave_de(Some("PAG ALUGUEL OUTUBRO/2026"), None), chave_de(Some("Pag aluguel novembro"), None));
+        assert_eq!(nome_do_arquivo("padaria-pao_2026.xlsx"), "Padaria Pao 2026");
+        let ms = montar(&l, &HashMap::new(), 1);
+        let r = ms[0].livro.resumo(Some("2026-10"), "2026-12-19");
+        assert_eq!((r.receita, r.despesa), (1234.5, 3500.0));
+    }
 
     #[test]
     fn rotulos_de_mes() {

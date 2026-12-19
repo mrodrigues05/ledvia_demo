@@ -105,6 +105,13 @@ export function nomeFerramenta(f: string): string {
     listar_fontes: "Listou as fontes",
     calcular: "Calculou no motor",
     verificar_numeros: "Conferiu os números",
+    listar_empresas: "Consultou a carteira",
+    resumo_do_mes: "Consultou o resumo do mês",
+    metricas_do_fechamento: "Calculou o fechamento",
+    agrupar_lancamentos: "Agrupou os lançamentos",
+    listar_lancamentos: "Listou os lançamentos",
+    estimar_simples: "Estimou o Simples",
+    simular_cenario: "Simulou o cenário",
   };
   if (mapa[f]) return mapa[f];
   const t = f.replace(/_/g, " ").trim();

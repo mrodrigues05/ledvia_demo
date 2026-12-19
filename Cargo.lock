@@ -1645,6 +1645,7 @@ dependencies = [
  "calamine",
  "chrono",
  "csv",
+ "schemars",
  "serde",
  "serde_json",
  "unicode-normalization",

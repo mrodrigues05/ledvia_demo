@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, MemoryRouter, Navigate, Route, Routes } from "react-router-dom";
 import { BarraDemo, DEMO, papelDemo } from "./demo/mock";
 import { ProvedorEstado } from "./estado";
+import { LOCAL, instalarServidorLocal } from "./local/servidor";
+import { Importar } from "./pages/Importar";
 import { Layout } from "./components/Layout";
 import { Painel } from "./pages/Painel";
 import { Assistente } from "./pages/Assistente";
@@ -22,10 +24,12 @@ import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource/ibm-plex-mono/400.css";
 import "./estilos.css";
 
+if (LOCAL) instalarServidorLocal();
+
 // Sem StrictMode de propósito: o duplo efeito em dev abortaria o fluxo SSE do assistente.
 // Na demonstração publicada (página embutida), as rotas ficam em memória.
 function Roteador({ children }: { children: ReactNode }) {
-  return DEMO ? <MemoryRouter>{children}</MemoryRouter> : <BrowserRouter>{children}</BrowserRouter>;
+  return DEMO || LOCAL ? <MemoryRouter>{children}</MemoryRouter> : <BrowserRouter>{children}</BrowserRouter>;
 }
 
 function App() {
@@ -42,7 +46,7 @@ function App() {
           <Route path="assistente" element={<Assistente />} />
           <Route path="fechamento" element={<Fechamento />} />
           <Route path="fpa" element={<Fpa />} />
-          <Route path="fontes" element={<Fontes />} />
+          <Route path="fontes" element={LOCAL ? <Importar /> : <Fontes />} />
           <Route path="formulas" element={<Formulas />} />
           <Route path="equipe" element={<Equipe />} />
           <Route path="plano-contas" element={<PlanoContas />} />

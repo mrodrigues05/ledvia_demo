@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useEstado } from "../estado";
 import { Icone } from "./Icone";
 import { BoasVindas } from "./BoasVindas";
@@ -7,6 +7,9 @@ import { Assinatura } from "./Marca";
 import { useAcesso } from "./Acesso";
 
 const DEMO = import.meta.env.VITE_DEMO === "1";
+/** Versão no navegador: planilha → motor (WebAssembly) + IA do Claude de quem abre. */
+const LOCAL = import.meta.env.VITE_LOCAL === "1";
+const SO_SERVIDOR = new Set(["/fila", "/pendencias", "/equipe"]);
 
 const NAV: { para: string; rotulo: string; icone: string; soSocio?: boolean; soEscritorio?: boolean }[] = [
   { para: "/carteira", rotulo: "Carteira", icone: "carteira", soEscritorio: true },
@@ -46,8 +49,10 @@ export function Layout() {
         <CaixaErro mensagem={erroClientes} aoTentar={() => void recarregarClientes()} />
       </div>
     );
-  } else if (clientes.length === 0) {
-    conteudo = ehCliente ? (
+  } else if (clientes.length === 0 && !(LOCAL && local.pathname === "/fontes")) {
+    conteudo = LOCAL ? (
+      <Navigate to="/fontes" replace />
+    ) : ehCliente ? (
       <div className="pagina"><h1>Ledvia</h1><p className="suave">Sua empresa ainda não está disponível. Fale com o seu escritório.</p></div>
     ) : (
       <BoasVindas />
@@ -85,7 +90,7 @@ export function Layout() {
         </label>
 
         <nav className="nav" aria-label="Principal">
-          {NAV.filter((n) => (!n.soSocio || usuario.papel === "socio") && (!n.soEscritorio || !ehCliente)).map((n) => (
+          {NAV.filter((n) => !LOCAL || !SO_SERVIDOR.has(n.para)).map((n) => (LOCAL && n.para === "/fontes" ? { ...n, rotulo: "Enviar planilha" } : n)).filter((n) => (!n.soSocio || usuario.papel === "socio") && (!n.soEscritorio || !ehCliente)).map((n) => (
             <NavLink key={n.para} to={n.para} end={n.para === "/"} className={({ isActive }) => `nav-item${isActive ? " ativo" : ""}`}>
               <Icone nome={n.icone} />
               <span>{n.rotulo}</span>
@@ -97,15 +102,15 @@ export function Layout() {
           <div className="usuario-atual">
             <span className="usuario-nome">{usuario.nome}</span>
             <small>{PAPEL[usuario.papel]} · {usuario.escritorio}</small>
-            <span className="usuario-acoes">
+            {!LOCAL && <span className="usuario-acoes">
               <NavLink to="/conta" className="btn-sair">Minha conta</NavLink>
               <button type="button" className="btn-sair" onClick={sair}>Sair</button>
-            </span>
+            </span>}
           </div>
           {saude ? (
             <span className="status-servidor">
               <span className={`ponto ${saude.ia_configurada ? "ponto-ok" : "ponto-aviso"}`} aria-hidden="true" />
-              {saude.ia_configurada ? `IA ativa · ${saude.modelo}` : DEMO ? "Demonstração · textos em modo regras" : "IA não configurada"}
+              {saude.ia_configurada ? `IA ativa · ${saude.modelo}` : LOCAL ? "IA indisponível · textos por regras" : DEMO ? "Demonstração · textos em modo regras" : "IA não configurada"}
             </span>
           ) : erroSaude ? (
             <span className="status-servidor">
@@ -117,7 +122,7 @@ export function Layout() {
       </aside>
 
       <main className="principal">
-        {saude && !saude.ia_configurada && !DEMO && (
+        {saude && !saude.ia_configurada && !DEMO && !LOCAL && (
           <div className="banner" role="status">
             <Icone nome="alerta" />
             <span>

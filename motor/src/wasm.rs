@@ -165,6 +165,12 @@ fn executar(v: &Value) -> Result<Value, String> {
                 let itens: Vec<(String, String)> = de(v, "itens")?;
                 val(crate::calculadora::avaliar_lote(&itens))
             }
+            "conferir_explicacao" => {
+                let e: crate::explicacao::Explicacao = de(v, "explicacao")?;
+                let m: crate::metricas::MetricasFechamento = de(v, "metricas")?;
+                val(crate::explicacao::conferir_explicacao(&e, &m))
+            }
+            "formulas" => val(crate::formulas::FORMULAS),
             "tipo_pela_regra" => Ok(json!(planilha::tipo_pela_regra(texto(v, "nome")?))),
             "sugerir" => {
                 let arq = e.arquivos.get(&id(v, "arquivo")?).ok_or("arquivo não encontrado")?;
@@ -193,6 +199,25 @@ fn consultar(l: &Livro, op: &str, v: &Value) -> Result<Value, String> {
         "resumo" => val(l.resumo(v.get("competencia").and_then(Value::as_str).filter(|c| !c.is_empty()), hoje)),
         "fechamento" => val(l.fechamento(&comp()?, hoje)),
         "fpa" => val(l.fpa(&comp()?)),
+        // métricas do motor + narrativa por regras (plano B sem IA) + conferência
+        "fechamento_regras" => {
+            let m = l.fechamento(&comp()?, hoje);
+            let nome = v.get("nome").and_then(Value::as_str).unwrap_or(&l.empresa.nome).to_string();
+            let mut e = crate::explicacao::explicacao_por_regras(&nome, &m);
+            if let Some(mem) = v.get("memoria").filter(|m| !m.is_null()) {
+                let lista = |k: &str| -> Vec<String> {
+                    mem.get(k).and_then(Value::as_array).into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect()
+                };
+                let mem = crate::explicacao::Memoria {
+                    competencia: mem.get("competencia").and_then(Value::as_str).unwrap_or_default().to_string(),
+                    alertas: lista("alertas"),
+                    perguntas: lista("perguntas"),
+                };
+                crate::explicacao::aplicar_memoria(&mut e, &mem);
+            }
+            let c = crate::explicacao::conferir_explicacao(&e, &m);
+            Ok(json!({"metricas": m, "explicacao": e, "verificacao": c}))
+        }
         "simples" => val(l.simples(&comp()?, v.get("folha").and_then(Value::as_f64))?),
         "simular" => {
             let c: Cenario = de(v, "cenario")?;
@@ -208,6 +233,19 @@ fn consultar(l: &Livro, op: &str, v: &Value) -> Result<Value, String> {
             Ok(json!({ "lancamentos": itens, "qtd": qtd, "total": total }))
         }
         "dre" => val(l.dre_mes(&comp()?)),
+        // linha da carteira do escritório: resumo do mês + sinais por regra
+        "carteira" => {
+            let r = l.resumo(None, hoje);
+            let fech = v.get("fechamento").and_then(Value::as_str);
+            let pend = r.qualidade.sem_categoria + r.qualidade.movimentos_nao_conciliados;
+            let s = crate::carteira::sinais(&r.competencia, r.receita, r.resultado, r.margem, r.a_receber_vencido, fech, &[], pend);
+            let prioridade: i64 = s.iter().map(|x| if x.tom == "critico" { 3 } else { 1 }).sum();
+            Ok(json!({
+                "competencia": r.competencia, "receita": r.receita, "resultado": r.resultado, "margem": r.margem,
+                "a_receber_vencido": r.a_receber_vencido, "a_pagar_vencido": r.a_pagar_vencido,
+                "fechamento": fech, "fontes_com_problema": 0, "sinais": s, "prioridade": prioridade,
+            }))
+        }
         _ => Err(format!("operação desconhecida: {op}")),
     }
 }

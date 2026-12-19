@@ -9,7 +9,10 @@
 //! A IA nunca calcula: ela lê, classifica e explica o que sai daqui.
 
 pub mod calculadora;
+pub mod carteira;
 pub mod classificar;
+pub mod explicacao;
+pub mod formulas;
 pub mod fpa;
 pub mod livro;
 pub mod metricas;

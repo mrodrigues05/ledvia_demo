@@ -43,7 +43,7 @@ export function Vazio({ titulo, children, icone = "info" }: { titulo: string; ch
   );
 }
 
-export type Tom = "bom" | "atencao" | "critico" | "neutro" | "info";
+export type Tom = "bom" | "atencao" | "critico" | "neutro" | "info" | "ia";
 
 const ICONE_TOM: Record<Tom, string> = {
   bom: "ok",
@@ -51,6 +51,7 @@ const ICONE_TOM: Record<Tom, string> = {
   critico: "erro",
   neutro: "info",
   info: "info",
+  ia: "info",
 };
 
 /** Badge de status: sempre ícone + texto (nunca só cor). */

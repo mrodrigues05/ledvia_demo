@@ -5,7 +5,7 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   // demonstração publicada como página estática: caminhos relativos
-  base: process.env.VITE_DEMO === "1" ? "./" : "/",
+  base: process.env.VITE_DEMO === "1" || process.env.VITE_LOCAL === "1" ? "./" : "/",
   server: {
     port: 5173,
     proxy: {

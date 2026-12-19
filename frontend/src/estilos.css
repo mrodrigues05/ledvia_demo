@@ -719,3 +719,33 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
 .barra-demo-papeis button:focus-visible { outline: 2px solid var(--ultramar-300); outline-offset: 2px; }
 @media print { .barra-demo { display: none; } }
 body:has(.barra-demo) .principal { padding-bottom: 110px; }
+
+/* Fontes de dados no navegador (envio de planilha) */
+.imp-zona { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 34px 24px; border: 2px dashed var(--borda-forte); border-radius: var(--raio); background: var(--superficie); color: var(--texto-2); margin-bottom: 18px; transition: border-color .15s, background .15s; }
+.imp-zona strong { color: var(--texto); font-size: 17px; }
+.imp-zona-ativa { border-color: var(--pri); background: var(--pri-suave); }
+.imp-zona-ocupada { opacity: .75; }
+.imp-botoes { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 4px; }
+.imp-ia { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--texto-2); margin-top: 6px; max-width: 720px; }
+.imp-ia .ponto { flex: none; }
+.imp-etapas { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.imp-etapa { display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: start; }
+.imp-etapa p { margin: 4px 0 0; font-size: 13px; }
+.imp-etapa-cab { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.imp-icone { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; background: var(--superficie-2); color: var(--texto-2); }
+.imp-feito .imp-icone { background: var(--bom-suave); color: var(--bom); }
+.imp-aviso .imp-icone { background: var(--atencao-suave); color: var(--atencao); }
+.imp-erro .imp-icone { background: var(--critico-suave); color: var(--critico); }
+.imp-resultados { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.imp-empresa { border: 1px solid var(--borda); border-radius: var(--raio); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.imp-empresa-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.imp-fatos { margin: 0; padding-left: 18px; font-size: 13px; display: grid; gap: 4px; }
+.imp-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.imp-acoes-dir { margin-left: auto; display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.imp-obs { margin-top: 16px; font-size: 14px; }
+.imp-obs ul { margin: 6px 0 0; padding-left: 18px; }
+.imp-descartes, .imp-detalhe { margin-top: 12px; font-size: 13px; }
+.imp-descartes summary, .imp-detalhe summary { cursor: pointer; color: var(--texto-2); }
+.imp-descartes table, .imp-detalhe table { margin-top: 8px; }
+.imp-leitura { padding: 12px 0; border-bottom: 1px solid var(--borda); }
+.imp-leitura:last-of-type { border-bottom: 0; }

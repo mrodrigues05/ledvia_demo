@@ -1,5 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, textoErro, type Cliente, type Saude } from "./api";
+import { aoMudar } from "./local/base";
+
+const LOCAL = import.meta.env.VITE_LOCAL === "1";
 
 /** Cliente selecionado: id, "todos" (visão do escritório — só no assistente) ou nenhum. */
 export type Selecao = number | "todos" | null;
@@ -75,6 +78,9 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
       (e) => setErroSaude(textoErro(e)),
     );
   }, [recarregarClientes]);
+
+  // Versão no navegador: a lista de empresas muda quando uma planilha é enviada ou removida.
+  useEffect(() => (LOCAL ? aoMudar(() => void api.clientes().then(setClientes, () => undefined)) : undefined), []);
 
   // Seleção inválida (cliente removido) ou vazia → primeiro cliente.
   useEffect(() => {

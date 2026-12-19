@@ -312,7 +312,7 @@ export function Assistente() {
         <div>
           <h1>Assistente</h1>
           <p className="suave">
-            Consultando: <strong>{escopo}</strong> · a IA consulta a base SQL e mostra cada passo
+            Consultando: <strong>{escopo}</strong> · {import.meta.env.VITE_LOCAL === "1" ? "a IA consulta o motor de cálculo e mostra cada passo" : "a IA consulta a base SQL e mostra cada passo"}
           </p>
         </div>
         {turnos.length > 0 && (
@@ -327,7 +327,7 @@ export function Assistente() {
           <div className="chat-vazio">
             <Simbolo tamanho={52} />
             <h2>Pergunte em português sobre os dados {selecao === "todos" ? "do escritório" : "do cliente"}</h2>
-            <p className="suave">O assistente escreve SQL, consulta a base e explica o que encontrou.</p>
+            <p className="suave">{import.meta.env.VITE_LOCAL === "1" ? "O assistente chama o motor (consultas, fechamento, FP&A, Simples, cenários, calculadora) e explica; cada número é conferido." : "O assistente escreve SQL, consulta a base e explica o que encontrou."}</p>
             <div className="sugestoes">
               {sugestoes.map((s) => (
                 <button key={s} type="button" className="sugestao" onClick={() => void enviar(s)}>

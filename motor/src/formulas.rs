@@ -1,0 +1,345 @@
+//! Catálogo das fórmulas do motor. É a fonte que a tela "Como calculamos" e o
+//! documento mostram: cada número da Ledvia sai de uma destas contas, feitas
+//! em SQL e Rust. A IA não calcula; ela lê os resultados e explica.
+//!
+//! Ao mudar uma conta no código, atualize a entrada correspondente aqui. O
+//! teste `codigo_aponta_para_funcoes_existentes` confere que cada referência
+//! de código existe no arquivo indicado.
+
+use serde::Serialize;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Formula {
+    pub id: &'static str,
+    pub grupo: &'static str,
+    pub nome: &'static str,
+    /// A conta, em notação legível.
+    pub formula: &'static str,
+    /// Premissas e regras de borda, em português simples.
+    pub detalhes: &'static str,
+    /// Onde a conta está no código: `arquivo::função`.
+    pub codigo: &'static str,
+}
+
+pub const FORMULAS: &[Formula] = &[
+    // ── Base de tudo ───────────────────────────────────────────────────
+    Formula {
+        id: "centavos",
+        grupo: "Base dos números",
+        nome: "Dinheiro em centavos exatos",
+        formula: "Σ valores = (Σ arredonda(valor × 100)) ÷ 100, com a soma feita em inteiros",
+        detalhes: "Cada valor é gravado arredondado ao centavo e todas as somas de dinheiro (agregado mensal, DRE, caixa, vencidos, saldos) são feitas em centavos inteiros. Inteiro não acumula erro, então o total de 1 milhão de lançamentos é exato ao centavo. A conversão para reais acontece só na hora de mostrar.",
+        codigo: "dados/src/agregado.rs::reconstruir",
+    },
+    // ── DRE e resultado ────────────────────────────────────────────────
+    Formula {
+        id: "receita",
+        grupo: "Resultado (competência)",
+        nome: "Receita do mês",
+        formula: "Σ valor dos lançamentos de receita com data de competência no mês",
+        detalhes: "Ignora cancelados e o grupo não operacional (transferências, aportes, empréstimos). Valores sempre positivos; o sentido vem do tipo.",
+        codigo: "dados/src/metricas.rs::receita_despesa",
+    },
+    Formula {
+        id: "despesa",
+        grupo: "Resultado (competência)",
+        nome: "Despesa do mês",
+        formula: "Σ valor dos lançamentos de despesa com data de competência no mês",
+        detalhes: "Mesmas exclusões da receita.",
+        codigo: "dados/src/metricas.rs::receita_despesa",
+    },
+    Formula {
+        id: "resultado",
+        grupo: "Resultado (competência)",
+        nome: "Resultado",
+        formula: "Receita − Despesa",
+        detalhes: "Arredondado a 2 casas.",
+        codigo: "dados/src/metricas.rs::resumo",
+    },
+    Formula {
+        id: "margem",
+        grupo: "Resultado (competência)",
+        nome: "Margem (líquida)",
+        formula: "Resultado ÷ Receita",
+        detalhes: "Fração com 4 casas (0,1234 = 12,34%). Receita zero → 0.",
+        codigo: "motor/src/metricas.rs::fracao",
+    },
+    Formula {
+        id: "dre_grupo",
+        grupo: "Resultado (competência)",
+        nome: "DRE por grupo",
+        formula: "Σ valor por grupo da DRE da categoria (receita bruta, deduções, custos, despesas operacionais, financeiras, impostos sobre o lucro, outras)",
+        detalhes: "Lançamento sem categoria entra como “não classificado”, separado por tipo. O grupo vem do plano de contas do cliente, editável pelo contador.",
+        codigo: "dados/src/metricas.rs::dre_mes",
+    },
+    Formula {
+        id: "variacao",
+        grupo: "Resultado (competência)",
+        nome: "Variação contra o mês anterior",
+        formula: "(Atual − Anterior) ÷ |Anterior|",
+        detalhes: "Sem valor quando o mês anterior é zero (não existe variação de zero).",
+        codigo: "motor/src/metricas.rs::variacao",
+    },
+    // ── Caixa ──────────────────────────────────────────────────────────
+    Formula {
+        id: "caixa_mes",
+        grupo: "Caixa",
+        nome: "Entradas e saídas de caixa",
+        formula: "Σ valor pago (ou valor do título) dos lançamentos quitados com data de pagamento no mês, por tipo",
+        detalhes: "Regime de caixa: conta a data em que o dinheiro entrou ou saiu, não a competência.",
+        codigo: "dados/src/metricas.rs::caixa",
+    },
+    Formula {
+        id: "saldo_bancario",
+        grupo: "Caixa",
+        nome: "Saldo bancário no fim do mês",
+        formula: "Σ saldo inicial das contas + Σ créditos − Σ débitos do extrato até o fim do mês",
+        detalhes: "Calculado uma vez e acumulado mês a mês. Saldo negativo vira achado crítico: ou há limite em uso, ou faltam extratos ou saldo inicial.",
+        codigo: "dados/src/fpa.rs::saldos_fim_de_mes",
+    },
+    Formula {
+        id: "vencidos",
+        grupo: "Caixa",
+        nome: "Vencidos a receber / a pagar",
+        formula: "Σ valor dos títulos em aberto na data de referência com vencimento anterior a ela",
+        detalhes: "“Em aberto na data” = nunca pago, ou pago depois da data. Cancelados ficam de fora.",
+        codigo: "dados/src/metricas.rs::vencidos",
+    },
+    // ── FP&A ───────────────────────────────────────────────────────────
+    Formula {
+        id: "orcado",
+        grupo: "FP&A",
+        nome: "Orçado (referência)",
+        formula: "Orçamento salvo do mês; sem ele, média de cada grupo nos 3 meses anteriores",
+        detalhes: "A tela informa qual das duas origens foi usada.",
+        codigo: "motor/src/fpa.rs::montar",
+    },
+    Formula {
+        id: "desvio",
+        grupo: "FP&A",
+        nome: "Desvio e efeito",
+        formula: "Desvio = Realizado − Orçado; Desvio % = Desvio ÷ |Orçado|",
+        detalhes: "Efeito favorável quando a receita fica acima ou a despesa abaixo do orçado. Desvios abaixo de 2% são neutros.",
+        codigo: "motor/src/fpa.rs::montar",
+    },
+    Formula {
+        id: "projecao",
+        grupo: "FP&A",
+        nome: "Projeção de 3 meses",
+        formula: "Base = (3·m₀ + 2·m₋₁ + 1·m₋₂) ÷ 6; Projeção(k) = Base + 0,5 · inclinação · k",
+        detalhes: "Inclinação = regressão linear dos últimos 6 meses. Valores projetados nunca ficam negativos. Feita separadamente para receita e despesa.",
+        codigo: "motor/src/fpa.rs::projetar",
+    },
+    Formula {
+        id: "sazonalidade",
+        grupo: "FP&A",
+        nome: "Sazonalidade (24+ meses)",
+        formula: "Índice(mês) = média do mês no histórico ÷ média geral; Projeção sazonal = Projeção(série ÷ índice) · índice do mês projetado",
+        detalhes: "Só entra com 24 meses ou mais de histórico (cada mês do calendário visto ao menos duas vezes) e média positiva. Sem isso, vale a projeção simples.",
+        codigo: "motor/src/fpa.rs::projetar_sazonal",
+    },
+    Formula {
+        id: "realizado_revisado",
+        grupo: "FP&A",
+        nome: "Realizado do mês",
+        formula: "Fechamento revisado ? DRE congelada do fechamento : DRE atual da base",
+        detalhes: "Depois que o contador revisa o fechamento, o orçado x realizado do FP&A usa os números dele, mesmo que a base mude depois. Reabrir o fechamento volta para a base.",
+        codigo: "dados/src/fpa.rs::realizado_revisado",
+    },
+    Formula {
+        id: "orcamento_planilha",
+        grupo: "FP&A",
+        nome: "Orçamento importado",
+        formula: "Orçado(mês, grupo) = Σ valores da planilha para o mês e o grupo",
+        detalhes: "Aceita CSV ou Excel em formato longo (competência, grupo, valor) ou largo (grupo + um mês por coluna). Cada mês presente substitui o orçamento anterior daquele mês. Linhas 'Total' são ignoradas.",
+        codigo: "dados/src/fpa.rs::importar_orcamento",
+    },
+    Formula {
+        id: "faixa",
+        grupo: "FP&A",
+        nome: "Faixa de incerteza",
+        formula: "σ dos resíduos da série de resultado × (1 + 0,25·k)",
+        detalhes: "k = meses à frente. Usa o resultado (e não receita e despesa somadas) porque as duas andam juntas.",
+        codigo: "motor/src/fpa.rs::projetar",
+    },
+    Formula {
+        id: "caixa_projetado",
+        grupo: "FP&A",
+        nome: "Caixa projetado",
+        formula: "Saldo bancário atual + Σ resultados projetados até o mês",
+        detalhes: "Supõe que o resultado vira caixa no próprio mês (aproximação; prazos de recebimento e pagamento ficam nos indicadores).",
+        codigo: "motor/src/fpa.rs::montar",
+    },
+    Formula {
+        id: "margem_bruta",
+        grupo: "FP&A",
+        nome: "Margem bruta",
+        formula: "(Receita líquida − Custos) ÷ Receita líquida; Receita líquida = Receita bruta − Deduções",
+        detalhes: "Média mensal dos últimos 3 meses.",
+        codigo: "motor/src/fpa.rs::montar",
+    },
+    Formula {
+        id: "ponto_equilibrio",
+        grupo: "FP&A",
+        nome: "Ponto de equilíbrio",
+        formula: "Despesas fixas ÷ Margem de contribuição; MC = (Receita bruta − Deduções − Custos) ÷ Receita bruta",
+        detalhes: "Despesas fixas = operacionais + financeiras + outras + não classificadas. Média dos últimos 3 meses. Sem valor se a MC não for positiva.",
+        codigo: "motor/src/fpa.rs::montar",
+    },
+    Formula {
+        id: "folga",
+        grupo: "FP&A",
+        nome: "Folga até o equilíbrio",
+        formula: "(Receita bruta média − Ponto de equilíbrio) ÷ Ponto de equilíbrio",
+        detalhes: "Positiva = a empresa vende acima do mínimo para empatar.",
+        codigo: "motor/src/fpa.rs::montar",
+    },
+    Formula {
+        id: "prazos",
+        grupo: "FP&A",
+        nome: "Prazo médio de recebimento / pagamento",
+        formula: "Em aberto no fim do mês ÷ (Receita ou Despesa média dos últimos 3 meses ÷ 30)",
+        detalhes: "Em dias, arredondado. Recebimento bem acima do pagamento vira achado de atenção.",
+        codigo: "motor/src/fpa.rs::montar",
+    },
+    Formula {
+        id: "crescimento",
+        grupo: "FP&A",
+        nome: "Crescimento da receita",
+        formula: "(Σ receita dos últimos 3 meses − Σ dos 3 anteriores) ÷ Σ dos 3 anteriores",
+        detalhes: "Precisa de 6 meses de histórico.",
+        codigo: "motor/src/fpa.rs::montar",
+    },
+    Formula {
+        id: "runway",
+        grupo: "FP&A",
+        nome: "Fôlego de caixa (runway)",
+        formula: "Saldo bancário ÷ |Resultado médio mensal|",
+        detalhes: "Só existe quando o resultado médio é negativo e o saldo é positivo. Em meses, 1 casa.",
+        codigo: "motor/src/fpa.rs::montar",
+    },
+    // ── Qualidade ──────────────────────────────────────────────────────
+    Formula {
+        id: "duplicidades",
+        grupo: "Qualidade dos dados",
+        nome: "Duplicidades suspeitas",
+        formula: "Σ (n − 1) dos grupos de lançamentos com mesmo tipo, valor, competência e contraparte",
+        detalhes: "Suspeita, não certeza: o contador confirma.",
+        codigo: "dados/src/metricas.rs::duplicidades",
+    },
+    Formula {
+        id: "conciliacao",
+        grupo: "Qualidade dos dados",
+        nome: "Movimentos não conciliados",
+        formula: "Contagem de movimentos do extrato sem lançamento correspondente",
+        detalhes: "Conciliação automática: mesmo valor, mesmo sentido e data próxima.",
+        codigo: "dados/src/metricas.rs::nao_conciliados",
+    },
+    // ── Contas pedidas pela IA ─────────────────────────────────────────
+    Formula {
+        id: "calculadora",
+        grupo: "Contas pedidas pela IA",
+        nome: "Calculadora do motor",
+        formula: "+ − × ÷, parênteses e soma, media, min, max, abs, arred, variacao, participacao",
+        detalhes: "Quando a IA precisa de uma conta que nenhuma ferramenta trouxe pronta, ela envia a expressão e o Rust calcula. Depois, cada número da resposta é conferido contra os resultados do motor.",
+        codigo: "motor/src/calculadora.rs::avaliar",
+    },
+    Formula {
+        id: "carteira_sinais",
+        grupo: "Carteira do escritório",
+        nome: "Sinais e prioridade",
+        formula: "Prioridade = 3 · (sinais críticos) + 1 · (sinais de atenção)",
+        detalhes: "Crítico: prejuízo no mês; vencidos a receber acima de 30% da receita; fonte com erro. Atenção: margem abaixo de 5%; vencidos acima de 10% da receita; fonte desatualizada; fechamento não gerado ou não revisado; pendências de dados.",
+        codigo: "motor/src/carteira.rs::sinais",
+    },
+    // ── Higiene dos dados (sugestões com aprovação) ─────────────────────
+    Formula {
+        id: "sugestao_categoria",
+        grupo: "Higiene dos dados",
+        nome: "Sugestão de categoria",
+        formula: "Categoria mais frequente no histórico da mesma contraparte (ou, sem contraparte, das duas primeiras palavras da descrição); confiança = lançamentos nessa categoria ÷ histórico",
+        detalhes: "Só sugere com pelo menos 2 lançamentos de histórico e confiança de 60% ou mais. Nada é aplicado sem o aceite do escritório; a categoria aceita fica marcada como manual e a sincronização seguinte não a desfaz.",
+        codigo: "dados/src/higiene.rs::sugestoes_categoria",
+    },
+    Formula {
+        id: "sugestao_conciliacao",
+        grupo: "Higiene dos dados",
+        nome: "Sugestão de conciliação",
+        formula: "Pontos = valor (exato 50 · até 1% 30 · até 5% 10) + data do pagamento (até 3 dias 30 · até 10 dias 20 · até 30 dias 5) + contraparte citada no extrato 20",
+        detalhes: "Só entram lançamentos quitados do mesmo sentido (crédito ↔ receita, débito ↔ despesa) ainda não ligados; aparecem os 3 melhores com 50 pontos ou mais. A conciliação automática continua exigindo valor exato e até 3 dias. Um par desfeito pelo escritório não volta a ser ligado.",
+        codigo: "dados/src/higiene.rs::pontuar",
+    },
+    // ── Diferenciais: rastreio, ponte, impostos e cenários ────────────
+    Formula {
+        id: "recibo",
+        grupo: "Rastreio dos números",
+        nome: "Número com recibo",
+        formula: "Total do grupo = Σ lançamentos do grupo na competência (em centavos), conferido contra o número da DRE",
+        detalhes: "Todo número da DRE abre a lista dos lançamentos que o compõem, somados de novo direto da base padronizada. Se a soma direta não bater com o agregado mensal, o recibo mostra que não confere. Cada lançamento leva até o registro bruto exatamente como veio da fonte (ERP, planilha, extrato).",
+        codigo: "dados/src/recibo.rs::recibo",
+    },
+    Formula {
+        id: "ponte",
+        grupo: "Rastreio dos números",
+        nome: "Ponte do resultado",
+        formula: "Resultado atual = resultado anterior + Σ (contribuição do grupo no mês − contribuição no mês anterior)",
+        detalhes: "Cada grupo da DRE contribui com sinal (receitas +, custos e despesas −). O efeito de um grupo é quanto sua contribuição mudou de um mês para o outro; a soma dos efeitos fecha exatamente a diferença dos resultados, ao centavo.",
+        codigo: "motor/src/ponte.rs::montar",
+    },
+    Formula {
+        id: "simples_das",
+        grupo: "Impostos (estimativa)",
+        nome: "DAS do Simples Nacional",
+        formula: "Alíquota efetiva = (RBT12 × alíquota nominal − parcela a deduzir) ÷ RBT12; DAS = receita bruta do mês × alíquota efetiva",
+        detalhes: "Tabelas dos Anexos I a V da LC 123/2006 com a redação da LC 155/2016. RBT12 = receita bruta dos 12 meses anteriores ao mês de apuração; em início de atividade, média dos meses × 12. É estimativa gerencial a partir da receita lançada: não trata sublimite de ICMS/ISS, segregação de receitas nem retenções, e não substitui o PGDAS-D.",
+        codigo: "motor/src/simples.rs::aliquota_efetiva",
+    },
+    Formula {
+        id: "fator_r",
+        grupo: "Impostos (estimativa)",
+        nome: "Fator R",
+        formula: "Fator R = folha de salários dos 12 meses (salários, pró-labore, encargos) ÷ RBT12; ≥ 28% → Anexo III, abaixo → Anexo V",
+        detalhes: "Só para atividades sujeitas ao fator R (marcado no cliente). A folha vem das categorias de pessoal dos 12 meses anteriores ou do valor informado pelo escritório.",
+        codigo: "motor/src/simples.rs::calcular",
+    },
+    Formula {
+        id: "simulacao",
+        grupo: "Cenários",
+        nome: "Simulação \"e se\"",
+        formula: "Grupo simulado = grupo do mês × (1 + variação) + valor; receita ±x% move deduções e custos na mesma proporção (se marcado)",
+        detalhes: "Parte da DRE real do mês. Os ajustes são aplicados pelo motor, em centavos; o DAS do cenário usa a mesma alíquota efetiva do mês. A IA pode pedir uma simulação e explicar o resultado, mas não projeta valores por conta própria.",
+        codigo: "motor/src/simulacao.rs::simular",
+    },
+    Formula {
+        id: "ponto_equilibrio_cenario",
+        grupo: "Cenários",
+        nome: "Ponto de equilíbrio do cenário",
+        formula: "Receita de equilíbrio = (despesas fixas − outras receitas) ÷ margem de contribuição; MC = 1 − (deduções + custos) ÷ receita bruta",
+        detalhes: "Deduções e custos são tratados como variáveis; despesas operacionais, financeiras e impostos sobre o lucro, como fixos. Sem margem de contribuição positiva, não há ponto de equilíbrio.",
+        codigo: "motor/src/simulacao.rs::simular",
+    },
+];
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn ids_unicos() {
+        let mut ids: Vec<&str> = FORMULAS.iter().map(|f| f.id).collect();
+        ids.sort();
+        let n = ids.len();
+        ids.dedup();
+        assert_eq!(ids.len(), n);
+    }
+
+    #[test]
+    fn codigo_aponta_para_funcoes_existentes() {
+        let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        for f in FORMULAS {
+            let (arquivo, funcao) = f.codigo.split_once("::").expect("formato arquivo::função");
+            let fonte = std::fs::read_to_string(raiz.join(arquivo)).unwrap_or_else(|_| panic!("{arquivo} não existe"));
+            assert!(fonte.contains(&format!("fn {funcao}(")), "{}: função {funcao} não está em {arquivo}", f.id);
+        }
+    }
+}
