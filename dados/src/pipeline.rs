@@ -157,6 +157,31 @@ pub async fn fonte_de_arquivo(
     }
 }
 
+/// Fonte de planilha lida pela ESTRUTURA (impressão dos cabeçalhos): o mesmo
+/// relatório com outro nome de arquivo cai na mesma fonte (cria se não existir).
+pub async fn fonte_por_estrutura(
+    pool: &SqlitePool,
+    cofre: &Cofre,
+    cliente_id: i64,
+    tipo: &str,
+    nome: &str,
+    chave: &str,
+) -> Result<Fonte, ErroPipeline> {
+    let existente: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM fontes WHERE cliente_id = ? AND tipo = ? AND chave_estrutura = ? ORDER BY id LIMIT 1")
+            .bind(cliente_id)
+            .bind(tipo)
+            .bind(chave)
+            .fetch_optional(pool)
+            .await?;
+    if let Some(id) = existente {
+        return Ok(obter_fonte(pool, id).await?.expect("existe"));
+    }
+    let f = criar_fonte(pool, cofre, cliente_id, tipo, nome, None).await?;
+    sqlx::query("UPDATE fontes SET chave_estrutura = ? WHERE id = ?").bind(chave).bind(f.id).execute(pool).await?;
+    Ok(f)
+}
+
 // ---------- ingestões ----------
 
 #[derive(Debug, Clone, Serialize)]
@@ -340,7 +365,34 @@ pub async fn ingerir(pool: &SqlitePool, cofre: &Cofre, fonte_id: i64, entrada: E
         .execute(pool)
         .await?;
 
-    processar(pool, ingestao_id, fonte_id, &fonte, com_bruto, extracao.avisos).await
+    let mut avisos = extracao.avisos;
+    let mut removidos = 0i64;
+    if let Some(comps) = &extracao.substituir_competencias {
+        removidos = remover_ausentes(pool, fonte_id, comps, &com_bruto).await?;
+        if removidos > 0 {
+            avisos.push(format!("{removidos} lançamento(s) que não estão mais no arquivo foram removidos dos meses enviados (o histórico fica na camada bruta)"));
+        }
+    }
+    processar(pool, ingestao_id, fonte_id, &fonte, com_bruto, avisos, removidos).await
+}
+
+/// Envio que substitui meses: remove os lançamentos da fonte nesses meses
+/// que não vieram no envio (linha apagada ou alterada na planilha).
+async fn remover_ausentes(pool: &SqlitePool, fonte_id: i64, comps: &[String], registros: &[(i64, RegistroBruto)]) -> Result<i64, sqlx::Error> {
+    let presentes: HashSet<&str> = registros.iter().map(|(_, r)| r.id_externo.as_str()).collect();
+    let alvo: HashSet<&str> = comps.iter().map(String::as_str).collect();
+    let existentes: Vec<(i64, String, String)> =
+        sqlx::query_as("SELECT id, id_externo, substr(data_competencia, 1, 7) FROM lancamentos WHERE fonte_id = ?").bind(fonte_id).fetch_all(pool).await?;
+    let mut tx = pool.begin().await?;
+    let mut n = 0;
+    for (id, ext, comp) in existentes {
+        if alvo.contains(comp.as_str()) && !presentes.contains(ext.as_str()) {
+            sqlx::query("DELETE FROM lancamentos WHERE id = ?").bind(id).execute(&mut *tx).await?;
+            n += 1;
+        }
+    }
+    tx.commit().await?;
+    Ok(n)
 }
 
 /// Reprocessa uma fonte a partir da última versão de cada registro bruto,
@@ -371,7 +423,7 @@ pub async fn reprocessar(pool: &SqlitePool, fonte_id: i64) -> Result<Ingestao, E
     }
     let n = regs.len() as i64;
     sqlx::query("UPDATE ingestoes SET brutos_iguais = ? WHERE id = ?").bind(n).bind(ingestao_id).execute(pool).await?;
-    processar(pool, ingestao_id, fonte_id, &fonte, regs, vec![]).await
+    processar(pool, ingestao_id, fonte_id, &fonte, regs, vec![], 0).await
 }
 
 /// Normaliza, grava a camada padronizada, concilia e finaliza a ingestão.
@@ -382,6 +434,7 @@ async fn processar(
     fonte: &DadosFonte,
     registros: Vec<(i64, RegistroBruto)>,
     mut avisos: Vec<String>,
+    removidos: i64,
 ) -> Result<Ingestao, ErroPipeline> {
     let ctx = Contexto { cliente_cnpj: fonte.cliente_cnpj.clone() };
     let mut itens: Vec<(i64, Padronizado)> = Vec::new();
@@ -421,6 +474,9 @@ async fn processar(
     let mut padronizados = contagem;
     if conciliados > 0 {
         padronizados.insert("conciliacoes".into(), conciliados);
+    }
+    if removidos > 0 {
+        padronizados.insert("removidos".into(), removidos);
     }
     sqlx::query(
         "UPDATE ingestoes SET status = 'sucesso', finalizada_em = datetime('now'), padronizados = ?, avisos = ? WHERE id = ?",
@@ -563,7 +619,9 @@ async fn gravar_padronizados(
                      ON CONFLICT (fonte_id, id_externo) DO UPDATE SET
                         tipo = excluded.tipo, descricao = excluded.descricao, valor = excluded.valor, valor_pago = excluded.valor_pago,
                         data_competencia = excluded.data_competencia, data_vencimento = excluded.data_vencimento,
-                        data_pagamento = excluded.data_pagamento, status = excluded.status,
+                        data_pagamento = excluded.data_pagamento,
+                        status = CASE WHEN EXISTS (SELECT 1 FROM duplicidades d WHERE d.lancamento_id = lancamentos.id AND d.decisao = 'ignorar')
+                                      THEN 'cancelado' ELSE excluded.status END,
                         categoria_id = CASE WHEN lancamentos.categoria_manual = 1 THEN lancamentos.categoria_id ELSE excluded.categoria_id END,
                         conta_bancaria_id = excluded.conta_bancaria_id, contraparte_id = excluded.contraparte_id,
                         documento = excluded.documento, bruto_id = excluded.bruto_id

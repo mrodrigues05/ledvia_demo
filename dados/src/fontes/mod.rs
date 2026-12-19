@@ -169,6 +169,10 @@ pub struct Extracao {
     /// Configuração alterada durante a extração (ex.: token OAuth renovado);
     /// o pipeline cifra e grava de novo.
     pub config_atualizada: Option<serde_json::Value>,
+    /// Envio que SUBSTITUI estes meses (AAAA-MM) da fonte: lançamentos da
+    /// fonte nesses meses que não vieram neste envio são removidos (a camada
+    /// bruta guarda o histórico). Planilhas: o arquivo novo é a verdade.
+    pub substituir_competencias: Option<Vec<String>>,
 }
 
 #[derive(Debug, thiserror::Error)]

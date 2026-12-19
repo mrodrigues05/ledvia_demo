@@ -158,6 +158,8 @@ const rotas: [string, RegExp, Rota][] = [
   }],
   // listas que a versão com servidor tem e aqui ficam vazias
   ["GET", /^\/api\/clientes\/(\d+)\/(avisos|pedidos|sugestoes\/categorias|sugestoes\/conciliacao|saude-fontes|fontes|ingestoes)$/, () => []],
+  // uma planilha por empresa no navegador: não há duas fontes para comparar
+  ["GET", /^\/api\/clientes\/(\d+)\/duplicidades$/, () => ({ pares: [], decisoes: [], dias_de_tolerancia: 3 })],
 ];
 
 /** Plano de contas: grupo atual de cada categoria e o que a leitura (IA ou regras) sugeriu. */

@@ -5,6 +5,7 @@ import { useAssincrono } from "../hooks";
 import { dataHora, inteiro, nomeTipoTabela } from "../format";
 import { Icone } from "../components/Icone";
 import { ImportarPlanilha } from "../components/ImportarPlanilha";
+import { Duplicidades } from "../components/Duplicidades";
 import { Badge, CaixaErro, Cartao, Modal, Skeleton, Spinner, Vazio } from "../components/ui";
 
 const ICONE_TIPO: Record<string, string> = {
@@ -342,6 +343,7 @@ export function Fontes() {
       </div>
 
       <ImportarPlanilha clienteId={id} aoImportar={atualizar} />
+      <Duplicidades key={`dup-${id}-${ingestoes.dados?.[0]?.id ?? 0}`} clienteId={id} />
 
       <div className="grade-2 grade-fontes">
         <Cartao titulo="Enviar arquivos no layout padrão (planilha modelo, OFX, XML)">

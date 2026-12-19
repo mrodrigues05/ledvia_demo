@@ -110,8 +110,8 @@ function TabelaSerie({ serie, atual }: { serie: PontoSerie[]; atual: string }) {
   );
 }
 
-function Qualidade({ q }: { q: Resumo["qualidade"] }) {
-  const ok = q.sem_categoria === 0 && q.movimentos_nao_conciliados === 0;
+function Qualidade({ q, duplicidades }: { q: Resumo["qualidade"]; duplicidades: number }) {
+  const ok = q.sem_categoria === 0 && q.movimentos_nao_conciliados === 0 && duplicidades === 0;
   return (
     <Cartao titulo="Qualidade dos dados" acao={<Link to="/fontes" className="link">Ver fontes →</Link>}>
       <div className="qualidade">
@@ -125,6 +125,10 @@ function Qualidade({ q }: { q: Resumo["qualidade"] }) {
             <dt>Movimentos não conciliados</dt>
             <dd>{inteiro(q.movimentos_nao_conciliados)}</dd>
           </div>
+          <div>
+            <dt>Possíveis duplicidades entre fontes</dt>
+            <dd>{inteiro(duplicidades)}</dd>
+          </div>
         </dl>
       </div>
     </Cartao>
@@ -137,6 +141,7 @@ export function Painel() {
   const [comp, setComp] = useState("");
   const id = cliente?.id ?? null;
   const res = useAssincrono(id !== null ? () => api.resumo(id, comp || undefined) : null, [id, comp]);
+  const dup = useAssincrono(id !== null ? () => api.duplicidades(id) : null, [id]);
 
   // "Todos os clientes" no painel = a carteira do escritório
   if (selecao === "todos") return <Carteira />;
@@ -192,7 +197,7 @@ export function Painel() {
                 <Cartao titulo="Últimos 12 meses">
                   <TabelaSerie serie={r.serie} atual={r.competencia} />
                 </Cartao>
-                <Qualidade q={r.qualidade} />
+                <Qualidade q={r.qualidade} duplicidades={dup.dados?.pares.length ?? 0} />
               </div>
             </>
           )}

@@ -10,6 +10,7 @@ pub mod carteira;
 pub use motor::classificar;
 pub mod cofre;
 pub mod demo;
+pub mod duplicidades;
 pub mod emails;
 pub mod agenda;
 pub mod agregado;

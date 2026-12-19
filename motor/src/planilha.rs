@@ -691,6 +691,43 @@ pub fn montar(leitura: &Leitura, classes: &HashMap<String, Classe>, primeiro_id:
     out
 }
 
+/// "Impressão digital" da ESTRUTURA do arquivo: nomes das abas e a linha de
+/// cabeçalho de cada uma, sem números nem meses. O mesmo relatório do mês
+/// seguinte (outros valores, outras datas, outro nome de arquivo) tem a mesma
+/// impressão; um layout diferente tem outra. Serve para lembrar a leitura.
+pub fn impressao(a: &Arquivo) -> String {
+    let limpar = |s: &str| -> String {
+        normalizar_texto(s)
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|p| !p.is_empty() && !p.chars().any(|c| c.is_ascii_digit()) && !e_mes(p))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let mut partes = Vec::new();
+    for aba in a.abas.iter().filter(|x| x.linhas.len() >= 2) {
+        let textual = |c: &String| !c.trim().is_empty() && parse_valor(c).is_none() && parse_data(c).is_none() && competencia_de_rotulo(c).is_none();
+        // cabeçalho = a primeira linha com mais células de texto (nem valor, nem data)
+        let mut cab: &[String] = &[];
+        let mut melhor = 0;
+        for l in aba.linhas.iter().take(30) {
+            let n = l.iter().filter(|c| textual(c)).count();
+            if n > melhor {
+                melhor = n;
+                cab = l;
+            }
+        }
+        let colunas: Vec<String> = cab.iter().map(|c| if textual(c) { limpar(c) } else { String::new() }).collect();
+        partes.push(format!("{}|{}", limpar(&aba.nome), colunas.join(";").trim_end_matches(';')));
+    }
+    // FNV-1a 64: estável entre servidor e navegador, sem dependência extra
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in partes.join("\n").bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{h:016x}")
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -977,6 +1014,16 @@ fn nome_do_arquivo(nome: &str) -> String {
 
 #[cfg(test)]
 mod testes_sugerir {
+    #[test]
+    fn impressao_e_da_estrutura_nao_dos_valores() {
+        let out = "Extrato outubro 2026 - Padaria Pão LTDA\n\nData;Histórico;Valor (R$)\n03/10/2026;VENDAS;1.234,50\n05/10/2026;ALUGUEL;-3.500,00\n";
+        let nov = "Extrato novembro 2026 - Padaria Pão LTDA\n\nData;Histórico;Valor (R$)\n04/11/2026;VENDAS PIX;5.600,10\n";
+        let outro = "Data;Descrição;Entrada;Saída\n04/11/2026;VENDAS;5.600,10;\n";
+        let i = |t: &str, n: &str| impressao(&ler(n, t.as_bytes()).unwrap());
+        assert_eq!(i(out, "extrato_out.csv"), i(nov, "extrato nov (2).csv"));
+        assert_ne!(i(out, "a.csv"), i(outro, "a.csv"));
+    }
+
     use super::*;
 
     #[test]

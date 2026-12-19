@@ -751,3 +751,11 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .imp-descartes table, .imp-detalhe table { margin-top: 8px; }
 .imp-leitura { padding: 12px 0; border-bottom: 1px solid var(--borda); }
 .imp-leitura:last-of-type { border-bottom: 0; }
+
+/* duplicidade entre fontes */
+.dup-lista { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
+.dup-par { border: 1px solid var(--borda); border-radius: var(--raio); padding: 12px 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+.dup-par .acoes-linha { grid-column: 1 / -1; }
+.dup-lado { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+@media (max-width: 720px) { .dup-par { grid-template-columns: 1fr; } }
+.btn-link { background: none; border: 0; padding: 0; color: var(--primaria, #3b2bf0); text-decoration: underline; cursor: pointer; font: inherit; }

@@ -1,0 +1,200 @@
+//! Duplicidade ENTRE fontes: o mesmo dinheiro entrando duas vezes (a venda
+//! na planilha do cliente e no ERP, a conta de luz no contas a pagar e no
+//! livro caixa). Critério determinístico: mesmo tipo, mesmo valor ao
+//! centavo, datas a até 3 dias, fontes diferentes, nenhum cancelado.
+//!
+//! Nada sai da DRE sozinho: o contador decide. "Ignorar" um lado o deixa fora
+//! dos cálculos (como cancelado) e a decisão vale nas próximas ingestões;
+//! "não é duplicado" some da lista. As duas decisões podem ser desfeitas.
+
+use serde::Serialize;
+use sqlx::{Row, SqlitePool};
+
+pub const DIAS_DE_TOLERANCIA: i64 = 3;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Lado {
+    pub id: i64,
+    pub fonte: String,
+    pub fonte_tipo: String,
+    pub data: String,
+    pub descricao: Option<String>,
+    pub categoria: Option<String>,
+    pub contraparte: Option<String>,
+    pub valor: f64,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Par {
+    pub tipo: String,
+    pub a: Lado,
+    pub b: Lado,
+    /// Qual lado a regra sugere ignorar: o que veio da planilha, se o outro
+    /// veio de uma fonte estruturada (ERP, NF-e); senão, o mais recente.
+    pub sugerido_ignorar: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Decisao {
+    pub id: i64,
+    pub decisao: String,
+    pub lancamento_id: i64,
+    pub outro_id: i64,
+    pub descricao: Option<String>,
+    pub valor: f64,
+    pub decidido_por: Option<String>,
+    pub decidido_em: String,
+}
+
+const SQL_LADO: &str = "SELECT l.id, f.nome, f.tipo, l.data_competencia, l.descricao, c.nome, cp.nome, l.valor, l.status
+    FROM lancamentos l JOIN fontes f ON f.id = l.fonte_id
+    LEFT JOIN categorias c ON c.id = l.categoria_id LEFT JOIN contrapartes cp ON cp.id = l.contraparte_id
+    WHERE l.id = ?";
+
+async fn lado(pool: &SqlitePool, id: i64) -> Result<Lado, sqlx::Error> {
+    let r = sqlx::query(SQL_LADO).bind(id).fetch_one(pool).await?;
+    Ok(Lado {
+        id: r.get(0),
+        fonte: r.get(1),
+        fonte_tipo: r.get(2),
+        data: r.get(3),
+        descricao: r.get(4),
+        categoria: r.get(5),
+        contraparte: r.get(6),
+        valor: r.get(7),
+        status: r.get(8),
+    })
+}
+
+fn de_planilha(tipo: &str) -> bool {
+    tipo == "planilha" || tipo == "planilha_lida"
+}
+
+/// Pares suspeitos ainda sem decisão (até `limite`).
+pub async fn listar(pool: &SqlitePool, cliente_id: i64, limite: i64) -> Result<Vec<Par>, sqlx::Error> {
+    let pares: Vec<(i64, i64, String)> = sqlx::query_as(
+        "SELECT a.id, b.id, a.tipo FROM lancamentos a
+         JOIN lancamentos b ON b.cliente_id = a.cliente_id AND b.id > a.id AND b.fonte_id <> a.fonte_id AND b.tipo = a.tipo
+              AND CAST(ROUND(b.valor * 100) AS INTEGER) = CAST(ROUND(a.valor * 100) AS INTEGER)
+              AND ABS(julianday(b.data_competencia) - julianday(a.data_competencia)) <= ?2
+         WHERE a.cliente_id = ?1 AND a.status <> 'cancelado' AND b.status <> 'cancelado'
+           AND NOT EXISTS (SELECT 1 FROM duplicidades d
+                           WHERE (d.lancamento_id = a.id AND d.outro_id = b.id) OR (d.lancamento_id = b.id AND d.outro_id = a.id))
+         ORDER BY a.data_competencia DESC, a.id LIMIT ?3",
+    )
+    .bind(cliente_id)
+    .bind(DIAS_DE_TOLERANCIA)
+    .bind(limite)
+    .fetch_all(pool)
+    .await?;
+    let mut saida = Vec::with_capacity(pares.len());
+    for (ia, ib, tipo) in pares {
+        let (a, b) = (lado(pool, ia).await?, lado(pool, ib).await?);
+        let sugerido_ignorar = match (de_planilha(&a.fonte_tipo), de_planilha(&b.fonte_tipo)) {
+            (true, false) => a.id,
+            (false, true) => b.id,
+            _ => b.id,
+        };
+        saida.push(Par { tipo, a, b, sugerido_ignorar });
+    }
+    Ok(saida)
+}
+
+/// Quantos pares suspeitos sem decisão (para o painel e a importação).
+pub async fn contar(pool: &SqlitePool, cliente_id: i64) -> Result<i64, sqlx::Error> {
+    Ok(listar(pool, cliente_id, 1000).await?.len() as i64)
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ErroDuplicidade {
+    #[error("{0}")]
+    Invalido(String),
+    #[error(transparent)]
+    Banco(#[from] sqlx::Error),
+}
+
+async fn do_cliente(pool: &SqlitePool, cliente_id: i64, id: i64) -> Result<String, ErroDuplicidade> {
+    let s: Option<String> = sqlx::query_scalar("SELECT status FROM lancamentos WHERE id = ? AND cliente_id = ?").bind(id).bind(cliente_id).fetch_optional(pool).await?;
+    s.ok_or_else(|| ErroDuplicidade::Invalido(format!("lançamento {id} não encontrado")))
+}
+
+/// "É duplicado": `ignorar` sai dos cálculos; `manter` fica.
+pub async fn ignorar(pool: &SqlitePool, cliente_id: i64, ignorar: i64, manter: i64, usuario: &str) -> Result<(), ErroDuplicidade> {
+    if ignorar == manter {
+        return Err(ErroDuplicidade::Invalido("escolha dois lançamentos diferentes".into()));
+    }
+    let status = do_cliente(pool, cliente_id, ignorar).await?;
+    do_cliente(pool, cliente_id, manter).await?;
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "INSERT INTO duplicidades (cliente_id, lancamento_id, outro_id, decisao, status_anterior, decidido_por) VALUES (?, ?, ?, 'ignorar', ?, ?)
+         ON CONFLICT (lancamento_id, outro_id) DO UPDATE SET decisao = 'ignorar', decidido_por = excluded.decidido_por, decidido_em = datetime('now')",
+    )
+    .bind(cliente_id)
+    .bind(ignorar)
+    .bind(manter)
+    .bind(&status)
+    .bind(usuario)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("UPDATE lancamentos SET status = 'cancelado' WHERE id = ?").bind(ignorar).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// "Não é duplicado": os dois ficam e o par sai da lista.
+pub async fn manter_ambos(pool: &SqlitePool, cliente_id: i64, a: i64, b: i64, usuario: &str) -> Result<(), ErroDuplicidade> {
+    do_cliente(pool, cliente_id, a).await?;
+    do_cliente(pool, cliente_id, b).await?;
+    sqlx::query("INSERT OR IGNORE INTO duplicidades (cliente_id, lancamento_id, outro_id, decisao, decidido_por) VALUES (?, ?, ?, 'manter', ?)")
+        .bind(cliente_id)
+        .bind(a.min(b))
+        .bind(a.max(b))
+        .bind(usuario)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// Decisões tomadas (para conferir e desfazer).
+pub async fn decisoes(pool: &SqlitePool, cliente_id: i64) -> Result<Vec<Decisao>, sqlx::Error> {
+    let linhas = sqlx::query(
+        "SELECT d.id, d.decisao, d.lancamento_id, d.outro_id, l.descricao, l.valor, d.decidido_por, d.decidido_em
+         FROM duplicidades d JOIN lancamentos l ON l.id = d.lancamento_id WHERE d.cliente_id = ? ORDER BY d.id DESC LIMIT 200",
+    )
+    .bind(cliente_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(linhas
+        .iter()
+        .map(|r| Decisao {
+            id: r.get(0),
+            decisao: r.get(1),
+            lancamento_id: r.get(2),
+            outro_id: r.get(3),
+            descricao: r.get(4),
+            valor: r.get(5),
+            decidido_por: r.get(6),
+            decidido_em: r.get(7),
+        })
+        .collect())
+}
+
+/// Desfaz uma decisão; quem estava ignorado volta ao status anterior.
+pub async fn desfazer(pool: &SqlitePool, cliente_id: i64, decisao_id: i64) -> Result<(), ErroDuplicidade> {
+    let d: Option<(i64, String, Option<String>)> =
+        sqlx::query_as("SELECT lancamento_id, decisao, status_anterior FROM duplicidades WHERE id = ? AND cliente_id = ?")
+            .bind(decisao_id)
+            .bind(cliente_id)
+            .fetch_optional(pool)
+            .await?;
+    let Some((lanc, decisao, anterior)) = d else { return Err(ErroDuplicidade::Invalido("decisão não encontrada".into())) };
+    let mut tx = pool.begin().await?;
+    if decisao == "ignorar" {
+        sqlx::query("UPDATE lancamentos SET status = ? WHERE id = ?").bind(anterior.unwrap_or_else(|| "quitado".into())).bind(lanc).execute(&mut *tx).await?;
+    }
+    sqlx::query("DELETE FROM duplicidades WHERE id = ?").bind(decisao_id).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(())
+}

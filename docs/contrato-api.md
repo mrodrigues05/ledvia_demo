@@ -92,7 +92,17 @@ Prioridade = 3 × críticos + 1 × atenção (regras em `dados/src/carteira.rs::
   classificação das contas (não calcula); o motor aplica a todas as linhas, confere a soma ao centavo e grava
   pela fonte `planilha_lida` (camada bruta com a célula de origem → padronizada). Cada empresa vira cliente do
   escritório (ou atualiza o de mesmo nome; com `cliente_id` e uma empresa só, vai para ele). Reenviar o mesmo
-  arquivo não duplica. Sem IA configurada, as regras leem e classificam. Acesso de cliente: sempre a própria empresa.
+  arquivo não duplica: o id de cada linha vem do conteúdo (data, tipo, valor, descrição, conta, contraparte), a fonte é a
+  ESTRUTURA do arquivo (impressão dos cabeçalhos, não o nome) e cada envio substitui os meses que traz — linha apagada
+  ou alterada na planilha sai da base (`padronizados.removidos`; a camada bruta guarda o histórico). Sem IA configurada,
+  as regras leem e classificam. Acesso de cliente: sempre a própria empresa. `empresas[].duplicidades` = pares
+  suspeitos com outras fontes.
+- `GET /api/clientes/:id/duplicidades` → `{pares: [{tipo, a: Lado, b: Lado, sugerido_ignorar}], decisoes: [...],
+  dias_de_tolerancia}` — mesmo tipo, mesmo valor ao centavo, datas a até 3 dias, fontes diferentes, sem decisão.
+  `Lado = {id, fonte, fonte_tipo, data, descricao, categoria, contraparte, valor, status}`
+- `POST /api/clientes/:id/duplicidades` `{ignorar, manter}` (o ignorado sai dos cálculos, como cancelado, e continua
+  assim nas próximas ingestões) ou `{manter_ambos: [a, b]}` (não é duplicado) → 204
+- `DELETE /api/clientes/:id/duplicidades/:decisao` → 204 (desfaz; o ignorado volta ao status anterior)
 - `POST /api/fontes/:id/reprocessar` → `Ingestao` — refaz a camada padronizada a partir da última versão
   de cada registro bruto, sem chamar a fonte (útil quando um mapeamento muda)
 - `GET /api/clientes/:id/ingestoes` → `[Ingestao]`

@@ -45,13 +45,17 @@ async fn app(ia: Option<Ia>) -> (Router, tempfile::TempDir) {
 }
 
 async fn enviar(app: &Router, bytes: &[u8]) -> (StatusCode, Value) {
+    enviar_para(app, "/api/importar", ARQUIVO, bytes).await
+}
+
+async fn enviar_para(app: &Router, uri: &str, nome: &str, bytes: &[u8]) -> (StatusCode, Value) {
     let f = "frnt";
-    let mut corpo = format!("--{f}\r\nContent-Disposition: form-data; name=\"arquivo\"; filename=\"{ARQUIVO}\"\r\nContent-Type: text/csv\r\n\r\n").into_bytes();
+    let mut corpo = format!("--{f}\r\nContent-Disposition: form-data; name=\"arquivo\"; filename=\"{nome}\"\r\nContent-Type: text/csv\r\n\r\n").into_bytes();
     corpo.extend_from_slice(bytes);
     corpo.extend_from_slice(format!("\r\n--{f}--\r\n").as_bytes());
     let req = Request::builder()
         .method("POST")
-        .uri("/api/importar")
+        .uri(uri)
         .header("content-type", format!("multipart/form-data; boundary={f}"))
         .body(Body::from(corpo))
         .unwrap();
@@ -181,4 +185,76 @@ async fn com_ia_mapeamento_e_classificacao_entram_com_travas() {
     assert!(pedido["messages"][0]["content"].to_string().contains("SALDO FINAL"));
     assert_eq!(pedido["output_config"]["effort"], "low");
     assert_eq!(pedido["fallbacks"], "default");
+}
+
+async fn json(app: &Router, metodo: &str, uri: &str, corpo: Value) -> StatusCode {
+    let req = Request::builder().method(metodo).uri(uri).header("content-type", "application/json").body(Body::from(corpo.to_string())).unwrap();
+    app.clone().oneshot(req).await.unwrap().status()
+}
+
+#[tokio::test]
+async fn reenvio_renomeado_e_editado_substitui_os_meses_sem_duplicar() {
+    let (app, _d) = app(None).await;
+    let (_, r) = enviar(&app, &csv()).await;
+    let id = r["empresas"][0]["cliente_id"].as_i64().unwrap();
+
+    // o cliente renomeia o arquivo, apaga o aluguel de novembro, corrige a farinha e insere uma venda no meio
+    let editado = String::from_utf8(csv()).unwrap()
+        .replace("05/11/2026;PAG ALUGUEL NOVEMBRO;-3.500,00\n", "")
+        .replace("12/11/2026;FORNECEDOR FARINHA SA;-2.410,00", "12/11/2026;FORNECEDOR FARINHA SA;-2.400,00")
+        .replace("15/10/2026;VENDAS PIX;4.020,00\n", "15/10/2026;VENDAS PIX;4.020,00\n16/10/2026;VENDAS DINHEIRO;300,00\n");
+    let (s, r2) = enviar_para(&app, "/api/importar", "extrato atualizado (2).csv", editado.as_bytes()).await;
+    assert_eq!(s, StatusCode::OK, "{r2}");
+    let e = &r2["empresas"][0];
+    assert_eq!(e["cliente_id"], id);
+    assert_eq!(e["ingestao"]["padronizados"]["removidos"], 2, "{e}"); // aluguel apagado + farinha antiga
+    let fontes = get(&app, &format!("/api/clientes/{id}/fontes")).await;
+    assert_eq!(fontes.as_array().unwrap().len(), 1, "a mesma estrutura cai na mesma fonte: {fontes}");
+
+    let nov = get(&app, &format!("/api/clientes/{id}/resumo?competencia=2026-11")).await;
+    assert_eq!(nov["despesa"], 12169.9 - 3500.0 - 10.0);
+    let out = get(&app, &format!("/api/clientes/{id}/resumo?competencia=2026-10")).await;
+    assert_eq!(out["receita"], 5254.5 + 300.0);
+}
+
+#[tokio::test]
+async fn duplicidade_entre_fontes_o_contador_decide() {
+    let (app, _d) = app(None).await;
+    let (_, r) = enviar(&app, &csv()).await;
+    let id = r["empresas"][0]["cliente_id"].as_i64().unwrap();
+    assert_eq!(r["empresas"][0]["duplicidades"], 0);
+
+    // a mesma conta de aluguel chega pelo contas a pagar (outra fonte), com data a 2 dias
+    let cp = "Data;Descrição;Valor;Tipo;Situação\n07/11/2026;Aluguel loja;3.500,00;Despesa;Pago\n08/11/2026;Material limpeza;120,00;Despesa;Pago\n";
+    let (s, ing) = enviar_para(&app, &format!("/api/clientes/{id}/arquivos"), "contas_pagar.csv", cp.as_bytes()).await;
+    assert_eq!(s, StatusCode::OK, "{ing}");
+    let antes = get(&app, &format!("/api/clientes/{id}/resumo?competencia=2026-11")).await["despesa"].as_f64().unwrap();
+
+    let d = get(&app, &format!("/api/clientes/{id}/duplicidades")).await;
+    let pares = d["pares"].as_array().unwrap();
+    assert_eq!(pares.len(), 1, "{d}");
+    let par = &pares[0];
+    assert_eq!(par["a"]["valor"], 3500.0);
+    let (ignorar, manter) = (par["sugerido_ignorar"].as_i64().unwrap(), if par["a"]["id"] == par["sugerido_ignorar"] { par["b"]["id"].as_i64().unwrap() } else { par["a"]["id"].as_i64().unwrap() });
+    assert_eq!(json(&app, "POST", &format!("/api/clientes/{id}/duplicidades"), json!({"ignorar": ignorar, "manter": manter})).await, StatusCode::NO_CONTENT);
+    let depois = get(&app, &format!("/api/clientes/{id}/resumo?competencia=2026-11")).await["despesa"].as_f64().unwrap();
+    assert_eq!(((antes - depois) * 100.0).round() / 100.0, 3500.0);
+    assert_eq!(get(&app, &format!("/api/clientes/{id}/duplicidades")).await["pares"].as_array().unwrap().len(), 0);
+
+    // a decisão sobrevive a uma nova ingestão das duas fontes
+    enviar(&app, &csv()).await;
+    enviar_para(&app, &format!("/api/clientes/{id}/arquivos"), "contas_pagar.csv", cp.as_bytes()).await;
+    assert_eq!(get(&app, &format!("/api/clientes/{id}/resumo?competencia=2026-11")).await["despesa"].as_f64().unwrap(), depois);
+
+    // desfazer devolve o lançamento aos cálculos
+    let decisao = get(&app, &format!("/api/clientes/{id}/duplicidades")).await["decisoes"][0]["id"].as_i64().unwrap();
+    assert_eq!(json(&app, "DELETE", &format!("/api/clientes/{id}/duplicidades/{decisao}"), json!({})).await, StatusCode::NO_CONTENT);
+    assert_eq!(get(&app, &format!("/api/clientes/{id}/resumo?competencia=2026-11")).await["despesa"].as_f64().unwrap(), antes);
+
+    // "não é duplicado": os dois ficam e o par sai da lista
+    let par = &get(&app, &format!("/api/clientes/{id}/duplicidades")).await["pares"][0];
+    let (a, b) = (par["a"]["id"].as_i64().unwrap(), par["b"]["id"].as_i64().unwrap());
+    assert_eq!(json(&app, "POST", &format!("/api/clientes/{id}/duplicidades"), json!({"manter_ambos": [a, b]})).await, StatusCode::NO_CONTENT);
+    assert_eq!(get(&app, &format!("/api/clientes/{id}/duplicidades")).await["pares"].as_array().unwrap().len(), 0);
+    assert_eq!(get(&app, &format!("/api/clientes/{id}/resumo?competencia=2026-11")).await["despesa"].as_f64().unwrap(), antes);
 }

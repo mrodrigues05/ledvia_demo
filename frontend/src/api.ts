@@ -137,6 +137,23 @@ export interface EmpresaImportada {
   conferencia: { linhas: number; soma_lida: number; soma_no_livro: number; entradas: number; saidas: number; confere: boolean };
   ingestao: Ingestao;
   fechamento: { competencia: string; gerado_por?: string; erro?: string } | null;
+  duplicidades: number;
+}
+export interface LadoDuplicidade {
+  id: number;
+  fonte: string;
+  fonte_tipo: string;
+  data: string;
+  descricao: string | null;
+  categoria: string | null;
+  contraparte: string | null;
+  valor: number;
+  status: string;
+}
+export interface Duplicidades {
+  pares: { tipo: string; a: LadoDuplicidade; b: LadoDuplicidade; sugerido_ignorar: number }[];
+  decisoes: { id: number; decisao: "ignorar" | "manter"; lancamento_id: number; outro_id: number; descricao: string | null; valor: number; decidido_por: string | null; decidido_em: string }[];
+  dias_de_tolerancia: number;
 }
 export interface Importacao {
   arquivo: string;
@@ -663,6 +680,10 @@ export const api = {
     return req<Ingestao>(`/api/clientes/${id}/arquivos`, { method: "POST", body: fd });
   },
   ingestoes: (id: number) => req<Ingestao[]>(`/api/clientes/${id}/ingestoes`),
+  duplicidades: (id: number) => req<Duplicidades>(`/api/clientes/${id}/duplicidades`),
+  ignorarDuplicado: (id: number, ignorar: number, manter: number) => req<void>(`/api/clientes/${id}/duplicidades`, json("POST", { ignorar, manter })),
+  naoEDuplicado: (id: number, a: number, b: number) => req<void>(`/api/clientes/${id}/duplicidades`, json("POST", { manter_ambos: [a, b] })),
+  desfazerDuplicidade: (id: number, decisao: number) => req<void>(`/api/clientes/${id}/duplicidades/${decisao}`, { method: "DELETE" }),
   /** Planilha de qualquer formato: a IA lê a estrutura, o motor aplica e confere; cria os clientes que faltarem. */
   importar: (arquivo: File, clienteId?: number) => {
     const fd = new FormData();

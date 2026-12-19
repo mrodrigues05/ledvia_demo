@@ -134,6 +134,8 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/saude-fontes", get(saude_fontes))
         .route("/api/clientes/{id}/arquivos", post(enviar_arquivo))
         .route("/api/importar", post(crate::importar::rota))
+        .route("/api/clientes/{id}/duplicidades", get(listar_duplicidades).post(decidir_duplicidade))
+        .route("/api/clientes/{id}/duplicidades/{decisao}", delete(desfazer_duplicidade))
         .route("/api/clientes/{id}/ingestoes", get(listar_ingestoes))
         .route("/api/clientes/{id}/fechamentos", get(listar_fechamentos).post(gerar_fechamento))
         .route("/api/clientes/{id}/fpa", get(fpa))
@@ -424,6 +426,55 @@ async fn enviar_arquivo(
     }
     let fonte = pipeline::fonte_de_arquivo(&e.pool, &e.cofre, id, &tipo, plugin.nome).await?;
     Ok(Json(pipeline::ingerir(&e.pool, &e.cofre, fonte.id, Entrada::Arquivo { nome, bytes }).await?))
+}
+
+// ---------- duplicidade entre fontes ----------
+
+impl From<dados::duplicidades::ErroDuplicidade> for ErroApi {
+    fn from(e: dados::duplicidades::ErroDuplicidade) -> Self {
+        match e {
+            dados::duplicidades::ErroDuplicidade::Invalido(m) => ErroApi::requisicao(m),
+            dados::duplicidades::ErroDuplicidade::Banco(b) => b.into(),
+        }
+    }
+}
+
+async fn listar_duplicidades(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<Value> {
+    exigir_cliente(&e.pool, id).await?;
+    let pares = dados::duplicidades::listar(&e.pool, id, 200).await?;
+    let decisoes = dados::duplicidades::decisoes(&e.pool, id).await?;
+    Ok(Json(json!({"pares": pares, "decisoes": decisoes, "dias_de_tolerancia": dados::duplicidades::DIAS_DE_TOLERANCIA})))
+}
+
+#[derive(Deserialize)]
+struct PedidoDuplicidade {
+    /// "É duplicado": este sai dos cálculos…
+    ignorar: Option<i64>,
+    /// …e este fica.
+    manter: Option<i64>,
+    /// "Não é duplicado": os dois ficam.
+    manter_ambos: Option<[i64; 2]>,
+}
+
+async fn decidir_duplicidade(
+    State(e): State<AppEstado>,
+    Path(id): Path<i64>,
+    Extension(u): Extension<Usuario>,
+    Json(p): Json<PedidoDuplicidade>,
+) -> Result<StatusCode, ErroApi> {
+    exigir_cliente(&e.pool, id).await?;
+    match (p.ignorar, p.manter, p.manter_ambos) {
+        (Some(i), Some(m), None) => dados::duplicidades::ignorar(&e.pool, id, i, m, &u.email).await?,
+        (None, None, Some([a, b])) => dados::duplicidades::manter_ambos(&e.pool, id, a, b, &u.email).await?,
+        _ => return Err(ErroApi::requisicao("envie {ignorar, manter} ou {manter_ambos: [a, b]}")),
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn desfazer_duplicidade(State(e): State<AppEstado>, Path((id, decisao)): Path<(i64, i64)>) -> Result<StatusCode, ErroApi> {
+    exigir_cliente(&e.pool, id).await?;
+    dados::duplicidades::desfazer(&e.pool, id, decisao).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn listar_ingestoes(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<Vec<pipeline::Ingestao>> {

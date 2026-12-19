@@ -142,6 +142,7 @@ export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number
                 <strong>{e.nome}</strong>
                 {e.cliente_novo ? <Badge tom="info" semIcone>cliente novo</Badge> : <Badge tom="neutro" semIcone>cliente existente</Badge>}
                 {e.conferencia.confere ? <Badge tom="bom">soma confere ao centavo</Badge> : <Badge tom="critico">soma não confere</Badge>}
+                {e.duplicidades > 0 && <Badge tom="atencao">{e.duplicidades} possível(is) duplicidade(s) com outras fontes</Badge>}
               </div>
               <p className="suave">
                 {numero(e.conferencia.linhas)} lançamentos · entradas {moeda(e.conferencia.entradas)} · saídas {moeda(e.conferencia.saidas)} ·{" "}

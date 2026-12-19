@@ -44,6 +44,8 @@ pub struct EmpresaImportada {
     pub conferencia: Value,
     pub ingestao: pipeline::Ingestao,
     pub fechamento: Option<Value>,
+    /// Pares suspeitos de duplicidade com OUTRAS fontes, a decidir.
+    pub duplicidades: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -93,6 +95,7 @@ pub async fn importar(e: &AppEstado, escritorio_id: i64, p: Pedido) -> Result<Im
         }
     }
     let uso = (&e.pool, p.cliente_id);
+    let impressao = planilha::impressao(&arq);
     let regras = planilha::sugerir(&arq);
 
     // 2-3. mapeamento: IA corrige a proposta; o motor aplica a todas as linhas
@@ -178,9 +181,9 @@ pub async fn importar(e: &AppEstado, escritorio_id: i64, p: Pedido) -> Result<Im
         if let Some(anexo) = sugestao.and_then(|s| s.anexo_simples.as_deref()).filter(|_| novo) {
             let _ = dados::simples::configurar(&e.pool, cliente_id, Some(anexo), false).await;
         }
-        let pacote = Pacote { arquivo: p.nome.clone(), lancamentos: m.livro.lancamentos.clone(), grupos: m.livro.grupos.clone().into_iter().collect() };
+        let pacote = Pacote { arquivo: p.nome.clone(), lancamentos: m.livro.lancamentos.clone(), grupos: m.livro.grupos.clone().into_iter().collect(), arquivo_id: None, leitura: None };
         let bytes = serde_json::to_vec(&pacote).map_err(|err| ErroApi::interno(err.to_string()))?;
-        let fonte = pipeline::fonte_de_arquivo(&e.pool, &e.cofre, cliente_id, "planilha_lida", &format!("Planilha: {}", p.nome)).await?;
+        let fonte = pipeline::fonte_por_estrutura(&e.pool, &e.cofre, cliente_id, "planilha_lida", &format!("Planilha: {}", p.nome), &impressao).await?;
         let ingestao = pipeline::ingerir(&e.pool, &e.cofre, fonte.id, Entrada::Arquivo { nome: p.nome.clone(), bytes }).await?;
 
         // 7. fechamento do último mês fechado com dados
@@ -193,7 +196,8 @@ pub async fn importar(e: &AppEstado, escritorio_id: i64, p: Pedido) -> Result<Im
         } else {
             None
         };
-        empresas.push(EmpresaImportada { cliente_id, nome: m.empresa, cliente_novo: novo, conferencia: m.conferencia, ingestao, fechamento });
+        let duplicidades = dados::duplicidades::contar(&e.pool, cliente_id).await?;
+        empresas.push(EmpresaImportada { cliente_id, nome: m.empresa, cliente_novo: novo, conferencia: m.conferencia, ingestao, fechamento, duplicidades });
     }
     etapa(&mut etapas, "gravar", "motor", format!("{} empresa(s) gravada(s) na base (camada bruta → padronizada)", empresas.len()));
     Ok(Importacao {

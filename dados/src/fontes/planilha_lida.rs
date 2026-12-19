@@ -28,6 +28,12 @@ pub struct Pacote {
     /// Categoria → grupo da DRE (da IA ou das regras).
     #[serde(default)]
     pub grupos: BTreeMap<String, String>,
+    /// Arquivo original guardado (`arquivos_enviados.id`), para rastrear e reler.
+    #[serde(default)]
+    pub arquivo_id: Option<i64>,
+    /// Como foi lido: impressão da estrutura e versão do mapeamento.
+    #[serde(default)]
+    pub leitura: Option<Value>,
 }
 
 pub struct ExtratorPlanilhaLida;
@@ -43,25 +49,33 @@ impl Extrator for ExtratorPlanilhaLida {
     }
 }
 
-/// Um registro bruto por lançamento lido. O id é estável: mesmo arquivo e
-/// mesma célula de origem → mesmo registro (reenviar não duplica).
+/// Um registro bruto por lançamento lido. O id vem do CONTEÚDO (data, tipo,
+/// valor, descrição, conta, contraparte), não da posição nem do nome do
+/// arquivo: reenviar, renomear ou inserir linhas não duplica. Linhas idênticas
+/// no mesmo envio recebem #1, #2… O envio substitui os meses que traz.
 pub fn registros(p: &Pacote) -> Extracao {
     let mut vistos: BTreeMap<String, usize> = BTreeMap::new();
+    let mut comps: std::collections::BTreeSet<String> = Default::default();
+    let n = |s: &Option<String>| s.as_deref().map(normalizar_texto).unwrap_or_default();
     let registros = p
         .lancamentos
         .iter()
         .enumerate()
         .map(|(i, l)| {
             let local = l.local.clone().unwrap_or_else(|| format!("item {}", i + 1));
-            let n = vistos.entry(local.clone()).or_default();
-            *n += 1;
-            let base = format!("{}|{}|{}", normalizar_texto(&p.arquivo), local, n);
+            comps.insert(l.data_competencia.chars().take(7).collect());
+            let conteudo = format!("{}|{}|{}|{}|{}|{}", l.data_competencia, l.tipo, l.centavos, n(&l.descricao), n(&l.categoria), n(&l.contraparte));
+            let ocorrencia = vistos.entry(conteudo.clone()).or_default();
+            *ocorrencia += 1;
+            let base = format!("{conteudo}#{ocorrencia}");
             let grupo = l.categoria.as_ref().and_then(|c| p.grupos.get(c)).cloned();
             RegistroBruto {
                 entidade: "linha_planilha".into(),
                 id_externo: format!("pl:{}", &sha256_hex(base.as_bytes())[..24]),
                 payload: json!({
                     "arquivo": p.arquivo,
+                    "arquivo_id": p.arquivo_id,
+                    "leitura": p.leitura,
                     "local": local,
                     "bruto": l.bruto.clone().unwrap_or(Value::Null),
                     "lida": {
@@ -80,7 +94,7 @@ pub fn registros(p: &Pacote) -> Extracao {
             }
         })
         .collect();
-    Extracao { registros, ..Default::default() }
+    Extracao { registros, substituir_competencias: Some(comps.into_iter().collect()), ..Default::default() }
 }
 
 #[derive(Deserialize)]
@@ -179,6 +193,8 @@ mod testes {
             arquivo: "padaria pão.xlsx".into(),
             lancamentos: vec![lanc("Caixa!L5", "despesa", 300000, "Aluguel"), lanc("Caixa!L6", "receita", 12345, "Venda de pães")],
             grupos: BTreeMap::from([("Aluguel".into(), "despesas_operacionais".into()), ("Venda de pães".into(), "receita_bruta".into())]),
+            arquivo_id: None,
+            leitura: None,
         };
         let a = registros(&p);
         let b = registros(&p);
@@ -186,6 +202,16 @@ mod testes {
         assert_eq!(a.registros[0].id_externo, b.registros[0].id_externo);
         assert_ne!(a.registros[0].id_externo, a.registros[1].id_externo);
         assert_eq!(a.registros[0].payload["bruto"]["C"], "-3.000,00");
+        assert_eq!(a.substituir_competencias.as_deref(), Some(&["2026-11".to_string()][..]));
+        // a mesma linha em outra posição e outro arquivo: mesmo id
+        let mut movida = Pacote { arquivo: "outro nome.xlsx".into(), lancamentos: p.lancamentos.iter().rev().cloned().collect(), grupos: p.grupos.clone(), arquivo_id: None, leitura: None };
+        movida.lancamentos[1].local = Some("Caixa!L40".into());
+        let c = registros(&movida);
+        assert_eq!(c.registros[1].id_externo, a.registros[0].id_externo);
+        // duas linhas idênticas: ids diferentes e estáveis
+        movida.lancamentos.push(movida.lancamentos[1].clone());
+        let d = registros(&movida);
+        assert_ne!(d.registros[1].id_externo, d.registros[2].id_externo);
         let itens = normalizar(&a.registros[0], &Contexto::default()).unwrap();
         let cat = itens.iter().find_map(|i| if let Padronizado::Categoria(c) = i { Some(c) } else { None }).unwrap();
         assert_eq!(cat.grupo_sugerido.as_deref(), Some("despesas_operacionais"));
