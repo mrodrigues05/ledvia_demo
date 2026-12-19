@@ -6,6 +6,8 @@ export interface Saude {
   ok: boolean;
   ia_configurada: boolean;
   acesso_configurado: boolean;
+  cadastro_aberto?: boolean;
+  exige_2fa_socio?: boolean;
   modelo: string;
 }
 
@@ -19,6 +21,7 @@ export interface Usuario {
   email: string;
   papel: Papel;
   cliente_id: number | null;
+  segundo_fator?: boolean;
 }
 
 export interface Sessao {
@@ -34,6 +37,8 @@ export interface MembroEquipe {
   cliente_id: number | null;
   ativo: boolean;
   criado_em: string;
+  convite_pendente?: boolean;
+  segundo_fator?: boolean;
 }
 
 export interface RegistroAuditoria {
@@ -269,6 +274,8 @@ export class ErroApi extends Error {
   constructor(
     message: string,
     public status: number,
+    /** Corpo JSON do erro (ex.: `segundo_fator: true` no login). */
+    public dados: Record<string, unknown> | null = null,
   ) {
     super(message);
     this.name = "ErroApi";
@@ -337,8 +344,18 @@ async function req<T>(caminho: string, init?: RequestInit): Promise<T> {
     throw new ErroApi("Sem conexão com o servidor. Verifique se o back-end está rodando.", 0);
   }
   if (res.status === 401 && t && caminho !== "/api/login") sessaoExpirou();
-  if (!res.ok) throw new ErroApi(await mensagemDeErro(res), res.status);
-  if (res.status === 204) return undefined as T;
+  if (!res.ok) {
+    const copia = res.clone();
+    const msg = await mensagemDeErro(res);
+    let dados: Record<string, unknown> | null = null;
+    try {
+      dados = (await copia.json()) as Record<string, unknown>;
+    } catch {
+      /* corpo não é JSON */
+    }
+    throw new ErroApi(msg, res.status, dados);
+  }
+  if (res.status === 204 || res.headers.get("content-length") === "0") return undefined as T;
   const tipo = res.headers.get("content-type") ?? "";
   if (!tipo.includes("json")) {
     throw new ErroApi("Resposta inesperada do servidor. Verifique se o back-end está rodando.", res.status);
@@ -356,13 +373,21 @@ function json(method: string, corpo?: unknown): RequestInit {
 
 export const api = {
   saude: () => req<Saude>("/api/saude"),
-  login: (email: string, senha: string) => req<Sessao>("/api/login", json("POST", { email, senha })),
+  login: (email: string, senha: string, codigo?: string) => req<Sessao>("/api/login", json("POST", { email, senha, codigo })),
+  cadastro: (d: { escritorio: string; nome: string; email: string; senha: string }) => req<Sessao>("/api/cadastro", json("POST", d)),
+  esqueciSenha: (email: string) => req<{ mensagem: string }>("/api/senha/esqueci", json("POST", { email })),
+  consultarToken: (t: string) => req<{ finalidade: "redefinir" | "convite"; nome: string; email: string }>(`/api/senha/token?token=${encodeURIComponent(t)}`),
+  redefinirSenha: (t: string, senha: string) => req<{ mensagem: string }>("/api/senha/redefinir", json("POST", { token: t, senha })),
+  iniciar2fa: () => req<{ segredo: string; uri: string }>("/api/2fa/iniciar", json("POST")),
+  ativar2fa: (codigo: string) => req<void>("/api/2fa/ativar", json("POST", { codigo })),
+  desativar2fa: (codigo: string, senha: string) => req<void>("/api/2fa/desativar", json("POST", { codigo, senha })),
+  reenviarConvite: (id: number) => req<void>(`/api/usuarios/${id}/convite`, json("POST")),
   configuracaoInicial: (d: { escritorio: string; nome: string; email: string; senha: string }) =>
     req<Sessao>("/api/configuracao-inicial", json("POST", d)),
   logout: () => req<void>("/api/logout", json("POST")),
   eu: () => req<Usuario>("/api/eu"),
   equipe: () => req<MembroEquipe[]>("/api/usuarios"),
-  criarUsuario: (d: { nome: string; email: string; senha: string; papel: Papel; cliente_id: number | null }) =>
+  criarUsuario: (d: { nome: string; email: string; senha?: string; papel: Papel; cliente_id: number | null }) =>
     req<MembroEquipe>("/api/usuarios", json("POST", d)),
   alterarAtivo: (id: number, ativo: boolean) => req<void>(`/api/usuarios/${id}`, json("PATCH", { ativo })),
   auditoria: () => req<RegistroAuditoria[]>("/api/auditoria"),

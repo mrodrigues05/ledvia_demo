@@ -74,8 +74,14 @@ pub async fn exportar(pool: &SqlitePool, cliente_id: i64) -> Result<Value, sqlx:
 }
 
 pub async fn excluir(pool: &SqlitePool, cliente_id: i64) -> Result<(), sqlx::Error> {
-    sqlx::query("DELETE FROM clientes WHERE id = ?").bind(cliente_id).execute(pool).await?;
-    Ok(())
+    let mut tx = pool.begin().await?;
+    // e-mails de conta dos acessos dessa empresa (o resto sai em cascata)
+    sqlx::query("DELETE FROM emails_sistema WHERE usuario_id IN (SELECT id FROM usuarios WHERE cliente_id = ?)")
+        .bind(cliente_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM clientes WHERE id = ?").bind(cliente_id).execute(&mut *tx).await?;
+    tx.commit().await
 }
 
 #[cfg(test)]

@@ -2,7 +2,10 @@
 //!
 //! Variáveis: DATABASE_URL (padrão sqlite://contabil.db?mode=rwc), PORT (8080),
 //! ANTHROPIC_API_KEY (assistente e explicações), MODELO_IA (claude-opus-5-5),
-//! CHAVE_CREDENCIAIS (32 bytes base64 para cifrar credenciais das fontes).
+//! CHAVE_CREDENCIAIS (32 bytes base64 para cifrar credenciais das fontes),
+//! APP_URL (endereço público, para links de e-mail), EMAIL_WEBHOOK_URL /
+//! EMAIL_WEBHOOK_TOKEN ou EMAIL_DIR (envio de e-mails), CADASTRO_ABERTO=1,
+//! EXIGIR_2FA_SOCIO=1, AGENDADOR=desligado.
 
 use tracing_subscriber::EnvFilter;
 
@@ -22,6 +25,7 @@ async fn main() -> anyhow::Result<()> {
         "Ledvia iniciado em http://localhost:{porta}"
     );
     backend::iniciar_agendador(estado.clone());
+    backend::iniciar_caixa_de_saida(estado.clone());
     let app = backend::rotas(estado);
     let ouvinte = tokio::net::TcpListener::bind(("0.0.0.0", porta)).await?;
     axum::serve(ouvinte, app).await?;

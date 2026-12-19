@@ -38,6 +38,8 @@ pub struct Usuario {
     pub email: String,
     pub papel: String,
     pub cliente_id: Option<i64>,
+    /// Segundo fator (aplicativo autenticador) ativo.
+    pub segundo_fator: bool,
 }
 
 impl Usuario {
@@ -59,17 +61,17 @@ pub fn hash_senha(senha: &str) -> Result<String, ErroApi> {
         .map_err(|e| ErroApi::interno(format!("falha ao proteger a senha: {e}")))
 }
 
-fn senha_confere(senha: &str, hash: &str) -> bool {
+pub(crate) fn senha_confere(senha: &str, hash: &str) -> bool {
     PasswordHash::new(hash).is_ok_and(|h| Argon2::default().verify_password(senha.as_bytes(), &h).is_ok())
 }
 
-fn novo_token() -> String {
+pub(crate) fn novo_token() -> String {
     let mut b = [0u8; 32];
     OsRng.fill_bytes(&mut b);
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-fn hash_token(token: &str) -> String {
+pub(crate) fn hash_token(token: &str) -> String {
     dados::util::sha256_hex(token.as_bytes())
 }
 
@@ -80,7 +82,7 @@ pub fn validar_senha(senha: &str) -> Result<(), ErroApi> {
     Ok(())
 }
 
-fn validar_email(email: &str) -> Result<String, ErroApi> {
+pub(crate) fn validar_email(email: &str) -> Result<String, ErroApi> {
     let e = email.trim().to_lowercase();
     let ok = e.len() <= 254 && e.split_once('@').is_some_and(|(a, d)| !a.is_empty() && d.contains('.') && !d.starts_with('.'));
     if ok { Ok(e) } else { Err(ErroApi::requisicao("e-mail inválido")) }
@@ -88,7 +90,8 @@ fn validar_email(email: &str) -> Result<String, ErroApi> {
 
 // ---------- consultas ----------
 
-const SELECT_USUARIO: &str = "SELECT u.id, u.escritorio_id, e.nome AS escritorio, u.nome, u.email, u.papel, u.cliente_id
+const SELECT_USUARIO: &str = "SELECT u.id, u.escritorio_id, e.nome AS escritorio, u.nome, u.email, u.papel, u.cliente_id,
+                                     u.totp_ativo = 1 AS segundo_fator
                               FROM usuarios u JOIN escritorios e ON e.id = u.escritorio_id";
 
 async fn usuario_da_sessao(pool: &SqlitePool, token: &str) -> Result<Option<Usuario>, sqlx::Error> {
@@ -116,7 +119,7 @@ pub async fn clientes_visiveis(pool: &SqlitePool, u: &Usuario) -> Result<Vec<i64
         .await
 }
 
-async fn criar_sessao(pool: &SqlitePool, usuario_id: i64) -> Result<String, sqlx::Error> {
+pub(crate) async fn criar_sessao(pool: &SqlitePool, usuario_id: i64) -> Result<String, sqlx::Error> {
     let token = novo_token();
     sqlx::query("DELETE FROM sessoes WHERE expira_em <= datetime('now')").execute(pool).await?;
     sqlx::query("INSERT INTO sessoes (token_hash, usuario_id, expira_em) VALUES (?, ?, datetime('now', ?))")
@@ -128,7 +131,7 @@ async fn criar_sessao(pool: &SqlitePool, usuario_id: i64) -> Result<String, sqlx
     Ok(token)
 }
 
-async fn obter_usuario(pool: &SqlitePool, id: i64) -> Result<Usuario, sqlx::Error> {
+pub(crate) async fn obter_usuario(pool: &SqlitePool, id: i64) -> Result<Usuario, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!("{SELECT_USUARIO} WHERE u.id = ?"))).bind(id).fetch_one(pool).await
 }
 
@@ -147,7 +150,14 @@ fn rota_publica(metodo: &Method, caminho: &str) -> bool {
     !caminho.starts_with("/api/")
         || matches!(
             (metodo.as_str(), caminho),
-            ("GET", "/api/saude") | ("GET", "/api/formulas") | ("POST", "/api/login") | ("POST", "/api/configuracao-inicial")
+            ("GET", "/api/saude")
+                | ("GET", "/api/formulas")
+                | ("POST", "/api/login")
+                | ("POST", "/api/configuracao-inicial")
+                | ("POST", "/api/cadastro")
+                | ("POST", "/api/senha/esqueci")
+                | ("POST", "/api/senha/redefinir")
+                | ("GET", "/api/senha/token")
         )
 }
 
@@ -180,6 +190,7 @@ fn permitido(u: &Usuario, metodo: &Method, partes: &[&str]) -> Result<(), &'stat
         ["api", "clientes", _, "arquivos"] if *metodo == Method::POST => Ok(()),
         ["api", "clientes"] | ["api", "eu"] | ["api", "fontes", "catalogo"] if *metodo == Method::GET => Ok(()),
         ["api", "chat"] | ["api", "logout"] if *metodo == Method::POST => Ok(()),
+        ["api", "2fa", ..] => Ok(()),
         _ => Err(so_escritorio),
     }
 }
@@ -204,6 +215,10 @@ pub async fn autorizar(State(e): State<AppEstado>, mut req: Request, next: Next)
         Err(err) => return ErroApi::from(err).into_response(),
     };
     let partes: Vec<&str> = caminho.trim_matches('/').split('/').collect();
+    // com EXIGIR_2FA_SOCIO=1, o sócio sem segundo fator só pode ativá-lo (ou sair)
+    if u.e_socio() && !u.segundo_fator && crate::contas::exigir_2fa_socio() && !matches!(partes.as_slice(), ["api", "2fa", ..] | ["api", "eu"] | ["api", "logout"]) {
+        return (StatusCode::FORBIDDEN, Json(json!({"erro": "ative o segundo fator (aplicativo autenticador) para continuar", "exige_segundo_fator": true}))).into_response();
+    }
     if let Err(m) = permitido(&u, &metodo, &partes) {
         auditar(&e.pool, &u, &metodo, &caminho, None, StatusCode::FORBIDDEN).await;
         return recusa(StatusCode::FORBIDDEN, m);
@@ -300,18 +315,25 @@ pub async fn configuracao_inicial(State(e): State<AppEstado>, Json(c): Json<Conf
 pub struct Login {
     pub email: String,
     pub senha: String,
+    /// Código de 6 dígitos do aplicativo autenticador (quando o segundo fator está ativo).
+    #[serde(default)]
+    pub codigo: Option<String>,
 }
 
-pub async fn login(State(e): State<AppEstado>, Json(l): Json<Login>) -> Result<Json<Sessao>, ErroApi> {
+/// id, senha_hash, ativo, bloqueado_ate (se vigente), falhas, totp_ativo, totp_segredo, totp_ultimo_passo.
+type LinhaLogin = (i64, String, i64, Option<String>, i64, i64, Option<String>, Option<i64>);
+
+pub async fn login(State(e): State<AppEstado>, Json(l): Json<Login>) -> Result<Response, ErroApi> {
     let invalido = || ErroApi { status: StatusCode::UNAUTHORIZED, mensagem: "e-mail ou senha incorretos".into() };
-    let linha: Option<(i64, String, i64, Option<String>, i64)> = sqlx::query_as(
-        "SELECT id, senha_hash, ativo, CASE WHEN bloqueado_ate > datetime('now') THEN bloqueado_ate END, falhas_login
+    let linha: Option<LinhaLogin> = sqlx::query_as(
+        "SELECT id, senha_hash, ativo, CASE WHEN bloqueado_ate > datetime('now') THEN bloqueado_ate END, falhas_login,
+                totp_ativo, totp_segredo, totp_ultimo_passo
          FROM usuarios WHERE email = ?",
     )
     .bind(l.email.trim().to_lowercase())
     .fetch_optional(&e.pool)
     .await?;
-    let Some((id, hash, ativo, bloqueado, falhas)) = linha else {
+    let Some((id, hash, ativo, bloqueado, falhas, totp_ativo, totp_segredo, ultimo_passo)) = linha else {
         // mesmo custo de uma verificação real: não revela se o e-mail existe
         static FICTICIO: std::sync::OnceLock<String> = std::sync::OnceLock::new();
         let h = FICTICIO.get_or_init(|| hash_senha("senha-ficticia-para-tempo-constante").unwrap_or_default());
@@ -321,7 +343,8 @@ pub async fn login(State(e): State<AppEstado>, Json(l): Json<Login>) -> Result<J
     if bloqueado.is_some() {
         return Err(ErroApi { status: StatusCode::TOO_MANY_REQUESTS, mensagem: format!("muitas tentativas; tente de novo em {BLOQUEIO_MINUTOS} minutos") });
     }
-    if ativo != 1 || !senha_confere(&l.senha, &hash) {
+    let pool = e.pool.clone();
+    let falhar = |mensagem: ErroApi| async move {
         let bloquear = falhas + 1 >= MAX_FALHAS;
         sqlx::query(
             "UPDATE usuarios SET falhas_login = CASE WHEN ? THEN 0 ELSE falhas_login + 1 END,
@@ -331,13 +354,27 @@ pub async fn login(State(e): State<AppEstado>, Json(l): Json<Login>) -> Result<J
         .bind(bloquear)
         .bind(format!("+{BLOQUEIO_MINUTOS} minutes"))
         .bind(id)
-        .execute(&e.pool)
+        .execute(&pool)
         .await?;
-        return Err(invalido());
+        Err::<Response, ErroApi>(mensagem)
+    };
+    if ativo != 1 || !senha_confere(&l.senha, &hash) {
+        return falhar(invalido()).await;
+    }
+    if totp_ativo == 1 {
+        let Some(codigo) = l.codigo.as_deref().filter(|c| !c.trim().is_empty()) else {
+            // senha certa: pede o código sem contar como falha
+            return Ok((StatusCode::UNAUTHORIZED, Json(json!({"erro": "informe o código do aplicativo autenticador", "segundo_fator": true}))).into_response());
+        };
+        let segredo = totp_segredo.as_deref().and_then(|t| e.cofre.decifrar(t).ok()).and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
+        let Some(passo) = crate::totp::verificar(&segredo, codigo, chrono::Utc::now().timestamp(), ultimo_passo) else {
+            return falhar(ErroApi { status: StatusCode::UNAUTHORIZED, mensagem: "código do autenticador incorreto".into() }).await;
+        };
+        sqlx::query("UPDATE usuarios SET totp_ultimo_passo = ? WHERE id = ?").bind(passo).bind(id).execute(&e.pool).await?;
     }
     sqlx::query("UPDATE usuarios SET falhas_login = 0, bloqueado_ate = NULL WHERE id = ?").bind(id).execute(&e.pool).await?;
     let token = criar_sessao(&e.pool, id).await?;
-    Ok(Json(Sessao { token, usuario: obter_usuario(&e.pool, id).await? }))
+    Ok(Json(Sessao { token, usuario: obter_usuario(&e.pool, id).await? }).into_response())
 }
 
 pub async fn logout(State(e): State<AppEstado>, req: Request) -> Result<StatusCode, ErroApi> {
@@ -362,11 +399,17 @@ pub struct MembroEquipe {
     pub cliente_id: Option<i64>,
     pub ativo: bool,
     pub criado_em: String,
+    /// Convite enviado e senha ainda não definida.
+    pub convite_pendente: bool,
+    pub segundo_fator: bool,
 }
+
+const SELECT_MEMBRO: &str = "SELECT id, nome, email, papel, cliente_id, ativo = 1 AS ativo, criado_em,
+                                    senha_hash = '!convite' AS convite_pendente, totp_ativo = 1 AS segundo_fator FROM usuarios";
 
 pub async fn listar_equipe(State(e): State<AppEstado>, axum::Extension(u): axum::Extension<Usuario>) -> Result<Json<Vec<MembroEquipe>>, ErroApi> {
     Ok(Json(
-        sqlx::query_as("SELECT id, nome, email, papel, cliente_id, ativo = 1 AS ativo, criado_em FROM usuarios WHERE escritorio_id = ? ORDER BY papel, nome")
+        sqlx::query_as(sqlx::AssertSqlSafe(format!("{SELECT_MEMBRO} WHERE escritorio_id = ? ORDER BY papel, nome")))
             .bind(u.escritorio_id)
             .fetch_all(&e.pool)
             .await?,
@@ -377,7 +420,9 @@ pub async fn listar_equipe(State(e): State<AppEstado>, axum::Extension(u): axum:
 pub struct NovoUsuario {
     pub nome: String,
     pub email: String,
-    pub senha: String,
+    /// Sem senha, o usuário recebe um convite por e-mail para defini-la.
+    #[serde(default)]
+    pub senha: Option<String>,
     pub papel: String,
     pub cliente_id: Option<i64>,
 }
@@ -388,7 +433,10 @@ pub async fn criar_usuario(
     Json(n): Json<NovoUsuario>,
 ) -> Result<(StatusCode, Json<MembroEquipe>), ErroApi> {
     let email = validar_email(&n.email)?;
-    validar_senha(&n.senha)?;
+    let senha = n.senha.as_deref().filter(|s| !s.is_empty());
+    if let Some(s) = senha {
+        validar_senha(s)?;
+    }
     if n.nome.trim().is_empty() {
         return Err(ErroApi::requisicao("informe o nome"));
     }
@@ -405,7 +453,11 @@ pub async fn criar_usuario(
     } else {
         None
     };
-    let hash = hash_senha(&n.senha)?;
+    // convite: hash inutilizável até a pessoa definir a senha pelo link
+    let hash = match senha {
+        Some(s) => hash_senha(s)?,
+        None => "!convite".to_string(),
+    };
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO usuarios (escritorio_id, nome, email, senha_hash, papel, cliente_id) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
     )
@@ -421,10 +473,10 @@ pub async fn criar_usuario(
         sqlx::Error::Database(d) if d.message().contains("UNIQUE") => ErroApi { status: StatusCode::CONFLICT, mensagem: "já existe um usuário com este e-mail".into() },
         _ => err.into(),
     })?;
-    let m = sqlx::query_as("SELECT id, nome, email, papel, cliente_id, ativo = 1 AS ativo, criado_em FROM usuarios WHERE id = ?")
-        .bind(id)
-        .fetch_one(&e.pool)
-        .await?;
+    if senha.is_none() {
+        crate::contas::enviar_convite(&e.pool, id, &u).await?;
+    }
+    let m = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SELECT_MEMBRO} WHERE id = ?"))).bind(id).fetch_one(&e.pool).await?;
     Ok((StatusCode::CREATED, Json(m)))
 }
 
@@ -493,6 +545,7 @@ mod testes {
             email: "a@b.c".into(),
             papel: papel.into(),
             cliente_id: (papel == "cliente").then_some(3),
+            segundo_fator: false,
         }
     }
 

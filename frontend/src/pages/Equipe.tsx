@@ -28,6 +28,7 @@ function EquipeSocio() {
   const [novo, setNovo] = useState(false);
   const [excluindo, setExcluindo] = useState<{ id: number; nome: string } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
   const nomeCliente = new Map(clientes.map((c) => [c.id, c.nome]));
 
   async function alternar(id: number, ativo: boolean) {
@@ -36,6 +37,16 @@ function EquipeSocio() {
       await api.alterarAtivo(id, ativo);
       equipe.recarregar();
       auditoria.recarregar();
+    } catch (e) {
+      setErro(textoErro(e));
+    }
+  }
+
+  async function reenviar(id: number) {
+    setErro(null);
+    try {
+      await api.reenviarConvite(id);
+      setAviso("Convite reenviado. O link anterior deixou de valer.");
     } catch (e) {
       setErro(textoErro(e));
     }
@@ -69,6 +80,7 @@ function EquipeSocio() {
         </div>
       </header>
       {erro && <CaixaErro mensagem={erro} />}
+      {aviso && <p className="aviso-acesso ok" role="status">{aviso}</p>}
 
       <Cartao titulo="Pessoas com acesso">
         {equipe.erro && <CaixaErro mensagem={equipe.erro} aoTentar={equipe.recarregar} />}
@@ -83,8 +95,14 @@ function EquipeSocio() {
                   <td>{m.email}</td>
                   <td>{PAPEIS.find((p) => p.valor === m.papel)?.rotulo}</td>
                   <td>{m.cliente_id ? nomeCliente.get(m.cliente_id) ?? `#${m.cliente_id}` : "Escritório"}</td>
-                  <td>{m.ativo ? <Badge tom="bom">Ativo</Badge> : <Badge tom="neutro">Desativado</Badge>}</td>
-                  <td className="direita">
+                  <td>
+                    {!m.ativo ? <Badge tom="neutro">Desativado</Badge> : m.convite_pendente ? <Badge tom="atencao">Convite enviado</Badge> : <Badge tom="bom">Ativo</Badge>}
+                    {m.segundo_fator && <> <Badge tom="neutro">2FA</Badge></>}
+                  </td>
+                  <td className="direita acoes-linha">
+                    {m.ativo && m.convite_pendente && (
+                      <button type="button" className="btn btn-sec btn-sm" onClick={() => void reenviar(m.id)}>Reenviar convite</button>
+                    )}
                     {m.id !== usuario.id && (
                       <button type="button" className="btn btn-sec btn-sm" onClick={() => alternar(m.id, !m.ativo)}>
                         {m.ativo ? "Desativar" : "Reativar"}
@@ -134,7 +152,7 @@ function EquipeSocio() {
         )}
       </Cartao>
 
-      {novo && <NovoAcesso aoFechar={() => setNovo(false)} aoCriar={() => { setNovo(false); equipe.recarregar(); auditoria.recarregar(); }} />}
+      {novo && <NovoAcesso aoFechar={() => setNovo(false)} aoCriar={(convite) => { setNovo(false); setAviso(convite ? "Convite enfileirado: a pessoa recebe um link por e-mail para definir a senha." : null); equipe.recarregar(); auditoria.recarregar(); }} />}
       {excluindo && (
         <ConfirmarExclusao
           cliente={excluindo}
@@ -151,9 +169,10 @@ function EquipeSocio() {
   );
 }
 
-function NovoAcesso({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: () => void }) {
+function NovoAcesso({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: (convite: boolean) => void }) {
   const { clientes } = useEstado();
   const [d, setD] = useState({ nome: "", email: "", senha: "", papel: "analista" as Papel, cliente_id: clientes[0]?.id ?? null });
+  const [convite, setConvite] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -162,8 +181,8 @@ function NovoAcesso({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: () =
     setEnviando(true);
     setErro(null);
     try {
-      await api.criarUsuario({ ...d, cliente_id: d.papel === "cliente" ? d.cliente_id : null });
-      aoCriar();
+      await api.criarUsuario({ ...d, senha: convite ? undefined : d.senha, cliente_id: d.papel === "cliente" ? d.cliente_id : null });
+      aoCriar(convite);
     } catch (err) {
       setErro(textoErro(err));
     } finally {
@@ -176,7 +195,11 @@ function NovoAcesso({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: () =
       <form className="form-acesso" onSubmit={criar}>
         <label className="campo"><span>Nome</span><input required value={d.nome} onChange={(e) => setD({ ...d, nome: e.target.value })} /></label>
         <label className="campo"><span>E-mail</span><input type="email" required value={d.email} onChange={(e) => setD({ ...d, email: e.target.value })} /></label>
-        <label className="campo"><span>Senha inicial (mínimo 10 caracteres)</span><input type="password" minLength={10} required autoComplete="new-password" value={d.senha} onChange={(e) => setD({ ...d, senha: e.target.value })} /></label>
+        <label className="papel-opcao">
+          <input type="checkbox" checked={convite} onChange={(e) => setConvite(e.target.checked)} />
+          <span><strong>Enviar convite por e-mail</strong><small className="suave bloco">A pessoa define a própria senha por um link de uso único (vale 72 horas).</small></span>
+        </label>
+        {!convite && <label className="campo"><span>Senha inicial (mínimo 10 caracteres)</span><input type="password" minLength={10} required autoComplete="new-password" value={d.senha} onChange={(e) => setD({ ...d, senha: e.target.value })} /></label>}
         <fieldset className="papeis">
           <legend>Papel</legend>
           {PAPEIS.map((p) => (
@@ -194,7 +217,7 @@ function NovoAcesso({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: () =
           </label>
         )}
         {erro && <p className="erro-acesso" role="alert">{erro}</p>}
-        <button className="btn btn-pri" type="submit" disabled={enviando}>{enviando ? <Spinner rotulo="Criando…" /> : "Criar acesso"}</button>
+        <button className="btn btn-pri" type="submit" disabled={enviando}>{enviando ? <Spinner rotulo="Criando…" /> : convite ? "Enviar convite" : "Criar acesso"}</button>
       </form>
     </Modal>
   );

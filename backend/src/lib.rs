@@ -2,7 +2,9 @@
 
 pub mod acesso;
 pub mod api;
+pub mod contas;
 pub mod ia;
+pub mod totp;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -34,6 +36,39 @@ pub fn iniciar_agendador(estado: AppEstado) {
                 Ok(feitas) if !feitas.is_empty() => tracing::info!(n = feitas.len(), "sincronizações agendadas executadas"),
                 Ok(_) => {}
                 Err(e) => tracing::error!("agendador: {e}"),
+            }
+        }
+    });
+}
+
+/// Caixa de saída: a cada minuto envia e-mails pendentes (avisos ao cliente e
+/// e-mails de conta e operação) com o enviador configurado (`EMAIL_WEBHOOK_URL`
+/// ou `EMAIL_DIR`) e limpa sessões e tokens vencidos. Sem enviador, os e-mails
+/// ficam pendentes e aparecem na tela de operação.
+pub fn iniciar_caixa_de_saida(estado: AppEstado) {
+    let enviador = dados::emails::EnviadorConfigurado::do_ambiente();
+    match &enviador {
+        Some(e) => tracing::info!(enviador = e.descricao(), "envio de e-mails ligado"),
+        None => tracing::warn!("sem enviador de e-mail (EMAIL_WEBHOOK_URL ou EMAIL_DIR): e-mails ficam pendentes"),
+    }
+    tokio::spawn(async move {
+        let mut relogio = tokio::time::interval(std::time::Duration::from_secs(60));
+        relogio.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            relogio.tick().await;
+            if let Err(e) = contas::limpar_vencidos(&estado.pool).await {
+                tracing::error!("limpeza de sessões: {e}");
+            }
+            let Some(env) = &enviador else { continue };
+            match dados::emails::despachar(&estado.pool, env, 50).await {
+                Ok((0, 0)) => {}
+                Ok((ok, falhas)) => tracing::info!(ok, falhas, "e-mails do sistema"),
+                Err(e) => tracing::error!("e-mails do sistema: {e}"),
+            }
+            match dados::avisos::despachar(&estado.pool, env, 50).await {
+                Ok((0, 0)) => {}
+                Ok((ok, falhas)) => tracing::info!(ok, falhas, "avisos aos clientes"),
+                Err(e) => tracing::error!("avisos: {e}"),
             }
         }
     });

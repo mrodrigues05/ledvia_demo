@@ -611,3 +611,16 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
 .carteira-sinais li.tom-atencao { background: var(--atencao-suave); color: var(--atencao); }
 .carteira-acoes { display: flex; gap: 8px; }
 @media (max-width: 900px) { .carteira-numeros, .carteira-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ── Contas: links, código do autenticador, QR ── */
+.links-acesso { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
+.link-acesso { background: none; border: 0; padding: 0; color: var(--pri); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.link-acesso:hover { text-decoration: underline; }
+.aviso-acesso.ok { background: var(--bom-suave); color: var(--bom); }
+.codigo-2fa { font-family: "IBM Plex Mono", monospace; font-size: 20px !important; letter-spacing: 0.3em; text-align: center; }
+.passos-2fa { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+.qr-2fa { display: block; width: 180px; height: 180px; margin: 10px 0 6px; border-radius: 8px; background: #fff; padding: 6px; }
+.selo-2fa { display: inline-flex; align-items: center; gap: 6px; }
+.largura-form { max-width: 380px; margin-top: 12px; }
+.usuario-acoes { grid-row: 1 / span 2; grid-column: 2; display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+.usuario-acoes .btn-sair { grid-row: auto; grid-column: auto; text-align: center; text-decoration: none; }

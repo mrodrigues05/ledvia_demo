@@ -13,10 +13,12 @@ axum = { version = "0.8.9", features = ["multipart", "macros"] }
 chrono = "0.4.46"
 dados = { version = "0.1.0", path = "../dados" }
 futures = "0.3.34"
+hmac = "0.12"
 rand_core = { version = "0.6", features = ["getrandom"] }
 schemars = "1.2.3"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+sha1 = "0.10"
 sqlparser = { version = "0.64.0", features = ["visitor"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "chrono", "json"] }
 thiserror = "2.0.21"

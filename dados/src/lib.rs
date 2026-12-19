@@ -10,6 +10,7 @@ pub mod carteira;
 pub mod classificar;
 pub mod cofre;
 pub mod demo;
+pub mod emails;
 pub mod agenda;
 pub mod agregado;
 pub mod avisos;

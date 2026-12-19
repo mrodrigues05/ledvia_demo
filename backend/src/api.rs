@@ -147,6 +147,14 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/chat", post(chat))
         .route("/api/configuracao-inicial", post(acesso::configuracao_inicial))
         .route("/api/login", post(acesso::login))
+        .route("/api/cadastro", post(crate::contas::cadastrar_escritorio))
+        .route("/api/senha/esqueci", post(crate::contas::esqueci_senha))
+        .route("/api/senha/token", get(crate::contas::consultar_token))
+        .route("/api/senha/redefinir", post(crate::contas::redefinir_senha))
+        .route("/api/2fa/iniciar", post(crate::contas::iniciar_2fa))
+        .route("/api/2fa/ativar", post(crate::contas::ativar_2fa))
+        .route("/api/2fa/desativar", post(crate::contas::desativar_2fa))
+        .route("/api/usuarios/{id}/convite", post(crate::contas::reenviar_convite))
         .route("/api/logout", post(acesso::logout))
         .route("/api/eu", get(acesso::eu))
         .route("/api/usuarios", get(acesso::listar_equipe).post(acesso::criar_usuario))
@@ -183,6 +191,8 @@ async fn saude(State(e): State<AppEstado>) -> Json<Value> {
     Json(json!({
         "ok": true,
         "acesso_configurado": crate::acesso::ha_usuarios(&e.pool).await.unwrap_or(true),
+        "cadastro_aberto": crate::contas::cadastro_aberto(),
+        "exige_2fa_socio": crate::contas::exigir_2fa_socio(),
         "ia_configurada": configurada,
         "modelo": e.ia.as_ref().map(|i| i.modelo.clone()).unwrap_or_else(ia::modelo_configurado),
     }))

@@ -92,7 +92,10 @@ export function Layout() {
           <div className="usuario-atual">
             <span className="usuario-nome">{usuario.nome}</span>
             <small>{PAPEL[usuario.papel]} · {usuario.escritorio}</small>
-            <button type="button" className="btn-sair" onClick={sair}>Sair</button>
+            <span className="usuario-acoes">
+              <NavLink to="/conta" className="btn-sair">Minha conta</NavLink>
+              <button type="button" className="btn-sair" onClick={sair}>Sair</button>
+            </span>
           </div>
           {saude ? (
             <span className="status-servidor">

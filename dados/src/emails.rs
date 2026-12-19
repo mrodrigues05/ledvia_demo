@@ -1,0 +1,214 @@
+//! E-mails do sistema (conta e operação) e os enviadores de e-mail.
+//!
+//! Mesmo padrão dos avisos ao cliente: quem gera só grava na caixa de saída
+//! (`emails_sistema`); um laço em segundo plano despacha com o enviador
+//! configurado. Sem enviador, os e-mails ficam pendentes e o sócio vê a
+//! contagem na tela de operação.
+//!
+//! Enviadores incluídos (escolha por variável de ambiente):
+//! - `EMAIL_WEBHOOK_URL` (+ `EMAIL_WEBHOOK_TOKEN`): POST JSON `{para, assunto, texto}`
+//!   para um serviço de e-mail transacional ou um relé próprio;
+//! - `EMAIL_DIR`: grava cada e-mail como arquivo `.eml` (desenvolvimento e piloto).
+
+use serde::Serialize;
+use sqlx::SqlitePool;
+
+use crate::avisos::Enviador;
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct EmailSistema {
+    pub id: i64,
+    pub tipo: String,
+    pub destino: String,
+    pub assunto: String,
+    pub corpo: String,
+    pub status: String,
+    pub criado_em: String,
+}
+
+/// Grava um e-mail na caixa de saída. `tipo`: redefinir_senha | convite | alerta_operacao.
+pub async fn enfileirar(
+    pool: &SqlitePool,
+    escritorio_id: Option<i64>,
+    usuario_id: Option<i64>,
+    tipo: &str,
+    destino: &str,
+    assunto: &str,
+    corpo: &str,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar(
+        "INSERT INTO emails_sistema (escritorio_id, usuario_id, tipo, destino, assunto, corpo) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+    )
+    .bind(escritorio_id)
+    .bind(usuario_id)
+    .bind(tipo)
+    .bind(destino)
+    .bind(assunto)
+    .bind(corpo)
+    .fetch_one(pool)
+    .await
+}
+
+/// Até 5 tentativas por e-mail; depois fica como `falhou` para o sócio ver.
+const MAX_TENTATIVAS: i64 = 5;
+
+/// Envia os e-mails pendentes. Depois do envio, apaga links de uso único do corpo.
+pub async fn despachar<E: Enviador>(pool: &SqlitePool, enviador: &E, limite: i64) -> Result<(usize, usize), sqlx::Error> {
+    let pendentes: Vec<EmailSistema> = sqlx::query_as(
+        "SELECT id, tipo, destino, assunto, corpo, status, criado_em FROM emails_sistema
+         WHERE status = 'pendente' ORDER BY id LIMIT ?",
+    )
+    .bind(limite)
+    .fetch_all(pool)
+    .await?;
+    let (mut ok, mut falhas) = (0, 0);
+    for m in pendentes {
+        match enviador.enviar(&m.destino, &m.assunto, &m.corpo).await {
+            Ok(()) => {
+                let corpo = if m.tipo == "alerta_operacao" { m.corpo.clone() } else { "[link de uso único removido após o envio]".to_string() };
+                sqlx::query("UPDATE emails_sistema SET status = 'enviado', enviado_em = datetime('now'), erro = NULL, corpo = ? WHERE id = ?")
+                    .bind(corpo)
+                    .bind(m.id)
+                    .execute(pool)
+                    .await?;
+                ok += 1;
+            }
+            Err(e) => {
+                sqlx::query(
+                    "UPDATE emails_sistema SET tentativas = tentativas + 1, erro = ?,
+                        status = CASE WHEN tentativas + 1 >= ? THEN 'falhou' ELSE 'pendente' END WHERE id = ?",
+                )
+                .bind(e)
+                .bind(MAX_TENTATIVAS)
+                .bind(m.id)
+                .execute(pool)
+                .await?;
+                falhas += 1;
+            }
+        }
+    }
+    Ok((ok, falhas))
+}
+
+/// Contagem por status (tela de operação).
+pub async fn contagem(pool: &SqlitePool) -> Result<Vec<(String, i64)>, sqlx::Error> {
+    sqlx::query_as("SELECT status, COUNT(*) FROM emails_sistema GROUP BY status ORDER BY status").fetch_all(pool).await
+}
+
+// ---------- enviadores ----------
+
+/// Grava cada e-mail num arquivo `.eml` (abre em qualquer cliente de e-mail).
+pub struct EnviadorArquivo {
+    pub dir: std::path::PathBuf,
+}
+
+impl Enviador for EnviadorArquivo {
+    fn canal(&self) -> &'static str {
+        "email"
+    }
+    async fn enviar(&self, destino: &str, assunto: &str, corpo: &str) -> Result<(), String> {
+        tokio::fs::create_dir_all(&self.dir).await.map_err(|e| e.to_string())?;
+        let nome = format!(
+            "{}-{}.eml",
+            chrono::Utc::now().format("%Y%m%dT%H%M%S%.6f"),
+            crate::util::sha256_hex(format!("{destino}{assunto}").as_bytes()).get(..8).unwrap_or("x")
+        );
+        let texto = format!("To: {destino}\r\nSubject: {assunto}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{corpo}\r\n");
+        tokio::fs::write(self.dir.join(nome), texto).await.map_err(|e| e.to_string())
+    }
+}
+
+/// POST JSON para um serviço de e-mail transacional (ou relé próprio).
+pub struct EnviadorWebhook {
+    pub url: String,
+    pub token: Option<String>,
+    pub http: reqwest::Client,
+}
+
+impl Enviador for EnviadorWebhook {
+    fn canal(&self) -> &'static str {
+        "email"
+    }
+    async fn enviar(&self, destino: &str, assunto: &str, corpo: &str) -> Result<(), String> {
+        let mut req = self.http.post(&self.url).json(&serde_json::json!({"para": destino, "assunto": assunto, "texto": corpo}));
+        if let Some(t) = &self.token {
+            req = req.bearer_auth(t);
+        }
+        let r = req.timeout(std::time::Duration::from_secs(20)).send().await.map_err(|e| e.to_string())?;
+        if r.status().is_success() { Ok(()) } else { Err(format!("provedor respondeu {}", r.status())) }
+    }
+}
+
+/// O enviador configurado no ambiente, se houver.
+pub enum EnviadorConfigurado {
+    Webhook(EnviadorWebhook),
+    Arquivo(EnviadorArquivo),
+}
+
+impl EnviadorConfigurado {
+    pub fn do_ambiente() -> Option<Self> {
+        if let Ok(url) = std::env::var("EMAIL_WEBHOOK_URL")
+            && !url.trim().is_empty()
+        {
+            return Some(Self::Webhook(EnviadorWebhook {
+                url,
+                token: std::env::var("EMAIL_WEBHOOK_TOKEN").ok().filter(|t| !t.is_empty()),
+                http: reqwest::Client::new(),
+            }));
+        }
+        std::env::var("EMAIL_DIR").ok().filter(|d| !d.trim().is_empty()).map(|d| Self::Arquivo(EnviadorArquivo { dir: d.into() }))
+    }
+
+    pub fn descricao(&self) -> &'static str {
+        match self {
+            Self::Webhook(_) => "webhook",
+            Self::Arquivo(_) => "arquivo",
+        }
+    }
+}
+
+impl Enviador for EnviadorConfigurado {
+    fn canal(&self) -> &'static str {
+        "email"
+    }
+    async fn enviar(&self, destino: &str, assunto: &str, corpo: &str) -> Result<(), String> {
+        match self {
+            Self::Webhook(w) => w.enviar(destino, assunto, corpo).await,
+            Self::Arquivo(a) => a.enviar(destino, assunto, corpo).await,
+        }
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[tokio::test]
+    async fn arquivo_e_remocao_do_link() {
+        let (pool, _d) = crate::pipeline::testes::banco().await;
+        let dir = tempfile::tempdir().unwrap();
+        enfileirar(&pool, None, None, "redefinir_senha", "ana@x.com", "Redefinir senha", "Link: https://app/redefinir?token=abc").await.unwrap();
+        enfileirar(&pool, None, None, "alerta_operacao", "socio@x.com", "Fonte com erro", "A fonte Omie falhou.").await.unwrap();
+        let e = EnviadorArquivo { dir: dir.path().into() };
+        assert_eq!(despachar(&pool, &e, 10).await.unwrap(), (2, 0));
+        let corpos: Vec<String> = sqlx::query_scalar("SELECT corpo FROM emails_sistema ORDER BY id").fetch_all(&pool).await.unwrap();
+        assert!(!corpos[0].contains("token=abc"), "link de uso único não fica guardado");
+        assert_eq!(corpos[1], "A fonte Omie falhou.");
+        let arquivos: Vec<_> = std::fs::read_dir(dir.path()).unwrap().collect();
+        assert_eq!(arquivos.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn webhook_com_falha_e_nova_tentativa() {
+        use wiremock::matchers::{header, method};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let (pool, _d) = crate::pipeline::testes::banco().await;
+        let srv = MockServer::start().await;
+        Mock::given(method("POST")).and(header("authorization", "Bearer t")).respond_with(ResponseTemplate::new(500)).up_to_n_times(1).mount(&srv).await;
+        Mock::given(method("POST")).respond_with(ResponseTemplate::new(202)).mount(&srv).await;
+        enfileirar(&pool, None, None, "convite", "bia@x.com", "Convite", "Link").await.unwrap();
+        let w = EnviadorWebhook { url: srv.uri(), token: Some("t".into()), http: reqwest::Client::new() };
+        assert_eq!(despachar(&pool, &w, 10).await.unwrap(), (0, 1));
+        assert_eq!(despachar(&pool, &w, 10).await.unwrap(), (1, 0), "segue pendente e é reenviado");
+    }
+}
