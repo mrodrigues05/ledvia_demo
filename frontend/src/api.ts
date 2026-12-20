@@ -685,6 +685,28 @@ export interface ListaOportunidades {
   totais: TotaisOportunidades;
 }
 
+// ---- Reforma tributária: IBS/CBS dentro do DAS ou por fora (o motor calcula)
+export interface CenarioReforma { nome: string; custo_empresa: number; credito_clientes: number }
+export interface ReferenciaLei { norma: string; dispositivo: string; resumo: string; link: string }
+export interface SimulacaoReforma {
+  empresa: string;
+  parametros: { ano: number; cbs: number; ibs: number };
+  anexo: string;
+  faixa: number;
+  aliquota_efetiva: number;
+  fatia_cbs_ibs: number;
+  fracao_b2b: number;
+  dentro: CenarioReforma;
+  por_fora: CenarioReforma;
+  custo_extra: number;
+  credito_extra: number;
+  indicacao: "ficar_no_das" | "optar_por_fora" | "avaliar_com_clientes";
+  resumo: string;
+  passos: string[];
+  premissas: string[];
+  legislacao: ReferenciaLei[];
+}
+
 export interface PainelPiloto {
   periodo: { de: string; ate: string; dias: number };
   configuracao: ConfiguracaoPiloto;
@@ -1097,6 +1119,9 @@ export const api = {
   operacao: () => req<Operacao>("/api/operacao"),
   piloto: (de?: string, ate?: string) => req<PainelPiloto>(`/api/piloto${consulta({ de, ate })}`),
   oportunidades: () => req<ListaOportunidades>("/api/oportunidades"),
+  /** b2b, cbs e ibs em % (ex.: 80, 10.4, 0.1); vazios usam o padrão do motor. */
+  reforma: (id: number, competencia: string, p: { b2b?: number | null; cbs?: number | null; ibs?: number | null }) =>
+    req<SimulacaoReforma>(`/api/clientes/${id}/reforma${consulta({ competencia, b2b: p.b2b?.toString(), cbs: p.cbs?.toString(), ibs: p.ibs?.toString() })}`),
   oportunidadesCliente: (id: number, competencia?: string) => req<ListaOportunidades>(`/api/clientes/${id}/oportunidades${consulta({ competencia })}`),
   decidirOportunidade: (id: number, chave: string, decisao: "aceita" | "descartada" | "reabrir", competencia?: string) =>
     req<Oportunidade>(`/api/clientes/${id}/oportunidades/decisao`, json("POST", { chave, decisao, competencia })),

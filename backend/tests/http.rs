@@ -784,3 +784,31 @@ async fn oportunidades_em_reais_com_decisao_e_piloto() {
     };
     assert!((p["oportunidades"][campo].as_f64().unwrap() - reais).abs() < 0.005, "{p}");
 }
+
+#[tokio::test]
+async fn reforma_tributaria_compara_das_e_por_fora_com_lei() {
+    let (est, _d) = estado(None).await;
+    let app = logado(est.clone()).await;
+    json_de(&app, "POST", "/api/demo", None).await;
+    let (_, clientes) = json_de(&app, "GET", "/api/clientes", None).await;
+    let ids: Vec<i64> = clientes.as_array().unwrap().iter().map(|c| c["id"].as_i64().unwrap()).collect();
+    let mut achou = None;
+    for id in &ids {
+        let (s, r) = json_de(&app, "GET", &format!("/api/clientes/{id}/reforma?b2b=80"), None).await;
+        if s == StatusCode::OK {
+            achou = Some((*id, r));
+            break;
+        }
+    }
+    let (id, r) = achou.expect("ao menos um cliente da demo tem anexo do Simples");
+    assert_eq!(r["fracao_b2b"].as_f64().unwrap(), 0.8);
+    assert_eq!(r["passos"].as_array().unwrap().len(), 8);
+    assert!(r["legislacao"].as_array().unwrap().iter().any(|l| l["dispositivo"].as_str().unwrap().contains("41")));
+    let extra = r["por_fora"]["custo_empresa"].as_f64().unwrap() - r["dentro"]["custo_empresa"].as_f64().unwrap();
+    assert!((r["custo_extra"].as_f64().unwrap() - extra).abs() < 0.02, "{r}");
+    // alíquota maior encarece o por fora
+    let (_, r2) = json_de(&app, "GET", &format!("/api/clientes/{id}/reforma?b2b=80&cbs=11.2"), None).await;
+    assert!(r2["por_fora"]["custo_empresa"].as_f64().unwrap() >= r["por_fora"]["custo_empresa"].as_f64().unwrap());
+    let (s, _) = json_de(&app, "GET", &format!("/api/clientes/{id}/reforma?b2b=150"), None).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+}

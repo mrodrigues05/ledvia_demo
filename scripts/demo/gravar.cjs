@@ -81,6 +81,11 @@ async function chamar(token, metodo, caminho, corpo) {
       for (const m of MESES) {
         for (const p of [`/resumo?competencia=${m}`, `/fpa?competencia=${m}`, `/ponte?competencia=${m}`, `/simples?competencia=${m}`, `/oportunidades?competencia=${m}`,
           `/fechamentos/${m}/edicoes`]) await gravar(papel, token, base + p);
+        // reforma tributária: padrão e o deslizante de vendas a empresas (passo de 10%)
+        if (clientes.find((c) => c.id === id)?.regime_tributario === "simples_nacional") {
+          await gravar(papel, token, `${base}/reforma?competencia=${m}`);
+          for (let b = 0; b <= 100; b += 10) await gravar(papel, token, `${base}/reforma?competencia=${m}&b2b=${b}`);
+        }
         const f = await gravar(papel, token, `${base}/fechamentos`);
         const fm = Array.isArray(f.b) ? f.b.find((x) => x.competencia === m) : null;
         const grupos = fm ? fm.metricas.dre.map((l) => l.grupo) : [];

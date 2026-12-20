@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ErroApi, api, textoErro, type Cenario, type Simulacao } from "../api";
+import { ErroApi, api, textoErro, type Cenario, type Simulacao, type SimulacaoReforma } from "../api";
+import { LOCAL } from "../local/servidor";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competencia, competenciaAnterior, moeda, pct } from "../format";
@@ -19,6 +20,7 @@ const ANEXOS: [string, string][] = [
 /** Impostos (DAS do Simples) e simulação "e se". Toda conta é do motor; a tela só mostra. */
 export function Cenarios() {
   const { cliente, selecao } = useEstado();
+  const ehCliente = useAcesso().usuario.papel === "cliente";
   const [comp, setComp] = useState(competenciaAnterior());
   if (selecao === "todos") return <PrecisaCliente titulo="Impostos e cenários" />;
   if (!cliente) return null;
@@ -32,6 +34,7 @@ export function Cenarios() {
         <SeletorCompetencia valor={comp} aoMudar={setComp} />
       </header>
       <Simples key={`s-${cliente.id}`} id={cliente.id} comp={comp} />
+      {!LOCAL && !ehCliente && cliente.regime_tributario === "simples_nacional" && <Reforma key={`r-${cliente.id}`} id={cliente.id} comp={comp} />}
       <ESe key={`e-${cliente.id}`} id={cliente.id} comp={comp} />
     </div>
   );
@@ -143,6 +146,95 @@ function Tributacao({ id, atual, aoSalvar, aoCancelar }: { id: number; atual: { 
       </div>
       {erro && <CaixaErro mensagem={erro} />}
     </div>
+  );
+}
+
+const INDICACAO: Record<SimulacaoReforma["indicacao"], { rotulo: string; tom: "bom" | "atencao" | "info" }> = {
+  ficar_no_das: { rotulo: "Ficar no DAS", tom: "info" },
+  optar_por_fora: { rotulo: "Optar por fora", tom: "bom" },
+  avaliar_com_clientes: { rotulo: "Avaliar com os clientes", tom: "atencao" },
+};
+
+const numeroBr = (t: string) => (t.trim() ? Number(t.replace(",", ".")) : null);
+
+/** Reforma tributária: IBS/CBS dentro do DAS ou por fora. O motor faz a conta e cita a lei. */
+function Reforma({ id, comp }: { id: number; comp: string }) {
+  const [b2b, setB2b] = useState(50);
+  const [b2bMexido, setB2bMexido] = useState(false);
+  const [cbs, setCbs] = useState("");
+  const [ibs, setIbs] = useState("");
+  const [consulta, setConsulta] = useState<{ b2b: number | null; cbs: number | null; ibs: number | null }>({ b2b: null, cbs: null, ibs: null });
+  const [aberto, setAberto] = useState<"conta" | "lei" | null>(null);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const c = numeroBr(cbs);
+      const i = numeroBr(ibs);
+      setConsulta({ b2b: b2bMexido ? b2b : null, cbs: c != null && !Number.isNaN(c) ? c : null, ibs: i != null && !Number.isNaN(i) ? i : null });
+    }, 250);
+    return () => clearTimeout(t);
+  }, [b2b, b2bMexido, cbs, ibs]);
+  const r = useAssincrono(() => api.reforma(id, comp, consulta), [id, comp, consulta]);
+  const s = r.dados;
+  const ind = s ? INDICACAO[s.indicacao] : null;
+  const p = (v: number, casas = 2) => `${(v * 100).toFixed(casas).replace(".", ",")}%`;
+
+  return (
+    <Cartao titulo={<>Reforma tributária: IBS/CBS no DAS ou por fora <Badge tom="info" semIcone>{s?.parametros.ano ?? 2027}</Badge> {r.carregando && s && <Spinner />}</>}>
+      {r.erro && (r.erro.toLowerCase().includes("anexo") ? <p className="suave">Informe o anexo do Simples em “Dados tributários” para simular.</p> : <CaixaErro mensagem={r.erro} aoTentar={r.recarregar} />)}
+      {r.carregando && !s && !r.erro && <Skeleton altura={160} />}
+      {s && ind && (
+        <div className="ese">
+          <div className="ese-controles">
+            <label className="deslizante">
+              <span>Vendas a empresas <strong>{b2b}%</strong></span>
+              <input type="range" min={0} max={100} step={10} value={b2b} onChange={(e) => { setB2b(Number(e.target.value)); setB2bMexido(true); }} />
+              {!b2bMexido && <small className="suave">Padrão de 50%: ajuste para a carteira real do cliente.</small>}
+            </label>
+            <div className="reforma-aliquotas">
+              <label className="campo"><span>CBS (%)</span><input inputMode="decimal" placeholder={p(s.parametros.cbs).replace("%", "")} value={cbs} onChange={(e) => setCbs(e.target.value)} /></label>
+              <label className="campo"><span>IBS (%)</span><input inputMode="decimal" placeholder={p(s.parametros.ibs).replace("%", "")} value={ibs} onChange={(e) => setIbs(e.target.value)} /></label>
+            </div>
+            <small className="suave">Anexo {s.anexo}, faixa {s.faixa}: alíquota efetiva {p(s.aliquota_efetiva)}; CBS+IBS ficam com {p(s.fatia_cbs_ibs)} do DAS.</small>
+          </div>
+          <div>
+            <div className="ese-cards">
+              <div>
+                <span className="suave">{s.dentro.nome}: custo em 12 meses</span>
+                <strong>{moeda(s.dentro.custo_empresa)}</strong>
+                <small className="suave">crédito dos clientes {moeda(s.dentro.credito_clientes)}</small>
+              </div>
+              <div>
+                <span className="suave">{s.por_fora.nome}: custo em 12 meses</span>
+                <strong>{moeda(s.por_fora.custo_empresa)}</strong>
+                <small className="suave">crédito dos clientes {moeda(s.por_fora.credito_clientes)}</small>
+              </div>
+            </div>
+            <p className="reforma-indicacao"><Badge tom={ind.tom}>{ind.rotulo}</Badge> {s.resumo}</p>
+            <div className="acoes-linha">
+              <button type="button" className="link" onClick={() => setAberto(aberto === "conta" ? null : "conta")}>{aberto === "conta" ? "Fechar a conta" : "Ver a conta"}</button>
+              <button type="button" className="link" onClick={() => setAberto(aberto === "lei" ? null : "lei")}>{aberto === "lei" ? "Fechar a legislação" : `Legislação citada (${s.legislacao.length})`}</button>
+            </div>
+            {aberto === "conta" && (
+              <div className="oport-conta">
+                <ol>{s.passos.map((x, i) => <li key={i}>{x}</li>)}</ol>
+                <ul>{s.premissas.map((x, i) => <li key={i}>{x}</li>)}</ul>
+              </div>
+            )}
+            {aberto === "lei" && (
+              <ul className="reforma-lei">
+                {s.legislacao.map((l, i) => (
+                  <li key={i}>
+                    <a href={l.link} target="_blank" rel="noreferrer"><strong>{l.norma}, {l.dispositivo}</strong></a>
+                    <span>{l.resumo}</span>
+                  </li>
+                ))}
+                <li className="suave">Resumos nossos, não o texto da lei. Confira com um especialista tributário antes de recomendar.</li>
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+    </Cartao>
   );
 }
 

@@ -193,6 +193,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/lancamentos/{lanc}/origem", get(origem_lancamento))
         .route("/api/clientes/{id}/ponte", get(ponte))
         .route("/api/clientes/{id}/simples", get(simples))
+        .route("/api/clientes/{id}/reforma", get(reforma))
         .route("/api/clientes/{id}/tributacao", put(salvar_tributacao))
         .route("/api/clientes/{id}/simulacao", post(simulacao))
         .route("/api/clientes/{id}/pedidos", get(listar_pedidos).post(criar_pedido))
@@ -740,6 +741,36 @@ async fn simples(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Quer
     exigir_cliente(&e.pool, id).await?;
     let competencia = competencia_ou_padrao(&e.pool, id, f.competencia).await?;
     Ok(Json(dados::simples::estimar(&e.pool, id, &competencia, f.folha).await?))
+}
+
+#[derive(Deserialize)]
+struct FiltroReforma {
+    competencia: Option<String>,
+    /// Parte das vendas a empresas, em % (0 a 100).
+    b2b: Option<f64>,
+    /// Alíquotas em % (ex.: 10.4 e 0.1).
+    cbs: Option<f64>,
+    ibs: Option<f64>,
+}
+
+async fn reforma(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroReforma>) -> Resultado<dados::reforma::Simulacao> {
+    exigir_cliente(&e.pool, id).await?;
+    let competencia = competencia_ou_padrao(&e.pool, id, f.competencia).await?;
+    let padrao = dados::reforma::Parametros::default();
+    let fracao = |v: Option<f64>, max: f64, nome: &str| -> Result<Option<f64>, ErroApi> {
+        match v {
+            Some(x) if !(0.0..=max).contains(&x) => Err(ErroApi::requisicao(format!("{nome} deve ficar entre 0 e {max}"))),
+            Some(x) => Ok(Some(x / 100.0)),
+            None => Ok(None),
+        }
+    };
+    let parametros = dados::reforma::Parametros {
+        cbs: fracao(f.cbs, 40.0, "cbs")?.unwrap_or(padrao.cbs),
+        ibs: fracao(f.ibs, 40.0, "ibs")?.unwrap_or(padrao.ibs),
+        ..padrao
+    };
+    let b2b = fracao(f.b2b, 100.0, "b2b")?;
+    Ok(Json(dados::reforma::simular_cliente(&e.pool, id, &competencia, b2b, parametros).await?))
 }
 
 #[derive(Deserialize)]

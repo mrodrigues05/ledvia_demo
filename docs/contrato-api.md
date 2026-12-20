@@ -231,6 +231,22 @@ natureza (economia_anual | economia_potencial | gasto_pontual | caixa_a_recupera
 premissas[], acao, mensagem_cliente, decisao`. `totais` soma por natureza, sem as descartadas. O painel do piloto traz
 `oportunidades: {aceitas, descartadas, economia_anual_reais, pontual_reais, caixa_reais, risco_reais}` do período.
 
+## Reforma tributária (Simples: IBS/CBS no DAS ou por fora)
+
+O motor (`motor/src/reforma.rs`) compara, em 12 meses, ficar com IBS/CBS dentro do DAS e optar pelo recolhimento por fora
+(LC 214/2025, art. 41, § 3º). Só o escritório acessa; o acesso de cliente recebe 403.
+
+| Método | Rota | O que faz |
+|---|---|---|
+| GET | `/api/clientes/{id}/reforma?competencia=AAAA-MM&b2b=&cbs=&ibs=` | `b2b` = % das vendas a empresas (0–100, padrão 50); `cbs` e `ibs` em % (padrão 2027: 10,4 e 0,1) |
+
+Corpo: `empresa, parametros {ano, cbs, ibs}, anexo, faixa, aliquota_efetiva, fatia_cbs_ibs, fracao_b2b,
+dentro {nome, custo_empresa, credito_clientes}, por_fora {…}, custo_extra, credito_extra,
+indicacao (ficar_no_das | optar_por_fora | avaliar_com_clientes), resumo, passos[], premissas[],
+legislacao [{norma, dispositivo, resumo, link}]`. A fatia de CBS+IBS no DAS é a de Cofins + PIS/Pasep na partilha da
+LC 123/2006 (conferir com os Anexos XVIII a XXII da LC 214/2025); as alíquotas são parâmetros. Os resumos da legislação
+são nossos, com link para o texto oficial. Conferir com especialista tributário antes de recomendar.
+
 ## Piloto (gate de 30 dias)
 Tudo contado em código; nada é estimado pela IA. Sem amostra suficiente (5 casos), o critério fica `sem_dados`, nunca
 `atingiu`.
