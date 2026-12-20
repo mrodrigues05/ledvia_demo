@@ -676,6 +676,8 @@ export interface TotaisOportunidades {
   pontual_centavos: number;
   caixa_centavos: number;
   risco_centavos: number;
+  /** Economia por ano + caixa a recuperar (sem gastos a conferir e risco). */
+  encontrado_centavos: number;
   abertas: number;
   aceitas: number;
   clientes: number;

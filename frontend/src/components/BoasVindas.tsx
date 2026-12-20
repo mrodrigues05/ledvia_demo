@@ -25,6 +25,8 @@ export function BoasVindas() {
       const r = await api.demo();
       await recarregarClientes();
       if (r.clientes[0]) selecionar(r.clientes[0].id);
+      // a demo abre no que o código encontrou em reais na carteira
+      navegar("/oportunidades");
     } catch (e) {
       setErro(textoErro(e));
     } finally {
@@ -65,7 +67,7 @@ export function BoasVindas() {
         <button type="button" className="btn btn-pri btn-grande" onClick={demo} disabled={carregandoDemo}>
           {carregandoDemo ? <Spinner rotulo="Carregando 12 meses de dados…" /> : "Carregar dados de demonstração"}
         </button>
-        <small className="suave">Cria clientes de exemplo com planilha, extrato OFX e NF-e passando pelo pipeline real.</small>
+        <small className="suave">Cria 4 empresas fictícias com planilha, extrato OFX e NF-e passando pelo pipeline real, e abre no que o código encontrou em reais.</small>
       </div>
 
       {erro && <CaixaErro mensagem={erro} />}

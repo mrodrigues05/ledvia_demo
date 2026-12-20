@@ -86,7 +86,7 @@ mod testes {
         let clientes = crate::demo::carregar_demo(&pool, &cofre).await.unwrap();
         let ids: Vec<i64> = clientes.iter().map(|c| c.id).collect();
         let c = carteira(&pool, &ids, crate::agenda::agora()).await.unwrap();
-        assert_eq!(c.len(), 3);
+        assert_eq!(c.len(), 4);
         assert!(c.windows(2).all(|w| w[0].prioridade >= w[1].prioridade));
         assert!(c.iter().all(|l| l.sinais.iter().any(|s| s.texto.contains("não gerado"))));
         assert!(carteira(&pool, &[], crate::agenda::agora()).await.unwrap().is_empty());

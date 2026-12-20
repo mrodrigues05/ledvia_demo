@@ -928,3 +928,6 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 /* assistente: texto da IA chegando, antes da conferência */
 .rascunho { opacity: 0.85; }
 .rascunho-aviso { display: block; margin-top: 6px; }
+.oport-sobretitulo { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pri); }
+.oport-manchete { font-size: clamp(24px, 3.2vw, 34px); line-height: 1.15; margin: 4px 0 6px; }
+.oport-manchete strong { font-variant-numeric: tabular-nums; color: var(--pri); white-space: nowrap; }

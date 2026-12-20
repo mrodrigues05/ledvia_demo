@@ -143,7 +143,7 @@ async fn carteira_e_avisos_do_fechamento_revisado() {
     let (s, c) = req(&app, "GET", "/api/carteira", Some(&t), None).await;
     assert_eq!(s, StatusCode::OK);
     let linhas = c.as_array().unwrap();
-    assert_eq!(linhas.len(), 3);
+    assert_eq!(linhas.len(), 4);
     assert!(linhas.windows(2).all(|w| w[0]["prioridade"].as_i64() >= w[1]["prioridade"].as_i64()));
     let comp = linhas.iter().find(|l| l["cliente_id"] == id).unwrap()["competencia"].as_str().unwrap().to_string();
 
@@ -186,7 +186,7 @@ async fn operacao_so_para_o_socio() {
     req(&app, "POST", "/api/demo", Some(&t), None).await;
     let (s, op) = req(&app, "GET", "/api/operacao?conferir=1", Some(&t), None).await;
     assert_eq!(s, StatusCode::OK, "{op}");
-    assert_eq!(op["clientes"], 3);
+    assert_eq!(op["clientes"], 4);
     assert!(op["lancamentos"].as_i64().unwrap() > 300);
     assert!(op["ingestoes_24h"]["sucesso"].as_i64().unwrap() >= 3);
     assert_eq!(op["agregado"]["divergencias"], 0, "o agregado mensal bate com os lançamentos");

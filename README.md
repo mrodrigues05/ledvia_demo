@@ -21,7 +21,7 @@ testadas. A IA **explica e sugere**; ela não soma, não divide, não projeta.
 | Conta nova que a IA precise (soma, variação, participação) vai para a **calculadora do motor**, nunca para a cabeça do modelo | ferramenta `calcular` → `dados/src/calculadora.rs` |
 | Cada número do texto da IA é **conferido** contra os resultados do motor; número sem origem volta para correção (chat) ou cai para a explicação por regras (fechamento) | `backend/src/ia/verificador.rs` |
 | Catálogo público de todas as fórmulas, com o arquivo e a função exata | tela **Como calculamos** e `GET /api/formulas` (`dados/src/formulas.rs`; um teste garante que cada função citada existe) |
-| Avaliação contínua: 10 meses × 3 empresas, 100% dos números conferidos | `backend/tests/avaliacoes.rs` (roda no `cargo test`) |
+| Avaliação contínua: 10 meses × 4 empresas, 100% dos números conferidos | `backend/tests/avaliacoes.rs` (roda no `cargo test`) |
 | Leitura de planilhas medida contra gabarito (12 formatos bagunçados, ao centavo e mês a mês) | `avaliacao/` e `backend/tests/avaliacao_leitura.rs` (roda no `cargo test`) |
 | A leitura da IA é **conferida pelo motor**: sinal de erro (tabela vazia, data ou valor não lidos) volta para a IA corrigir; na dúvida ela **pergunta** ao contador, e a resposta vira leitura confirmada | `motor::planilha::diagnosticar` e `ajustar`, `backend/src/importar.rs` (`autocorrigir`, `rota_responder`) |
 | A IA **propõe** ações (mover conta, pedir ao cliente, tirar duplicado, gerar fechamento); só o contador aprova e o código executa | `backend/src/acoes.rs`, página **Agentes** e cartões no assistente |
@@ -112,8 +112,8 @@ cd frontend && npm install && npm run dev
 ```
 
 Abra http://localhost:5173. No primeiro acesso, crie o escritório e o seu usuário (sócio);
-depois clique em **Carregar dados de demonstração**: 3 empresas com 12 meses de dados
-ingeridos pelo pipeline real. Em **Equipe e acesso**, crie acessos de analista ou de cliente.
+depois clique em **Carregar dados de demonstração**: 4 empresas fictícias com 12 meses de dados
+ingeridos pelo pipeline real, e a tela abre em **Oportunidades** com o total que o código encontrou em reais na carteira. Em **Equipe e acesso**, crie acessos de analista ou de cliente.
 
 **Um binário só:** depois de `cd frontend && npm run build`, o `cargo run -p backend` também
 serve o front-end em http://localhost:8080.

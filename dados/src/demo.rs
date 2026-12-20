@@ -69,6 +69,8 @@ struct Perfil {
     cnpj: &'static str,
     regime: &'static str,
     segmento: &'static str,
+    /// Simples: (anexo, atividade sujeita ao fator R)
+    simples: Option<(&'static str, bool)>,
     banco: (&'static str, &'static str, &'static str, &'static str), // (nome conta, bankid, agência, conta)
     categoria_receita: &'static str,
     descricao_venda: &'static str,
@@ -101,6 +103,7 @@ fn perfis() -> Vec<Perfil> {
             cnpj: "12345678000190",
             regime: "simples_nacional",
             segmento: "varejo",
+            simples: Some(("I", false)),
             banco: ("Banco do Brasil", "001", "1234", "56789-0"),
             categoria_receita: "Vendas de mercadorias",
             descricao_venda: "Venda de pães e confeitaria",
@@ -135,6 +138,7 @@ fn perfis() -> Vec<Perfil> {
             cnpj: "22333444000155",
             regime: "lucro_presumido",
             segmento: "serviços de tecnologia",
+            simples: None,
             banco: ("Itaú", "341", "0457", "22113-4"),
             categoria_receita: "Receita de serviços",
             descricao_venda: "Desenvolvimento de software - medição",
@@ -172,6 +176,7 @@ fn perfis() -> Vec<Perfil> {
             cnpj: "33444555000166",
             regime: "lucro_real",
             segmento: "distribuição de alimentos",
+            simples: None,
             banco: ("Bradesco", "237", "3321", "77810-2"),
             categoria_receita: "Vendas de mercadorias",
             descricao_venda: "Venda de mercadorias - pedido",
@@ -205,6 +210,41 @@ fn perfis() -> Vec<Perfil> {
                 d("Empréstimo - amortização", "Parcela capital de giro", "Banco Bradesco", 8000.0, 20, 1.0),
             ],
             inadimplente: ("Mercadinho São Jorge", vec![10, 11]),
+        },
+        // serviços de engenharia no Simples, Anexo V, folha baixa: o fator R fica
+        // abaixo de 28% e a oportunidade de ir para o Anexo III aparece
+        Perfil {
+            nome: "Traço Fino Projetos de Engenharia Ltda",
+            cnpj: "44555666000177",
+            regime: "simples_nacional",
+            segmento: "projetos de engenharia",
+            simples: Some(("V", true)),
+            banco: ("Caixa", "104", "2210", "00451-7"),
+            categoria_receita: "Receita de serviços",
+            descricao_venda: "Projeto estrutural - medição",
+            compradores: vec![
+                c("Construtora Pedra Firme Ltda", "12121212000112", 30),
+                c("Incorporadora Vista Alegre Ltda", "23232323000123", 25),
+                c("Condomínio Jardim das Flores", "34343434000134", 15),
+                c("Reforma Já Serviços Ltda", "45454545000145", 15),
+                c("Arquitetura Linha Leve ME", "56565656000156", 15),
+            ],
+            vendas_mes: (5, 7),
+            ticket: (9500.0, 16000.0),
+            prazo: (20, 30),
+            emite_nfe: false,
+            impostos: vec![("DAS - Simples Nacional", "DAS do mês", 0.18, "Receita Federal")],
+            cmv: Some(("Serviços de terceiros subcontratados", 0.08, vec!["Topografia Exata", "Sondagem Solo Firme"], 2)),
+            despesas: vec![
+                d("Salários", "Folha de pagamento", "Funcionários", 9500.0, 6, 1.0),
+                d("Pró-labore", "Pró-labore dos sócios", "Sócios", 3500.0, 6, 1.0),
+                d("Aluguel", "Aluguel da sala", "Edifício Centro Empresarial", 4200.0, 5, 1.0),
+                d("Software de projeto", "Licenças de CAD e cálculo estrutural", "SoftEng Licenças", 2100.0, 12, 1.0),
+                d("Veículos e deslocamento", "Combustível e pedágio das visitas", "Posto Estrada Real", 1600.0, 25, 1.0),
+                d("Internet e telefone", "Internet e celulares", "Claro Empresas", 450.0, 20, 1.0),
+                d("Honorários contábeis", "Honorários contábeis", "Escritório Contábil", 900.0, 10, 1.0),
+            ],
+            inadimplente: ("Reforma Já Serviços Ltda", vec![9, 10]),
         },
     ]
 }
@@ -521,9 +561,14 @@ pub async fn carregar_demo(pool: &SqlitePool, cofre: &Cofre) -> Result<Vec<Clien
             Some(id) => pipeline::obter_cliente(pool, id).await?.expect("existe"),
             None => {
                 let c = pipeline::criar_cliente(pool, p.nome, Some(p.cnpj), Some(p.regime), Some(p.segmento)).await?;
-                if p.regime == "simples_nacional" {
-                    // comércio: Anexo I (para o "DAS estimado" já aparecer na demo)
-                    sqlx::query("UPDATE clientes SET anexo_simples = 'I' WHERE id = ?").bind(c.id).execute(pool).await?;
+                if let Some((anexo, fator_r)) = p.simples {
+                    // anexo configurado para o "DAS estimado" (e o fator R) já aparecerem na demo
+                    sqlx::query("UPDATE clientes SET anexo_simples = ?, fator_r = ? WHERE id = ?")
+                        .bind(anexo)
+                        .bind(fator_r as i64)
+                        .bind(c.id)
+                        .execute(pool)
+                        .await?;
                 }
                 c
             }
@@ -563,7 +608,7 @@ mod testes {
         let (pool, _d) = crate::pipeline::testes::banco().await;
         let cofre = Cofre::com_chave(&[3; 32]);
         let clientes = carregar_demo(&pool, &cofre).await.unwrap();
-        assert_eq!(clientes.len(), 3);
+        assert_eq!(clientes.len(), 4);
         let n_lanc: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM lancamentos").fetch_one(&pool).await.unwrap();
         assert!(n_lanc > 500, "lançamentos: {n_lanc}");
         let erros: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ingestoes WHERE status <> 'sucesso'").fetch_one(&pool).await.unwrap();
@@ -574,7 +619,7 @@ mod testes {
         let n2: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM lancamentos").fetch_one(&pool).await.unwrap();
         assert_eq!(n_lanc, n2);
         let n_cli: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM clientes").fetch_one(&pool).await.unwrap();
-        assert_eq!(n_cli, 3);
+        assert_eq!(n_cli, 4);
 
         // padaria: novembro com pico de manutenção, vencidos e conciliação
         let padaria = &clientes[0];
@@ -605,6 +650,13 @@ mod testes {
         let out = metricas::fechamento(&pool, verde.id, "2026-10").await.unwrap();
         assert!((out.notas_vs_receita.diferenca - 18400.0).abs() < 0.02, "{:?}", out.notas_vs_receita);
         assert!(nov.notas_vs_receita.diferenca.abs() < 0.02);
+
+        // engenharia no Anexo V com folha baixa: o fator R vira oportunidade
+        let eng = &clientes[3];
+        let ops = crate::oportunidades::do_cliente(&pool, eng.id, None).await.unwrap();
+        let f = ops.iter().find(|o| o.oportunidade.tipo == "fator_r").expect("fator R na engenharia");
+        assert_eq!(f.oportunidade.natureza, "economia_anual");
+        assert!(f.oportunidade.valor_centavos > 1_000_000, "{}", f.oportunidade.valor_centavos);
 
         // sem competência, o resumo usa o último mês fechado (não o mês corrente parcial)
         let r = metricas::resumo(&pool, verde.id, None).await.unwrap();

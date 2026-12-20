@@ -81,7 +81,7 @@ async fn fluxo_completo_sem_ia() {
     let (s, demo) = json_de(&app, "POST", "/api/demo", None).await;
     assert_eq!(s, StatusCode::OK, "{demo}");
     let clientes = demo["clientes"].as_array().unwrap();
-    assert_eq!(clientes.len(), 3);
+    assert_eq!(clientes.len(), 4);
     let id = clientes[0]["id"].as_i64().unwrap();
     for campo in ["id", "nome", "cnpj", "regime_tributario", "segmento"] {
         assert!(clientes[0].get(campo).is_some(), "Cliente sem {campo}");

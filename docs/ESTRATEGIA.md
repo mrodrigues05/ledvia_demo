@@ -82,7 +82,7 @@ no primeiro dia. Os ERPs entram assim que forem validados com contas reais.
 
 - **Um comando para rodar:** o binário Rust serve a API e o front-end. O banco é SQLite
   (zero configuração); o Postgres entra quando houver mais de um escritório.
-- **Demo em um clique:** 3 empresas fictícias com 12 meses de dados e anomalias plantadas,
+- **Demo em um clique:** 4 empresas fictícias (uma de engenharia no Simples, Anexo V, com folha baixa para o fator R aparecer) com 12 meses de dados e anomalias plantadas,
   ingeridas pelo pipeline real. Serve para vender, testar e treinar.
 - **Nunca trava:** sem chave de IA, o fechamento sai em "modo regras" e o painel funciona.
   Com a chave, o agente aparece.

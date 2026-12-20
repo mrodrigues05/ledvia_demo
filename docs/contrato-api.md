@@ -237,7 +237,7 @@ escritório (sócio e analista) acessa; o acesso de cliente recebe 403.
 
 Cada item: `cliente_id, cliente, competencia, tipo (fator_r | despesa_acima | despesa_pico | recebiveis_vencidos), chave, titulo,
 natureza (economia_anual | economia_potencial | gasto_pontual | caixa_a_recuperar | risco), valor_centavos, resumo, passos[],
-premissas[], acao, mensagem_cliente, decisao`. `totais` soma por natureza, sem as descartadas. O painel do piloto traz
+premissas[], acao, mensagem_cliente, decisao`. `totais` soma por natureza, sem as descartadas; `encontrado_centavos` = economia por ano + caixa a recuperar (a manchete "Encontramos R$ X"; gasto a conferir e risco ficam fora). O painel do piloto traz
 `oportunidades: {aceitas, descartadas, economia_anual_reais, pontual_reais, caixa_reais, risco_reais}` do período.
 
 ## Reforma tributária (Simples: IBS/CBS no DAS ou por fora)

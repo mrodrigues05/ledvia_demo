@@ -51,8 +51,10 @@ if (LOCAL) instalarServidorLocal();
 
 // Sem StrictMode de propósito: o duplo efeito em dev abortaria o fluxo SSE do assistente.
 // Na demonstração publicada (página embutida), as rotas ficam em memória.
-function Roteador({ children }: { children: ReactNode }) {
-  return DEMO || LOCAL ? <MemoryRouter>{children}</MemoryRouter> : <BrowserRouter>{children}</BrowserRouter>;
+// A demonstração do escritório abre em Oportunidades ("encontramos R$ X"); a do cliente, no Painel.
+function Roteador({ children, papel }: { children: ReactNode; papel: string }) {
+  if (DEMO) return <MemoryRouter initialEntries={[papel === "cliente" ? "/" : "/oportunidades"]}>{children}</MemoryRouter>;
+  return LOCAL ? <MemoryRouter>{children}</MemoryRouter> : <BrowserRouter>{children}</BrowserRouter>;
 }
 
 function App() {
@@ -60,7 +62,7 @@ function App() {
   return (
     <>
       {DEMO && <BarraDemo papel={papel} aoTrocar={setPapel} />}
-      <Roteador key={papel}>
+      <Roteador key={papel} papel={papel}>
     <Portao>
     <ProvedorEstado>
       <Routes>

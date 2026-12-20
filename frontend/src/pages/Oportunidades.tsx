@@ -53,8 +53,29 @@ export function Oportunidades() {
     <div className="pagina">
       <header className="pagina-cab">
         <div>
-          <h1>Oportunidades</h1>
-          <p className="suave">Dinheiro que a carteira pode ganhar ou recuperar. O código encontra e faz cada conta; você decide o que levar ao cliente.</p>
+          {t && t.encontrado_centavos > 0 ? (
+            <>
+              <span className="oport-sobretitulo">Oportunidades</span>
+              <h1 className="oport-manchete">
+                Encontramos <strong>{moeda(t.encontrado_centavos / 100)}</strong> na sua carteira
+              </h1>
+              <p className="suave">
+                {[
+                  t.economia_anual_centavos + t.economia_potencial_centavos > 0 &&
+                    `${moeda((t.economia_anual_centavos + t.economia_potencial_centavos) / 100)} de economia por ano`,
+                  t.caixa_centavos > 0 && `${moeda(t.caixa_centavos / 100)} de caixa a recuperar`,
+                ]
+                  .filter(Boolean)
+                  .join(" e ")}
+                , em {qtd(t.clientes, "cliente", "clientes")}. O código encontrou e fez cada conta, que está à mostra; você decide o que levar ao cliente.
+              </p>
+            </>
+          ) : (
+            <>
+              <h1>Oportunidades</h1>
+              <p className="suave">Dinheiro que a carteira pode ganhar ou recuperar. O código encontra e faz cada conta; você decide o que levar ao cliente.</p>
+            </>
+          )}
         </div>
       </header>
 

@@ -158,6 +158,9 @@ pub struct Totais {
     pub pontual_centavos: i64,
     pub caixa_centavos: i64,
     pub risco_centavos: i64,
+    /// O que a abertura mostra: economia por ano (impostos e despesas) + caixa a
+    /// recuperar. Gasto pontual (a conferir) e risco ficam fora: não são dinheiro achado.
+    pub encontrado_centavos: i64,
     pub abertas: usize,
     pub aceitas: usize,
     pub clientes: usize,
@@ -187,6 +190,7 @@ pub fn totais(itens: &[OportunidadeCliente]) -> Totais {
         }
     }
     t.clientes = clientes.len();
+    t.encontrado_centavos = t.economia_anual_centavos + t.economia_potencial_centavos + t.caixa_centavos;
     t
 }
 
