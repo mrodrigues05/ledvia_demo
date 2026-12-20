@@ -198,6 +198,19 @@ fn consultar(l: &Livro, op: &str, v: &Value) -> Result<Value, String> {
         "competencia_padrao" => Ok(json!(l.competencia_padrao(hoje))),
         "resumo" => val(l.resumo(v.get("competencia").and_then(Value::as_str).filter(|c| !c.is_empty()), hoje)),
         "fechamento" => val(l.fechamento(&comp()?, hoje)),
+        // pergunta direta (um indicador, um mês): resposta do motor, sem IA; null se não for
+        "responder" => {
+            let Some(p) = crate::respostas::entender(texto(v, "pergunta")?, &l.competencia_padrao(hoje)) else { return Ok(Value::Null) };
+            let m = l.fechamento(&p.competencia, hoje);
+            let ant = crate::util::somar_meses(&p.competencia, -1).map(|c| l.fechamento(&c, hoje));
+            let r = crate::respostas::responder(&p, &m, ant.as_ref());
+            let mut refs = crate::verificador::Referencias::default();
+            for x in [serde_json::to_string(&m), serde_json::to_string(&ant), serde_json::to_string(&r.calculados)].into_iter().flatten() {
+                refs.adicionar_json(&x);
+            }
+            let conferencia = crate::verificador::conferir(&r.texto, &refs);
+            Ok(json!({"resposta": r, "verificacao": conferencia}))
+        }
         "fpa" => val(l.fpa(&comp()?)),
         // métricas do motor + narrativa por regras (plano B sem IA) + conferência
         "fechamento_regras" => {

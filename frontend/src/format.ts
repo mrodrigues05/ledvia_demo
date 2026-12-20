@@ -105,6 +105,7 @@ export function nomeFerramenta(f: string): string {
     listar_fontes: "Listou as fontes",
     calcular: "Calculou no motor",
     verificar_numeros: "Conferiu os números",
+    resposta_direta: "Respondeu pelo motor",
     listar_empresas: "Consultou a carteira",
     resumo_do_mes: "Consultou o resumo do mês",
     metricas_do_fechamento: "Calculou o fechamento",

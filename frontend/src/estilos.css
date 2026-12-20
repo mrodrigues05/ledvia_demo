@@ -924,3 +924,7 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
   .oport, .oport-compacta .oport { grid-template-columns: 1fr; gap: 8px; }
   .oport-tiles { grid-template-columns: 1fr; }
 }
+
+/* assistente: texto da IA chegando, antes da conferência */
+.rascunho { opacity: 0.85; }
+.rascunho-aviso { display: block; margin-top: 6px; }

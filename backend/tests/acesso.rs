@@ -103,8 +103,8 @@ async fn escritorios_nao_se_enxergam() {
         .name("consultar_sql")
         .input(json!({"sql": "SELECT COUNT(*) AS n FROM lancamentos"}))
         .build();
-    api.push_message(BetaMessage::mock([sql]));
-    api.push_message(BetaMessage::mock("Nenhum lançamento."));
+    api.push_message_stream(BetaMessage::mock([sql]));
+    api.push_message_stream(BetaMessage::mock("Nenhum lançamento."));
     let (est, _d) = estado(Some(Ia { cliente: api.client(), modelo: "claude-opus-5-5".into() })).await;
     let app = rotas(est.clone());
     let a = configurar(&app).await;

@@ -169,7 +169,9 @@ Resposta `text/event-stream`. Eventos:
 - `event: verificacao` `data: {"total": 5, "verificados": 5, "nao_verificados": []}` — conferência dos números
   da resposta contra os resultados das ferramentas e as mensagens do usuário. Se algum não confere, o agente
   recebe uma correção e reescreve uma vez (passo `verificar_numeros`) antes de responder
-- `event: resposta` `data: {"texto": "markdown em português"}`
+- `event: parcial` `data: {"texto": "trecho"}` — o texto da IA chegando enquanto é escrito. É rascunho: um `passo`
+  novo (ferramenta ou correção do verificador) o descarta, e a `resposta` o substitui pelo texto conferido
+- `event: resposta` `data: {"texto": "markdown em português", "origem"?: "motor", "ms"?: number}`
 - `event: erro` `data: {"mensagem": "..."}`
 - `event: fim` `data: {}`
 
@@ -178,7 +180,14 @@ que o usuário enxerga), `calcular_fechamento`, `analisar_fpa`, `verificar_quali
 (`{"contas": [{"rotulo", "expressao"}]}`, com `soma`, `media`, `min`, `max`, `abs`, `arred`, `variacao`,
 `participacao`). Um usuário `cliente` conversa sempre sobre a própria empresa.
 
-Sem `ANTHROPIC_API_KEY`/credencial: responde `event: erro` explicando como configurar.
+**Resposta direta do motor (sem IA):** com um cliente selecionado, pergunta que pede UM indicador de UM mês (receita,
+despesa, resultado, margem, caixa, vencido a receber/pagar, maiores despesas; mês por nome, `AAAA-MM`, `MM/AAAA` ou
+"mês passado") é respondida por `motor::respostas` em milissegundos: `passo` com `ferramenta: "resposta_direta"`,
+`verificacao` e `resposta` com `origem: "motor"`. Pedido de causa, comparação, período, simulação ou conselho segue
+para a IA. Funciona também sem IA configurada e no modo navegador (WebAssembly, operação `responder`).
+
+Sem `ANTHROPIC_API_KEY`/credencial: perguntas diretas são respondidas pelo motor; as demais recebem `event: erro`
+explicando como configurar.
 
 ## Propostas de ação da IA (aprovação do contador)
 A IA nunca altera a base. No assistente (usuários do escritório), ela tem quatro ferramentas que só **propõem**:

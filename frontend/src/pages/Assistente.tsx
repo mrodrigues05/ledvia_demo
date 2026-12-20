@@ -17,6 +17,8 @@ interface Turno {
   id: number;
   role: "user" | "assistant";
   texto: string;
+  /** Texto da IA chegando, ainda sem a conferência dos números. */
+  rascunho?: string;
   passos: PassoAgente[];
   verificacao?: Verificacao;
   erro?: string;
@@ -35,7 +37,16 @@ function carregarConversa(chave: string): Turno[] {
   );
 }
 
+/** Perguntas diretas: o motor responde na hora, sem IA. */
+const SUGESTOES_DIRETAS = [
+  "Qual foi a receita do mês passado?",
+  "Qual a margem?",
+  "Quanto tenho vencido a receber?",
+  "Quais as maiores despesas?",
+];
+
 const SUGESTOES_CLIENTE = [
+  "Qual foi a margem do mês passado?",
   "Por que o resultado caiu este mês?",
   "Quais clientes do meu cliente estão inadimplentes?",
   "Qual a maior despesa do ano?",
@@ -126,9 +137,19 @@ function Mensagem({ t }: { t: Turno }) {
             {t.passos.filter((p) => p.proposta).map((p) => <CartaoProposta key={p.proposta!.id} inicial={p.proposta!} />)}
           </div>
         )}
-        {t.emAndamento && !t.texto && (
+        {t.emAndamento && !t.texto && !t.rascunho && (
           <div className="pensando">
             <Spinner rotulo={t.passos.length === 0 ? "Pensando…" : "Analisando os resultados…"} />
+          </div>
+        )}
+        {!t.texto && t.rascunho && (
+          <div className="markdown rascunho" aria-live="polite">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{t.rascunho}</ReactMarkdown>
+            {t.emAndamento ? (
+              <small className="suave rascunho-aviso"><Spinner rotulo="Escrevendo · os números são conferidos no fim" /></small>
+            ) : (
+              <small className="suave rascunho-aviso">Parou antes da conferência dos números: não use estes valores.</small>
+            )}
           </div>
         )}
         {t.texto && (
@@ -243,13 +264,21 @@ export function Assistente() {
         } catch {
           d = {};
         }
-        if (ev.event === "passo") {
-          atualizarUltimo((t) => ({ ...t, passos: [...t.passos, d as unknown as PassoAgente] }));
+        if (ev.event === "parcial") {
+          const tx = typeof d.texto === "string" ? d.texto : "";
+          atualizarUltimo((t) => ({ ...t, rascunho: (t.rascunho ?? "") + tx }));
+        } else if (ev.event === "passo") {
+          // um passo novo (ferramenta ou correção) descarta o rascunho
+          atualizarUltimo((t) => ({ ...t, rascunho: undefined, passos: [...t.passos, d as unknown as PassoAgente] }));
         } else if (ev.event === "verificacao") {
           atualizarUltimo((t) => ({ ...t, verificacao: d as unknown as Verificacao }));
         } else if (ev.event === "resposta") {
           const tx = typeof d.texto === "string" ? d.texto : "";
-          atualizarUltimo((t) => ({ ...t, texto: t.texto ? `${t.texto}\n\n${tx}` : tx }));
+          atualizarUltimo((t) => ({
+            ...t,
+            rascunho: undefined,
+            texto: t.texto ? `${t.texto}\n\n${tx}` : tx,
+          }));
         } else if (ev.event === "erro") {
           const m = typeof d.mensagem === "string" ? d.mensagem : "Erro no assistente.";
           atualizarUltimo((t) => ({ ...t, erro: m }));
@@ -311,7 +340,10 @@ export function Assistente() {
   }
 
   const escopo = selecao === "todos" ? `Todos os clientes (${clientes.length})` : (cliente?.nome ?? "—");
-  const sugestoes = selecao === "todos" ? SUGESTOES_ESCRITORIO : SUGESTOES_CLIENTE;
+  // sem IA, o motor ainda responde perguntas diretas sobre um cliente
+  const soMotor = !iaLigada && selecao !== "todos";
+  const podePerguntar = iaLigada || soMotor;
+  const sugestoes = selecao === "todos" ? SUGESTOES_ESCRITORIO : iaLigada ? SUGESTOES_CLIENTE : SUGESTOES_DIRETAS;
 
   return (
     <div className="pagina pagina-chat">
@@ -335,7 +367,13 @@ export function Assistente() {
             <Simbolo tamanho={52} />
             <h2>Pergunte em português sobre os dados {selecao === "todos" ? "do escritório" : "do cliente"}</h2>
             <p className="suave">{import.meta.env.VITE_LOCAL === "1" ? "O assistente chama o motor (consultas, fechamento, FP&A, Simples, cenários, calculadora) e explica; cada número é conferido." : "O assistente escreve SQL, consulta a base e explica o que encontrou."}</p>
-            {!iaLigada ? (
+            {soMotor && (
+              <p className="aviso-sem-ia">
+                <Icone nome="info" tamanho={16} /> A IA está desligada aqui. O motor de cálculo responde na hora perguntas diretas sobre um
+                número de um mês: receita, despesa, resultado, margem, caixa, vencidos e maiores despesas.
+              </p>
+            )}
+            {!podePerguntar ? (
               <p className="aviso-sem-ia">
                 <Icone nome="info" tamanho={16} /> A IA não está configurada neste servidor, então o assistente está desligado.
                 Painel, fechamento, FP&amp;A e cenários continuam funcionando: as contas são do motor.
@@ -370,10 +408,10 @@ export function Assistente() {
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
           onKeyDown={aoTeclar}
-          placeholder="Ex.: Qual foi a margem de outubro e o que mais pesou nas despesas?"
+          placeholder={soMotor ? "Ex.: Qual foi a receita de outubro?" : "Ex.: Qual foi a margem de outubro e o que mais pesou nas despesas?"}
           rows={2}
           aria-label="Sua pergunta"
-          disabled={!iaLigada}
+          disabled={!podePerguntar}
           autoFocus
         />
         {rodando ? (
@@ -381,7 +419,7 @@ export function Assistente() {
             <Icone nome="parar" tamanho={15} /> Parar
           </button>
         ) : (
-          <button type="submit" className="btn btn-pri" disabled={!texto.trim() || !iaLigada}>
+          <button type="submit" className="btn btn-pri" disabled={!texto.trim() || !podePerguntar}>
             <Icone nome="enviar" tamanho={15} /> Enviar
           </button>
         )}

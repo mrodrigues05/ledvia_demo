@@ -183,6 +183,30 @@ async fn upload_multipart_csv() {
     assert_eq!(ing["padronizados"]["lancamentos"], 7);
 }
 
+/// Pergunta direta (um indicador, um mês): o motor responde na hora, sem IA.
+#[tokio::test]
+async fn pergunta_direta_e_respondida_pelo_motor_sem_ia() {
+    let (est, _d) = estado(None).await;
+    let app = logado(est.clone()).await;
+    json_de(&app, "POST", "/api/demo", None).await;
+    let (_, r) = json_de(&app, "GET", "/api/clientes/1/resumo", None).await;
+    let receita = r["receita"].as_f64().unwrap();
+    let (s, texto) = chamar(&app, "POST", "/api/chat", Some(json!({"cliente_id": 1, "mensagens": [{"role": "user", "content": "Qual foi a receita?"}]}))).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(texto.contains("\"ferramenta\":\"resposta_direta\""), "{texto}");
+    assert!(texto.contains("\"origem\":\"motor\""), "{texto}");
+    assert!(texto.contains(&motor::simples::brl(receita)), "{texto}");
+    assert!(texto.contains("\"nao_verificados\":[]"), "todos os números vêm do motor: {texto}");
+    assert!(!texto.contains("event: erro"), "{texto}");
+    let usos: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM uso_ia").fetch_one(&est.pool).await.unwrap();
+    assert_eq!(usos, 0);
+    let modelo: String = sqlx::query_scalar("SELECT modelo FROM conversas").fetch_one(&est.pool).await.unwrap();
+    assert_eq!(modelo, "motor");
+    // pedido de análise segue para a IA (aqui desligada)
+    let (_, texto) = chamar(&app, "POST", "/api/chat", Some(json!({"cliente_id": 1, "mensagens": [{"role": "user", "content": "Por que a receita caiu?"}]}))).await;
+    assert!(texto.contains("event: erro") && texto.contains("perguntas diretas"), "{texto}");
+}
+
 #[tokio::test]
 async fn chat_sem_ia_emite_erro_e_fim() {
     let (est, _d) = estado(None).await;
@@ -208,8 +232,8 @@ async fn agente_usa_ferramenta_sql_com_escopo() {
         .name("consultar_sql")
         .input(json!({"sql": "SELECT COUNT(*) AS n FROM lancamentos"}))
         .build();
-    api.push_message(BetaMessage::mock([chamada]));
-    api.push_message(BetaMessage::mock("A empresa tem **muitos** lançamentos."));
+    api.push_message_stream(BetaMessage::mock([chamada]));
+    api.push_message_stream(BetaMessage::mock("A empresa tem **muitos** lançamentos."));
     let ia = Ia { cliente: api.client(), modelo: "claude-opus-5-5".into() };
     let (est, _d) = estado(Some(ia)).await;
     let app = logado(est.clone()).await;
@@ -227,6 +251,9 @@ async fn agente_usa_ferramenta_sql_com_escopo() {
     assert!(texto.contains("\"ferramenta\":\"consultar_sql\""), "{texto}");
     assert!(texto.contains("event: resposta"), "{texto}");
     assert!(texto.contains("muitos"));
+    // o texto chega aos poucos (rascunho) antes da resposta conferida
+    let parcial = texto.find("event: parcial").expect("texto transmitido");
+    assert!(parcial < texto.find("event: resposta").unwrap(), "{texto}");
     assert!(texto.trim_end().ends_with("data: {}") || texto.contains("event: fim"));
 
     // a requisição usa o beta de fallback, effort e pensamento adaptativo
@@ -281,8 +308,8 @@ async fn agente_propoe_e_so_o_contador_executa() {
         .name("propor_reclassificacao")
         .input(json!({"cliente_id": null, "categoria_id": categoria, "grupo": "grupo_inventado", "motivo": "x"}))
         .build();
-    api.push_message(BetaMessage::mock([boa, ruim]));
-    api.push_message(BetaMessage::mock("Deixei a proposta aguardando a sua aprovação."));
+    api.push_message_stream(BetaMessage::mock([boa, ruim]));
+    api.push_message_stream(BetaMessage::mock("Deixei a proposta aguardando a sua aprovação."));
     let (s, texto) = chamar(&app, "POST", "/api/chat", Some(json!({"cliente_id": 1, "mensagens": [{"role": "user", "content": "Essa conta não é custo?"}]}))).await;
     assert_eq!(s, StatusCode::OK);
     assert!(texto.contains("\"proposta\""), "{texto}");
@@ -400,8 +427,8 @@ async fn fpa_leitura_e_orcamento() {
 #[tokio::test]
 async fn numero_inventado_pela_ia_volta_para_correcao() {
     let api = MockHttpClient::new();
-    api.push_message(BetaMessage::mock("A receita de novembro foi R$ 999.999,99, alta de 37,5%."));
-    api.push_message(BetaMessage::mock("Não tenho esse número; preciso consultar os dados."));
+    api.push_message_stream(BetaMessage::mock("A receita de novembro foi R$ 999.999,99, alta de 37,5%."));
+    api.push_message_stream(BetaMessage::mock("Não tenho esse número; preciso consultar os dados."));
     let ia = Ia { cliente: api.client(), modelo: "claude-opus-5-5".into() };
     let (est, _d) = estado(Some(ia)).await;
     let app = logado(est.clone()).await;
@@ -410,7 +437,7 @@ async fn numero_inventado_pela_ia_volta_para_correcao() {
         &app,
         "POST",
         "/api/chat",
-        Some(json!({"cliente_id": 1, "mensagens": [{"role": "user", "content": "Qual a receita?"}]})),
+        Some(json!({"cliente_id": 1, "mensagens": [{"role": "user", "content": "Por que a receita mudou?"}]})),
     )
     .await;
     assert!(texto.contains("verificar_numeros"), "{texto}");
@@ -432,8 +459,8 @@ async fn conta_pela_calculadora_confere() {
         .name("calcular")
         .input(json!({"contas": [{"rotulo": "diferença", "expressao": "455849.83 - 469149.12"}]}))
         .build();
-    api.push_message(BetaMessage::mock([chamada]));
-    api.push_message(BetaMessage::mock("A diferença é de R$ 13.299,29 (calculada pelo motor)."));
+    api.push_message_stream(BetaMessage::mock([chamada]));
+    api.push_message_stream(BetaMessage::mock("A diferença é de R$ 13.299,29 (calculada pelo motor)."));
     let ia = Ia { cliente: api.client(), modelo: "claude-opus-5-5".into() };
     let (est, _d) = estado(Some(ia)).await;
     let app = logado(est).await;

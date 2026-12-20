@@ -2,7 +2,7 @@
 //! (o SDK Rust não tem tool runner), transmitido ao front-end como SSE.
 
 use anthropic::types::beta::messages::{
-    BetaCacheControl, BetaContentBlock, BetaEffortLevel, BetaFallbacksParam, BetaMessageParam, BetaOutputConfig,
+    BetaCacheControl, BetaContentBlock, BetaMessage, BetaEffortLevel, BetaFallbacksParam, BetaMessageParam, BetaOutputConfig,
     BetaStopReason, BetaTextBlockParam, BetaThinkingConfigAdaptive, BetaTool, BetaToolResultBlockParam, MessageCreateParams,
 };
 use serde::Deserialize;
@@ -166,6 +166,52 @@ async fn finalizar_conversa_verificada(
     }
 }
 
+/// Chama a IA transmitindo o texto enquanto ele é escrito (evento `parcial`).
+/// O texto transmitido é rascunho: a tela o troca pela `resposta` conferida, e
+/// um `passo` (ferramenta ou correção do verificador) o descarta.
+async fn transmitir(ia: &Ia, params: &MessageCreateParams, tx: &mpsc::Sender<Evento>) -> Result<BetaMessage, String> {
+    let mut fluxo = ia.cliente.beta().messages().create_stream(params).accumulate().await.map_err(|e| e.to_string())?;
+    while let Some(ev) = fluxo.try_next().await.map_err(|e| e.to_string())? {
+        if let Some(t) = ev.text_delta().filter(|t| !t.is_empty()) {
+            let _ = tx.send(evento("parcial", json!({"texto": t}))).await;
+        }
+    }
+    fluxo.final_message().await.map_err(|e| e.to_string())
+}
+
+/// Responde pelo motor, sem IA, quando a pergunta pede um indicador de um mês
+/// (`motor::respostas`). Devolve `false` para seguir com a IA.
+async fn resposta_direta(pool: &SqlitePool, cliente_id: i64, pergunta: &str, tx: &mpsc::Sender<Evento>) -> bool {
+    let inicio = std::time::Instant::now();
+    let Ok(padrao) = dados::metricas::competencia_padrao(pool, cliente_id).await else { return false };
+    let Some(p) = motor::respostas::entender(pergunta, &padrao) else { return false };
+    let Ok(m) = dados::metricas::fechamento(pool, cliente_id, &p.competencia).await else { return false };
+    let anterior = match dados::util::somar_meses(&p.competencia, -1) {
+        Some(c) => dados::metricas::fechamento(pool, cliente_id, &c).await.ok(),
+        None => None,
+    };
+    let r = motor::respostas::responder(&p, &m, anterior.as_ref());
+    let mut refs = Referencias::default();
+    refs.adicionar_json(&serde_json::to_string(&m).unwrap_or_default());
+    if let Some(a) = &anterior {
+        refs.adicionar_json(&serde_json::to_string(a).unwrap_or_default());
+    }
+    refs.adicionar_json(&serde_json::to_string(&r.calculados).unwrap_or_default());
+    let conferencia = verificador::conferir(&r.texto, &refs);
+    let conversa = registrar_conversa(pool, Some(cliente_id), pergunta, "motor").await;
+    finalizar_conversa_verificada(pool, conversa, Some(&r.texto), None, Some(&conferencia)).await;
+    let ms = inicio.elapsed().as_millis();
+    let _ = tx
+        .send(evento(
+            "passo",
+            json!({"ferramenta": "resposta_direta", "entrada": {"indicador": p.indicador, "competencia": p.competencia}, "resumo": format!("sem IA, em {ms} ms")}),
+        ))
+        .await;
+    let _ = tx.send(evento("verificacao", serde_json::to_value(&conferencia).unwrap_or_default())).await;
+    let _ = tx.send(evento("resposta", json!({"texto": r.texto, "origem": "motor", "ms": ms}))).await;
+    true
+}
+
 /// Executa o agente e envia os eventos no canal. Sempre termina com `fim`.
 pub async fn conversar(
     ia: Option<Ia>,
@@ -190,17 +236,24 @@ async fn conversar_interno(
     mensagens: Vec<MensagemChat>,
     tx: &mpsc::Sender<Evento>,
 ) -> Result<(), String> {
-    let Some(ia) = ia else {
-        return Err("O assistente de IA não está configurado. Defina a variável de ambiente ANTHROPIC_API_KEY \
-                    (ou faça login com `ant auth login`) e reinicie o back-end. Painel, fontes e fechamento \
-                    continuam funcionando sem IA."
-            .into());
-    };
     let mensagens: Vec<MensagemChat> = mensagens.into_iter().filter(|m| !m.content.trim().is_empty()).collect();
     let Some(ultima) = mensagens.last().filter(|m| m.role == "user") else {
         return Err("envie ao menos uma mensagem do usuário (a última deve ser do usuário)".into());
     };
     let pergunta = ultima.content.clone();
+    // pergunta direta sobre um número do mês: o motor responde na hora, sem IA
+    if let Some(id) = escopo.cliente
+        && resposta_direta(pool, id, &pergunta, tx).await
+    {
+        return Ok(());
+    }
+    let Some(ia) = ia else {
+        return Err("O assistente de IA não está configurado. Defina a variável de ambiente ANTHROPIC_API_KEY \
+                    (ou faça login com `ant auth login`) e reinicie o back-end. Sem IA, o motor responde \
+                    perguntas diretas como \"qual foi a receita de outubro?\"; painel, fontes e fechamento \
+                    continuam funcionando."
+            .into());
+    };
     let conversa = registrar_conversa(pool, escopo.cliente, &pergunta, &ia.modelo).await;
 
     let contexto = contexto_conversa(pool, escopo).await;
@@ -248,12 +301,12 @@ async fn conversar_interno(
     };
     for _ in 0..MAX_ITERACOES {
         let inicio = std::time::Instant::now();
-        let mut resposta = match ia.cliente.beta().messages().create(&params).await {
+        let mut resposta = match transmitir(&ia, &params, tx).await {
             Ok(r) => r,
             Err(e) => {
                 let msg = format!("Falha ao chamar a IA: {e}");
                 tracing::error!("{msg}");
-                super::registrar(pool, &chamada, &ia.modelo, inicio, super::Desfecho { erro: Some(e.to_string()), ..Default::default() }).await;
+                super::registrar(pool, &chamada, &ia.modelo, inicio, super::Desfecho { erro: Some(e.clone()), ..Default::default() }).await;
                 finalizar_conversa(pool, conversa, None, Some(&msg)).await;
                 return Err(msg);
             }

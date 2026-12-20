@@ -42,9 +42,26 @@ export function chatLocal(corpo: { cliente_id: number | null; mensagens: Mensage
         }
       };
       try {
+        // pergunta direta (um indicador, um mês): o motor responde na hora, sem IA
+        const ultima = corpo.mensagens[corpo.mensagens.length - 1];
+        if (corpo.cliente_id != null && ultima?.role === "user") {
+          const t0 = performance.now();
+          const r = await chamar<{ resposta: { texto: string; indicador: string; competencia: string }; verificacao: Verificacao } | null>("responder", {
+            id: corpo.cliente_id,
+            pergunta: ultima.content,
+            hoje: hoje(),
+          });
+          if (r) {
+            const ms = Math.round(performance.now() - t0);
+            enviar("passo", { ferramenta: "resposta_direta", entrada: { indicador: r.resposta.indicador, competencia: r.resposta.competencia }, resumo: `sem IA, em ${ms} ms` });
+            enviar("verificacao", r.verificacao);
+            enviar("resposta", { texto: r.resposta.texto, origem: "motor", ms });
+            return;
+          }
+        }
         const ia = await obterIa();
         if (!ia) {
-          enviar("erro", { mensagem: "O assistente precisa do Claude: abra esta página no Claude e autorize o uso quando ele pedir." });
+          enviar("erro", { mensagem: "Sem o Claude, o motor responde perguntas diretas como \"qual foi a receita de outubro?\". Para análises, abra esta página no Claude e autorize o uso quando ele pedir." });
           return;
         }
         const escopo = corpo.cliente_id == null ? null : empresa(corpo.cliente_id);
