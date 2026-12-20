@@ -318,6 +318,31 @@ pub const FORMULAS: &[Formula] = &[
         detalhes: "Deduções e custos são tratados como variáveis; despesas operacionais, financeiras e impostos sobre o lucro, como fixos. Sem margem de contribuição positiva, não há ponto de equilíbrio.",
         codigo: "motor/src/simulacao.rs::simular",
     },
+    // ── Oportunidades da carteira ──────────────────────────────────────
+    Formula {
+        id: "oportunidade_fator_r",
+        grupo: "Oportunidades da carteira",
+        nome: "Economia com o fator R",
+        formula: "economia = RBT12 × (efetiva Anexo V − efetiva Anexo III) − 11% × (28% × RBT12 − folha 12 meses)",
+        detalhes: "Para empresa do Simples sujeita ao fator R com folha abaixo de 28% da receita: quanto o DAS de 12 meses cai no Anexo III, menos o INSS do sócio sobre o pró-labore extra (sem o teto, conservador; não inclui IRPF). Só aparece acima de R$ 1.000 por ano. Com o fator R entre 28% e 30%, vira risco: o quanto o DAS subiria se caísse abaixo de 28%. Com menos de 12 meses, receita e folha são anualizadas do mesmo jeito.",
+        codigo: "motor/src/oportunidades.rs::fator_r",
+    },
+    Formula {
+        id: "oportunidade_despesa",
+        grupo: "Oportunidades da carteira",
+        nome: "Despesa acima do padrão",
+        formula: "padrão = mediana dos 9 meses anteriores; tendência: (média dos 3 últimos − padrão) × 12; pico: valor do mês − padrão",
+        detalhes: "Só despesas operacionais, financeiras e outras (custos e impostos andam com a receita; folha fica de fora). Alto = 20% acima do padrão. Dois ou três meses altos = tendência, anualizada (mínimo R$ 2.000 por ano). Um mês só = gasto a conferir, sem anualizar (mínimo R$ 1.000). Exige 6 meses com valor na base.",
+        codigo: "motor/src/oportunidades.rs::despesas_acima",
+    },
+    Formula {
+        id: "oportunidade_recebiveis",
+        grupo: "Oportunidades da carteira",
+        nome: "Caixa a recuperar",
+        formula: "Σ títulos a receber com vencimento antes da referência e em aberto nela",
+        detalhes: "Referência = fim do mês (ou hoje, se o mês está em curso). Agrupa por devedor e destaca o que tem mais de 90 dias de atraso. Só aparece acima de R$ 500.",
+        codigo: "motor/src/oportunidades.rs::recebiveis_vencidos",
+    },
 ];
 
 #[cfg(test)]

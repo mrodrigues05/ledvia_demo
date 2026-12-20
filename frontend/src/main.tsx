@@ -44,6 +44,7 @@ const FilaFechamentos = pagina("/fila", () => import("./pages/FilaFechamentos").
 const Pendencias = pagina("/pendencias", () => import("./pages/Pendencias").then((m) => m.Pendencias));
 const Agentes = pagina("/agentes", () => import("./pages/Agentes").then((m) => m.Agentes));
 const Piloto = pagina("/piloto", () => import("./pages/Piloto").then((m) => m.Piloto));
+const Oportunidades = pagina("/oportunidades", () => import("./pages/Oportunidades").then((m) => m.Oportunidades));
 const Cenarios = pagina("/cenarios", () => import("./pages/Cenarios").then((m) => m.Cenarios));
 
 if (LOCAL) instalarServidorLocal();
@@ -73,6 +74,7 @@ function App() {
           <Route path="equipe" element={<Equipe />} />
           <Route path="plano-contas" element={<PlanoContas />} />
           <Route path="carteira" element={<Carteira />} />
+          <Route path="oportunidades" element={<Oportunidades />} />
           <Route path="conta" element={<Conta />} />
           <Route path="fila" element={<FilaFechamentos />} />
           <Route path="pendencias" element={<Pendencias />} />

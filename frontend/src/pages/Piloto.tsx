@@ -116,6 +116,7 @@ export function Piloto() {
             <div className="pilha">
               <Medidas d={d} />
               <Propostas d={d} />
+              <OportunidadesPiloto d={d} />
               <Clientes d={d} />
             </div>
             <div className="pilha">
@@ -219,6 +220,36 @@ function Propostas({ d }: { d: PainelPiloto }) {
           <TabelaTaxa titulo="Quem propôs" linhas={q.por_origem} />
         </div>
       )}
+    </Cartao>
+  );
+}
+
+function OportunidadesPiloto({ d }: { d: PainelPiloto }) {
+  const o = d.oportunidades;
+  return (
+    <Cartao titulo="Oportunidades levadas ao cliente">
+      <p className="suave">
+        {inteiro(o.aceitas)} levadas ao cliente e {inteiro(o.descartadas)} descartadas no período. É o valor que o escritório entregou além do
+        fechamento.
+      </p>
+      <dl className="lista-def">
+        <div>
+          <dt>Economia por ano</dt>
+          <dd>{moeda(o.economia_anual_reais)}</dd>
+        </div>
+        <div>
+          <dt>Caixa a recuperar</dt>
+          <dd>{moeda(o.caixa_reais)}</dd>
+        </div>
+        <div>
+          <dt>Gastos conferidos</dt>
+          <dd>{moeda(o.pontual_reais)}</dd>
+        </div>
+        <div>
+          <dt>Risco evitado</dt>
+          <dd>{moeda(o.risco_reais)}</dd>
+        </div>
+      </dl>
     </Cartao>
   );
 }

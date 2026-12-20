@@ -7,6 +7,18 @@ cliente, venham de onde vierem, responde qualquer pergunta em português mostran
 tirou cada número e entrega o fechamento do mês já explicado, pronto para o contador revisar
 e enviar.
 
+## Princípio: valor em reais, não mais um número
+
+Painel, chat com os dados e leitura de documentos viram recurso gratuito dentro do ERP e
+do sistema contábil (ver `PESQUISA-MERCADO.md`). Para não virar commodity:
+
+> **Toda função nova termina num valor em reais que o cliente do escritório entende,
+> calculado em código, com a conta à mostra.**
+
+Mostrar um número é commodity; mostrar "isto vale R$ X para você, e aqui está a conta" é
+valor. O primeiro passo são as **oportunidades da carteira** (fator R, despesas acima do
+padrão, recebíveis vencidos), e o Piloto mede quanto disso o escritório levou ao cliente.
+
 ## Para quem
 
 - **Cliente ideal (ICP):** escritórios de contabilidade de 3 a 50 pessoas, com 50 a 500

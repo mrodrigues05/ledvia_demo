@@ -1,0 +1,423 @@
+//! Oportunidades da carteira, em reais, com a conta passo a passo.
+//!
+//! O código encontra e calcula; a IA não entra aqui. Cada oportunidade diz o
+//! valor, a natureza do valor (economia por ano, caixa a recuperar, risco a
+//! evitar), as premissas e o texto para o cliente — tudo montado com os números
+//! calculados abaixo.
+//!
+//! Tipos:
+//! - **fator_r**: empresa do Simples sujeita ao fator R com folha abaixo de 28%
+//!   da receita (Anexo V): quanto o DAS cai no Anexo III, menos o INSS do
+//!   pró-labore extra. Com folga pequena acima de 28%, vira **risco**.
+//! - **despesa_acima**: despesa alta em 2 ou 3 dos últimos 3 meses contra o
+//!   padrão (mediana dos 9 meses anteriores); o valor é o excesso anualizado.
+//! - **despesa_pico**: um mês só fora do padrão; o valor é o excesso daquele
+//!   mês, sem anualizar (a conferir).
+//! - **recebiveis_vencidos**: títulos a receber vencidos; o valor é o caixa a
+//!   recuperar.
+
+use serde::{Deserialize, Serialize};
+
+use crate::simples::{aliquota_efetiva, arred, brl, mes_br, pct, FATOR_R_MINIMO};
+use crate::util::somar_meses;
+
+/// Contribuição do sócio sobre o pró-labore (contribuinte individual).
+pub const INSS_PRO_LABORE: f64 = 0.11;
+/// Menor economia ou risco anual que vale levar ao contador.
+pub const MINIMO_ANUAL: f64 = 1_000.0;
+/// Folga do fator R abaixo da qual o risco aparece (28% → 30%).
+pub const FOLGA_FATOR_R: f64 = 0.02;
+/// Alta mínima da despesa sobre o padrão (20%) e excesso anual mínimo.
+pub const ALTA_MINIMA_DESPESA: f64 = 0.20;
+pub const EXCESSO_MINIMO_DESPESA: f64 = 2_000.0;
+/// Excesso mínimo de um mês isolado para virar "gasto pontual".
+pub const PICO_MINIMO: f64 = 1_000.0;
+/// Caixa vencido mínimo para virar oportunidade.
+pub const VENCIDO_MINIMO: f64 = 500.0;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Oportunidade {
+    /// fator_r | despesa_acima | despesa_pico | recebiveis_vencidos
+    pub tipo: String,
+    /// Identifica a oportunidade entre meses (tipo, ou tipo:categoria).
+    pub chave: String,
+    pub titulo: String,
+    /// economia_anual | economia_potencial | gasto_pontual | caixa_a_recuperar | risco
+    pub natureza: String,
+    pub valor_centavos: i64,
+    pub resumo: String,
+    pub passos: Vec<String>,
+    pub premissas: Vec<String>,
+    pub acao: String,
+    pub mensagem_cliente: String,
+}
+
+fn centavos(v: f64) -> i64 {
+    (v * 100.0).round() as i64
+}
+
+/// Fator R a partir da receita e da folha dos últimos 12 meses (em reais).
+pub fn fator_r(empresa: &str, competencia: &str, rbt12: f64, folha_12m: f64) -> Option<Oportunidade> {
+    if rbt12 <= 0.0 {
+        return None;
+    }
+    let (_, _, _, ef_v) = aliquota_efetiva("V", rbt12)?;
+    let (_, _, _, ef_iii) = aliquota_efetiva("III", rbt12)?;
+    let das_v = arred(rbt12 * ef_v, 2);
+    let das_iii = arred(rbt12 * ef_iii, 2);
+    let diferenca = arred(das_v - das_iii, 2);
+    let razao = arred(folha_12m / rbt12, 4);
+    let (ini, fim) = crate::simples::janela_12m(competencia)?;
+    let base = vec![
+        format!("Receita bruta de {} a {} (RBT12) = {}.", mes_br(&ini), mes_br(&fim), brl(rbt12)),
+        format!("Folha dos 12 meses (salários, pró-labore, encargos) = {}.", brl(folha_12m)),
+        format!("Fator R = {} ÷ {} = {}.", brl(folha_12m), brl(rbt12), pct(razao, 2)),
+        format!("DAS de 12 meses no Anexo V = {} × {} = {}.", brl(rbt12), pct(ef_v, 4), brl(das_v)),
+        format!("DAS de 12 meses no Anexo III = {} × {} = {}.", brl(rbt12), pct(ef_iii, 4), brl(das_iii)),
+    ];
+    let mut premissas = vec![
+        "Receita dos próximos 12 meses igual à dos últimos 12.".to_string(),
+        "Estimativa pelas tabelas da LC 123/2006 (redação da LC 155/2016); o valor oficial é o do PGDAS-D.".to_string(),
+    ];
+    if razao < FATOR_R_MINIMO {
+        let folha_alvo = arred(rbt12 * FATOR_R_MINIMO, 2);
+        let aumento = arred(folha_alvo - folha_12m, 2);
+        let inss = arred(aumento * INSS_PRO_LABORE, 2);
+        let liquida = arred(diferenca - inss, 2);
+        if liquida < MINIMO_ANUAL {
+            return None;
+        }
+        let mut passos = base;
+        passos.push(format!("Folha necessária para 28% = {} × 28% = {}.", brl(rbt12), brl(folha_alvo)));
+        passos.push(format!("Aumento de folha (pró-labore) = {} − {} = {} no ano ({} por mês).", brl(folha_alvo), brl(folha_12m), brl(aumento), brl(arred(aumento / 12.0, 2))));
+        passos.push(format!("INSS do sócio sobre o aumento = {} × 11% = {}.", brl(aumento), brl(inss)));
+        passos.push(format!("Economia líquida = ({} − {}) − {} = {} por ano.", brl(das_v), brl(das_iii), brl(inss), brl(liquida)));
+        premissas.push("O INSS de 11% foi calculado sem o teto da contribuição (conservador).".into());
+        premissas.push("Não inclui o IRPF do sócio sobre o pró-labore extra: confira a faixa de cada sócio antes de propor.".into());
+        premissas.push("O fator R é apurado mês a mês sobre os 12 meses anteriores: a economia cheia aparece quando a folha acumulada chegar a 28%.".into());
+        return Some(Oportunidade {
+            tipo: "fator_r".into(),
+            chave: "fator_r".into(),
+            titulo: "Fator R abaixo de 28%: a empresa paga o Simples no Anexo V".into(),
+            natureza: "economia_anual".into(),
+            valor_centavos: centavos(liquida),
+            resumo: format!(
+                "Com a folha em {} da receita, o DAS sai pelo Anexo V. Subindo o pró-labore em {} por mês, a empresa passa ao Anexo III e economiza {} por ano, já descontado o INSS.",
+                pct(razao, 2),
+                brl(arred(aumento / 12.0, 2)),
+                brl(liquida)
+            ),
+            passos,
+            premissas,
+            acao: "Simular com os sócios o aumento do pró-labore (e o IRPF de cada um) e ajustar a folha a partir do próximo mês.".into(),
+            mensagem_cliente: format!(
+                "Olá! Revisando os impostos da {empresa}, vimos que a folha (salários e pró-labore) está em {} do faturamento, abaixo dos 28% que levam o Simples para uma tabela mais barata. Se o pró-labore subir {} por mês, estimamos uma economia de {} por ano no DAS, já descontado o INSS. Podemos conversar sobre isso?",
+                pct(razao, 2),
+                brl(arred(aumento / 12.0, 2)),
+                brl(liquida)
+            ),
+        });
+    }
+    if razao < FATOR_R_MINIMO + FOLGA_FATOR_R && diferenca >= MINIMO_ANUAL {
+        let folha_minima = arred(rbt12 * FATOR_R_MINIMO, 2);
+        let folga = arred(folha_12m - folha_minima, 2);
+        let mut passos = base;
+        passos.push(format!("Folha mínima para ficar no Anexo III = {} × 28% = {}; a folga é de {}.", brl(rbt12), brl(folha_minima), brl(folga)));
+        passos.push(format!("Se o fator R cair abaixo de 28%, o DAS sobe {} − {} = {} por ano.", brl(das_v), brl(das_iii), brl(diferenca)));
+        return Some(Oportunidade {
+            tipo: "fator_r".into(),
+            chave: "fator_r".into(),
+            titulo: "Fator R com folga pequena: risco de ir para o Anexo V".into(),
+            natureza: "risco".into(),
+            valor_centavos: centavos(diferenca),
+            resumo: format!(
+                "O fator R está em {}, só {} acima dos 28%. Se a folha cair {} em 12 meses (ou a receita subir), o DAS passa ao Anexo V e custa {} a mais por ano.",
+                pct(razao, 2),
+                pct(razao - FATOR_R_MINIMO, 2),
+                brl(folga),
+                brl(diferenca)
+            ),
+            passos,
+            premissas,
+            acao: "Acompanhar o fator R todo mês e avisar o cliente antes de reduzir pró-labore ou folha.".into(),
+            mensagem_cliente: format!(
+                "Olá! Um alerta sobre os impostos da {empresa}: a folha está em {} do faturamento, pouco acima dos 28% que mantêm o Simples na tabela mais barata. Antes de reduzir pró-labore ou quadro, fale com a gente: abaixo desse limite o DAS sobe cerca de {} por ano.",
+                pct(razao, 2),
+                brl(diferenca)
+            ),
+        });
+    }
+    None
+}
+
+fn mediana(v: &mut [i64]) -> f64 {
+    v.sort_unstable();
+    let n = v.len();
+    if n == 0 {
+        return 0.0;
+    }
+    if n % 2 == 1 { v[n / 2] as f64 } else { (v[n / 2 - 1] + v[n / 2]) as f64 / 2.0 }
+}
+
+/// Despesas acima do padrão (mediana dos 9 meses anteriores aos 3 últimos).
+/// - **Tendência**: 2 ou 3 dos últimos 3 meses acima do padrão → excesso médio × 12
+///   (natureza `economia_potencial`).
+/// - **Pico**: 1 só mês acima → o excesso daquele mês, sem anualizar
+///   (natureza `gasto_pontual`, a conferir).
+///
+/// `series`: (categoria, [(competência, centavos)]) com os 12 meses até a competência.
+pub fn despesas_acima(empresa: &str, competencia: &str, series: &[(String, Vec<(String, i64)>)]) -> Vec<Oportunidade> {
+    let meses: Vec<String> = (0..12).rev().filter_map(|i| somar_meses(competencia, -i)).collect();
+    if meses.len() != 12 {
+        return vec![];
+    }
+    let (base_meses, recentes) = meses.split_at(9);
+    let mut saida = Vec::new();
+    for (categoria, serie) in series {
+        let valor = |m: &String| serie.iter().find(|(c, _)| c == m).map(|(_, v)| *v).unwrap_or(0);
+        let mut base: Vec<i64> = base_meses.iter().map(valor).collect();
+        if base.iter().filter(|v| **v > 0).count() < 6 {
+            continue; // pouco histórico para dizer o que é normal
+        }
+        let padrao_c = mediana(&mut base);
+        if padrao_c <= 0.0 {
+            continue;
+        }
+        let limite_c = padrao_c * (1.0 + ALTA_MINIMA_DESPESA);
+        let altos: Vec<&String> = recentes.iter().filter(|m| valor(m) as f64 >= limite_c).collect();
+        let padrao = arred(padrao_c / 100.0, 2);
+        let passo_padrao = format!(
+            "Padrão = mediana de {} a {} = {} por mês (alto = acima de {}).",
+            mes_br(&base_meses[0]),
+            mes_br(&base_meses[8]),
+            brl(padrao),
+            brl(arred(limite_c / 100.0, 2))
+        );
+        let detalhe: Vec<String> = recentes.iter().map(|m| format!("{} {}", mes_br(m), brl(valor(m) as f64 / 100.0))).collect();
+        let recente_c = recentes.iter().map(valor).sum::<i64>() as f64 / 3.0;
+
+        if altos.len() >= 2 && recente_c >= limite_c {
+            let recente = arred(recente_c / 100.0, 2);
+            let excesso_mes = arred(recente - padrao, 2);
+            let excesso_ano = arred(excesso_mes * 12.0, 2);
+            if excesso_ano < EXCESSO_MINIMO_DESPESA {
+                continue;
+            }
+            let alta = (recente - padrao) / padrao;
+            saida.push(Oportunidade {
+                tipo: "despesa_acima".into(),
+                chave: format!("despesa_acima:{categoria}"),
+                titulo: format!("{categoria} {} acima do padrão", pct(alta, 0)),
+                natureza: "economia_potencial".into(),
+                valor_centavos: centavos(excesso_ano),
+                resumo: format!(
+                    "{categoria} ficou alta em {} dos últimos 3 meses: média de {} por mês, contra um padrão de {}. Se voltar ao padrão, são {} por ano.",
+                    altos.len(),
+                    brl(recente),
+                    brl(padrao),
+                    brl(excesso_ano)
+                ),
+                passos: vec![
+                    passo_padrao,
+                    format!("Últimos 3 meses: {} → média {}.", detalhe.join(", "), brl(recente)),
+                    format!("Excesso = {} − {} = {} por mês ({} acima do padrão).", brl(recente), brl(padrao), brl(excesso_mes), pct(alta, 1)),
+                    format!("Por ano = {} × 12 = {}.", brl(excesso_mes), brl(excesso_ano)),
+                ],
+                premissas: vec![
+                    "O valor é potencial: vale se a despesa voltar ao padrão dos meses anteriores.".into(),
+                    "Pode ser aumento de preço, de volume ou lançamento na categoria errada; a primeira conferência é no recibo dos lançamentos.".into(),
+                ],
+                acao: "Abrir os lançamentos da categoria, separar preço, volume e erro de lançamento e, se for preço, levar ao cliente para renegociar.".into(),
+                mensagem_cliente: format!(
+                    "Olá! Nos últimos 3 meses, a despesa com {} da {empresa} ficou em média {} por mês, {} acima do padrão de {}. Mantido esse nível, são {} a mais por ano. Vale revisarmos juntos se é preço ou volume?",
+                    categoria.to_lowercase(),
+                    brl(recente),
+                    pct(alta, 0),
+                    brl(padrao),
+                    brl(excesso_ano)
+                ),
+            });
+        } else if let [mes] = altos.as_slice() {
+            let no_mes = valor(mes) as f64 / 100.0;
+            let excesso = arred(no_mes - padrao, 2);
+            if excesso < PICO_MINIMO {
+                continue;
+            }
+            saida.push(Oportunidade {
+                tipo: "despesa_pico".into(),
+                chave: format!("despesa_pico:{categoria}:{mes}"),
+                titulo: format!("{categoria}: gasto fora do padrão em {}", mes_br(mes)),
+                natureza: "gasto_pontual".into(),
+                valor_centavos: centavos(excesso),
+                resumo: format!(
+                    "Em {}, {} somou {}, {} acima do padrão de {}. Nos outros meses ficou normal: vale conferir se foi pontual, antecipado ou lançado na categoria errada.",
+                    mes_br(mes),
+                    categoria.to_lowercase(),
+                    brl(no_mes),
+                    brl(excesso),
+                    brl(padrao)
+                ),
+                passos: vec![
+                    passo_padrao,
+                    format!("Últimos 3 meses: {} → só {} ficou alto.", detalhe.join(", "), mes_br(mes)),
+                    format!("Excesso em {} = {} − {} = {}.", mes_br(mes), brl(no_mes), brl(padrao), brl(excesso)),
+                ],
+                premissas: vec![
+                    "Um mês só não é tendência: o valor não foi anualizado.".into(),
+                    "Pode ser gasto legítimo e pontual; a primeira conferência é no recibo dos lançamentos do mês.".into(),
+                ],
+                acao: "Abrir os lançamentos do mês na categoria e confirmar com o cliente: pontual, antecipação, erro de lançamento ou cobrança indevida.".into(),
+                mensagem_cliente: format!(
+                    "Olá! Em {}, a despesa com {} da {empresa} foi de {}, {} acima do normal (cerca de {} por mês). Foi algo pontual? Se puder, nos envie os comprovantes para conferirmos.",
+                    mes_br(mes),
+                    categoria.to_lowercase(),
+                    brl(no_mes),
+                    brl(excesso),
+                    brl(padrao)
+                ),
+            });
+        }
+    }
+    saida
+}
+
+/// Um título a receber vencido na data de referência.
+#[derive(Debug, Clone)]
+pub struct TituloVencido {
+    pub devedor: String,
+    pub centavos: i64,
+    pub dias_atraso: i64,
+}
+
+/// Caixa a recuperar com os títulos a receber vencidos.
+pub fn recebiveis_vencidos(empresa: &str, referencia: &str, titulos: &[TituloVencido]) -> Option<Oportunidade> {
+    let total_c: i64 = titulos.iter().map(|t| t.centavos).sum();
+    let total = total_c as f64 / 100.0;
+    if total < VENCIDO_MINIMO {
+        return None;
+    }
+    let antigos_c: i64 = titulos.iter().filter(|t| t.dias_atraso > 90).map(|t| t.centavos).sum();
+    let mut por_devedor: Vec<(String, i64, i64, usize)> = Vec::new();
+    for t in titulos {
+        match por_devedor.iter_mut().find(|(d, ..)| *d == t.devedor) {
+            Some(d) => {
+                d.1 += t.centavos;
+                d.2 = d.2.max(t.dias_atraso);
+                d.3 += 1;
+            }
+            None => por_devedor.push((t.devedor.clone(), t.centavos, t.dias_atraso, 1)),
+        }
+    }
+    por_devedor.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let mut passos = vec![format!(
+        "Títulos a receber vencidos em {referencia}: {} somando {}.",
+        crate::util::qtd(titulos.len(), "título", "títulos"),
+        brl(total)
+    )];
+    for (d, c, dias, n) in por_devedor.iter().take(3) {
+        passos.push(format!("{d}: {} em {} (o mais antigo com {dias} dias de atraso).", brl(*c as f64 / 100.0), crate::util::qtd(*n, "título", "títulos")));
+    }
+    if por_devedor.len() > 3 {
+        let resto: i64 = por_devedor[3..].iter().map(|d| d.1).sum();
+        passos.push(format!("Outros {} devedores: {}.", por_devedor.len() - 3, brl(resto as f64 / 100.0)));
+    }
+    if antigos_c > 0 {
+        passos.push(format!("Com mais de 90 dias: {} (avaliar provisão para perdas).", brl(antigos_c as f64 / 100.0)));
+    }
+    let principal = &por_devedor[0].0;
+    Some(Oportunidade {
+        tipo: "recebiveis_vencidos".into(),
+        chave: "recebiveis_vencidos".into(),
+        titulo: "Títulos vencidos a receber".into(),
+        natureza: "caixa_a_recuperar".into(),
+        valor_centavos: total_c,
+        resumo: format!(
+            "{} vencidos, {} só de {principal}.",
+            crate::util::qtd(titulos.len(), "título", "títulos"),
+            brl(por_devedor[0].1 as f64 / 100.0)
+        ),
+        passos,
+        premissas: vec!["Considera títulos com vencimento anterior à data de referência e ainda em aberto nela.".into()],
+        acao: "Montar a régua de cobrança com o cliente, começando pelos maiores devedores.".into(),
+        mensagem_cliente: format!(
+            "Olá! A {empresa} tem {} a receber em títulos vencidos, a maior parte de {principal}. Quer que a gente prepare a lista para a cobrança?",
+            brl(total)
+        ),
+    })
+}
+
+/// Ordem de trabalho: maior valor primeiro; riscos e economias à frente de caixa no empate.
+pub fn ordenar(v: &mut [Oportunidade]) {
+    v.sort_by(|a, b| b.valor_centavos.cmp(&a.valor_centavos).then(a.chave.cmp(&b.chave)));
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn fator_r_abaixo_de_28_calcula_economia_liquida() {
+        // RBT12 R$ 1,2 mi, folha 15% → Anexo V; alvo 28%
+        let o = fator_r("Studio X", "2026-11", 1_200_000.0, 180_000.0).unwrap();
+        assert_eq!(o.natureza, "economia_anual");
+        let (_, _, _, v) = aliquota_efetiva("V", 1_200_000.0).unwrap();
+        let (_, _, _, iii) = aliquota_efetiva("III", 1_200_000.0).unwrap();
+        let aumento = 1_200_000.0 * 0.28 - 180_000.0;
+        let esperado = arred(arred(1_200_000.0 * v, 2) - arred(1_200_000.0 * iii, 2) - arred(aumento * 0.11, 2), 2);
+        assert_eq!(o.valor_centavos, centavos(esperado));
+        assert!(o.valor_centavos > 0);
+        assert!(o.passos.last().unwrap().starts_with("Economia líquida"));
+        assert!(o.mensagem_cliente.contains(&brl(esperado)));
+    }
+
+    #[test]
+    fn fator_r_com_folga_pequena_e_risco_e_com_folga_grande_nada() {
+        let r = fator_r("X", "2026-11", 1_200_000.0, 1_200_000.0 * 0.29).unwrap();
+        assert_eq!(r.natureza, "risco");
+        assert!(fator_r("X", "2026-11", 1_200_000.0, 1_200_000.0 * 0.35).is_none());
+        assert!(fator_r("X", "2026-11", 0.0, 10.0).is_none());
+    }
+
+    fn serie(base: i64, recentes: [i64; 3]) -> Vec<(String, i64)> {
+        let mut v: Vec<(String, i64)> = (3..12).map(|i| (somar_meses("2026-11", -i).unwrap(), base)).collect();
+        for (i, r) in recentes.iter().enumerate() {
+            v.push((somar_meses("2026-11", i as i32 - 2).unwrap(), *r));
+        }
+        v
+    }
+
+    #[test]
+    fn despesa_acima_do_padrao_anualiza_so_a_tendencia() {
+        let s = vec![
+            ("Energia".to_string(), serie(800_000, [1_200_000, 1_300_000, 1_100_000])),
+            ("Fretes".to_string(), serie(800_000, [800_000, 820_000, 2_900_000])),
+            ("Aluguel".to_string(), serie(500_000, [500_000, 500_000, 500_000])),
+        ];
+        let o = despesas_acima("Y", "2026-11", &s);
+        assert_eq!(o.len(), 2);
+        // tendência: média 12.000 contra 8.000 → 4.000/mês → 48.000/ano
+        let t = o.iter().find(|x| x.tipo == "despesa_acima").unwrap();
+        assert_eq!((t.chave.as_str(), t.valor_centavos, t.natureza.as_str()), ("despesa_acima:Energia", 4_800_000, "economia_potencial"));
+        // pico: só novembro, 29.000 − 8.000 = 21.000, sem anualizar
+        let p = o.iter().find(|x| x.tipo == "despesa_pico").unwrap();
+        assert_eq!((p.chave.as_str(), p.valor_centavos, p.natureza.as_str()), ("despesa_pico:Fretes:2026-11", 2_100_000, "gasto_pontual"));
+        // pouco histórico: nada
+        let curto = vec![("Nova".to_string(), vec![("2026-11".to_string(), 9_000_000)])];
+        assert!(despesas_acima("Y", "2026-11", &curto).is_empty());
+    }
+
+    #[test]
+    fn recebiveis_somam_por_devedor() {
+        let t = vec![
+            TituloVencido { devedor: "A".into(), centavos: 100_000, dias_atraso: 120 },
+            TituloVencido { devedor: "B".into(), centavos: 300_000, dias_atraso: 10 },
+            TituloVencido { devedor: "A".into(), centavos: 50_000, dias_atraso: 40 },
+        ];
+        let o = recebiveis_vencidos("Z", "30/11/2026", &t).unwrap();
+        assert_eq!(o.valor_centavos, 450_000);
+        assert!(o.resumo.contains("B"));
+        assert!(o.passos.iter().any(|p| p.starts_with("A: R$ 1.500,00 em 2 títulos")));
+        assert!(o.passos.iter().any(|p| p.contains("mais de 90 dias: R$ 1.000,00")));
+        assert!(recebiveis_vencidos("Z", "x", &t[..0]).is_none());
+    }
+}

@@ -215,6 +215,22 @@ O código valida os parâmetros contra a base, monta o resumo e grava a proposta
 - O agendador roda as rotinas ativas uma vez por período (mensal: no dia ou depois, se o servidor estava parado;
   semanal: no dia). Nenhum bloco altera a base: preparo, rascunhos de fechamento e propostas para aprovar.
 
+## Oportunidades da carteira
+
+O motor (`motor/src/oportunidades.rs`) encontra e calcula; a IA não entra. Só o
+escritório (sócio e analista) acessa; o acesso de cliente recebe 403.
+
+| Método | Rota | O que faz |
+|---|---|---|
+| GET | `/api/oportunidades` | Todas as oportunidades dos clientes visíveis, maior valor primeiro, cada cliente no último mês fechado. Corpo: `{itens, totais}` |
+| GET | `/api/clientes/{id}/oportunidades?competencia=AAAA-MM` | As do cliente no mês (padrão: último mês fechado) |
+| POST | `/api/clientes/{id}/oportunidades/decisao` | `{chave, decisao: "aceita" \| "descartada" \| "reabrir", competencia?}`; guarda o valor calculado no momento |
+
+Cada item: `cliente_id, cliente, competencia, tipo (fator_r | despesa_acima | despesa_pico | recebiveis_vencidos), chave, titulo,
+natureza (economia_anual | economia_potencial | gasto_pontual | caixa_a_recuperar | risco), valor_centavos, resumo, passos[],
+premissas[], acao, mensagem_cliente, decisao`. `totais` soma por natureza, sem as descartadas. O painel do piloto traz
+`oportunidades: {aceitas, descartadas, economia_anual_reais, pontual_reais, caixa_reais, risco_reais}` do período.
+
 ## Piloto (gate de 30 dias)
 Tudo contado em código; nada é estimado pela IA. Sem amostra suficiente (5 casos), o critério fica `sem_dados`, nunca
 `atingiu`.

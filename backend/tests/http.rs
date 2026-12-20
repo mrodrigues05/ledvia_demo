@@ -742,3 +742,45 @@ async fn piloto_mede_o_gate_em_codigo() {
     let (s, _) = chamar(&ana, "POST", "/api/piloto/ocorrencias", Some(json!({"tipo": "erro_pego_na_revisao", "descricao": "conta trocada"}))).await;
     assert_eq!(s, StatusCode::CREATED);
 }
+
+#[tokio::test]
+async fn oportunidades_em_reais_com_decisao_e_piloto() {
+    let (est, _d) = estado(None).await;
+    let app = logado(est.clone()).await;
+    json_de(&app, "POST", "/api/demo", None).await;
+
+    let (s, l) = json_de(&app, "GET", "/api/oportunidades", None).await;
+    assert_eq!(s, StatusCode::OK, "{l}");
+    let itens = l["itens"].as_array().unwrap();
+    assert!(!itens.is_empty(), "{l}");
+    // maior valor primeiro; cada uma com a conta e o texto para o cliente
+    let valores: Vec<i64> = itens.iter().map(|i| i["valor_centavos"].as_i64().unwrap()).collect();
+    assert!(valores.windows(2).all(|w| w[0] >= w[1]), "{valores:?}");
+    assert!(itens.iter().all(|i| !i["passos"].as_array().unwrap().is_empty() && i["mensagem_cliente"].as_str().unwrap().contains("R$")));
+    let soma: i64 = itens.iter().filter(|i| i["natureza"] == "caixa_a_recuperar").map(|i| i["valor_centavos"].as_i64().unwrap()).sum();
+    assert_eq!(l["totais"]["caixa_centavos"].as_i64().unwrap(), soma);
+
+    let o = &itens[0];
+    let cli = o["cliente_id"].as_i64().unwrap();
+    let chave = o["chave"].as_str().unwrap();
+    let (s, d) = json_de(&app, "POST", &format!("/api/clientes/{cli}/oportunidades/decisao"), Some(json!({"chave": chave, "decisao": "aceita"}))).await;
+    assert_eq!(s, StatusCode::OK, "{d}");
+    assert_eq!(d["decisao"]["decisao"], "aceita");
+    assert_eq!(d["decisao"]["decidida_por"], "Sócia");
+    let (s, _) = json_de(&app, "POST", &format!("/api/clientes/{cli}/oportunidades/decisao"), Some(json!({"chave": chave, "decisao": "talvez"}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = json_de(&app, "GET", &format!("/api/clientes/{cli}/oportunidades?competencia=2026-13"), None).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // o piloto soma o que foi aceito
+    let (_, p) = json_de(&app, "GET", "/api/piloto", None).await;
+    assert_eq!(p["oportunidades"]["aceitas"], 1, "{p}");
+    let reais = o["valor_centavos"].as_i64().unwrap() as f64 / 100.0;
+    let campo = match o["natureza"].as_str().unwrap() {
+        "caixa_a_recuperar" => "caixa_reais",
+        "risco" => "risco_reais",
+        "gasto_pontual" => "pontual_reais",
+        _ => "economia_anual_reais",
+    };
+    assert!((p["oportunidades"][campo].as_f64().unwrap() - reais).abs() < 0.005, "{p}");
+}

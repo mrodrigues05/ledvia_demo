@@ -23,11 +23,7 @@ pub fn hash_json(v: &serde_json::Value) -> String {
 }
 
 
-/// "1 lançamento", "3 lançamentos": número e concordância, sem "(s)".
-pub fn qtd<T: std::fmt::Display + PartialEq + From<u8>>(n: T, singular: &str, plural: &str) -> String {
-    let palavra = if n == T::from(1) { singular } else { plural };
-    format!("{n} {palavra}")
-}
+pub use motor::util::qtd;
 
 #[cfg(test)]
 mod testes_qtd {

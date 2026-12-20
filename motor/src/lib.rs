@@ -19,6 +19,7 @@ pub mod metricas;
 pub mod planilha;
 pub mod ponte;
 pub mod simples;
+pub mod oportunidades;
 pub mod simulacao;
 pub mod util;
 pub mod verificador;

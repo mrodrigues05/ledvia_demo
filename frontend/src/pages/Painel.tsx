@@ -6,7 +6,34 @@ import { useAssincrono } from "../hooks";
 import { competencia, inteiro, moeda, pct, variacao } from "../format";
 import { Icone } from "../components/Icone";
 import { Carteira } from "./Carteira";
+import { useAcesso } from "../components/Acesso";
+import { OportunidadeItem } from "../components/OportunidadeItem";
+import { LOCAL } from "../local/servidor";
 import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Vazio } from "../components/ui";
+
+/** As oportunidades abertas do cliente no mês, calculadas pelo servidor (só para o escritório). */
+function OportunidadesCliente({ id, comp }: { id: number; comp: string }) {
+  const res = useAssincrono(() => api.oportunidadesCliente(id, comp || undefined), [id, comp]);
+  const abertas = (res.dados?.itens ?? []).filter((o) => !o.decisao);
+  if (res.erro || abertas.length === 0) return null;
+  return (
+    <Cartao
+      titulo={`Oportunidades deste cliente (${abertas.length})`}
+      acao={
+        <Link to="/oportunidades" className="link">
+          Ver todas →
+        </Link>
+      }
+      className="oport-compacta"
+    >
+      <div className="oport-lista">
+        {abertas.slice(0, 3).map((o) => (
+          <OportunidadeItem key={o.chave} o={o} compacto aoMudar={() => res.recarregar()} />
+        ))}
+      </div>
+    </Cartao>
+  );
+}
 
 export const PERGUNTAS_RAPIDAS = [
   "Por que o resultado caiu este mês?",
@@ -138,6 +165,8 @@ function Qualidade({ q, duplicidades }: { q: Resumo["qualidade"]; duplicidades: 
 export function Painel() {
   const { cliente, selecao } = useEstado();
   const iaLigada = useIaLigada();
+  const { usuario } = useAcesso();
+  const ehCliente = usuario.papel === "cliente";
   const navegar = useNavigate();
   const [comp, setComp] = useState("");
   const id = cliente?.id ?? null;
@@ -196,6 +225,7 @@ export function Painel() {
           ) : (
             <>
               <Tiles r={r} />
+              {!LOCAL && !ehCliente && <OportunidadesCliente id={cliente.id} comp={comp || r.competencia} />}
               <div className="grade-2">
                 <Cartao titulo="Últimos 12 meses">
                   <TabelaSerie serie={r.serie} atual={r.competencia} />

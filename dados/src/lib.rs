@@ -24,6 +24,7 @@ pub mod memoria_leitura;
 pub mod fpa;
 pub mod fontes;
 pub mod metricas;
+pub mod oportunidades;
 pub mod pedidos;
 pub mod plano_contas;
 pub mod recibo;

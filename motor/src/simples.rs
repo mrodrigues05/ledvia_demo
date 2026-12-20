@@ -211,6 +211,15 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
     let mut aplicado = anexo.to_string();
     let mut fator = None;
     if let Some((folha, categorias, informada)) = i.folha.clone() {
+        // início de atividade: a receita foi anualizada acima; a folha somada da base
+        // cobre os mesmos meses e é anualizada do mesmo jeito (a informada já é de 12 meses)
+        let folha = if !informada && (1..12).contains(&meses_base) {
+            let anual = arred(folha / meses_base as f64 * 12.0, 2);
+            passos.push(format!("Folha proporcional, como a receita: {} ÷ {meses_base} × 12 = {}.", brl(folha), brl(anual)));
+            anual
+        } else {
+            folha
+        };
         let razao = if rbt12 > 0.0 { arred(folha / rbt12, 4) } else { 0.0 };
         aplicado = if razao >= FATOR_R_MINIMO { "III".into() } else { "V".into() };
         passos.push(format!(

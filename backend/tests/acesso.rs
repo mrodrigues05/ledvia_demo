@@ -166,6 +166,9 @@ async fn papel_cliente_ve_so_a_propria_empresa() {
         ("GET", "/api/usuarios".to_string()),
         ("GET", format!("/api/clientes/{c1}/exportar")),
         ("DELETE", format!("/api/clientes/{c1}")),
+        ("GET", "/api/oportunidades".to_string()),
+        ("GET", format!("/api/clientes/{c1}/oportunidades")),
+        ("POST", format!("/api/clientes/{c1}/oportunidades/decisao")),
     ] {
         assert_eq!(req(&app, m, &u, Some(&c), Some(json!({"competencia": "2026-11", "nome": "x"}))).await.0, StatusCode::FORBIDDEN, "{m} {u}");
     }

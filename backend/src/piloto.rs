@@ -506,6 +506,28 @@ pub async fn painel(pool: &SqlitePool, escritorio: i64, ids: &[i64], de: NaiveDa
     .await?;
     let numeros_errados = ocorrencias.iter().filter(|o| o.4 == "numero_errado_ao_cliente").count() as i64;
 
+    // oportunidades decididas no período: R$ que o escritório levou ao cliente
+    let decididas: Vec<(String, String, i64)> = sqlx::query_as(
+        "SELECT decisao, natureza, valor_centavos FROM oportunidades_decisoes
+         WHERE cliente_id IN (SELECT value FROM json_each(?)) AND date(decidida_em) BETWEEN ? AND ?",
+    )
+    .bind(&lista)
+    .bind(&de_s)
+    .bind(&ate_s)
+    .fetch_all(pool)
+    .await?;
+    let soma_aceitas = |naturezas: &[&str]| -> f64 {
+        decididas.iter().filter(|d| d.0 == "aceita" && naturezas.contains(&d.1.as_str())).map(|d| d.2).sum::<i64>() as f64 / 100.0
+    };
+    let oportunidades = json!({
+        "aceitas": decididas.iter().filter(|d| d.0 == "aceita").count(),
+        "descartadas": decididas.iter().filter(|d| d.0 == "descartada").count(),
+        "economia_anual_reais": soma_aceitas(&["economia_anual", "economia_potencial"]),
+        "pontual_reais": soma_aceitas(&["gasto_pontual"]),
+        "caixa_reais": soma_aceitas(&["caixa_a_recuperar"]),
+        "risco_reais": soma_aceitas(&["risco"]),
+    });
+
     let contagens = Contagens {
         base_minutos,
         minutos_declarados: minutos.clone(),
@@ -563,6 +585,7 @@ pub async fn painel(pool: &SqlitePool, escritorio: i64, ids: &[i64], de: NaiveDa
             "cnpjs": ids.len(),
             "por_origem": por_origem_ia.iter().map(|(k, (n, c))| json!({"origem": k, "chamadas": n, "custo_usd": arr2(*c)})).collect::<Vec<_>>(),
         },
+        "oportunidades": oportunidades,
         "leitura": mapa(leitura),
         "eventos": mapa(eventos),
         "ocorrencias": ocorrencias.iter().map(|o| json!({"id": o.0, "cliente_id": o.1, "cliente": o.2, "competencia": o.3, "tipo": o.4,

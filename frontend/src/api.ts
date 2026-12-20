@@ -652,6 +652,39 @@ export interface LinhaTaxa {
   taxa_aprovacao: number | null;
 }
 
+// ---- Oportunidades da carteira (o motor calcula; a decisão é do escritório)
+export type NaturezaOportunidade = "economia_anual" | "economia_potencial" | "gasto_pontual" | "caixa_a_recuperar" | "risco";
+export interface Oportunidade {
+  cliente_id: number;
+  cliente: string;
+  competencia: string;
+  tipo: "fator_r" | "despesa_acima" | "despesa_pico" | "recebiveis_vencidos";
+  chave: string;
+  titulo: string;
+  natureza: NaturezaOportunidade;
+  valor_centavos: number;
+  resumo: string;
+  passos: string[];
+  premissas: string[];
+  acao: string;
+  mensagem_cliente: string;
+  decisao: { decisao: "aceita" | "descartada"; competencia: string; valor_centavos: number; decidida_por: string | null; decidida_em: string } | null;
+}
+export interface TotaisOportunidades {
+  economia_anual_centavos: number;
+  economia_potencial_centavos: number;
+  pontual_centavos: number;
+  caixa_centavos: number;
+  risco_centavos: number;
+  abertas: number;
+  aceitas: number;
+  clientes: number;
+}
+export interface ListaOportunidades {
+  itens: Oportunidade[];
+  totais: TotaisOportunidades;
+}
+
 export interface PainelPiloto {
   periodo: { de: string; ate: string; dias: number };
   configuracao: ConfiguracaoPiloto;
@@ -691,6 +724,7 @@ export interface PainelPiloto {
     cnpjs: number;
     por_origem: { origem: string; chamadas: number; custo_usd: number | null }[];
   };
+  oportunidades: { aceitas: number; descartadas: number; economia_anual_reais: number; pontual_reais: number; caixa_reais: number; risco_reais: number };
   leitura: Record<string, number>;
   eventos: Record<string, number>;
   ocorrencias: { id: number; cliente_id: number | null; cliente: string | null; competencia: string | null; tipo: TipoOcorrencia; descricao: string; registrada_por: string | null; registrada_em: string }[];
@@ -1062,6 +1096,10 @@ export const api = {
     req<PedidoPendencia>(`/api/clientes/${id}/pedidos/${pedido}/resposta`, json("POST", { resposta })),
   operacao: () => req<Operacao>("/api/operacao"),
   piloto: (de?: string, ate?: string) => req<PainelPiloto>(`/api/piloto${consulta({ de, ate })}`),
+  oportunidades: () => req<ListaOportunidades>("/api/oportunidades"),
+  oportunidadesCliente: (id: number, competencia?: string) => req<ListaOportunidades>(`/api/clientes/${id}/oportunidades${consulta({ competencia })}`),
+  decidirOportunidade: (id: number, chave: string, decisao: "aceita" | "descartada" | "reabrir", competencia?: string) =>
+    req<Oportunidade>(`/api/clientes/${id}/oportunidades/decisao`, json("POST", { chave, decisao, competencia })),
   configurarPiloto: (c: ConfiguracaoPiloto) => req<ConfiguracaoPiloto>("/api/piloto/configuracao", json("PUT", c)),
   registrarLinhaDeBase: (b: { minutos_por_fechamento: number; cliente_id?: number | null; competencia?: string | null; observacao?: string | null }) =>
     req<{ id: number }>("/api/piloto/linha-de-base", json("POST", b)),

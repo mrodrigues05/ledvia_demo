@@ -72,14 +72,14 @@ async function chamar(token, metodo, caminho, corpo) {
   }
   async function varrer(papel, token, ids) {
     for (const p of ["/api/saude", "/api/eu", "/api/clientes", "/api/carteira", "/api/operacao", "/api/formulas", "/api/fontes/catalogo",
-      "/api/usuarios", "/api/auditoria", "/api/escritorio/configuracao", "/api/fechamentos/fila", "/api/fechamentos/lotes"]) await gravar(papel, token, p);
+      "/api/usuarios", "/api/auditoria", "/api/escritorio/configuracao", "/api/fechamentos/fila", "/api/fechamentos/lotes", "/api/oportunidades"]) await gravar(papel, token, p);
     for (const m of MESES) await gravar(papel, token, `/api/fechamentos/fila?competencia=${m}`);
     for (const id of ids) {
       const base = `/api/clientes/${id}`;
       for (const p of ["/resumo", "/fpa", "/fontes", "/saude-fontes", "/ingestoes", "/fechamentos", "/plano-contas", "/avisos",
-        "/sugestoes/categorias", "/sugestoes/conciliacao", "/pedidos", "/pedidos/rascunho"]) await gravar(papel, token, base + p);
+        "/sugestoes/categorias", "/sugestoes/conciliacao", "/pedidos", "/pedidos/rascunho", "/oportunidades"]) await gravar(papel, token, base + p);
       for (const m of MESES) {
-        for (const p of [`/resumo?competencia=${m}`, `/fpa?competencia=${m}`, `/ponte?competencia=${m}`, `/simples?competencia=${m}`,
+        for (const p of [`/resumo?competencia=${m}`, `/fpa?competencia=${m}`, `/ponte?competencia=${m}`, `/simples?competencia=${m}`, `/oportunidades?competencia=${m}`,
           `/fechamentos/${m}/edicoes`]) await gravar(papel, token, base + p);
         const f = await gravar(papel, token, `${base}/fechamentos`);
         const fm = Array.isArray(f.b) ? f.b.find((x) => x.competencia === m) : null;

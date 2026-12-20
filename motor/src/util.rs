@@ -239,6 +239,12 @@ pub fn decodificar_texto(bytes: &[u8]) -> String {
 }
 
 
+/// "1 lançamento", "3 lançamentos": número e concordância, sem "(s)".
+pub fn qtd<T: std::fmt::Display + PartialEq + From<u8>>(n: T, singular: &str, plural: &str) -> String {
+    let palavra = if n == T::from(1) { singular } else { plural };
+    format!("{n} {palavra}")
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -286,3 +292,4 @@ mod testes {
         assert_eq!(formatar_reais(1234567.0), "R$ 1.234.567,00");
     }
 }
+
