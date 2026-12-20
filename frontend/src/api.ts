@@ -625,6 +625,93 @@ export interface PlanoContas {
   contas: ContaGerencial[];
 }
 
+export interface ConfiguracaoPiloto {
+  inicio: string | null;
+  mensalidade_centavos: number | null;
+  cotacao_dolar: number;
+  meta_queda_tempo: number;
+  meta_sem_edicao: number;
+  meta_aprovacao: number;
+  meta_custo: number;
+}
+
+export interface CriterioPiloto {
+  id: "queda_tempo" | "sem_edicao" | "aprovacao" | "custo" | "numero_errado";
+  nome: string;
+  meta: string;
+  valor: number | null;
+  situacao: "atingiu" | "nao_atingiu" | "sem_dados" | "parar";
+  detalhe: string;
+}
+
+export interface LinhaTaxa {
+  nome: string;
+  total: number;
+  aprovadas: number;
+  recusadas: number;
+  taxa_aprovacao: number | null;
+}
+
+export interface PainelPiloto {
+  periodo: { de: string; ate: string; dias: number };
+  configuracao: ConfiguracaoPiloto;
+  veredito: "parar" | "continuar" | "ajustar" | "medindo";
+  criterios: CriterioPiloto[];
+  minimo_amostras: number;
+  fechamentos: {
+    gerados: number;
+    revisados: number;
+    sem_edicao: number;
+    pct_sem_edicao: number | null;
+    minutos_declarados: { n: number; mediana: number | null; p75: number | null };
+    horas_ate_revisao: { n: number; mediana: number | null; p75: number | null; nota: string };
+  };
+  linha_de_base: {
+    minutos_por_fechamento: number | null;
+    registros: { id: number; cliente_id: number | null; cliente: string | null; minutos_por_fechamento: number; competencia: string | null; observacao: string | null; registrada_em: string }[];
+  };
+  propostas: {
+    total: number;
+    aprovadas: number;
+    recusadas: number;
+    falharam: number;
+    pendentes: number;
+    taxa_aprovacao: number | null;
+    horas_ate_decisao_mediana: number | null;
+    por_tipo: LinhaTaxa[];
+    por_origem: LinhaTaxa[];
+  };
+  ia: {
+    chamadas: number;
+    erros: number;
+    correcoes_do_verificador: number;
+    custo_usd: number | null;
+    custo_reais: number | null;
+    custo_por_cnpj_mes_reais: number | null;
+    cnpjs: number;
+    por_origem: { origem: string; chamadas: number; custo_usd: number | null }[];
+  };
+  leitura: Record<string, number>;
+  eventos: Record<string, number>;
+  ocorrencias: { id: number; cliente_id: number | null; cliente: string | null; competencia: string | null; tipo: TipoOcorrencia; descricao: string; registrada_por: string | null; registrada_em: string }[];
+  clientes: {
+    cliente_id: number;
+    cliente: string;
+    gerados: number;
+    revisados: number;
+    sem_edicao: number;
+    minutos_mediana: number | null;
+    base_minutos: number | null;
+    propostas_aprovadas: number;
+    propostas_recusadas: number;
+    chamadas_ia: number;
+    custo_ia_reais: number | null;
+  }[];
+}
+
+export type TipoOcorrencia = "numero_errado_ao_cliente" | "erro_pego_na_revisao" | "outro";
+export type TipoEventoPiloto = "alerta_gerou_acao" | "alerta_sem_acao" | "resposta_util" | "resposta_nao_util";
+
 async function req<T>(caminho: string, init?: RequestInit): Promise<T> {
   let res: Response;
   const headers = new Headers(init?.headers);
@@ -653,6 +740,11 @@ async function req<T>(caminho: string, init?: RequestInit): Promise<T> {
     throw new ErroApi("Resposta inesperada do servidor. Verifique se o back-end está rodando.", res.status);
   }
   return (await res.json()) as T;
+}
+
+function consulta(p: Record<string, string | undefined>): string {
+  const q = Object.entries(p).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v as string)}`).join("&");
+  return q ? `?${q}` : "";
 }
 
 function json(method: string, corpo?: unknown): RequestInit {
@@ -907,8 +999,8 @@ export const api = {
   fechamentos: (id: number) => req<Fechamento[]>(`/api/clientes/${id}/fechamentos`),
   gerarFechamento: (id: number, competencia: string) =>
     req<Fechamento>(`/api/clientes/${id}/fechamentos`, json("POST", { competencia })),
-  revisarFechamento: (id: number, competencia: string, nota?: string) =>
-    req<Fechamento & { avisos_enfileirados: number }>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, json("POST", { nota: nota ?? null })),
+  revisarFechamento: (id: number, competencia: string, nota?: string, minutos?: number | null) =>
+    req<Fechamento & { avisos_enfileirados: number }>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, json("POST", { nota: nota ?? null, minutos: minutos ?? null })),
   reabrirFechamento: (id: number, competencia: string) =>
     req<Fechamento>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, { method: "DELETE" }),
 
@@ -962,6 +1054,29 @@ export const api = {
   responderPedido: (id: number, pedido: number, resposta: string) =>
     req<PedidoPendencia>(`/api/clientes/${id}/pedidos/${pedido}/resposta`, json("POST", { resposta })),
   operacao: () => req<Operacao>("/api/operacao"),
+  piloto: (de?: string, ate?: string) => req<PainelPiloto>(`/api/piloto${consulta({ de, ate })}`),
+  configurarPiloto: (c: ConfiguracaoPiloto) => req<ConfiguracaoPiloto>("/api/piloto/configuracao", json("PUT", c)),
+  registrarLinhaDeBase: (b: { minutos_por_fechamento: number; cliente_id?: number | null; competencia?: string | null; observacao?: string | null }) =>
+    req<{ id: number }>("/api/piloto/linha-de-base", json("POST", b)),
+  apagarLinhaDeBase: (id: number) => req<void>(`/api/piloto/linha-de-base/${id}`, { method: "DELETE" }),
+  registrarOcorrencia: (o: { tipo: TipoOcorrencia; descricao: string; cliente_id?: number | null; competencia?: string | null }) =>
+    req<{ id: number }>("/api/piloto/ocorrencias", json("POST", o)),
+  eventoPiloto: (tipo: TipoEventoPiloto, cliente_id?: number | null, referencia?: string) =>
+    req<void>("/api/piloto/eventos", json("POST", { tipo, cliente_id: cliente_id ?? null, referencia: referencia ?? null })),
+  /** Baixa o CSV do piloto (precisa do token, então não dá para usar um link simples). */
+  exportarPiloto: async (de?: string, ate?: string) => {
+    const headers = new Headers();
+    const t = token();
+    if (t) headers.set("Authorization", `Bearer ${t}`);
+    const res = await fetch(`/api/piloto/exportar${consulta({ de, ate })}`, { headers });
+    if (!res.ok) throw new ErroApi(await mensagemDeErro(res), res.status);
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `piloto-${de ?? "inicio"}-a-${ate ?? "hoje"}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
   acoes: (estado?: EstadoProposta) => req<Proposta[]>(`/api/acoes${estado ? `?estado=${estado}` : ""}`),
   aprovarAcao: (id: number) => req<Proposta>(`/api/acoes/${id}/aprovar`, { method: "POST" }),
   recusarAcao: (id: number) => req<Proposta>(`/api/acoes/${id}/recusar`, { method: "POST" }),

@@ -180,6 +180,9 @@ fn permitido(u: &Usuario, metodo: &Method, partes: &[&str]) -> Result<(), &'stat
     match partes {
         ["api", "usuarios", ..] | ["api", "auditoria", ..] | ["api", "operacao"] if !u.e_socio() => Err(so_socio),
         ["api", "clientes", _, "exportar"] if !u.e_socio() => Err(so_socio),
+        // piloto: o painel e os parâmetros são do sócio; ocorrências e eventos, de toda a equipe
+        ["api", "piloto"] if !u.e_socio() => Err(so_socio),
+        ["api", "piloto", sub, ..] if !matches!(*sub, "ocorrencias" | "eventos") && !u.e_socio() => Err(so_socio),
         ["api", "escritorio", "configuracao"] if *metodo != Method::GET && !u.e_socio() => Err(so_socio),
         ["api", "clientes", _] if *metodo == Method::DELETE && !u.e_socio() => Err(so_socio),
         _ if !u.e_cliente() => Ok(()),

@@ -1,0 +1,843 @@
+//! Instrumentação do piloto: os números que decidem continuar, ajustar ou parar.
+//!
+//! Tudo é contado em código a partir do que o sistema já registra (fechamentos,
+//! edições, propostas, chamadas da IA) mais três entradas manuais: o "mês zero"
+//! (tempo de um fechamento sem a Ledvia), os minutos que o revisor declara ao
+//! revisar e as ocorrências de qualidade. Nenhuma métrica é estimada pela IA.
+//!
+//! Honestidade das medidas:
+//! - "horas até a revisão" é tempo corrido entre gerar e revisar, não esforço;
+//! - a queda de tempo só é calculada com o mês zero E minutos declarados;
+//! - sem dados suficientes, o critério fica "sem_dados", nunca "atingiu".
+
+use axum::Extension;
+use axum::Json;
+use axum::extract::{Path, Query, State};
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use chrono::{Duration, Local, NaiveDate, NaiveDateTime};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::SqlitePool;
+
+use crate::AppEstado;
+use crate::acesso::{self, Usuario};
+use crate::api::ErroApi;
+
+/// Mínimo de amostras para um critério sair de "sem_dados".
+pub const MINIMO_AMOSTRAS: usize = 5;
+
+/// Tipos de evento aceitos em `POST /api/piloto/eventos`.
+pub const TIPOS_EVENTO: [&str; 4] = ["alerta_gerou_acao", "alerta_sem_acao", "resposta_util", "resposta_nao_util"];
+pub const TIPOS_OCORRENCIA: [&str; 3] = ["numero_errado_ao_cliente", "erro_pego_na_revisao", "outro"];
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Configuracao {
+    pub inicio: Option<String>,
+    pub mensalidade_centavos: Option<i64>,
+    pub cotacao_dolar: f64,
+    pub meta_queda_tempo: f64,
+    pub meta_sem_edicao: f64,
+    pub meta_aprovacao: f64,
+    pub meta_custo: f64,
+}
+
+impl Default for Configuracao {
+    fn default() -> Self {
+        Self { inicio: None, mensalidade_centavos: None, cotacao_dolar: 5.5, meta_queda_tempo: 0.40, meta_sem_edicao: 0.60, meta_aprovacao: 0.50, meta_custo: 0.10 }
+    }
+}
+
+pub async fn configuracao(pool: &SqlitePool, escritorio: i64) -> Result<Configuracao, sqlx::Error> {
+    let linha: Option<LinhaConfig> = sqlx::query_as(
+        "SELECT inicio, mensalidade_centavos, cotacao_dolar, meta_queda_tempo, meta_sem_edicao, meta_aprovacao, meta_custo
+         FROM piloto_configuracao WHERE escritorio_id = ?",
+    )
+    .bind(escritorio)
+    .fetch_optional(pool)
+    .await?;
+    Ok(match linha {
+        Some((inicio, mensalidade_centavos, cotacao_dolar, meta_queda_tempo, meta_sem_edicao, meta_aprovacao, meta_custo)) => {
+            Configuracao { inicio, mensalidade_centavos, cotacao_dolar, meta_queda_tempo, meta_sem_edicao, meta_aprovacao, meta_custo }
+        }
+        None => Configuracao::default(),
+    })
+}
+
+fn validar_configuracao(c: &Configuracao) -> Result<(), ErroApi> {
+    if let Some(i) = &c.inicio {
+        NaiveDate::parse_from_str(i, "%Y-%m-%d").map_err(|_| ErroApi::requisicao("início do piloto deve ser AAAA-MM-DD"))?;
+    }
+    if c.mensalidade_centavos.is_some_and(|m| m <= 0) {
+        return Err(ErroApi::requisicao("a mensalidade por CNPJ deve ser maior que zero"));
+    }
+    if !(0.5..=50.0).contains(&c.cotacao_dolar) {
+        return Err(ErroApi::requisicao("cotação do dólar fora do intervalo esperado"));
+    }
+    for (nome, v) in [("queda de tempo", c.meta_queda_tempo), ("sem edição", c.meta_sem_edicao), ("aprovação", c.meta_aprovacao), ("custo", c.meta_custo)] {
+        if !(0.0..=1.0).contains(&v) {
+            return Err(ErroApi::requisicao(format!("a meta de {nome} deve estar entre 0 e 1")));
+        }
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- estatística
+
+/// Mediana (média dos dois do meio em lista par). `None` para lista vazia.
+pub fn mediana(valores: &[f64]) -> Option<f64> {
+    percentil(valores, 0.5)
+}
+
+/// Percentil por interpolação linear entre os vizinhos.
+pub fn percentil(valores: &[f64], p: f64) -> Option<f64> {
+    if valores.is_empty() {
+        return None;
+    }
+    let mut v = valores.to_vec();
+    v.sort_by(|a, b| a.total_cmp(b));
+    let pos = (v.len() as f64 - 1.0) * p.clamp(0.0, 1.0);
+    let (baixo, alto) = (pos.floor() as usize, pos.ceil() as usize);
+    Some(v[baixo] + (v[alto] - v[baixo]) * (pos - baixo as f64))
+}
+
+/// "R$ 1.234,56" (formato brasileiro).
+pub fn reais(v: f64) -> String {
+    let centavos = (v.abs() * 100.0).round() as i64;
+    let inteiro = (centavos / 100).to_string();
+    let mut milhar = String::new();
+    for (i, ch) in inteiro.chars().enumerate() {
+        if i > 0 && (inteiro.len() - i).is_multiple_of(3) {
+            milhar.push('.');
+        }
+        milhar.push(ch);
+    }
+    format!("{}R$ {milhar},{:02}", if v < 0.0 && centavos > 0 { "-" } else { "" }, centavos % 100)
+}
+
+fn razao(num: i64, den: i64) -> Option<f64> {
+    (den > 0).then(|| num as f64 / den as f64)
+}
+
+fn arred(v: f64, casas: i32) -> f64 {
+    let f = 10f64.powi(casas);
+    (v * f).round() / f
+}
+
+// ---------------------------------------------------------------- critérios
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Criterio {
+    pub id: &'static str,
+    pub nome: &'static str,
+    pub meta: String,
+    pub valor: Option<f64>,
+    /// "atingiu" | "nao_atingiu" | "sem_dados" | "parar"
+    pub situacao: &'static str,
+    pub detalhe: String,
+}
+
+/// Entradas já contadas, das quais saem os critérios (função pura, testável).
+#[derive(Debug, Clone, Default)]
+pub struct Contagens {
+    pub base_minutos: Option<f64>,
+    pub minutos_declarados: Vec<f64>,
+    pub revisados: i64,
+    pub sem_edicao: i64,
+    pub aprovadas: i64,
+    pub recusadas: i64,
+    pub custo_cnpj_mes_reais: Option<f64>,
+    pub chamadas_ia: i64,
+    pub numeros_errados: i64,
+}
+
+pub fn criterios(c: &Contagens, cfg: &Configuracao) -> Vec<Criterio> {
+    let pct = |v: f64| format!("{:.0}%", v * 100.0);
+    let situacao = |ok: bool| if ok { "atingiu" } else { "nao_atingiu" };
+    let mut out = Vec::new();
+
+    // 1. tempo de revisão vs. mês zero
+    let mediana_decl = mediana(&c.minutos_declarados);
+    let (valor, sit, detalhe) = match (c.base_minutos, mediana_decl) {
+        (None, _) => (None, "sem_dados", "registre o mês zero (minutos por fechamento sem a Ledvia)".to_string()),
+        (Some(_), _) if c.minutos_declarados.len() < MINIMO_AMOSTRAS => (
+            None,
+            "sem_dados",
+            format!("{} de {MINIMO_AMOSTRAS} revisões com minutos declarados", c.minutos_declarados.len()),
+        ),
+        (Some(b), Some(m)) => {
+            let queda = 1.0 - m / b;
+            (Some(queda), situacao(queda >= cfg.meta_queda_tempo), format!("mediana de {m:.0} min por revisão contra {b:.0} min no mês zero"))
+        }
+        (Some(_), None) => (None, "sem_dados", String::new()),
+    };
+    out.push(Criterio { id: "queda_tempo", nome: "Queda no tempo de revisão", meta: format!("≥ {}", pct(cfg.meta_queda_tempo)), valor, situacao: sit, detalhe });
+
+    // 2. revisados sem edição
+    let (valor, sit) = if (c.revisados as usize) < MINIMO_AMOSTRAS {
+        (razao(c.sem_edicao, c.revisados), "sem_dados")
+    } else {
+        let v = c.sem_edicao as f64 / c.revisados as f64;
+        (Some(v), situacao(v >= cfg.meta_sem_edicao))
+    };
+    out.push(Criterio {
+        id: "sem_edicao",
+        nome: "Fechamentos revisados sem editar o texto",
+        meta: format!("≥ {}", pct(cfg.meta_sem_edicao)),
+        valor,
+        situacao: sit,
+        detalhe: format!("{} de {} revisados", c.sem_edicao, c.revisados),
+    });
+
+    // 3. propostas aprovadas
+    let decididas = c.aprovadas + c.recusadas;
+    let (valor, sit) = if (decididas as usize) < MINIMO_AMOSTRAS {
+        (razao(c.aprovadas, decididas), "sem_dados")
+    } else {
+        let v = c.aprovadas as f64 / decididas as f64;
+        (Some(v), situacao(v >= cfg.meta_aprovacao))
+    };
+    out.push(Criterio {
+        id: "aprovacao",
+        nome: "Propostas aprovadas pelo contador",
+        meta: format!("≥ {}", pct(cfg.meta_aprovacao)),
+        valor,
+        situacao: sit,
+        detalhe: format!("{} aprovadas de {decididas} decididas", c.aprovadas),
+    });
+
+    // 4. custo da IA por CNPJ frente à mensalidade
+    let (valor, sit, detalhe) = match (c.custo_cnpj_mes_reais, cfg.mensalidade_centavos) {
+        (_, None) => (None, "sem_dados", "informe a mensalidade média por CNPJ".to_string()),
+        _ if c.chamadas_ia == 0 => (None, "sem_dados", "nenhuma chamada à IA no período".to_string()),
+        (None, _) => (None, "sem_dados", "custo da IA indisponível para algum modelo usado".to_string()),
+        (Some(custo), Some(m)) => {
+            let mensalidade = m as f64 / 100.0;
+            let v = custo / mensalidade;
+            (Some(v), situacao(v < cfg.meta_custo), format!("{} por CNPJ/mês contra mensalidade de {}", reais(custo), reais(mensalidade)))
+        }
+    };
+    out.push(Criterio { id: "custo", nome: "Custo da IA por CNPJ", meta: format!("< {} da mensalidade", pct(cfg.meta_custo)), valor, situacao: sit, detalhe });
+
+    // 5. critério de parada
+    out.push(Criterio {
+        id: "numero_errado",
+        nome: "Número errado chegou ao cliente",
+        meta: "nenhum".into(),
+        valor: Some(c.numeros_errados as f64),
+        situacao: if c.numeros_errados > 0 { "parar" } else { "atingiu" },
+        detalhe: if c.numeros_errados > 0 { "pare o piloto e investigue antes de seguir".into() } else { "nenhuma ocorrência registrada".into() },
+    });
+    out
+}
+
+/// "parar" | "continuar" | "ajustar" | "medindo"
+pub fn veredito(cs: &[Criterio]) -> &'static str {
+    if cs.iter().any(|c| c.situacao == "parar") {
+        "parar"
+    } else if cs.iter().any(|c| c.situacao == "sem_dados") {
+        "medindo"
+    } else if cs.iter().all(|c| c.situacao == "atingiu") {
+        "continuar"
+    } else {
+        "ajustar"
+    }
+}
+
+// ---------------------------------------------------------------- painel
+
+#[derive(Deserialize, Default)]
+pub struct Periodo {
+    pub de: Option<String>,
+    pub ate: Option<String>,
+}
+
+fn periodo(p: &Periodo, cfg: &Configuracao) -> Result<(NaiveDate, NaiveDate), ErroApi> {
+    let data = |s: &str| NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| ErroApi::requisicao("datas no formato AAAA-MM-DD"));
+    let hoje = Local::now().date_naive();
+    let ate = match &p.ate {
+        Some(s) => data(s)?,
+        None => hoje,
+    };
+    let de = match (&p.de, &cfg.inicio) {
+        (Some(s), _) => data(s)?,
+        (None, Some(i)) => data(i)?,
+        (None, None) => ate - Duration::days(29),
+    };
+    if de > ate {
+        return Err(ErroApi::requisicao("o início do período é depois do fim"));
+    }
+    Ok((de, ate))
+}
+
+fn horas_entre(a: &str, b: &str) -> Option<f64> {
+    let f = |s: &str| NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S").ok();
+    Some((f(b)? - f(a)?).num_seconds() as f64 / 3600.0).filter(|h| *h >= 0.0)
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct LinhaCliente {
+    pub cliente_id: i64,
+    pub cliente: String,
+    pub gerados: i64,
+    pub revisados: i64,
+    pub sem_edicao: i64,
+    pub minutos_mediana: Option<f64>,
+    pub base_minutos: Option<f64>,
+    pub propostas_aprovadas: i64,
+    pub propostas_recusadas: i64,
+    pub chamadas_ia: i64,
+    pub custo_ia_reais: Option<f64>,
+}
+
+type LinhaConfig = (Option<String>, Option<i64>, f64, f64, f64, f64, f64);
+type LinhaBase = (i64, Option<i64>, Option<String>, i64, Option<String>, Option<String>, String);
+type LinhaOcorrencia = (i64, Option<i64>, Option<String>, Option<String>, String, String, Option<String>, String);
+type LinhaFechamento = (i64, String, String, Option<String>, Option<i64>, i64);
+type LinhaUso = (Option<i64>, String, String, i64, i64, i64, i64, i64, i64);
+
+/// Calcula o painel do piloto para os clientes visíveis no período.
+pub async fn painel(pool: &SqlitePool, escritorio: i64, ids: &[i64], de: NaiveDate, ate: NaiveDate) -> Result<(Value, Vec<LinhaCliente>), sqlx::Error> {
+    let cfg = configuracao(pool, escritorio).await?;
+    let lista = serde_json::to_string(ids).unwrap_or_else(|_| "[]".into());
+    let (de_s, ate_s) = (de.to_string(), ate.to_string());
+    let dias = (ate - de).num_days() + 1;
+    let meses = dias as f64 / 30.0;
+
+    let nomes: Vec<(i64, String)> = sqlx::query_as("SELECT id, nome FROM clientes WHERE id IN (SELECT value FROM json_each(?)) ORDER BY nome")
+        .bind(&lista)
+        .fetch_all(pool)
+        .await?;
+    let mut por_cliente: std::collections::BTreeMap<i64, LinhaCliente> =
+        nomes.into_iter().map(|(id, nome)| (id, LinhaCliente { cliente_id: id, cliente: nome, ..Default::default() })).collect();
+
+    // fechamentos gerados ou revisados no período
+    let fechamentos: Vec<LinhaFechamento> = sqlx::query_as(
+        "SELECT f.cliente_id, f.status, f.gerado_em, f.revisado_em, f.minutos_revisao,
+                EXISTS (SELECT 1 FROM fechamento_edicoes e WHERE e.fechamento_id = f.id)
+         FROM fechamentos f
+         WHERE f.cliente_id IN (SELECT value FROM json_each(?))
+           AND (date(f.gerado_em) BETWEEN ? AND ? OR date(f.revisado_em) BETWEEN ? AND ?)",
+    )
+    .bind(&lista)
+    .bind(&de_s)
+    .bind(&ate_s)
+    .bind(&de_s)
+    .bind(&ate_s)
+    .fetch_all(pool)
+    .await?;
+    let no_periodo = |d: &str| d.get(..10).is_some_and(|d| d >= de_s.as_str() && d <= ate_s.as_str());
+    let (mut gerados, mut revisados, mut sem_edicao) = (0, 0, 0);
+    let mut horas = Vec::new();
+    let mut minutos: Vec<f64> = Vec::new();
+    let mut minutos_cli: std::collections::BTreeMap<i64, Vec<f64>> = Default::default();
+    for (cli, status, gerado_em, revisado_em, min, editado) in &fechamentos {
+        let linha = por_cliente.get_mut(cli);
+        if no_periodo(gerado_em) {
+            gerados += 1;
+            if let Some(l) = linha {
+                l.gerados += 1;
+            }
+        }
+        let Some(rev) = revisado_em.as_deref().filter(|r| status == "revisado" && no_periodo(r)) else { continue };
+        revisados += 1;
+        if *editado == 0 {
+            sem_edicao += 1;
+        }
+        if let Some(h) = horas_entre(gerado_em, rev) {
+            horas.push(h);
+        }
+        if let Some(m) = min {
+            minutos.push(*m as f64);
+            minutos_cli.entry(*cli).or_default().push(*m as f64);
+        }
+        if let Some(l) = por_cliente.get_mut(cli) {
+            l.revisados += 1;
+            l.sem_edicao += i64::from(*editado == 0);
+        }
+    }
+    for (cli, v) in &minutos_cli {
+        if let Some(l) = por_cliente.get_mut(cli) {
+            l.minutos_mediana = mediana(v);
+        }
+    }
+
+    // mês zero: mediana dos registros do escritório (gerais e por cliente)
+    let base: Vec<LinhaBase> = sqlx::query_as(
+        "SELECT b.id, b.cliente_id, c.nome, b.minutos_por_fechamento, b.competencia, b.observacao, b.registrada_em
+         FROM piloto_linha_de_base b LEFT JOIN clientes c ON c.id = b.cliente_id
+         WHERE b.escritorio_id = ? ORDER BY b.id DESC",
+    )
+    .bind(escritorio)
+    .fetch_all(pool)
+    .await?;
+    let base_minutos = mediana(&base.iter().map(|b| b.3 as f64).collect::<Vec<_>>());
+    let mut base_cli: std::collections::BTreeMap<i64, Vec<f64>> = Default::default();
+    for b in &base {
+        if let Some(c) = b.1 {
+            base_cli.entry(c).or_default().push(b.3 as f64);
+        }
+    }
+    for (cli, v) in &base_cli {
+        if let Some(l) = por_cliente.get_mut(cli) {
+            l.base_minutos = mediana(v);
+        }
+    }
+
+    // propostas criadas no período
+    let propostas: Vec<(i64, String, String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT cliente_id, tipo, origem, estado, criada_em, decidida_em FROM acoes_propostas
+         WHERE escritorio_id = ? AND cliente_id IN (SELECT value FROM json_each(?)) AND date(criada_em) BETWEEN ? AND ?",
+    )
+    .bind(escritorio)
+    .bind(&lista)
+    .bind(&de_s)
+    .bind(&ate_s)
+    .fetch_all(pool)
+    .await?;
+    let mut est: std::collections::BTreeMap<&str, i64> = Default::default();
+    let mut por_tipo: std::collections::BTreeMap<String, [i64; 3]> = Default::default();
+    let mut por_origem: std::collections::BTreeMap<String, [i64; 3]> = Default::default();
+    let mut horas_decisao = Vec::new();
+    for (cli, tipo, origem, estado, criada, decidida) in &propostas {
+        *est.entry(estado.as_str()).or_default() += 1;
+        let i = match estado.as_str() {
+            "aprovada" => Some(1),
+            "recusada" => Some(2),
+            _ => None,
+        };
+        for (mapa, chave) in [(&mut por_tipo, tipo), (&mut por_origem, origem)] {
+            let e = mapa.entry(chave.clone()).or_default();
+            e[0] += 1;
+            if let Some(i) = i {
+                e[i] += 1;
+            }
+        }
+        if let (Some(d), Some(_)) = (decidida, i)
+            && let Some(h) = horas_entre(criada, d)
+        {
+            horas_decisao.push(h);
+        }
+        if let Some(l) = por_cliente.get_mut(cli) {
+            match i {
+                Some(1) => l.propostas_aprovadas += 1,
+                Some(2) => l.propostas_recusadas += 1,
+                _ => {}
+            }
+        }
+    }
+    let (aprovadas, recusadas) = (est.get("aprovada").copied().unwrap_or(0), est.get("recusada").copied().unwrap_or(0));
+    let tabela = |m: &std::collections::BTreeMap<String, [i64; 3]>| {
+        m.iter()
+            .map(|(k, [t, a, r])| json!({"nome": k, "total": t, "aprovadas": a, "recusadas": r, "taxa_aprovacao": razao(*a, a + r)}))
+            .collect::<Vec<_>>()
+    };
+
+    // IA: chamadas, erros e custo do escritório no período
+    let uso: Vec<LinhaUso> = sqlx::query_as(
+        "SELECT cliente_id, origem, modelo, COUNT(*), SUM(erro IS NOT NULL),
+                SUM(tokens_entrada), SUM(tokens_saida), SUM(tokens_cache_lido), SUM(tokens_cache_gravado)
+         FROM uso_ia WHERE escritorio_id = ? AND date(criado_em) BETWEEN ? AND ?
+         GROUP BY cliente_id, origem, modelo",
+    )
+    .bind(escritorio)
+    .bind(&de_s)
+    .bind(&ate_s)
+    .fetch_all(pool)
+    .await?;
+    let mut custo_usd = Some(0.0);
+    let (mut chamadas, mut erros) = (0, 0);
+    let mut por_origem_ia: std::collections::BTreeMap<String, (i64, Option<f64>)> = Default::default();
+    let mut custo_cli: std::collections::BTreeMap<i64, Option<f64>> = Default::default();
+    for (cli, origem, modelo, n, err, ent, sai, lido, grav) in &uso {
+        chamadas += n;
+        erros += err;
+        let c = crate::ia::registro::custo(modelo, *ent, *sai, *lido, *grav);
+        custo_usd = custo_usd.zip(c).map(|(a, b)| a + b);
+        let o = por_origem_ia.entry(origem.clone()).or_insert((0, Some(0.0)));
+        o.0 += n;
+        o.1 = o.1.zip(c).map(|(a, b)| a + b);
+        if let Some(cli) = cli {
+            let e = custo_cli.entry(*cli).or_insert(Some(0.0));
+            *e = e.zip(c).map(|(a, b)| a + b);
+            if let Some(l) = por_cliente.get_mut(cli) {
+                l.chamadas_ia += n;
+            }
+        }
+    }
+    for (cli, c) in &custo_cli {
+        if let Some(l) = por_cliente.get_mut(cli) {
+            l.custo_ia_reais = c.map(|c| arred(c * cfg.cotacao_dolar, 2));
+        }
+    }
+    let correcoes = por_origem_ia.get("fechamento_correcao").map(|o| o.0).unwrap_or(0);
+    let cnpjs = ids.len().max(1) as f64;
+    let custo_reais = custo_usd.map(|c| c * cfg.cotacao_dolar);
+    let custo_cnpj_mes = custo_reais.map(|c| c / cnpjs / meses.max(1.0 / 30.0));
+
+    // leitura de planilhas
+    let leitura: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT estado, COUNT(*) FROM importacoes WHERE escritorio_id = ? AND date(criada_em) BETWEEN ? AND ? GROUP BY estado",
+    )
+    .bind(escritorio)
+    .bind(&de_s)
+    .bind(&ate_s)
+    .fetch_all(pool)
+    .await?;
+
+    // eventos e ocorrências
+    let eventos: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT tipo, COUNT(*) FROM piloto_eventos WHERE escritorio_id = ? AND date(criado_em) BETWEEN ? AND ? GROUP BY tipo",
+    )
+    .bind(escritorio)
+    .bind(&de_s)
+    .bind(&ate_s)
+    .fetch_all(pool)
+    .await?;
+    let ocorrencias: Vec<LinhaOcorrencia> = sqlx::query_as(
+        "SELECT o.id, o.cliente_id, c.nome, o.competencia, o.tipo, o.descricao, o.registrada_por, o.registrada_em
+         FROM piloto_ocorrencias o LEFT JOIN clientes c ON c.id = o.cliente_id
+         WHERE o.escritorio_id = ? AND date(o.registrada_em) BETWEEN ? AND ? ORDER BY o.id DESC",
+    )
+    .bind(escritorio)
+    .bind(&de_s)
+    .bind(&ate_s)
+    .fetch_all(pool)
+    .await?;
+    let numeros_errados = ocorrencias.iter().filter(|o| o.4 == "numero_errado_ao_cliente").count() as i64;
+
+    let contagens = Contagens {
+        base_minutos,
+        minutos_declarados: minutos.clone(),
+        revisados,
+        sem_edicao,
+        aprovadas,
+        recusadas,
+        custo_cnpj_mes_reais: custo_cnpj_mes,
+        chamadas_ia: chamadas,
+        numeros_errados,
+    };
+    let cs = criterios(&contagens, &cfg);
+    let ver = veredito(&cs);
+    let arr2 = |v: Option<f64>| v.map(|v| arred(v, 2));
+    let mapa = |v: Vec<(String, i64)>| v.into_iter().collect::<std::collections::BTreeMap<_, _>>();
+
+    let corpo = json!({
+        "periodo": {"de": de_s, "ate": ate_s, "dias": dias},
+        "configuracao": cfg,
+        "veredito": ver,
+        "criterios": cs,
+        "minimo_amostras": MINIMO_AMOSTRAS,
+        "fechamentos": {
+            "gerados": gerados,
+            "revisados": revisados,
+            "sem_edicao": sem_edicao,
+            "pct_sem_edicao": razao(sem_edicao, revisados),
+            "minutos_declarados": {"n": minutos.len(), "mediana": arr2(mediana(&minutos)), "p75": arr2(percentil(&minutos, 0.75))},
+            "horas_ate_revisao": {"n": horas.len(), "mediana": arr2(mediana(&horas)), "p75": arr2(percentil(&horas, 0.75)),
+                                   "nota": "tempo corrido entre gerar e revisar, não esforço"},
+        },
+        "linha_de_base": {
+            "minutos_por_fechamento": arr2(base_minutos),
+            "registros": base.iter().map(|b| json!({"id": b.0, "cliente_id": b.1, "cliente": b.2, "minutos_por_fechamento": b.3,
+                "competencia": b.4, "observacao": b.5, "registrada_em": b.6})).collect::<Vec<_>>(),
+        },
+        "propostas": {
+            "total": propostas.len(),
+            "aprovadas": aprovadas,
+            "recusadas": recusadas,
+            "falharam": est.get("falhou").copied().unwrap_or(0),
+            "pendentes": est.get("pendente").copied().unwrap_or(0) + est.get("executando").copied().unwrap_or(0),
+            "taxa_aprovacao": razao(aprovadas, aprovadas + recusadas),
+            "horas_ate_decisao_mediana": arr2(mediana(&horas_decisao)),
+            "por_tipo": tabela(&por_tipo),
+            "por_origem": tabela(&por_origem),
+        },
+        "ia": {
+            "chamadas": chamadas,
+            "erros": erros,
+            "correcoes_do_verificador": correcoes,
+            "custo_usd": arr2(custo_usd),
+            "custo_reais": arr2(custo_reais),
+            "custo_por_cnpj_mes_reais": arr2(custo_cnpj_mes),
+            "cnpjs": ids.len(),
+            "por_origem": por_origem_ia.iter().map(|(k, (n, c))| json!({"origem": k, "chamadas": n, "custo_usd": arr2(*c)})).collect::<Vec<_>>(),
+        },
+        "leitura": mapa(leitura),
+        "eventos": mapa(eventos),
+        "ocorrencias": ocorrencias.iter().map(|o| json!({"id": o.0, "cliente_id": o.1, "cliente": o.2, "competencia": o.3, "tipo": o.4,
+            "descricao": o.5, "registrada_por": o.6, "registrada_em": o.7})).collect::<Vec<_>>(),
+        "clientes": por_cliente.values().collect::<Vec<_>>(),
+    });
+    let linhas = por_cliente.into_values().collect();
+    Ok((corpo, linhas))
+}
+
+// ---------------------------------------------------------------- rotas
+
+pub async fn rota_painel(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Query(p): Query<Periodo>) -> Result<Json<Value>, ErroApi> {
+    let cfg = configuracao(&e.pool, u.escritorio_id).await?;
+    let (de, ate) = periodo(&p, &cfg)?;
+    let ids = acesso::clientes_visiveis(&e.pool, &u).await?;
+    Ok(Json(painel(&e.pool, u.escritorio_id, &ids, de, ate).await?.0))
+}
+
+pub async fn rota_configurar(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Json(c): Json<Configuracao>) -> Result<Json<Configuracao>, ErroApi> {
+    validar_configuracao(&c)?;
+    sqlx::query(
+        "INSERT INTO piloto_configuracao (escritorio_id, inicio, mensalidade_centavos, cotacao_dolar, meta_queda_tempo, meta_sem_edicao, meta_aprovacao, meta_custo)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (escritorio_id) DO UPDATE SET inicio = excluded.inicio, mensalidade_centavos = excluded.mensalidade_centavos,
+           cotacao_dolar = excluded.cotacao_dolar, meta_queda_tempo = excluded.meta_queda_tempo, meta_sem_edicao = excluded.meta_sem_edicao,
+           meta_aprovacao = excluded.meta_aprovacao, meta_custo = excluded.meta_custo, atualizado_em = datetime('now')",
+    )
+    .bind(u.escritorio_id)
+    .bind(&c.inicio)
+    .bind(c.mensalidade_centavos)
+    .bind(c.cotacao_dolar)
+    .bind(c.meta_queda_tempo)
+    .bind(c.meta_sem_edicao)
+    .bind(c.meta_aprovacao)
+    .bind(c.meta_custo)
+    .execute(&e.pool)
+    .await?;
+    Ok(Json(configuracao(&e.pool, u.escritorio_id).await?))
+}
+
+async fn exigir_visivel(e: &AppEstado, u: &Usuario, cliente: Option<i64>) -> Result<(), ErroApi> {
+    if let Some(c) = cliente
+        && !acesso::clientes_visiveis(&e.pool, u).await?.contains(&c)
+    {
+        return Err(ErroApi::nao_encontrado("cliente não encontrado"));
+    }
+    Ok(())
+}
+
+fn competencia_valida(c: &Option<String>) -> Result<Option<String>, ErroApi> {
+    match c.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+        None => Ok(None),
+        Some(c) if NaiveDate::parse_from_str(&format!("{c}-01"), "%Y-%m-%d").is_ok() && c.len() == 7 => Ok(Some(c.to_string())),
+        Some(_) => Err(ErroApi::requisicao("competência no formato AAAA-MM")),
+    }
+}
+
+fn texto(t: &Option<String>, limite: usize) -> Option<String> {
+    t.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(|t| t.chars().take(limite).collect())
+}
+
+#[derive(Deserialize)]
+pub struct NovaBase {
+    pub cliente_id: Option<i64>,
+    pub competencia: Option<String>,
+    pub minutos_por_fechamento: i64,
+    pub observacao: Option<String>,
+}
+
+pub async fn rota_base(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Json(b): Json<NovaBase>) -> Result<(StatusCode, Json<Value>), ErroApi> {
+    if !(1..=6000).contains(&b.minutos_por_fechamento) {
+        return Err(ErroApi::requisicao("minutos por fechamento entre 1 e 6000"));
+    }
+    exigir_visivel(&e, &u, b.cliente_id).await?;
+    let competencia = competencia_valida(&b.competencia)?;
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO piloto_linha_de_base (escritorio_id, cliente_id, competencia, minutos_por_fechamento, observacao, registrada_por)
+         VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+    )
+    .bind(u.escritorio_id)
+    .bind(b.cliente_id)
+    .bind(competencia)
+    .bind(b.minutos_por_fechamento)
+    .bind(texto(&b.observacao, 500))
+    .bind(&u.nome)
+    .fetch_one(&e.pool)
+    .await?;
+    Ok((StatusCode::CREATED, Json(json!({"id": id}))))
+}
+
+pub async fn rota_apagar_base(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Path(id): Path<i64>) -> Result<StatusCode, ErroApi> {
+    let r = sqlx::query("DELETE FROM piloto_linha_de_base WHERE id = ? AND escritorio_id = ?").bind(id).bind(u.escritorio_id).execute(&e.pool).await?;
+    if r.rows_affected() == 0 {
+        return Err(ErroApi::nao_encontrado("registro não encontrado"));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct NovaOcorrencia {
+    pub cliente_id: Option<i64>,
+    pub competencia: Option<String>,
+    pub tipo: String,
+    pub descricao: String,
+}
+
+/// Qualquer pessoa do escritório registra uma ocorrência: quem viu o erro avisa.
+pub async fn rota_ocorrencia(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Json(o): Json<NovaOcorrencia>) -> Result<(StatusCode, Json<Value>), ErroApi> {
+    if !TIPOS_OCORRENCIA.contains(&o.tipo.as_str()) {
+        return Err(ErroApi::requisicao("tipo de ocorrência desconhecido"));
+    }
+    let Some(descricao) = texto(&Some(o.descricao), 2000) else {
+        return Err(ErroApi::requisicao("descreva o que aconteceu"));
+    };
+    exigir_visivel(&e, &u, o.cliente_id).await?;
+    let competencia = competencia_valida(&o.competencia)?;
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO piloto_ocorrencias (escritorio_id, cliente_id, competencia, tipo, descricao, registrada_por) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+    )
+    .bind(u.escritorio_id)
+    .bind(o.cliente_id)
+    .bind(competencia)
+    .bind(&o.tipo)
+    .bind(descricao)
+    .bind(&u.nome)
+    .fetch_one(&e.pool)
+    .await?;
+    if o.tipo == "numero_errado_ao_cliente" {
+        tracing::warn!("piloto: número errado chegou ao cliente (escritório {}, ocorrência {id})", u.escritorio_id);
+    }
+    Ok((StatusCode::CREATED, Json(json!({"id": id}))))
+}
+
+#[derive(Deserialize)]
+pub struct NovoEvento {
+    pub tipo: String,
+    pub cliente_id: Option<i64>,
+    pub referencia: Option<String>,
+}
+
+pub async fn rota_evento(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Json(ev): Json<NovoEvento>) -> Result<StatusCode, ErroApi> {
+    if !TIPOS_EVENTO.contains(&ev.tipo.as_str()) {
+        return Err(ErroApi::requisicao("tipo de evento desconhecido"));
+    }
+    exigir_visivel(&e, &u, ev.cliente_id).await?;
+    sqlx::query("INSERT INTO piloto_eventos (escritorio_id, cliente_id, usuario, tipo, referencia) VALUES (?, ?, ?, ?, ?)")
+        .bind(u.escritorio_id)
+        .bind(ev.cliente_id)
+        .bind(&u.nome)
+        .bind(&ev.tipo)
+        .bind(texto(&ev.referencia, 200))
+        .execute(&e.pool)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn celula(v: &str) -> String {
+    // planilhas executam células que começam com = + - @: neutraliza
+    let v = if v.starts_with(['=', '+', '-', '@']) { format!("'{v}") } else { v.to_string() };
+    if v.contains([';', '"', '\n']) { format!("\"{}\"", v.replace('"', "\"\"")) } else { v }
+}
+
+fn num(v: Option<f64>) -> String {
+    v.map(|v| format!("{v:.2}").replace('.', ",")).unwrap_or_default()
+}
+
+/// Uma linha por cliente, em CSV (separador ";", vírgula decimal, para o Excel em português).
+pub fn csv(linhas: &[LinhaCliente]) -> String {
+    let mut s = String::from("\u{feff}cliente;fechamentos gerados;revisados;sem edição;minutos de revisão (mediana);mês zero (min);propostas aprovadas;propostas recusadas;chamadas da IA;custo da IA (R$)\n");
+    for l in linhas {
+        s.push_str(&[
+            celula(&l.cliente),
+            l.gerados.to_string(),
+            l.revisados.to_string(),
+            l.sem_edicao.to_string(),
+            num(l.minutos_mediana),
+            num(l.base_minutos),
+            l.propostas_aprovadas.to_string(),
+            l.propostas_recusadas.to_string(),
+            l.chamadas_ia.to_string(),
+            num(l.custo_ia_reais),
+        ]
+        .join(";"));
+        s.push('\n');
+    }
+    s
+}
+
+pub async fn rota_exportar(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Query(p): Query<Periodo>) -> Result<Response, ErroApi> {
+    let cfg = configuracao(&e.pool, u.escritorio_id).await?;
+    let (de, ate) = periodo(&p, &cfg)?;
+    let ids = acesso::clientes_visiveis(&e.pool, &u).await?;
+    let (_, linhas) = painel(&e.pool, u.escritorio_id, &ids, de, ate).await?;
+    let nome = format!("attachment; filename=\"piloto-{de}-a-{ate}.csv\"");
+    Ok(([(header::CONTENT_TYPE, "text/csv; charset=utf-8".to_string()), (header::CONTENT_DISPOSITION, nome)], csv(&linhas)).into_response())
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn mediana_e_percentil() {
+        assert_eq!(mediana(&[]), None);
+        assert_eq!(mediana(&[3.0, 1.0, 2.0]), Some(2.0));
+        assert_eq!(mediana(&[4.0, 1.0, 2.0, 3.0]), Some(2.5));
+        assert_eq!(percentil(&[10.0, 20.0, 30.0, 40.0, 50.0], 0.75), Some(40.0));
+    }
+
+    fn cheio() -> Contagens {
+        Contagens {
+            base_minutos: Some(100.0),
+            minutos_declarados: vec![50.0, 55.0, 60.0, 40.0, 45.0],
+            revisados: 10,
+            sem_edicao: 7,
+            aprovadas: 6,
+            recusadas: 4,
+            custo_cnpj_mes_reais: Some(20.0),
+            chamadas_ia: 40,
+            numeros_errados: 0,
+        }
+    }
+
+    #[test]
+    fn criterios_atingidos_dao_continuar() {
+        let cfg = Configuracao { mensalidade_centavos: Some(50_000), ..Default::default() };
+        let cs = criterios(&cheio(), &cfg);
+        assert!(cs.iter().all(|c| c.situacao == "atingiu"), "{cs:#?}");
+        assert_eq!(cs[0].valor, Some(0.5)); // mediana 50 min contra 100 no mês zero
+        assert_eq!(veredito(&cs), "continuar");
+    }
+
+    #[test]
+    fn sem_dados_nunca_vira_atingiu() {
+        let cfg = Configuracao { mensalidade_centavos: Some(50_000), ..Default::default() };
+        let c = Contagens { base_minutos: None, revisados: 3, sem_edicao: 3, ..cheio() };
+        let cs = criterios(&c, &cfg);
+        assert_eq!(cs[0].situacao, "sem_dados");
+        assert_eq!(cs[1].situacao, "sem_dados");
+        assert_eq!(veredito(&cs), "medindo");
+        // sem mensalidade informada, custo fica sem dados
+        assert_eq!(criterios(&cheio(), &Configuracao::default())[3].situacao, "sem_dados");
+        // sem nenhuma chamada à IA, custo zero não conta como meta atingida
+        assert_eq!(criterios(&Contagens { chamadas_ia: 0, ..cheio() }, &cfg)[3].situacao, "sem_dados");
+    }
+
+    #[test]
+    fn numero_errado_para_o_piloto() {
+        let cfg = Configuracao { mensalidade_centavos: Some(50_000), ..Default::default() };
+        let cs = criterios(&Contagens { numeros_errados: 1, ..cheio() }, &cfg);
+        assert_eq!(veredito(&cs), "parar");
+    }
+
+    #[test]
+    fn abaixo_da_meta_pede_ajuste() {
+        let cfg = Configuracao { mensalidade_centavos: Some(10_000), ..Default::default() };
+        // custo R$ 20 contra mensalidade R$ 100 = 20% (meta < 10%)
+        let cs = criterios(&cheio(), &cfg);
+        assert_eq!(cs[3].situacao, "nao_atingiu");
+        assert_eq!(veredito(&cs), "ajustar");
+    }
+
+    #[test]
+    fn reais_no_formato_brasileiro() {
+        assert_eq!(reais(0.0), "R$ 0,00");
+        assert_eq!(reais(1234.5), "R$ 1.234,50");
+        assert_eq!(reais(-1_000_000.0), "-R$ 1.000.000,00");
+    }
+
+    #[test]
+    fn csv_neutraliza_formulas() {
+        let l = LinhaCliente { cliente: "=HYPERLINK(\"x\")".into(), custo_ia_reais: Some(1.5), ..Default::default() };
+        let s = csv(&[l]);
+        assert!(s.contains("\"'=HYPERLINK(\"\"x\"\")\""), "{s}");
+        assert!(s.contains(";1,50"));
+    }
+}

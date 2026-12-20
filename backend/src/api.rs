@@ -164,6 +164,13 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/avisos", get(listar_avisos))
         .route("/api/carteira", get(carteira))
         .route("/api/operacao", get(operacao))
+        .route("/api/piloto", get(crate::piloto::rota_painel))
+        .route("/api/piloto/configuracao", put(crate::piloto::rota_configurar))
+        .route("/api/piloto/linha-de-base", post(crate::piloto::rota_base))
+        .route("/api/piloto/linha-de-base/{id}", delete(crate::piloto::rota_apagar_base))
+        .route("/api/piloto/ocorrencias", post(crate::piloto::rota_ocorrencia))
+        .route("/api/piloto/eventos", post(crate::piloto::rota_evento))
+        .route("/api/piloto/exportar", get(crate::piloto::rota_exportar))
         .route("/api/clientes/{id}/plano-contas/{categoria}", put(reclassificar))
         .route("/api/clientes/{id}/fechamentos/{competencia}/revisao", post(revisar_fechamento).delete(reabrir_fechamento))
         .route("/api/fechamentos/fila", get(fila_fechamentos))
@@ -527,6 +534,8 @@ async fn listar_fechamentos(
 #[derive(Deserialize, Default)]
 struct PedidoRevisao {
     nota: Option<String>,
+    /// Minutos que o revisor gastou (opcional): mede o piloto.
+    minutos: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -544,8 +553,17 @@ async fn revisar_fechamento(
     corpo: Option<Json<PedidoRevisao>>,
 ) -> Resultado<FechamentoRevisado> {
     exigir_cliente(&e.pool, id).await?;
-    let nota = corpo.map(|Json(p)| p.nota).unwrap_or_default();
+    let PedidoRevisao { nota, minutos } = corpo.map(|Json(p)| p).unwrap_or_default();
+    if minutos.is_some_and(|m| !(1..=600).contains(&m)) {
+        return Err(ErroApi::requisicao("minutos de revisão entre 1 e 600"));
+    }
     let fechamento = ia::fechamento::definir_revisao(&e.pool, id, &competencia, Some((&u.nome, nota.as_deref()))).await?;
+    sqlx::query("UPDATE fechamentos SET minutos_revisao = ? WHERE cliente_id = ? AND competencia = ?")
+        .bind(minutos)
+        .bind(id)
+        .bind(&competencia)
+        .execute(&e.pool)
+        .await?;
     let avisos_enfileirados = dados::avisos::fechamento_revisado(&e.pool, id, &competencia, &u.escritorio).await?;
     Ok(Json(FechamentoRevisado { fechamento, avisos_enfileirados }))
 }

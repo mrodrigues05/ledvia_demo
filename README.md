@@ -28,6 +28,7 @@ testadas. A IA **explica e sugere**; ela não soma, não divide, não projeta.
 | **Preparar o mês** da carteira: conferências em código por cliente viram propostas e uma lista travado / para aprovar / pronto (manual ou agendado) | `backend/src/preparo.rs`, página **Agentes** |
 | **Rotinas em português**: a IA traduz o pedido num plano de blocos de um catálogo fixo; o código descreve, o contador salva e o agendador executa | `backend/src/rotinas.rs`, página **Agentes** |
 | Cada chamada à IA fica registrada (origem, tempo, parada, ferramentas, tokens, custo, erro) | página **Agentes** e `GET /api/ia/registro` |
+| **Piloto medido em código**: mês zero, minutos declarados na revisão, revisados sem edição, aprovação de propostas, custo da IA por CNPJ e ocorrências; veredito continuar / ajustar / parar (sem amostra, "sem dados", nunca "atingiu") | `backend/src/piloto.rs`, página **Piloto** (sócio) |
 
 ## O que a v1 entrega
 

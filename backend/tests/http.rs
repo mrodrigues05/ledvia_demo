@@ -652,3 +652,93 @@ async fn rotina_em_portugues_vira_plano_do_catalogo_e_o_codigo_executa() {
     let (_, lista) = json_de(&app, "GET", "/api/rotinas", None).await;
     assert_eq!(lista[0]["execucoes"].as_array().unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn piloto_mede_o_gate_em_codigo() {
+    let (est, _d) = estado(None).await;
+    let app = logado(est.clone()).await;
+    json_de(&app, "POST", "/api/demo", None).await;
+    let competencia: String = sqlx::query_scalar("SELECT MAX(substr(data_competencia, 1, 7)) FROM lancamentos").fetch_one(&est.pool).await.unwrap();
+    let clientes: Vec<i64> = sqlx::query_scalar("SELECT id FROM clientes ORDER BY id").fetch_all(&est.pool).await.unwrap();
+
+    // sem nada medido: tudo "sem_dados", veredito "medindo"
+    let (s, p) = json_de(&app, "GET", "/api/piloto", None).await;
+    assert_eq!(s, StatusCode::OK, "{p}");
+    assert_eq!(p["veredito"], "medindo", "{p}");
+    assert_eq!(p["criterios"].as_array().unwrap().len(), 5);
+    assert_eq!(p["criterios"][0]["situacao"], "sem_dados");
+
+    // parâmetros e mês zero
+    let (s, c) = json_de(&app, "PUT", "/api/piloto/configuracao", Some(json!({"inicio": null, "mensalidade_centavos": 80000, "cotacao_dolar": 5.0,
+        "meta_queda_tempo": 0.4, "meta_sem_edicao": 0.6, "meta_aprovacao": 0.5, "meta_custo": 0.1}))).await;
+    assert_eq!(s, StatusCode::OK, "{c}");
+    let (s, _) = json_de(&app, "PUT", "/api/piloto/configuracao", Some(json!({"cotacao_dolar": 5.0, "meta_queda_tempo": 4.0,
+        "meta_sem_edicao": 0.6, "meta_aprovacao": 0.5, "meta_custo": 0.1}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = json_de(&app, "POST", "/api/piloto/linha-de-base", Some(json!({"minutos_por_fechamento": 120, "competencia": "2026-10"}))).await;
+    assert_eq!(s, StatusCode::CREATED);
+    let (s, _) = json_de(&app, "POST", "/api/piloto/linha-de-base", Some(json!({"minutos_por_fechamento": 120, "cliente_id": 9999}))).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    // gera e revisa os fechamentos com os minutos declarados; um deles editado
+    for (i, cli) in clientes.iter().enumerate() {
+        let (s, f) = json_de(&app, "POST", &format!("/api/clientes/{cli}/fechamentos"), Some(json!({"competencia": competencia}))).await;
+        assert!(s.is_success(), "{f}");
+        if i == 0 {
+            sqlx::query("INSERT INTO fechamento_edicoes (fechamento_id, usuario_nome, explicacao_antes, explicacao_depois) SELECT id, 'x', '{}', '{}' FROM fechamentos WHERE cliente_id = ?")
+                .bind(cli).execute(&est.pool).await.unwrap();
+        }
+        let (s, r) = json_de(&app, "POST", &format!("/api/clientes/{cli}/fechamentos/{competencia}/revisao"), Some(json!({"minutos": 60}))).await;
+        assert_eq!(s, StatusCode::OK, "{r}");
+    }
+    let (s, _) = json_de(&app, "POST", &format!("/api/clientes/{}/fechamentos/{competencia}/revisao", clientes[0]), Some(json!({"minutos": 0}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    let (_, p) = json_de(&app, "GET", "/api/piloto", None).await;
+    let n = clientes.len() as i64;
+    assert_eq!(p["fechamentos"]["revisados"], n, "{p}");
+    assert_eq!(p["fechamentos"]["sem_edicao"], n - 1);
+    assert_eq!(p["fechamentos"]["minutos_declarados"]["mediana"], 60.0);
+    assert_eq!(p["linha_de_base"]["minutos_por_fechamento"], 120.0);
+    // com menos de 5 revisões o critério segue sem dados; com 5 ou mais, mede 50% de queda
+    let queda = &p["criterios"][0];
+    if n >= 5 {
+        assert_eq!(queda["valor"], 0.5, "{queda}");
+        assert_eq!(queda["situacao"], "atingiu");
+    } else {
+        assert_eq!(queda["situacao"], "sem_dados", "{queda}");
+    }
+    assert_eq!(p["criterios"][3]["situacao"], "sem_dados", "sem chamadas à IA, custo não conta: {p}");
+
+    // reabrir apaga os minutos declarados
+    json_de(&app, "DELETE", &format!("/api/clientes/{}/fechamentos/{competencia}/revisao", clientes[0]), None).await;
+    let m: Option<i64> = sqlx::query_scalar("SELECT minutos_revisao FROM fechamentos WHERE cliente_id = ?").bind(clientes[0]).fetch_one(&est.pool).await.unwrap();
+    assert_eq!(m, None);
+
+    // evento e ocorrência; número errado no cliente para o piloto
+    let (s, _) = chamar(&app, "POST", "/api/piloto/eventos", Some(json!({"tipo": "alerta_gerou_acao", "cliente_id": clientes[0]}))).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _) = chamar(&app, "POST", "/api/piloto/eventos", Some(json!({"tipo": "qualquer"}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = json_de(&app, "POST", "/api/piloto/ocorrencias", Some(json!({"tipo": "numero_errado_ao_cliente", "descricao": "DRE com receita trocada",
+        "cliente_id": clientes[0], "competencia": competencia}))).await;
+    assert_eq!(s, StatusCode::CREATED);
+    let (_, p) = json_de(&app, "GET", "/api/piloto", None).await;
+    assert_eq!(p["veredito"], "parar", "{p}");
+    assert_eq!(p["eventos"]["alerta_gerou_acao"], 1);
+
+    // exportação em CSV, uma linha por cliente
+    let (s, csv) = chamar(&app, "GET", "/api/piloto/exportar", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(csv.lines().count(), 1 + clientes.len(), "{csv}");
+
+    // analista registra ocorrência, mas não vê o painel
+    chamar(&app, "POST", "/api/usuarios", Some(json!({"nome": "Ana", "email": "ana@t.com.br", "senha": "senha-da-ana-123", "papel": "analista"}))).await;
+    let (_, sessao) = json_de(&rotas(est.clone()), "POST", "/api/login", Some(json!({"email": "ana@t.com.br", "senha": "senha-da-ana-123"}))).await;
+    let ana = com_token(rotas(est.clone()), sessao["token"].as_str().unwrap());
+    assert_eq!(chamar(&ana, "GET", "/api/piloto", None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(chamar(&ana, "GET", "/api/piloto/exportar", None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(chamar(&ana, "PUT", "/api/piloto/configuracao", Some(json!({}))).await.0, StatusCode::FORBIDDEN);
+    let (s, _) = chamar(&ana, "POST", "/api/piloto/ocorrencias", Some(json!({"tipo": "erro_pego_na_revisao", "descricao": "conta trocada"}))).await;
+    assert_eq!(s, StatusCode::CREATED);
+}

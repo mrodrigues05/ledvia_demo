@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+
+const LOCAL = import.meta.env.VITE_LOCAL === "1";
 import { api, textoErro, type Cliente, type Fechamento as TFechamento } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
@@ -8,6 +10,7 @@ import { Icone } from "../components/Icone";
 import { SeloConferencia } from "../components/Conferencia";
 import { PonteResultado, ValorComRecibo } from "../components/Recibo";
 import { useAcesso } from "../components/Acesso";
+import { DEMO } from "../demo/mock";
 import { PrecisaCliente } from "../components/PrecisaCliente";
 import { Badge, CaixaErro, SeletorCompetencia, Skeleton, Spinner, Vazio, type Tom } from "../components/ui";
 
@@ -91,11 +94,34 @@ async function copiar(texto: string): Promise<void> {
   ta.remove();
 }
 
+/** "Este alerta gerou ação?": um clique, conta no painel do piloto. */
+function RetornoAlerta({ clienteId, referencia }: { clienteId: number; referencia: string }) {
+  const [marcado, setMarcado] = useState<"" | "sim" | "nao" | "erro">("");
+  async function marcar(gerou: boolean) {
+    try {
+      await api.eventoPiloto(gerou ? "alerta_gerou_acao" : "alerta_sem_acao", clienteId, referencia);
+      setMarcado(gerou ? "sim" : "nao");
+    } catch {
+      setMarcado("erro");
+    }
+  }
+  if (marcado === "sim" || marcado === "nao") return <p className="suave alerta-retorno">Obrigado: registrado como {marcado === "sim" ? "gerou ação" : "sem ação"}.</p>;
+  return (
+    <p className="alerta-retorno nao-imprimir">
+      <span className="suave">Este alerta gerou ação?</span>
+      <button type="button" className="btn btn-sec btn-sm" onClick={() => marcar(true)}>Sim</button>
+      <button type="button" className="btn btn-sec btn-sm" onClick={() => marcar(false)}>Não</button>
+      {marcado === "erro" && <span className="suave">não foi possível registrar</span>}
+    </p>
+  );
+}
+
 /** Faixa de revisão: o rascunho vira o número oficial quando o contador revisa. */
 function Revisao({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Cliente; aoAtualizar: (f: TFechamento) => void }) {
   const ehCliente = useAcesso().usuario.papel === "cliente";
   const [abrindo, setAbrindo] = useState(false);
   const [nota, setNota] = useState("");
+  const [minutos, setMinutos] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [avisos, setAvisos] = useState<number | null>(null);
@@ -154,11 +180,17 @@ function Revisao({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Cliente
             <input value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Ex.: conferido com o extrato e as NF-e" maxLength={500} />
           </label>
         )}
+        {abrindo && (
+          <label className="campo nota-campo">
+            <span>Quantos minutos levou esta revisão? (opcional, mede o piloto)</span>
+            <input type="number" min={1} max={600} value={minutos} onChange={(e) => setMinutos(e.target.value)} placeholder="Ex.: 25" />
+          </label>
+        )}
       </div>
       {abrindo ? (
         <div className="acoes-linha">
           <button type="button" className="btn btn-sec btn-sm" onClick={() => setAbrindo(false)} disabled={ocupado}>Cancelar</button>
-          <button type="button" className="btn btn-pri btn-sm" disabled={ocupado} onClick={() => executar(() => api.revisarFechamento(cliente.id, f.competencia, nota))}>
+          <button type="button" className="btn btn-pri btn-sm" disabled={ocupado} onClick={() => executar(() => api.revisarFechamento(cliente.id, f.competencia, nota, minutos ? Number(minutos) : null))}>
             {ocupado ? <Spinner rotulo="Salvando…" /> : "Confirmar revisão"}
           </button>
         </div>
@@ -259,6 +291,7 @@ function Relatorio({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Clien
                         <span>Ação sugerida:</span> {a.acao_sugerida}
                       </p>
                     )}
+                    {!ehCliente && !LOCAL && !DEMO && <RetornoAlerta clienteId={cliente.id} referencia={`fechamento:${f.id}:alerta:${i}`} />}
                   </div>
                 </li>
               );

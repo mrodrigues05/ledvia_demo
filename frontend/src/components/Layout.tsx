@@ -9,7 +9,7 @@ import { useAcesso } from "./Acesso";
 const DEMO = import.meta.env.VITE_DEMO === "1";
 /** Versão no navegador: planilha → motor (WebAssembly) + IA do Claude de quem abre. */
 const LOCAL = import.meta.env.VITE_LOCAL === "1";
-const SO_SERVIDOR = new Set(["/fila", "/pendencias", "/equipe", "/agentes"]);
+const SO_SERVIDOR = new Set(["/fila", "/pendencias", "/equipe", "/agentes", "/piloto"]);
 
 const NAV: { para: string; rotulo: string; icone: string; soSocio?: boolean; soEscritorio?: boolean }[] = [
   { para: "/carteira", rotulo: "Carteira", icone: "carteira", soEscritorio: true },
@@ -24,6 +24,7 @@ const NAV: { para: string; rotulo: string; icone: string; soSocio?: boolean; soE
   { para: "/pendencias", rotulo: "Pendências", icone: "alerta" },
   { para: "/agentes", rotulo: "Agentes", icone: "assistente", soEscritorio: true },
   { para: "/formulas", rotulo: "Como calculamos", icone: "formula" },
+  { para: "/piloto", rotulo: "Piloto", icone: "conferido", soSocio: true },
   { para: "/equipe", rotulo: "Equipe e acesso", icone: "equipe", soSocio: true },
 ];
 

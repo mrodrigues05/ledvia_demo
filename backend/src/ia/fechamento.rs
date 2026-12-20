@@ -265,7 +265,7 @@ pub async fn definir_revisao(
         .execute(pool)
         .await?,
         None => sqlx::query(
-            "UPDATE fechamentos SET status = 'rascunho', revisado_por = NULL, revisado_em = NULL, nota_revisao = NULL
+            "UPDATE fechamentos SET status = 'rascunho', revisado_por = NULL, revisado_em = NULL, nota_revisao = NULL, minutos_revisao = NULL
              WHERE cliente_id = ? AND competencia = ?",
         )
         .bind(cliente_id)

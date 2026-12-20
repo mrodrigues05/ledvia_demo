@@ -7,6 +7,7 @@ pub mod api;
 pub mod contas;
 pub mod ia;
 pub mod importar;
+pub mod piloto;
 pub mod preparo;
 pub mod rotinas;
 pub mod totp;

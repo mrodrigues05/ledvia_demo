@@ -816,3 +816,23 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .rotina-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .rotina-form .campo { margin: 0; }
 .rotina-form fieldset { flex-basis: 100%; }
+
+/* Piloto */
+.piloto-periodo { align-items: flex-end; gap: 10px; }
+.piloto-veredito { display: flex; gap: 12px; align-items: flex-start; padding: 14px 18px; border-radius: var(--raio); background: var(--superficie); box-shadow: var(--sombra); border-left: 4px solid var(--borda); margin-bottom: 16px; }
+.piloto-veredito p { margin: 2px 0 0; }
+.piloto-veredito.piloto-bom { border-left-color: var(--bom, #2f8f5b); }
+.piloto-veredito.piloto-atencao { border-left-color: var(--atencao, #b7791f); }
+.piloto-veredito.piloto-critico { border-left-color: var(--critico, #c0392b); }
+.piloto-veredito.piloto-info { border-left-color: var(--info, #3b6fb6); }
+.piloto-criterios { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+@media (max-width: 1400px) { .piloto-criterios { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.piloto-criterio { background: var(--superficie); border-radius: var(--raio); padding: 16px 18px; box-shadow: var(--sombra); display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; }
+.piloto-criterio-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.piloto-lista { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; }
+.piloto-lista li { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--borda); font-size: 13px; }
+.piloto-lista li:last-child { border-bottom: 0; }
+.piloto-largo { grid-column: 1 / -1; }
+.piloto-largo textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--borda); border-radius: var(--raio-sm); background: var(--superficie); color: var(--texto); }
+.alerta-retorno { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+.grade-form > button { align-self: end; justify-self: start; }
