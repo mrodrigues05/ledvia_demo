@@ -7,6 +7,7 @@ pub mod api;
 pub mod contas;
 pub mod ia;
 pub mod importar;
+pub mod preparo;
 pub mod totp;
 
 use std::path::Path;
@@ -45,6 +46,18 @@ pub fn iniciar_agendador(estado: AppEstado) {
                 Ok(feitas) if !feitas.is_empty() => tracing::info!(n = feitas.len(), "sincronizações agendadas executadas"),
                 Ok(_) => {}
                 Err(e) => tracing::error!("agendador: {e}"),
+            }
+            // preparo automático: no dia configurado, confere a carteira e deixa propostas
+            match preparo::automaticos_devidos(&estado.pool, chrono::Local::now().date_naive()).await {
+                Ok(devidos) => {
+                    for (escritorio, competencia) in devidos {
+                        match preparo::automatico(&estado.pool, escritorio, &competencia).await {
+                            Ok(p) => tracing::info!(escritorio, competencia, clientes = p.clientes.len(), "mês preparado"),
+                            Err(e) => tracing::error!("preparo automático: {}", e.mensagem),
+                        }
+                    }
+                }
+                Err(e) => tracing::error!("preparo automático: {e}"),
             }
             // fechamento automático: no dia configurado, rascunhos do mês anterior
             match ia::fila::lotes_automaticos_devidos(&estado.pool, chrono::Local::now().date_naive()).await {

@@ -458,6 +458,38 @@ export interface MensagemChat {
   content: string;
 }
 
+export interface ConfiguracaoEscritorio {
+  dia_fechamento_auto: number | null;
+  dia_preparo_auto: number | null;
+}
+export type SituacaoPreparo = "travado" | "aguardando_aprovacao" | "revisar_fechamento" | "pronto";
+export interface PreparoCliente {
+  cliente_id: number;
+  cliente: string;
+  situacao: SituacaoPreparo;
+  itens: { tipo: "bloqueio" | "aviso" | "proposta" | "ok"; texto: string }[];
+  propostas: number[];
+}
+export interface Preparo {
+  id: number;
+  competencia: string;
+  origem: "manual" | "automatico";
+  iniciado_por: string | null;
+  criado_em: string;
+  clientes: PreparoCliente[];
+}
+export interface PreparoResumido {
+  id: number;
+  competencia: string;
+  origem: string;
+  iniciado_por: string | null;
+  criado_em: string;
+  clientes: number;
+  travados: number;
+  aguardando_aprovacao: number;
+  revisar_fechamento: number;
+  prontos: number;
+}
 export type EstadoProposta = "pendente" | "executando" | "aprovada" | "recusada" | "falhou";
 export interface Proposta {
   id: number;
@@ -871,9 +903,15 @@ export const api = {
   gerarLote: (competencia: string) => req<LoteFechamento>("/api/fechamentos/lote", json("POST", { competencia })),
   lotes: () => req<LoteFechamento[]>("/api/fechamentos/lotes"),
   lote: (id: number) => req<LoteFechamento>(`/api/fechamentos/lotes/${id}`),
-  configuracaoEscritorio: () => req<{ dia_fechamento_auto: number | null }>("/api/escritorio/configuracao"),
-  salvarConfiguracaoEscritorio: (dia: number | null) =>
-    req<{ dia_fechamento_auto: number | null }>("/api/escritorio/configuracao", json("PUT", { dia_fechamento_auto: dia })),
+  configuracaoEscritorio: () => req<ConfiguracaoEscritorio>("/api/escritorio/configuracao"),
+  /** Salva só o que mudou: lê a configuração atual e junta (um campo não apaga o outro). */
+  salvarConfiguracaoEscritorio: async (mudanca: Partial<ConfiguracaoEscritorio>) => {
+    const atual = await req<ConfiguracaoEscritorio>("/api/escritorio/configuracao");
+    return req<ConfiguracaoEscritorio>("/api/escritorio/configuracao", json("PUT", { ...atual, ...mudanca }));
+  },
+  preparos: () => req<PreparoResumido[]>("/api/preparos"),
+  preparo: (id: number) => req<Preparo>(`/api/preparos/${id}`),
+  preparar: (competencia?: string) => req<Preparo>("/api/preparos", json("POST", { competencia: competencia ?? null })),
   editarExplicacao: (id: number, competencia: string, e: Explicacao) =>
     req<Fechamento>(`/api/clientes/${id}/fechamentos/${competencia}/explicacao`, json("PUT", e)),
   edicoes: (id: number, competencia: string) => req<EdicaoFechamento[]>(`/api/clientes/${id}/fechamentos/${competencia}/edicoes`),

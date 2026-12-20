@@ -788,3 +788,15 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .proposta-motivo { margin: 0; color: var(--texto-2); font-size: 13px; }
 .proposta-rodape { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .proposta .acoes-linha { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* preparar o mês */
+.preparo-acoes { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.preparo-acoes .campo { margin: 0; }
+.preparo { display: grid; gap: 10px; margin-top: 14px; }
+.preparo-cab { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.preparo-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.preparo-lista > li { border: 1px solid var(--borda); border-radius: var(--raio); padding: 8px 12px; }
+.preparo-lista summary { cursor: pointer; display: flex; gap: 8px; align-items: center; }
+.preparo-itens { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.preparo-bloqueio { color: var(--critico); }
+.preparo-ok { color: var(--texto-2); }

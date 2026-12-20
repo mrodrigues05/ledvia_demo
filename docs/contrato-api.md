@@ -192,6 +192,17 @@ O código valida os parâmetros contra a base, monta o resumo e grava a proposta
   Duas aprovações: a segunda recebe 409.
 - `POST /api/acoes/:id/recusar` → `recusada`, nada executado. A mesma ação pendente não é gravada duas vezes.
 
+## Preparar o mês
+- `POST /api/preparos` `{competencia?}` (padrão: o mês que se fecha) → 201 `{id, competencia, origem, iniciado_por,
+  criado_em, clientes: [{cliente_id, cliente, situacao (travado | aguardando_aprovacao | revisar_fechamento | pronto),
+  itens: [{tipo (bloqueio | aviso | proposta | ok), texto}], propostas: [id]}]}`. Confere em código, por cliente visível:
+  lançamentos do mês, saúde das fontes, duplicidades do mês, contas sem grupo (classificador do motor), pendências que só
+  o cliente resolve (o mesmo rascunho de `pedidos/rascunho`) e o fechamento. O que der para resolver vira proposta
+  (`origem: preparar_mes`, `referencia: preparo:<id>`); nada é executado. Rodar de novo não duplica propostas.
+- `GET /api/preparos` → os 10 mais recentes com a contagem por situação; `GET /api/preparos/:id`.
+- Automático: `dia_preparo_auto` (1 a 28) em `PUT /api/escritorio/configuracao` faz o agendador preparar o mês anterior
+  de todos os clientes uma vez por mês, nesse dia.
+
 ## Fechamento mensal
 - `POST /api/clientes/:id/fechamentos` `{"competencia": "2026-11"}` → `Fechamento`
 - `GET /api/clientes/:id/fechamentos` → `[Fechamento]` (mês mais recente primeiro; um por cliente e mês —

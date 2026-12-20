@@ -159,24 +159,29 @@ pub async fn lotes_automaticos_devidos(pool: &SqlitePool, hoje: chrono::NaiveDat
 pub struct Configuracao {
     /// Dia do mês (1 a 28) em que os rascunhos do mês anterior são gerados; `None` = desligado.
     pub dia_fechamento_auto: Option<i64>,
+    /// Dia do mês (1 a 28) em que o preparo do mês roda sozinho; `None` = desligado.
+    #[serde(default)]
+    pub dia_preparo_auto: Option<i64>,
 }
 
 pub async fn configuracao(pool: &SqlitePool, escritorio: i64) -> Result<Configuracao, sqlx::Error> {
-    let dia: Option<Option<i64>> =
-        sqlx::query_scalar("SELECT dia_fechamento_auto FROM configuracao_escritorio WHERE escritorio_id = ?").bind(escritorio).fetch_optional(pool).await?;
-    Ok(Configuracao { dia_fechamento_auto: dia.flatten() })
+    let dias: Option<(Option<i64>, Option<i64>)> =
+        sqlx::query_as("SELECT dia_fechamento_auto, dia_preparo_auto FROM configuracao_escritorio WHERE escritorio_id = ?").bind(escritorio).fetch_optional(pool).await?;
+    let (dia_fechamento_auto, dia_preparo_auto) = dias.unwrap_or_default();
+    Ok(Configuracao { dia_fechamento_auto, dia_preparo_auto })
 }
 
 pub async fn salvar_configuracao(pool: &SqlitePool, escritorio: i64, c: &Configuracao) -> Result<Configuracao, ErroApi> {
-    if c.dia_fechamento_auto.is_some_and(|d| !(1..=28).contains(&d)) {
-        return Err(ErroApi::requisicao("o dia do fechamento automático vai de 1 a 28"));
+    if c.dia_fechamento_auto.is_some_and(|d| !(1..=28).contains(&d)) || c.dia_preparo_auto.is_some_and(|d| !(1..=28).contains(&d)) {
+        return Err(ErroApi::requisicao("o dia automático vai de 1 a 28"));
     }
     sqlx::query(
-        "INSERT INTO configuracao_escritorio (escritorio_id, dia_fechamento_auto) VALUES (?, ?)
-         ON CONFLICT (escritorio_id) DO UPDATE SET dia_fechamento_auto = excluded.dia_fechamento_auto",
+        "INSERT INTO configuracao_escritorio (escritorio_id, dia_fechamento_auto, dia_preparo_auto) VALUES (?, ?, ?)
+         ON CONFLICT (escritorio_id) DO UPDATE SET dia_fechamento_auto = excluded.dia_fechamento_auto, dia_preparo_auto = excluded.dia_preparo_auto",
     )
     .bind(escritorio)
     .bind(c.dia_fechamento_auto)
+    .bind(c.dia_preparo_auto)
     .execute(pool)
     .await?;
     Ok(configuracao(pool, escritorio).await?)

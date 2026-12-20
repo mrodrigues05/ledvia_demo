@@ -18,13 +18,19 @@ use crate::acesso::{self, Usuario};
 use crate::api::ErroApi;
 
 /// O que pode ser proposto. Tudo o mais a IA só pode sugerir em texto.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "tipo", rename_all = "snake_case")]
 pub enum Acao {
     /// Mover uma conta (categoria) do cliente para outro grupo da DRE.
     ReclassificarConta { categoria_id: i64, grupo: String },
     /// Criar um pedido de pendência ao cliente (fica em rascunho para o contador enviar).
-    PedirAoCliente { assunto: String, corpo: String },
+    PedirAoCliente {
+        assunto: String,
+        corpo: String,
+        /// Movimentos/lançamentos citados (o preparo do mês preenche; o assistente não).
+        #[serde(default)]
+        itens: Vec<dados::pedidos::ItemPedido>,
+    },
     /// Marcar um lançamento como duplicado de outro (sai dos cálculos; dá para desfazer).
     IgnorarDuplicidade { ignorar: i64, manter: i64 },
     /// Gerar (ou refazer) o rascunho do fechamento do mês.
@@ -92,14 +98,18 @@ pub async fn validar(pool: &SqlitePool, cliente_id: i64, acao: &Acao) -> Result<
             let de = rotulo(&atual).unwrap_or(atual);
             Ok(format!("Mover a conta \"{nome}\" de {de} para {novo}"))
         }
-        Acao::PedirAoCliente { assunto, corpo } => {
+        Acao::PedirAoCliente { assunto, corpo, itens } => {
+            if itens.len() > 200 {
+                return Err("no máximo 200 itens por pedido".into());
+            }
             if assunto.trim().is_empty() || corpo.trim().is_empty() {
                 return Err("o pedido precisa de assunto e texto".into());
             }
             if assunto.chars().count() > 140 || corpo.chars().count() > 4000 {
                 return Err("assunto até 140 caracteres e texto até 4000".into());
             }
-            Ok(format!("Criar pedido ao cliente: \"{}\" (fica em rascunho para você revisar e enviar)", assunto.trim()))
+            let n = if itens.is_empty() { String::new() } else { format!(", {} item(ns)", itens.len()) };
+            Ok(format!("Criar pedido ao cliente: \"{}\"{n} (fica em rascunho para você revisar e enviar)", assunto.trim()))
         }
         Acao::IgnorarDuplicidade { ignorar, manter } => {
             if ignorar == manter {
@@ -214,8 +224,8 @@ async fn executar(e: &AppEstado, u: &Usuario, p: &Proposta) -> Result<String, Er
             dados::memoria_leitura::corrigir_grupo(&e.pool, u.escritorio_id, &conta.nome, &conta.tipo, Some(&grupo)).await?;
             Ok(format!("\"{}\" agora está em {}", conta.nome, conta.rotulo_grupo))
         }
-        Acao::PedirAoCliente { assunto, corpo } => {
-            let pedido = dados::pedidos::criar(&e.pool, id, Some(u.id), &assunto, &corpo, &[]).await?;
+        Acao::PedirAoCliente { assunto, corpo, itens } => {
+            let pedido = dados::pedidos::criar(&e.pool, id, Some(u.id), &assunto, &corpo, &itens).await?;
             Ok(format!("pedido {} criado em rascunho", pedido.id))
         }
         Acao::IgnorarDuplicidade { ignorar, manter } => {

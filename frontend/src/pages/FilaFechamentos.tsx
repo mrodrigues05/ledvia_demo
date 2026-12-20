@@ -142,7 +142,7 @@ function ConfiguracaoAutomatica({ podeEditar }: { podeEditar: boolean }) {
   async function salvar() {
     setErro(null);
     try {
-      const c = await api.salvarConfiguracaoEscritorio(dia ? Number(dia) : null);
+      const c = await api.salvarConfiguracaoEscritorio({ dia_fechamento_auto: dia ? Number(dia) : null });
       conf.definir(() => c);
       setSalvo(true);
       setTimeout(() => setSalvo(false), 2000);

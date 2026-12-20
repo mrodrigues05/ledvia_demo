@@ -528,3 +528,68 @@ async fn agendamento_e_saude_das_fontes() {
     assert!(omie["mensagem"].as_str().unwrap().contains("falhou"));
     assert!(saude.as_array().unwrap().iter().any(|x| x["estado"] == "em_dia"));
 }
+
+#[tokio::test]
+async fn preparar_o_mes_confere_a_carteira_e_so_propoe() {
+    let (est, _d) = estado(None).await;
+    let app = logado(est.clone()).await;
+    json_de(&app, "POST", "/api/demo", None).await;
+    let competencia: String = sqlx::query_scalar("SELECT MAX(substr(data_competencia, 1, 7)) FROM lancamentos").fetch_one(&est.pool).await.unwrap();
+    let clientes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM clientes").fetch_one(&est.pool).await.unwrap();
+    let lancamentos_antes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM lancamentos WHERE status <> 'cancelado'").fetch_one(&est.pool).await.unwrap();
+
+    let (s, p) = json_de(&app, "POST", "/api/preparos", Some(json!({"competencia": competencia}))).await;
+    assert_eq!(s, StatusCode::CREATED, "{p}");
+    let lista = p["clientes"].as_array().unwrap();
+    assert_eq!(lista.len() as i64, clientes);
+    for c in lista {
+        assert!(["travado", "aguardando_aprovacao", "revisar_fechamento", "pronto"].contains(&c["situacao"].as_str().unwrap()), "{c}");
+    }
+    // sem fechamento ainda: quem tem dados recebe a proposta de gerar
+    let com_dados = lista.iter().find(|c| c["situacao"] == "aguardando_aprovacao").unwrap_or_else(|| panic!("{p}"));
+    assert!(com_dados["itens"].to_string().contains("Gerar o rascunho do fechamento"), "{com_dados}");
+    let pendentes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM acoes_propostas WHERE estado = 'pendente' AND origem = 'preparar_mes'").fetch_one(&est.pool).await.unwrap();
+    assert!(pendentes > 0);
+    let referencia: String = sqlx::query_scalar("SELECT referencia FROM acoes_propostas WHERE origem = 'preparar_mes' LIMIT 1").fetch_one(&est.pool).await.unwrap();
+    assert_eq!(referencia, format!("preparo:{}", p["id"]));
+    // nada foi executado
+    let lancamentos_depois: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM lancamentos WHERE status <> 'cancelado'").fetch_one(&est.pool).await.unwrap();
+    assert_eq!(lancamentos_antes, lancamentos_depois);
+    let fechamentos: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM fechamentos").fetch_one(&est.pool).await.unwrap();
+    assert_eq!(fechamentos, 0);
+
+    // rodar de novo não duplica as propostas
+    json_de(&app, "POST", "/api/preparos", Some(json!({"competencia": competencia}))).await;
+    let de_novo: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM acoes_propostas WHERE estado = 'pendente'").fetch_one(&est.pool).await.unwrap();
+    assert_eq!(de_novo, pendentes);
+
+    // aprovar a proposta de fechamento gera o rascunho; o próximo preparo pede a revisão
+    let id: i64 = sqlx::query_scalar("SELECT id FROM acoes_propostas WHERE tipo = 'gerar_fechamento' AND cliente_id = ?")
+        .bind(com_dados["cliente_id"].as_i64().unwrap())
+        .fetch_one(&est.pool)
+        .await
+        .unwrap();
+    let (_, r) = json_de(&app, "POST", &format!("/api/acoes/{id}/aprovar"), None).await;
+    assert_eq!(r["estado"], "aprovada", "{r}");
+    let (_, p3) = json_de(&app, "POST", "/api/preparos", Some(json!({"competencia": competencia}))).await;
+    let c = p3["clientes"].as_array().unwrap().iter().find(|c| c["cliente_id"] == com_dados["cliente_id"]).unwrap().clone();
+    assert!(c["itens"].to_string().contains("aguardando a sua revisão"), "{c}");
+
+    // mês sem dados: todos travados, sem proposta de fechamento
+    let (_, vazio) = json_de(&app, "POST", "/api/preparos", Some(json!({"competencia": "2020-01"}))).await;
+    assert!(vazio["clientes"].as_array().unwrap().iter().all(|c| c["situacao"] == "travado"), "{vazio}");
+
+    // lista com a contagem por situação
+    let (_, l) = json_de(&app, "GET", "/api/preparos", None).await;
+    assert_eq!(l.as_array().unwrap().len(), 4);
+    assert_eq!(l[0]["travados"].as_i64().unwrap(), clientes);
+
+    // automático: no dia configurado, uma vez por mês
+    let hoje = chrono::NaiveDate::from_ymd_opt(2027, 1, 10).unwrap();
+    assert!(backend::preparo::automaticos_devidos(&est.pool, hoje).await.unwrap().is_empty());
+    backend::ia::fila::salvar_configuracao(&est.pool, 1, &backend::ia::fila::Configuracao { dia_fechamento_auto: None, dia_preparo_auto: Some(3) }).await.unwrap();
+    let devidos = backend::preparo::automaticos_devidos(&est.pool, hoje).await.unwrap();
+    assert_eq!(devidos, vec![(1, "2026-12".to_string())]);
+    backend::preparo::automatico(&est.pool, 1, "2026-12").await.unwrap();
+    assert!(backend::preparo::automaticos_devidos(&est.pool, hoje).await.unwrap().is_empty());
+}

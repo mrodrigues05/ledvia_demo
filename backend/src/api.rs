@@ -142,6 +142,8 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/importacoes/{id}/descartar", post(crate::importar::rota_descartar))
         .route("/api/importacoes/{id}/responder", post(crate::importar::rota_responder))
         .route("/api/acoes", get(crate::acoes::listar))
+        .route("/api/preparos", get(crate::preparo::rota_listar).post(crate::preparo::rota_preparar))
+        .route("/api/preparos/{id}", get(crate::preparo::rota_obter))
         .route("/api/acoes/{id}/aprovar", post(crate::acoes::aprovar))
         .route("/api/acoes/{id}/recusar", post(crate::acoes::recusar))
         .route("/api/leituras", get(crate::importar::listar_leituras))

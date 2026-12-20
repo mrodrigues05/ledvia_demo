@@ -149,7 +149,7 @@ fn acao_proposta(nome: &str, entrada: &Value) -> Result<(Option<i64>, crate::aco
         }
         "propor_pedido_ao_cliente" => {
             let e: ProporPedidoAoCliente = serde_json::from_value(entrada.clone()).map_err(invalida)?;
-            (e.cliente_id, Acao::PedirAoCliente { assunto: e.assunto, corpo: e.corpo }, e.motivo)
+            (e.cliente_id, Acao::PedirAoCliente { assunto: e.assunto, corpo: e.corpo, itens: vec![] }, e.motivo)
         }
         "propor_ignorar_duplicidade" => {
             let e: ProporIgnorarDuplicidade = serde_json::from_value(entrada.clone()).map_err(invalida)?;
