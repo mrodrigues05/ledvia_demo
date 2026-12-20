@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useEstado } from "../estado";
 import { Icone } from "./Icone";
@@ -64,7 +64,11 @@ export function Layout() {
       <BoasVindas />
     );
   } else {
-    conteudo = <Outlet />;
+    conteudo = (
+      <Suspense fallback={<div className="carregando-pagina" aria-busy="true" />}>
+        <Outlet />
+      </Suspense>
+    );
   }
 
   return (

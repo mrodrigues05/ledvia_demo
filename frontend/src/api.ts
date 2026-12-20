@@ -914,8 +914,15 @@ export interface Operacao {
   avisos_pendentes: number;
 }
 
+// Na partida, o portão de acesso e o estado pedem a saúde ao mesmo tempo: uma chamada só.
+let saudeEmCurso: Promise<Saude> | null = null;
+function saudeUnica(): Promise<Saude> {
+  saudeEmCurso ??= req<Saude>("/api/saude").finally(() => setTimeout(() => (saudeEmCurso = null), 1000));
+  return saudeEmCurso;
+}
+
 export const api = {
-  saude: () => req<Saude>("/api/saude"),
+  saude: () => saudeUnica(),
   login: (email: string, senha: string, codigo?: string) => req<Sessao>("/api/login", json("POST", { email, senha, codigo })),
   cadastro: (d: { escritorio: string; nome: string; email: string; senha: string }) => req<Sessao>("/api/cadastro", json("POST", d)),
   esqueciSenha: (email: string) => req<{ mensagem: string }>("/api/senha/esqueci", json("POST", { email })),

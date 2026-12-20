@@ -219,6 +219,9 @@ async fn conversar_interno(
     let sistema = BetaTextBlockParam::new(PROMPT_SISTEMA).cache_control(BetaCacheControl::ephemeral());
     let mut params = MessageCreateParams::new(ia.modelo.clone(), historico, 16000)
         .system(vec![sistema])
+        // cache do histórico: a cada passo de ferramenta o pedido repete toda a conversa;
+        // com a marca no último bloco, o servidor relê o que já viu (mais rápido e mais barato)
+        .cache_control(BetaCacheControl::ephemeral())
         .thinking(BetaThinkingConfigAdaptive::new())
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
         .add_beta(BETA_FALLBACK)

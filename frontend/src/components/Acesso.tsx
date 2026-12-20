@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import QRCode from "qrcode";
 import { api, ErroApi, textoErro, type Usuario } from "../api";
 import { EVENTO_SAIR, guardarToken, limparToken, token } from "../sessao";
 import { Assinatura } from "./Marca";
@@ -50,12 +49,15 @@ export function Portao({ children }: { children: ReactNode }) {
     const t = tokenDaUrl();
     if (t) return setEtapa({ tipo: "redefinir", token: t });
     try {
+      // com sessão guardada, saúde e usuário vão juntos (uma ida à rede a menos na partida)
+      const eu = token() ? api.eu() : null;
+      eu?.catch(() => undefined);
       const saude = await api.saude();
       setExige2fa(!!saude.exige_2fa_socio);
       setCadastroAberto(!!saude.cadastro_aberto);
       if (!saude.acesso_configurado) return setEtapa({ tipo: "primeiro" });
-      if (!token()) return setEtapa({ tipo: "login" });
-      entrar(await api.eu(), !!saude.exige_2fa_socio);
+      if (!eu) return setEtapa({ tipo: "login" });
+      entrar(await eu, !!saude.exige_2fa_socio);
     } catch (e) {
       if (!token()) setEtapa({ tipo: "login" });
       else setEtapa({ tipo: "erro", msg: textoErro(e) });
@@ -255,6 +257,7 @@ export function ConfigurarSegundoFator({ aoAtivar }: { aoAtivar: () => void }) {
     try {
       const i = await api.iniciar2fa();
       setInicio(i);
+      const { default: QRCode } = await import("qrcode");
       setQr(await QRCode.toDataURL(i.uri, { margin: 1, width: 200 }));
     } catch (e) {
       setErro(textoErro(e));

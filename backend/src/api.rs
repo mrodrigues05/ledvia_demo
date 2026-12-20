@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use tokio::sync::mpsc;
 use tower_http::cors::CorsLayer;
+use tower_http::compression::CompressionLayer;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 
@@ -226,7 +227,23 @@ pub fn rotas(estado: AppEstado) -> Router {
         let index = dist.join("index.html");
         app = app.fallback_service(ServeDir::new(&dist).fallback(ServeFile::new(index)));
     }
-    app.layer(CorsLayer::permissive()).layer(TraceLayer::new_for_http())
+    app.layer(axum::middleware::from_fn(cache_estatico))
+        .layer(CompressionLayer::new())
+        .layer(CorsLayer::permissive())
+        .layer(TraceLayer::new_for_http())
+}
+
+/// Arquivos de `/assets/` têm o hash no nome: o navegador guarda por um ano. O `index.html`
+/// é sempre revalidado, para uma versão nova chegar na hora.
+async fn cache_estatico(req: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
+    let caminho = req.uri().path().to_owned();
+    let mut resposta = next.run(req).await;
+    if caminho.starts_with("/api/") || !resposta.status().is_success() {
+        return resposta;
+    }
+    let valor = if caminho.starts_with("/assets/") { "public, max-age=31536000, immutable" } else { "no-cache" };
+    resposta.headers_mut().insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static(valor));
+    resposta
 }
 
 /// Front-end compilado (`frontend/dist`), se existir.

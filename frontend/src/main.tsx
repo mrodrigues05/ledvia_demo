@@ -1,30 +1,50 @@
-import { useState, type ReactNode } from "react";
+import { lazy, useState, type ComponentType, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, MemoryRouter, Navigate, Route, Routes } from "react-router-dom";
 import { BarraDemo, DEMO, papelDemo } from "./demo/mock";
 import { ProvedorEstado } from "./estado";
 import { LOCAL, instalarServidorLocal } from "./local/servidor";
-import { Importar } from "./pages/Importar";
 import { Layout } from "./components/Layout";
-import { Painel } from "./pages/Painel";
-import { Assistente } from "./pages/Assistente";
-import { Fechamento } from "./pages/Fechamento";
-import { Fontes } from "./pages/Fontes";
-import { Fpa } from "./pages/Fpa";
-import { Formulas } from "./pages/Formulas";
-import { Equipe } from "./pages/Equipe";
-import { PlanoContas } from "./pages/PlanoContas";
-import { Carteira } from "./pages/Carteira";
-import { Conta } from "./pages/Conta";
-import { FilaFechamentos } from "./pages/FilaFechamentos";
-import { Pendencias } from "./pages/Pendencias";
-import { Agentes } from "./pages/Agentes";
-import { Piloto } from "./pages/Piloto";
-import { Cenarios } from "./pages/Cenarios";
 import { Portao } from "./components/Acesso";
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource/ibm-plex-mono/400.css";
 import "./estilos.css";
+
+// Cada página é um pedaço separado, baixado só quando precisa. Para não piscar a tela de
+// "carregando", a página aberta começa a baixar já na partida (junto com o login) e as
+// outras logo depois, em segundo plano; quando o pedaço já chegou, ela abre na hora.
+type Carregador = () => Promise<ComponentType>;
+const precarregadas: Carregador[] = [];
+function pagina(rota: string, carregar: Carregador): ComponentType {
+  let Pronta: ComponentType | null = null;
+  let pendente: Promise<ComponentType> | null = null;
+  const buscar = () => (pendente ??= carregar().then((c) => (Pronta = c)));
+  const Preguicosa = lazy(() => buscar().then((c) => ({ default: c })));
+  if (typeof location !== "undefined" && location.pathname.replace(/\/$/, "") === rota.replace(/\/$/, "")) void buscar();
+  else precarregadas.push(buscar);
+  return function Pagina() {
+    return Pronta ? <Pronta /> : <Preguicosa />;
+  };
+}
+if (typeof window !== "undefined") {
+  window.addEventListener("load", () => setTimeout(() => precarregadas.forEach((b) => void b().catch(() => undefined)), 200));
+}
+const Importar = pagina("/fontes", () => import("./pages/Importar").then((m) => m.Importar));
+const Painel = pagina("/", () => import("./pages/Painel").then((m) => m.Painel));
+const Assistente = pagina("/assistente", () => import("./pages/Assistente").then((m) => m.Assistente));
+const Fechamento = pagina("/fechamento", () => import("./pages/Fechamento").then((m) => m.Fechamento));
+const Fontes = pagina("/fontes", () => import("./pages/Fontes").then((m) => m.Fontes));
+const Fpa = pagina("/fpa", () => import("./pages/Fpa").then((m) => m.Fpa));
+const Formulas = pagina("/formulas", () => import("./pages/Formulas").then((m) => m.Formulas));
+const Equipe = pagina("/equipe", () => import("./pages/Equipe").then((m) => m.Equipe));
+const PlanoContas = pagina("/plano-contas", () => import("./pages/PlanoContas").then((m) => m.PlanoContas));
+const Carteira = pagina("/carteira", () => import("./pages/Carteira").then((m) => m.Carteira));
+const Conta = pagina("/conta", () => import("./pages/Conta").then((m) => m.Conta));
+const FilaFechamentos = pagina("/fila", () => import("./pages/FilaFechamentos").then((m) => m.FilaFechamentos));
+const Pendencias = pagina("/pendencias", () => import("./pages/Pendencias").then((m) => m.Pendencias));
+const Agentes = pagina("/agentes", () => import("./pages/Agentes").then((m) => m.Agentes));
+const Piloto = pagina("/piloto", () => import("./pages/Piloto").then((m) => m.Piloto));
+const Cenarios = pagina("/cenarios", () => import("./pages/Cenarios").then((m) => m.Cenarios));
 
 if (LOCAL) instalarServidorLocal();
 
