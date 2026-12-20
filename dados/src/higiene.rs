@@ -212,7 +212,7 @@ pub fn pontuar(valor_mov: f64, valor_lanc: f64, dias: i64, nome_na_descricao: bo
     match dias {
         0..=3 => {
             p += 30;
-            m.push(format!("pagamento a {dias} dia(s)"));
+            m.push(format!("pagamento a {}", crate::util::qtd(dias, "dia", "dias")));
         }
         4..=10 => {
             p += 20;

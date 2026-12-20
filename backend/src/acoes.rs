@@ -108,7 +108,7 @@ pub async fn validar(pool: &SqlitePool, cliente_id: i64, acao: &Acao) -> Result<
             if assunto.chars().count() > 140 || corpo.chars().count() > 4000 {
                 return Err("assunto até 140 caracteres e texto até 4000".into());
             }
-            let n = if itens.is_empty() { String::new() } else { format!(", {} item(ns)", itens.len()) };
+            let n = if itens.is_empty() { String::new() } else { format!(", {}", dados::util::qtd(itens.len(), "item", "itens")) };
             Ok(format!("Criar pedido ao cliente: \"{}\"{n} (fica em rascunho para você revisar e enviar)", assunto.trim()))
         }
         Acao::IgnorarDuplicidade { ignorar, manter } => {
@@ -154,7 +154,7 @@ pub async fn validar(pool: &SqlitePool, cliente_id: i64, acao: &Acao) -> Result<
             if revisado.as_deref() == Some("revisado") {
                 return Err(format!("o fechamento de {competencia} já foi revisado; reabra antes de refazer"));
             }
-            Ok(format!("Gerar o rascunho do fechamento de {competencia} ({n} lançamento(s))"))
+            Ok(format!("Gerar o rascunho do fechamento de {competencia} ({})", dados::util::qtd(n, "lançamento", "lançamentos")))
         }
     }
 }
@@ -283,7 +283,7 @@ pub async fn aprovar(State(e): State<AppEstado>, Extension(u): Extension<Usuario
     let p = obter(&e, &u, id).await?;
     // a troca de estado é a trava: dois cliques não executam duas vezes
     let trocou = sqlx::query("UPDATE acoes_propostas SET estado = 'executando', decidida_por = ?, decidida_em = datetime('now') WHERE id = ? AND estado = 'pendente'")
-        .bind(&u.email)
+        .bind(&u.nome)
         .bind(id)
         .execute(&e.pool)
         .await?
@@ -313,7 +313,7 @@ pub async fn aprovar(State(e): State<AppEstado>, Extension(u): Extension<Usuario
 pub async fn recusar(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Path(id): Path<i64>) -> Result<Json<Proposta>, ErroApi> {
     let p = obter(&e, &u, id).await?;
     let trocou = sqlx::query("UPDATE acoes_propostas SET estado = 'recusada', decidida_por = ?, decidida_em = datetime('now') WHERE id = ? AND estado = 'pendente'")
-        .bind(&u.email)
+        .bind(&u.nome)
         .bind(id)
         .execute(&e.pool)
         .await?

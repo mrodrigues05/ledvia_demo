@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, type LinhaRecibo, type Ponte as TPonte } from "../api";
 import { useAssincrono } from "../hooks";
-import { competencia, data, dataHora, inteiro, moeda } from "../format";
+import { competencia, data, dataHora, inteiro, moeda, qtd } from "../format";
 import { Icone } from "./Icone";
 import { Badge, CaixaErro, Modal, Skeleton } from "./ui";
 
@@ -32,7 +32,7 @@ export function ReciboModal({ cliente, comp, grupo, rotulo, aoFechar }: { client
               <div>
                 <span className="suave">Total</span>
                 <strong>{moeda(r.dados.total)}</strong>
-                <span className="suave">{inteiro(r.dados.qtd)} lançamento(s)</span>
+                <span className="suave">{qtd(r.dados.qtd, "lançamento", "lançamentos")}</span>
               </div>
               {r.dados.confere ? (
                 <Badge tom="bom">Soma confere com a DRE</Badge>

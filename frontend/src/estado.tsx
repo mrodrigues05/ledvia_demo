@@ -113,3 +113,10 @@ export function useEstado(): Estado {
   if (!v) throw new Error("useEstado fora do ProvedorEstado");
   return v;
 }
+
+/** A IA responde neste ambiente? Enquanto a saúde não chega, assume que sim
+ * (evita piscar); na demonstração gravada, as respostas já vêm prontas. */
+export function useIaLigada(): boolean {
+  const { saude } = useEstado();
+  return import.meta.env.VITE_DEMO === "1" || saude === null || saude.ia_configurada;
+}

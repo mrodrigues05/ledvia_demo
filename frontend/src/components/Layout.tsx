@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useEstado } from "../estado";
 import { Icone } from "./Icone";
@@ -18,13 +19,13 @@ const NAV: { para: string; rotulo: string; icone: string; soSocio?: boolean; soE
   { para: "/fila", rotulo: "Fila de fechamentos", icone: "conferido", soEscritorio: true },
   { para: "/fechamento", rotulo: "Fechamento", icone: "fechamento" },
   { para: "/fpa", rotulo: "FP&A", icone: "fpa" },
-  { para: "/cenarios", rotulo: "Impostos e cenários", icone: "carteira" },
+  { para: "/cenarios", rotulo: "Impostos e cenários", icone: "imposto" },
   { para: "/fontes", rotulo: "Fontes de dados", icone: "fontes" },
   { para: "/plano-contas", rotulo: "Plano de contas", icone: "plano", soEscritorio: true },
   { para: "/pendencias", rotulo: "Pendências", icone: "alerta" },
-  { para: "/agentes", rotulo: "Agentes", icone: "assistente", soEscritorio: true },
+  { para: "/agentes", rotulo: "Agentes", icone: "agente", soEscritorio: true },
   { para: "/formulas", rotulo: "Como calculamos", icone: "formula" },
-  { para: "/piloto", rotulo: "Piloto", icone: "conferido", soSocio: true },
+  { para: "/piloto", rotulo: "Piloto", icone: "piloto", soSocio: true },
   { para: "/equipe", rotulo: "Equipe e acesso", icone: "equipe", soSocio: true },
 ];
 
@@ -36,6 +37,9 @@ export function Layout() {
   const ehCliente = usuario.papel === "cliente";
   const local = useLocation();
   const noAssistente = local.pathname.startsWith("/assistente");
+  // no celular o menu fica recolhido; abre pelo botão e fecha ao trocar de página
+  const [menuAberto, setMenuAberto] = useState(false);
+  useEffect(() => setMenuAberto(false), [local.pathname]);
 
   let conteudo;
   if (carregandoClientes && clientes.length === 0) {
@@ -65,11 +69,18 @@ export function Layout() {
 
   return (
     <div className="app">
-      <aside className="lateral">
-        <div className="marca">
-          <Assinatura tom="branco" />
-          <small>IA para escritórios contábeis</small>
+      <aside className={`lateral${menuAberto ? " aberta" : ""}`}>
+        <div className="lateral-topo">
+          <div className="marca">
+            <Assinatura tom="branco" />
+            <small>IA para escritórios contábeis</small>
+          </div>
+          <button type="button" className="btn-menu" aria-expanded={menuAberto} aria-controls="menu-lateral" onClick={() => setMenuAberto((a) => !a)}>
+            <Icone nome={menuAberto ? "fechar" : "menu"} tamanho={18} />
+            <span>{menuAberto ? "Fechar" : "Menu"}</span>
+          </button>
         </div>
+        <div className="lateral-corpo" id="menu-lateral">
 
         <label className="seletor-cliente">
           <span>Cliente</span>
@@ -120,6 +131,7 @@ export function Layout() {
               Servidor indisponível
             </span>
           ) : null}
+        </div>
         </div>
       </aside>
 

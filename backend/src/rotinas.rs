@@ -120,7 +120,7 @@ pub fn descrever(p: &Plano) -> Vec<String> {
     };
     let quem = match &p.clientes {
         None => "todos os clientes".to_string(),
-        Some(ids) => format!("{} cliente(s) escolhido(s)", ids.len()),
+        Some(ids) => dados::util::qtd(ids.len(), "cliente escolhido", "clientes escolhidos"),
     };
     let mut linhas = vec![format!("{quando}, para {quem}:")];
     for s in &p.passos {
@@ -128,7 +128,7 @@ pub fn descrever(p: &Plano) -> Vec<String> {
             Passo::PrepararMes { mes } => format!("preparar o fechamento {} (conferências e propostas para você aprovar)", mes_txt(*mes)),
             Passo::GerarRascunhos { mes } => format!("gerar os rascunhos de fechamento {} (os revisados ficam como estão)", mes_txt(*mes)),
             Passo::ProporPedidosPendencia { minimo_itens } => {
-                format!("propor pedido de pendência a quem tiver pelo menos {minimo_itens} item(ns) sem explicação (você aprova antes de criar)")
+                format!("propor pedido de pendência a quem tiver pelo menos {} sem explicação (você aprova antes de criar)", dados::util::qtd(*minimo_itens, "item", "itens"))
             }
         });
     }
@@ -166,7 +166,7 @@ pub async fn executar(e: &AppEstado, rotina_id: i64, escritorio_id: i64, nome: &
                 let c = competencia(*mes, hoje);
                 let r = crate::preparo::preparar(pool, escritorio_id, &clientes, &c, "manual", Some(&quem)).await.map_err(|e| e.mensagem)?;
                 let n = |s: &str| r.clientes.iter().filter(|x| x.situacao == s).count();
-                log.push(format!("preparo de {c}: {} travado(s), {} com propostas, {} pronto(s)", n("travado"), n("aguardando_aprovacao"), n("pronto")));
+                log.push(format!("preparo de {c}: {}, {} com propostas, {}", dados::util::qtd(n("travado"), "travado", "travados"), n("aguardando_aprovacao"), dados::util::qtd(n("pronto"), "pronto", "prontos")));
             }
             Passo::GerarRascunhos { mes } => {
                 let c = competencia(*mes, hoje);
@@ -185,13 +185,13 @@ pub async fn executar(e: &AppEstado, rotina_id: i64, escritorio_id: i64, nome: &
                 for c in &clientes {
                     let r = dados::pedidos::rascunho(pool, *c, &escritorio).await.map_err(|e| e.to_string())?;
                     if r.itens.len() as u32 >= *minimo_itens {
-                        let motivo = format!("{} item(ns) sem explicação (mínimo da rotina: {minimo_itens})", r.itens.len());
+                        let motivo = format!("{} sem explicação (mínimo da rotina: {minimo_itens})", dados::util::qtd(r.itens.len(), "item", "itens"));
                         if acoes::propor(pool, &o, *c, &Acao::PedirAoCliente { assunto: r.assunto, corpo: r.corpo, itens: r.itens }, Some(&motivo)).await.is_ok() {
                             propostas += 1;
                         }
                     }
                 }
-                log.push(format!("{propostas} pedido(s) de pendência proposto(s)"));
+                log.push(dados::util::qtd(propostas, "pedido de pendência proposto", "pedidos de pendência propostos"));
             }
         }
     }
@@ -335,7 +335,7 @@ pub async fn rota_criar(State(e): State<AppEstado>, Extension(u): Extension<Usua
         .bind(n.plano.nome.trim())
         .bind(n.texto_original.map(|t| t.chars().take(1000).collect::<String>()))
         .bind(serde_json::to_string(&n.plano).unwrap_or_default())
-        .bind(&u.email)
+        .bind(&u.nome)
         .fetch_one(&e.pool)
         .await?;
     Ok((StatusCode::CREATED, Json(uma(&e.pool, u.escritorio_id, id).await?)))

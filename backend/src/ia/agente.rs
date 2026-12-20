@@ -307,7 +307,7 @@ async fn conversar_interno(
                         conferencia.nao_verificados.join(", ")
                     );
                     let _ = tx
-                        .send(evento("passo", json!({"ferramenta": "verificar_numeros", "entrada": {}, "resumo": format!("{} número(s) sem origem no motor; pedindo correção", conferencia.nao_verificados.len())})))
+                        .send(evento("passo", json!({"ferramenta": "verificar_numeros", "entrada": {}, "resumo": format!("{} no motor; pedindo correção", dados::util::qtd(conferencia.nao_verificados.len(), "número sem origem", "números sem origem"))})))
                         .await;
                     params = params.add_message(resposta).add_message(BetaMessageParam::user(aviso));
                     continue;

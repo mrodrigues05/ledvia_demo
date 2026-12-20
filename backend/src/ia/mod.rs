@@ -102,7 +102,8 @@ pub struct Escopo {
 #[derive(Debug, Clone, Default)]
 pub struct Proponente {
     pub escritorio_id: i64,
-    pub email: String,
+    /// Nome de quem conversa com o assistente (aparece como autor das propostas).
+    pub nome: String,
     /// A que as propostas se referem (`conversa:12`).
     pub referencia: Option<String>,
 }

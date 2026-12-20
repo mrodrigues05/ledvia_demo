@@ -18,6 +18,13 @@ const PATHS: Record<string, string> = {
   sync: "M20 11a8 8 0 00-14.9-3M4 4v4h4M4 13a8 8 0 0014.9 3M20 20v-4h-4",
   mais: "M12 5v14M5 12h14",
   fechar: "M6 6l12 12M18 6L6 18",
+  menu: "M4 7h16M4 12h16M4 17h16",
+  // recibo com porcentagem
+  imposto: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 15l6-6M9.5 9.5h.01M14.5 14.5h.01",
+  // robô: cabeça, olhos e antena
+  agente: "M12 3v3M6 7h12a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2V9a2 2 0 012-2zM9 12h.01M15 12h.01M9 16h6",
+  // velocímetro: arco e ponteiro
+  piloto: "M4 17a8 8 0 1116 0M12 17l4-5M12 17h.01",
   chevron: "M9 6l6 6-6 6",
   banco: "M3 10l9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 21h18",
   planilha: "M4 3h16v18H4zM4 9h16M4 15h16M10 3v18",

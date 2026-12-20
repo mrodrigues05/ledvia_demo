@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { api, textoErro } from "../api";
 import { useAssincrono } from "../hooks";
-import { dataHora, inteiro } from "../format";
+import { dataHora, inteiro, qtd } from "../format";
 import { Badge, CaixaErro, Cartao } from "./ui";
 
 const ORIGEM: Record<string, string> = { ia: "lida pela IA", regras: "lida por regras", contador: "ajustada pelo contador" };
@@ -36,7 +36,7 @@ export function LeiturasLembradas() {
             <div>
               <strong>{x.exemplo ?? "planilha"}</strong>
               <small className="suave bloco">
-                {ORIGEM[x.origem] ?? x.origem} · usada {inteiro(x.usos)} vez(es) desde então · {dataHora(x.usada_em ?? x.criada_em)}
+                {ORIGEM[x.origem] ?? x.origem} · usada {qtd(x.usos, "vez", "vezes")} desde então · {dataHora(x.usada_em ?? x.criada_em)}
               </small>
             </div>
             <Badge tom={x.origem === "ia" ? "ia" : "neutro"} semIcone>{x.origem}</Badge>
@@ -61,7 +61,7 @@ export function ArquivosDoCliente({ clienteId, aoReler }: { clienteId: number; a
     try {
       const r = await api.reler(id);
       const e = r.empresas.find((x) => x.cliente_id === clienteId) ?? r.empresas[0];
-      setMsg(`${r.arquivo} relido (${r.leitura_por === "memoria" ? "leitura lembrada" : r.leitura_por === "ia" ? "leitura da IA" : "regras"}): ${inteiro(e?.conferencia.linhas ?? 0)} lançamentos, ${inteiro(e?.ingestao.brutos_novos ?? 0)} linha(s) com versão nova.`);
+      setMsg(`${r.arquivo} relido (${r.leitura_por === "memoria" ? "leitura lembrada" : r.leitura_por === "ia" ? "leitura da IA" : "regras"}): ${inteiro(e?.conferencia.linhas ?? 0)} lançamentos, ${qtd(e?.ingestao.brutos_novos ?? 0, "linha", "linhas")} com versão nova.`);
       a.recarregar();
       aoReler?.();
     } catch (err) {

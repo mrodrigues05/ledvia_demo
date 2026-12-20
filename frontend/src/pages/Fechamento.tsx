@@ -5,7 +5,7 @@ const LOCAL = import.meta.env.VITE_LOCAL === "1";
 import { api, textoErro, type Cliente, type Fechamento as TFechamento } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
-import { competencia, competenciaAnterior, competenciaLonga, dataHora, inteiro, moeda, pct, rotuloModelo, variacao } from "../format";
+import { competencia, competenciaAnterior, competenciaLonga, dataHora, inteiro, moeda, pct, rotuloModelo, variacao, qtd } from "../format";
 import { Icone } from "../components/Icone";
 import { SeloConferencia } from "../components/Conferencia";
 import { PonteResultado, ValorComRecibo } from "../components/Recibo";
@@ -470,8 +470,8 @@ function Relatorio({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Clien
       <section className="rel-secao rel-qualidade">
         <h3>Qualidade dos dados</h3>
         <p className="suave">
-          {inteiro(m.qualidade.sem_categoria)} sem categoria · {inteiro(m.qualidade.movimentos_nao_conciliados)} movimentos não conciliados ·{" "}
-          {inteiro(m.qualidade.duplicidades_suspeitas)} duplicidades suspeitas
+          {inteiro(m.qualidade.sem_categoria)} sem categoria · {qtd(m.qualidade.movimentos_nao_conciliados, "movimento não conciliado", "movimentos não conciliados")} ·{" "}
+          {qtd(m.qualidade.duplicidades_suspeitas, "duplicidade suspeita", "duplicidades suspeitas")}
         </p>
       </section>
       {!ehCliente && <HistoricoEdicoes key={`${f.id}-${versaoHist}`} cliente={cliente.id} competencia={f.competencia} />}
@@ -566,7 +566,7 @@ function HistoricoEdicoes({ cliente, competencia: comp }: { cliente: number; com
         {h.dados.map((ed) => (
           <li key={ed.id}>
             <strong>{ed.usuario_nome}</strong> em {dataHora(ed.editado_em)}
-            {ed.verificacao && ed.verificacao.nao_verificados.length > 0 && <> · <Badge tom="critico">{ed.verificacao.nao_verificados.length} número(s) sem origem</Badge></>}
+            {ed.verificacao && ed.verificacao.nao_verificados.length > 0 && <> · <Badge tom="critico">{qtd(ed.verificacao.nao_verificados.length, "número sem origem", "números sem origem")}</Badge></>}
             {ed.explicacao_antes.resumo_executivo !== ed.explicacao_depois.resumo_executivo && (
               <details><summary className="suave">Resumo executivo alterado</summary>
                 <p><del>{ed.explicacao_antes.resumo_executivo}</del></p>

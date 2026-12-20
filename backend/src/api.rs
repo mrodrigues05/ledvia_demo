@@ -1079,7 +1079,7 @@ async fn chat(
                 let _ = tx.send(agente::evento("fim", json!({}))).await;
                 return;
             }
-        let proponente = (!u.e_cliente()).then(|| ia::Proponente { escritorio_id: u.escritorio_id, email: u.email.clone(), referencia: None });
+        let proponente = (!u.e_cliente()).then(|| ia::Proponente { escritorio_id: u.escritorio_id, nome: u.nome.clone(), referencia: None });
         let escopo = ia::Escopo { cliente, permitidos, proponente };
         agente::conversar(estado.ia.clone(), estado.pool.clone(), estado.pool_leitura.clone(), escopo, p.mensagens, tx).await;
     });

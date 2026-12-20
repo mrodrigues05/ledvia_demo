@@ -76,7 +76,7 @@ pub async fn preparar_cliente(pool: &SqlitePool, origem: &acoes::Origem<'_>, esc
         travado = true;
         itens.push(item("bloqueio", format!("nenhum lançamento em {competencia}: falta receber os dados do mês")));
     } else {
-        itens.push(item("ok", format!("{n} lançamento(s) no mês")));
+        itens.push(item("ok", format!("{} no mês", dados::util::qtd(n, "lançamento", "lançamentos"))));
     }
 
     // 2. fontes
@@ -121,7 +121,7 @@ pub async fn preparar_cliente(pool: &SqlitePool, origem: &acoes::Origem<'_>, esc
     // 5. pendências que só o cliente resolve (o mesmo rascunho da tela de pedidos)
     let r = dados::pedidos::rascunho(pool, cliente_id, escritorio_nome).await?;
     if !r.itens.is_empty() {
-        let motivo = format!("{} movimento(s)/lançamento(s) sem explicação que o escritório não resolve sozinho", r.itens.len());
+        let motivo = format!("{} sem explicação que o escritório não resolve sozinho", dados::util::qtd(r.itens.len(), "item", "itens"));
         propor(&mut itens, Acao::PedirAoCliente { assunto: r.assunto, corpo: r.corpo, itens: r.itens }, motivo).await;
     }
 
@@ -232,7 +232,7 @@ pub struct Pedido {
 pub async fn rota_preparar(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Json(p): Json<Pedido>) -> Result<(StatusCode, Json<Preparo>), ErroApi> {
     let competencia = p.competencia.map(|c| c.trim().to_string()).unwrap_or_else(|| crate::ia::fila::competencia_a_fechar(chrono::Local::now().date_naive()));
     let visiveis = acesso::clientes_visiveis(&e.pool, &u).await?;
-    let r = preparar(&e.pool, u.escritorio_id, &visiveis, &competencia, "manual", Some(&u.email)).await?;
+    let r = preparar(&e.pool, u.escritorio_id, &visiveis, &competencia, "manual", Some(&u.nome)).await?;
     Ok((StatusCode::CREATED, Json(r)))
 }
 

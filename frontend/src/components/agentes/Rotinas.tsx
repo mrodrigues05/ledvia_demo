@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { api, textoErro, type PlanoRotina, type Rotina } from "../../api";
 import { useAssincrono } from "../../hooks";
+import { useEstado } from "../../estado";
 import { dataHora } from "../../format";
 import { Badge, CaixaErro, Cartao, Skeleton } from "../ui";
 import { Icone } from "../Icone";
@@ -109,7 +110,7 @@ function FormularioRotina({
             onChange={(e) => setMinimo(Number(e.target.value))}
             style={{ width: 64 }}
           />{" "}
-          item(ns)
+          {minimo === 1 ? "item" : "itens"}
         </label>
       </fieldset>
       <button
@@ -125,7 +126,11 @@ function FormularioRotina({
 }
 
 function NovaRotina({ aoSalvar }: { aoSalvar: () => void }) {
-  const [porFormulario, setPorFormulario] = useState(false);
+  const [escolheuFormulario, setPorFormulario] = useState(false);
+  // sem IA no servidor, só o formulário funciona: não oferecemos o texto
+  const { saude } = useEstado();
+  const semIa = saude !== null && !saude.ia_configurada;
+  const porFormulario = escolheuFormulario || semIa;
   const [texto, setTexto] = useState("");
   const [rascunho, setRascunho] = useState<{
     plano: PlanoRotina;
@@ -178,6 +183,9 @@ function NovaRotina({ aoSalvar }: { aoSalvar: () => void }) {
 
   return (
     <div className="rotina-nova">
+      {semIa ? (
+        <p className="suave">A IA não está configurada neste servidor: monte a rotina pelo formulário.</p>
+      ) : (
       <div className="acoes-linha">
         <button
           type="button"
@@ -193,6 +201,7 @@ function NovaRotina({ aoSalvar }: { aoSalvar: () => void }) {
             : "Montar pelo formulário (sem IA)"}
         </button>
       </div>
+      )}
       {porFormulario ? (
         <FormularioRotina aoMontar={montarPorFormulario} />
       ) : (
@@ -207,12 +216,13 @@ function NovaRotina({ aoSalvar }: { aoSalvar: () => void }) {
               onChange={(e) => setTexto(e.target.value)}
             />
           </label>
-          <div className="acoes-linha">
+          <div className="chips">
+            <span className="suave">Exemplos:</span>
             {EXEMPLOS.map((x) => (
               <button
                 key={x}
                 type="button"
-                className="btn-link"
+                className="chip"
                 onClick={() => setTexto(x)}
               >
                 {x}

@@ -103,7 +103,7 @@ pub fn texto(nome_cliente: &str, escritorio: &str, itens: &[ItemPedido]) -> (Str
         linhas(&mut c, &lancs);
     }
     c.push_str(&format!("\nVocê pode responder pelo portal Ledvia, em Pendências. Obrigado!\n{escritorio}"));
-    (format!("{nome_cliente}: {} pendência(s) para o fechamento", itens.len()), c)
+    (format!("{nome_cliente}: {} para o fechamento", crate::util::qtd(itens.len(), "pendência", "pendências")), c)
 }
 
 /// Monta o rascunho com o que só o cliente sabe responder.

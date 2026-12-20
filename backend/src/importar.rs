@@ -173,7 +173,7 @@ async fn cliente_do_escritorio(pool: &SqlitePool, escritorio_id: i64, cliente_id
 pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>, arquivo_id: i64, nome: &str, bytes: &[u8], prog: &mut Progresso) -> Result<Previa, ErroApi> {
     let arq = planilha::ler(nome, bytes).map_err(ErroApi::requisicao)?;
     let linhas: usize = arq.abas.iter().map(|a| a.linhas.len()).sum();
-    prog.etapa("ler", "motor", format!("{} aba(s), {linhas} linha(s); original guardado", arq.abas.len())).await;
+    prog.etapa("ler", "motor", format!("{}, {}; original guardado", dados::util::qtd(arq.abas.len(), "aba", "abas"), dados::util::qtd(linhas, "linha", "linhas"))).await;
     let uso = ia::planilha::Uso { pool: &e.pool, cliente: cliente_pedido, escritorio: Some(escritorio_id), importacao: Some(prog.id) };
     let impressao = planilha::impressao(&arq);
     let regras = planilha::sugerir(&arq);
@@ -218,7 +218,7 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
                     Ok(primeira) => {
                         let mut obs = prop.observacoes;
                         let mut duv = prop.duvidas;
-                        prog.etapa("entender a estrutura", "ia", format!("{} tabela(s) mapeada(s)", prop.mapeamento.tabelas.len())).await;
+                        prog.etapa("entender a estrutura", "ia", dados::util::qtd(prop.mapeamento.tabelas.len(), "tabela mapeada", "tabelas mapeadas")).await;
                         let (m, l) = autocorrigir(uso, ia, &arq, nome, &amostra, prop.mapeamento, primeira, &mut obs, &mut duv, prog).await;
                         if l.linhas.is_empty() {
                             prog.etapa("entender a estrutura", "aviso", "o mapeamento da IA não gerou lançamentos; usei as regras").await;
@@ -252,10 +252,10 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
     };
     let suspeitas = planilha::diagnosticar(&mapeamento, &leitura);
     if !suspeitas.is_empty() {
-        prog.etapa("conferir a leitura", "aviso", format!("{} ponto(s) para conferir: {}", suspeitas.len(), suspeitas[0].mensagem)).await;
+        prog.etapa("conferir a leitura", "aviso", format!("{} para conferir: {}", dados::util::qtd(suspeitas.len(), "ponto", "pontos"), suspeitas[0].mensagem)).await;
     }
     if !duvidas.is_empty() {
-        prog.etapa("dúvidas", "ia", format!("{} pergunta(s) para você confirmar antes de gravar", duvidas.len())).await;
+        prog.etapa("dúvidas", "ia", format!("{} para você confirmar antes de gravar", dados::util::qtd(duvidas.len(), "pergunta", "perguntas"))).await;
     }
     if leitura_por != "memoria" {
         let empresas_json = serde_json::to_value(&empresas_ia).unwrap_or_default();
@@ -265,7 +265,7 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
     prog.etapa(
         "aplicar a todas as linhas",
         "motor",
-        format!("{} lançamento(s) de {} linha(s) percorrida(s); {} descartada(s) com motivo", leitura.linhas.len(), leitura.percorridas, leitura.descartes.len()),
+        format!("{} de {}; {} com motivo", dados::util::qtd(leitura.linhas.len(), "lançamento", "lançamentos"), dados::util::qtd(leitura.percorridas, "linha percorrida", "linhas percorridas"), dados::util::qtd(leitura.descartes.len(), "descartada", "descartadas")),
     )
     .await;
 
@@ -286,7 +286,7 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
     if !faltam.is_empty()
         && let Some(ia) = &e.ia
     {
-        prog.etapa("classificar as contas", "ia", format!("{} conta(s) nova(s): a IA está classificando…", faltam.len())).await;
+        prog.etapa("classificar as contas", "ia", format!("{}: a IA está classificando…", dados::util::qtd(faltam.len(), "conta nova", "contas novas"))).await;
         let atividade = empresas_ia.iter().filter_map(|x| x.atividade.clone()).collect::<Vec<_>>().join(", ");
         match ia::planilha::classificar_contas(uso, ia, &atividade, &faltam).await {
             Ok(c) => {
@@ -295,7 +295,7 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
                     .filter(|k| matches!(k.tipo.as_deref(), Some(t @ ("receita" | "despesa")) if c.get(&k.chave).is_some_and(|x| x.tipo != t)))
                     .count();
                 if conflitos > 0 {
-                    prog.etapa("classificar as contas", "aviso", format!("{conflitos} conta(s) com tipo da planilha diferente do grupo; vale o tipo da planilha, confira abaixo")).await;
+                    prog.etapa("classificar as contas", "aviso", format!("{} com tipo da planilha diferente do grupo; vale o tipo da planilha, confira abaixo", dados::util::qtd(conflitos, "conta", "contas"))).await;
                 }
                 let novas: Vec<(String, Option<String>, String, String)> = c.iter().map(|(k, x)| (k.clone(), x.categoria.clone(), x.grupo.clone(), x.tipo.clone())).collect();
                 memoria_leitura::lembrar_classes(&e.pool, escritorio_id, &novas).await?;
@@ -312,7 +312,7 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
     let pelas_regras = leitura.chaves.len() - classes.len();
     let mut partes = Vec::new();
     if da_memoria > 0 {
-        partes.push(format!("{da_memoria} já conhecida(s)"));
+        partes.push(dados::util::qtd(da_memoria, "já conhecida", "já conhecidas"));
     }
     if pela_ia > 0 {
         partes.push(format!("{pela_ia} pela IA"));
@@ -320,13 +320,13 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
     if pelas_regras > 0 {
         partes.push(format!("{pelas_regras} pelas palavras-chave"));
     }
-    prog.etapa("classificar as contas", classificacao_por, format!("{} conta(s): {}", leitura.chaves.len(), partes.join(", "))).await;
+    prog.etapa("classificar as contas", classificacao_por, format!("{}: {}", dados::util::qtd(leitura.chaves.len(), "conta", "contas"), partes.join(", "))).await;
 
     // livros por empresa, conferidos
     let do_contador = memoria_leitura::grupos_do_contador(&e.pool, escritorio_id).await?;
     let (montagens, corrigidas) = montar(&leitura, &classes, &do_contador);
     if corrigidas > 0 {
-        prog.etapa("classificar as contas", "memoria", format!("{corrigidas} conta(s) seguem a correção que o contador já fez no plano de contas")).await;
+        prog.etapa("classificar as contas", "memoria", format!("{} a correção que o contador já fez no plano de contas", dados::util::qtd(corrigidas, "conta segue", "contas seguem"))).await;
     }
     let todas = montagens.iter().all(|m| m.conferencia["confere"] == json!(true));
     prog.etapa("conferir", "motor", if todas { "soma lida = soma montada, ao centavo, em todas as empresas" } else { "ATENÇÃO: alguma soma não conferiu" }).await;
@@ -376,7 +376,7 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
             destino,
         });
     }
-    prog.etapa("prévia pronta", "motor", format!("{} empresa(s) e {} conta(s) para revisar antes de gravar", empresas.len(), leitura.chaves.len())).await;
+    prog.etapa("prévia pronta", "motor", format!("{} e {} para revisar antes de gravar", dados::util::qtd(empresas.len(), "empresa", "empresas"), dados::util::qtd(leitura.chaves.len(), "conta", "contas"))).await;
 
     Ok(Previa {
         arquivo: nome.to_string(),
@@ -418,7 +418,7 @@ async fn autocorrigir(
         if antes == 0 {
             break;
         }
-        prog.etapa("corrigir a leitura", "ia", format!("o motor achou {} sinal(is) de leitura errada ({}); a IA está revendo o mapeamento (rodada {rodada})…", suspeitas.len(), suspeitas[0].mensagem)).await;
+        prog.etapa("corrigir a leitura", "ia", format!("o motor achou {} de leitura errada ({}); a IA está revendo o mapeamento (rodada {rodada})…", dados::util::qtd(suspeitas.len(), "sinal", "sinais"), suspeitas[0].mensagem)).await;
         let prop = match ia::planilha::corrigir(uso, ia, nome, amostra, &mapeamento, &suspeitas, leitura.linhas.len()).await {
             Ok(p) => p,
             Err(err) => {
@@ -436,7 +436,7 @@ async fn autocorrigir(
             prog.etapa("corrigir a leitura", "aviso", "a correção não melhorou a conferência; fica a leitura anterior").await;
             break;
         }
-        prog.etapa("corrigir a leitura", "ia", format!("corrigido: {} → {} lançamento(s); sinais de erro {} → {}", leitura.linhas.len(), nova.linhas.len(), suspeitas.len(), novas.len())).await;
+        prog.etapa("corrigir a leitura", "ia", format!("corrigido: {} → {}; sinais de erro {} → {}", leitura.linhas.len(), dados::util::qtd(nova.linhas.len(), "lançamento", "lançamentos"), suspeitas.len(), novas.len())).await;
         observacoes.extend(prop.observacoes);
         if !prop.duvidas.is_empty() {
             *duvidas = prop.duvidas;
@@ -583,7 +583,7 @@ pub async fn gravar(e: &AppEstado, escritorio_id: i64, previa: &Previa, decisao:
         ajustadas += 1;
     }
     if ajustadas > 0 {
-        prog.etapa("revisão", "memoria", format!("{ajustadas} conta(s) ajustada(s) pelo contador; valem também para os próximos envios")).await;
+        prog.etapa("revisão", "memoria", format!("{} pelo contador; valem também para os próximos envios", dados::util::qtd(ajustadas, "conta ajustada", "contas ajustadas"))).await;
     }
 
     // relê o arquivo guardado com o mesmo mapeamento (determinístico, sem IA)
@@ -634,7 +634,7 @@ pub async fn gravar(e: &AppEstado, escritorio_id: i64, previa: &Previa, decisao:
         let corpo = serde_json::to_vec(&pacote).map_err(|err| ErroApi::interno(err.to_string()))?;
         let fonte = pipeline::fonte_por_estrutura(&e.pool, &e.cofre, cliente_id, "planilha_lida", &format!("Planilha: {}", previa.arquivo), &previa.impressao).await?;
         let ingestao = pipeline::ingerir(&e.pool, &e.cofre, fonte.id, Entrada::Arquivo { nome: previa.arquivo.clone(), bytes: corpo }).await?;
-        prog.etapa("gravar", "motor", format!("{}: {} lançamento(s) na base (bruto → padronizado)", m.empresa, m.livro.lancamentos.len())).await;
+        prog.etapa("gravar", "motor", format!("{}: {} na base (bruto → padronizado)", m.empresa, dados::util::qtd(m.livro.lancamentos.len(), "lançamento", "lançamentos"))).await;
 
         let fechamento = if decisao.fechamento {
             let competencia = m.livro.competencia_padrao(&chrono::Local::now().format("%Y-%m-%d").to_string());
@@ -649,7 +649,7 @@ pub async fn gravar(e: &AppEstado, escritorio_id: i64, previa: &Previa, decisao:
         let duplicidades = dados::duplicidades::contar(&e.pool, cliente_id).await?;
         empresas.push(EmpresaImportada { cliente_id, nome: m.empresa, cliente_novo: novo, conferencia: m.conferencia, ingestao, fechamento, duplicidades });
     }
-    prog.etapa("concluído", "motor", format!("{} empresa(s) gravada(s){}", empresas.len(), if ignoradas.is_empty() { String::new() } else { format!(", {} ignorada(s)", ignoradas.len()) })).await;
+    prog.etapa("concluído", "motor", format!("{}{}", dados::util::qtd(empresas.len(), "empresa gravada", "empresas gravadas"), if ignoradas.is_empty() { String::new() } else { format!(", {}", dados::util::qtd(ignoradas.len(), "ignorada", "ignoradas")) })).await;
     Ok(Importacao {
         arquivo: previa.arquivo.clone(),
         arquivo_id: previa.arquivo_id,

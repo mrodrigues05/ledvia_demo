@@ -3,7 +3,7 @@ import { api, textoErro, type PedidoPendencia, type RascunhoPedido } from "../ap
 import { useAcesso } from "../components/Acesso";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
-import { data, dataHora, moeda, pct } from "../format";
+import { data, dataHora, moeda, pct, qtd } from "../format";
 import { PrecisaCliente } from "../components/PrecisaCliente";
 import { Badge, CaixaErro, Cartao, Skeleton, Spinner } from "../components/ui";
 
@@ -54,7 +54,7 @@ function Categorias({ id }: { id: number }) {
     try {
       const itens = lista.filter((x) => ids.includes(x.lancamento_id)).map((x) => ({ lancamento_id: x.lancamento_id, categoria_id: x.categoria_id }));
       const r = await api.aceitarCategorias(id, itens);
-      setAviso(`${r.aplicados} lançamento(s) categorizado(s). A DRE já considera as novas categorias.`);
+      setAviso(`${qtd(r.aplicados, "lançamento categorizado", "lançamentos categorizados")}. A DRE já considera as novas categorias.`);
       setMarcados(new Set());
       s.recarregar();
     } catch (e) {
@@ -76,7 +76,7 @@ function Categorias({ id }: { id: number }) {
         <>
           <div className="acoes-linha">
             <button type="button" className="btn btn-pri btn-sm" disabled={ocupado || marcados.size === 0} onClick={() => aceitar([...marcados])}>
-              {ocupado ? <Spinner rotulo="Aplicando…" /> : `Aceitar ${marcados.size || ""} selecionada(s)`}
+              {ocupado ? <Spinner rotulo="Aplicando…" /> : marcados.size === 1 ? "Aceitar 1 selecionada" : `Aceitar ${marcados.size || ""} selecionadas`}
             </button>
             <small className="suave">{lista.length} sugestão(ões) · a categoria aceita fica como manual e a próxima sincronização não a desfaz</small>
           </div>
@@ -134,7 +134,7 @@ function Conciliacao({ id }: { id: number }) {
       {s.erro && <CaixaErro mensagem={s.erro} aoTentar={s.recarregar} />}
       {s.carregando && !s.dados && <Skeleton altura={100} />}
       {erro && <CaixaErro mensagem={erro} />}
-      {feitos > 0 && <p className="aviso-acesso ok" role="status">{feitos} movimento(s) conciliado(s) nesta sessão.</p>}
+      {feitos > 0 && <p className="aviso-acesso ok" role="status">{qtd(feitos, "movimento conciliado", "movimentos conciliados")} nesta sessão.</p>}
       {s.dados && lista.length === 0 && <p className="suave">Nenhum candidato com 50 pontos ou mais.</p>}
       <ul className="lista-conciliacao">
         {lista.map((m) => (
@@ -220,7 +220,7 @@ function Pedidos({ id, ehCliente }: { id: number; ehCliente: boolean }) {
           ) : (
             <>
               <p className="suave">
-                {rasc.itens.length} item(ns) para o cliente
+                {qtd(rasc.itens.length, "item", "itens")} para o cliente
                 {rasc.resolvidas_pelo_escritorio > 0 && ` · ${rasc.resolvidas_pelo_escritorio} com sugestão ficaram fora (resolva abaixo)`}
               </p>
               <label className="campo">
@@ -320,7 +320,7 @@ function ItemPedidoView({
             <div className="acoes-linha">
               {p.status === "rascunho" && (
                 <>
-                  <button type="button" className="btn btn-pri btn-sm" disabled={ocupado} onClick={() => executar(() => api.acaoPedido(id, p.id, "enviar"), (r) => aoAviso(`Enviado para ${r.avisos} acesso(s) do cliente.`))}>
+                  <button type="button" className="btn btn-pri btn-sm" disabled={ocupado} onClick={() => executar(() => api.acaoPedido(id, p.id, "enviar"), (r) => aoAviso(`Enviado para ${qtd(r.avisos, "acesso", "acessos")} do cliente.`))}>
                     Aprovar e enviar
                   </button>
                   <button type="button" className="btn btn-sec btn-sm" disabled={ocupado} onClick={() => executar(() => api.acaoPedido(id, p.id, "descartar"))}>

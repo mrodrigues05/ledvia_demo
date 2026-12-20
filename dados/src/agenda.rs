@@ -140,9 +140,9 @@ async fn alertar_falha(pool: &SqlitePool, fonte_id: i64, erro: Option<&str>) -> 
     }
     let assunto = format!("Fonte com erro: {fonte} ({cliente})");
     let corpo = format!(
-        "A sincronização automática da fonte \"{fonte}\" do cliente {cliente} falhou {} seguida(s).\n\nErro: {}\n\n\
+        "A sincronização automática da fonte \"{fonte}\" do cliente {cliente} falhou {}.\n\nErro: {}\n\n\
          O Ledvia tenta de novo com intervalos crescentes. Se for senha ou chave vencida, atualize a fonte em Fontes de dados.",
-        if falhas == 1 { "1 vez".to_string() } else { format!("{falhas} vezes") },
+        if falhas == 1 { "1 vez".to_string() } else { format!("{falhas} vezes seguidas") },
         erro.unwrap_or("sem detalhe")
     );
     crate::emails::alertar_socios(pool, escritorio, &assunto, &corpo).await?;

@@ -7,7 +7,7 @@ import { useNavigate } from "react-router-dom";
 import { useEstado } from "../estado";
 import { Badge, Cartao, CaixaErro, Spinner } from "../components/ui";
 import { Icone } from "../components/Icone";
-import { moeda, numero } from "../format";
+import { moeda, numero, inteiro } from "../format";
 import { apagarTudo, aoMudar, avisoDeArmazenamento, empresas, remover, type EmpresaLocal } from "../local/base";
 import { estadoIa, obterIa } from "../local/ia";
 import { descreverMapeamento, importar, type Etapa, type ResultadoImportacao } from "../local/importar";
@@ -123,7 +123,7 @@ function Resultado({ r, aoAbrir }: { r: ResultadoImportacao; aoAbrir: (id: numbe
       )}
       {r.descartes.length > 0 && (
         <details className="imp-descartes">
-          <summary>{r.descartes.length} linha(s) deixada(s) de fora: totais, saldos e linhas sem valor. Conferir</summary>
+          <summary>{r.descartes.length === 1 ? "1 linha deixada" : `${inteiro(r.descartes.length)} linhas deixadas`} de fora: totais, saldos e linhas sem valor. Conferir</summary>
           <table className="tabela">
             <thead><tr><th>onde</th><th>motivo</th><th>conteúdo</th></tr></thead>
             <tbody>

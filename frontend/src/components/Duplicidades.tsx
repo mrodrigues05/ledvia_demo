@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { api, textoErro, type LadoDuplicidade } from "../api";
 import { useAssincrono } from "../hooks";
-import { data, dataHora, moeda } from "../format";
+import { data, dataHora, moeda, inteiro } from "../format";
 import { Badge, CaixaErro, Cartao, Skeleton } from "./ui";
 
 function Lado({ l, sugerido }: { l: LadoDuplicidade; sugerido: boolean }) {
@@ -84,7 +84,7 @@ export function Duplicidades({ clienteId, aoMudar }: { clienteId: number; aoMuda
       </ul>
       {decisoes.length > 0 && (
         <details className="avisos">
-          <summary>{decisoes.length} decisão(ões) tomada(s)</summary>
+          <summary>{decisoes.length === 1 ? "1 decisão tomada" : `${inteiro(decisoes.length)} decisões tomadas`}</summary>
           <ul>
             {decisoes.map((x) => (
               <li key={x.id}>

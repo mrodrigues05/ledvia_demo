@@ -22,3 +22,19 @@ pub fn hash_json(v: &serde_json::Value) -> String {
     sha256_hex(v.to_string().as_bytes())
 }
 
+
+/// "1 lançamento", "3 lançamentos": número e concordância, sem "(s)".
+pub fn qtd<T: std::fmt::Display + PartialEq + From<u8>>(n: T, singular: &str, plural: &str) -> String {
+    let palavra = if n == T::from(1) { singular } else { plural };
+    format!("{n} {palavra}")
+}
+
+#[cfg(test)]
+mod testes_qtd {
+    #[test]
+    fn concorda_com_o_numero() {
+        assert_eq!(super::qtd(1usize, "item", "itens"), "1 item");
+        assert_eq!(super::qtd(0i64, "item", "itens"), "0 itens");
+        assert_eq!(super::qtd(16usize, "pendência", "pendências"), "16 pendências");
+    }
+}

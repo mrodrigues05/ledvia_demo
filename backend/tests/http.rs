@@ -312,7 +312,7 @@ async fn agente_propoe_e_so_o_contador_executa() {
     let (s, r) = json_de(&app, "POST", &format!("/api/acoes/{id}/aprovar"), None).await;
     assert_eq!(s, StatusCode::OK, "{r}");
     assert_eq!(r["estado"], "aprovada", "{r}");
-    assert_eq!(r["decidida_por"], "socia@teste.com.br");
+    assert_eq!(r["decidida_por"], "Sócia");
     assert_eq!(grupo(est.pool.clone()).await, "custos");
     let (s, _) = json_de(&app, "POST", &format!("/api/acoes/{id}/aprovar"), None).await;
     assert_eq!(s, StatusCode::CONFLICT);
@@ -636,7 +636,7 @@ async fn rotina_em_portugues_vira_plano_do_catalogo_e_o_codigo_executa() {
     let (s, r) = json_de(&app, "POST", &format!("/api/rotinas/{id}/executar"), None).await;
     assert_eq!(s, StatusCode::OK, "{r}");
     let log = r["execucoes"][0]["resultado"].to_string();
-    assert!(log.contains("preparo de") && log.contains("pedido(s) de pendência proposto(s)"), "{r}");
+    assert!(log.contains("preparo de") && log.contains("de pendência propost"), "{r}");
     assert_eq!(r["execucoes"][0]["erro"], Value::Null);
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM acoes_propostas WHERE estado = 'pendente'").fetch_one(&est.pool).await.unwrap();
     assert!(n > 0);

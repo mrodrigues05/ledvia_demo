@@ -78,7 +78,9 @@ export function RegistroIa() {
               </table>
             </div>
           )}
-          <div className="imp-etapa-cab">
+          {(r.dados.chamadas.length > 0 || origem) && (
+            <>
+          <div className="registro-cab">
             <h3>Chamadas recentes</h3>
             <label className="imp-filtro">
               <span>Origem</span>
@@ -90,6 +92,9 @@ export function RegistroIa() {
               </select>
             </label>
           </div>
+          {r.dados.chamadas.length === 0 ? (
+            <p className="suave">Nenhuma chamada desta origem.</p>
+          ) : (
           <div className="tabela-rolagem imp-contas">
             <table className="tabela tabela-compacta">
               <thead>
@@ -123,6 +128,9 @@ export function RegistroIa() {
               </tbody>
             </table>
           </div>
+          )}
+            </>
+          )}
         </>
       )}
     </Cartao>

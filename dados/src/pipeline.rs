@@ -370,7 +370,7 @@ pub async fn ingerir(pool: &SqlitePool, cofre: &Cofre, fonte_id: i64, entrada: E
     if let Some(comps) = &extracao.substituir_competencias {
         removidos = remover_ausentes(pool, fonte_id, comps, &com_bruto).await?;
         if removidos > 0 {
-            avisos.push(format!("{removidos} lançamento(s) que não estão mais no arquivo foram removidos dos meses enviados (o histórico fica na camada bruta)"));
+            avisos.push(format!("{} que não estão mais no arquivo {} dos meses enviados (o histórico fica na camada bruta)", crate::util::qtd(removidos, "lançamento", "lançamentos"), if removidos == 1 { "foi removido" } else { "foram removidos" }));
         }
     }
     processar(pool, ingestao_id, fonte_id, &fonte, com_bruto, avisos, removidos).await

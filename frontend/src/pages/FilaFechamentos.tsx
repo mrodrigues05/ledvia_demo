@@ -4,7 +4,7 @@ import { api, textoErro, type LoteFechamento } from "../api";
 import { useEstado } from "../estado";
 import { useAcesso } from "../components/Acesso";
 import { useAssincrono } from "../hooks";
-import { competencia, competenciaAnterior, dataHora, rotuloModelo } from "../format";
+import { competencia, competenciaAnterior, dataHora, rotuloModelo, qtd } from "../format";
 import { Icone } from "../components/Icone";
 import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Spinner } from "../components/ui";
 
@@ -111,12 +111,19 @@ export function FilaFechamentos() {
                     </td>
                     <td>
                       {i.status === "sem_fechamento" ? "—" : i.numeros_sem_origem > 0
-                        ? <Badge tom="critico">{i.numeros_sem_origem} número(s) sem origem</Badge>
+                        ? <Badge tom="critico">{qtd(i.numeros_sem_origem, "número sem origem", "números sem origem")}</Badge>
                         : <Badge tom="bom">Números conferidos</Badge>}
                     </td>
-                    <td className="num">{i.alertas_altos > 0 ? <Badge tom="critico">{i.alertas_altos} alto(s)</Badge> : null} {i.alertas || (i.status === "sem_fechamento" ? "—" : 0)}</td>
+                    <td className="num">
+                      {i.status === "sem_fechamento" ? "—" : (
+                        <span className="fila-alertas">
+                          {i.alertas_altos > 0 && <Badge tom="critico">{qtd(i.alertas_altos, "alto", "altos")}</Badge>}
+                          {qtd(i.alertas, "alerta", "alertas")}
+                        </span>
+                      )}
+                    </td>
                     <td className="num">{i.status === "sem_fechamento" ? "—" : i.edicoes}</td>
-                    <td className="direita"><button type="button" className="btn btn-sec btn-sm" onClick={() => abrir(i.cliente_id)}>Abrir</button></td>
+                    <td className="num"><button type="button" className="btn btn-sec btn-sm" onClick={() => abrir(i.cliente_id)}>Abrir</button></td>
                   </tr>
                 );
               })}

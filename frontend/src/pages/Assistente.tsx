@@ -4,7 +4,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { mensagemDeErro, type MensagemChat, type PassoAgente, type Verificacao } from "../api";
 import { SeloConferencia } from "../components/Conferencia";
-import { useEstado } from "../estado";
+import { useEstado, useIaLigada } from "../estado";
 import { lerSSE } from "../sse";
 import { cabecalhoAuth } from "../sessao";
 import { nomeFerramenta } from "../format";
@@ -151,6 +151,7 @@ function Mensagem({ t }: { t: Turno }) {
 
 export function Assistente() {
   const { selecao, cliente, clientes } = useEstado();
+  const iaLigada = useIaLigada();
   const chave = selecao === "todos" ? "todos" : String(selecao ?? "");
   const [turnos, setTurnosState] = useState<Turno[]>(() => carregarConversa(chave));
   const [texto, setTexto] = useState("");
@@ -334,6 +335,12 @@ export function Assistente() {
             <Simbolo tamanho={52} />
             <h2>Pergunte em português sobre os dados {selecao === "todos" ? "do escritório" : "do cliente"}</h2>
             <p className="suave">{import.meta.env.VITE_LOCAL === "1" ? "O assistente chama o motor (consultas, fechamento, FP&A, Simples, cenários, calculadora) e explica; cada número é conferido." : "O assistente escreve SQL, consulta a base e explica o que encontrou."}</p>
+            {!iaLigada ? (
+              <p className="aviso-sem-ia">
+                <Icone nome="info" tamanho={16} /> A IA não está configurada neste servidor, então o assistente está desligado.
+                Painel, fechamento, FP&amp;A e cenários continuam funcionando: as contas são do motor.
+              </p>
+            ) : (
             <div className="sugestoes">
               {sugestoes.map((s) => (
                 <button key={s} type="button" className="sugestao" onClick={() => void enviar(s)}>
@@ -341,6 +348,7 @@ export function Assistente() {
                 </button>
               ))}
             </div>
+            )}
           </div>
         ) : (
           <div className="chat-lista">
@@ -365,6 +373,7 @@ export function Assistente() {
           placeholder="Ex.: Qual foi a margem de outubro e o que mais pesou nas despesas?"
           rows={2}
           aria-label="Sua pergunta"
+          disabled={!iaLigada}
           autoFocus
         />
         {rodando ? (
@@ -372,7 +381,7 @@ export function Assistente() {
             <Icone nome="parar" tamanho={15} /> Parar
           </button>
         ) : (
-          <button type="submit" className="btn btn-pri" disabled={!texto.trim()}>
+          <button type="submit" className="btn btn-pri" disabled={!texto.trim() || !iaLigada}>
             <Icone nome="enviar" tamanho={15} /> Enviar
           </button>
         )}

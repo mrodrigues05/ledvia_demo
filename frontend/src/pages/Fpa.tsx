@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, textoErro, type LeituraFpa, type LinhaOrcamento, type PontoProjecao, type TomInsight } from "../api";
-import { useEstado } from "../estado";
+import { useEstado, useIaLigada } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competencia, competenciaLonga, moeda, pct, variacao } from "../format";
 import { Icone } from "../components/Icone";
@@ -276,6 +276,7 @@ function EditorOrcamento({ l, aoSalvar, aoFechar }: { l: LeituraFpa; aoSalvar: (
 
 export function Fpa() {
   const { cliente, selecao } = useEstado();
+  const iaLigada = useIaLigada();
   const navegar = useNavigate();
   const [comp, setComp] = useState("");
   const [editando, setEditando] = useState(false);
@@ -345,6 +346,7 @@ export function Fpa() {
         </div>
       )}
 
+      {iaLigada && (
       <div className="chips" aria-label="Perguntas rápidas">
         <span className="chips-rotulo">
           <Icone nome="assistente" tamanho={15} /> Pergunte à IA:
@@ -355,6 +357,7 @@ export function Fpa() {
           </button>
         ))}
       </div>
+      )}
 
       {res.erro && <CaixaErro mensagem={res.erro} aoTentar={res.recarregar} />}
       {res.carregando && !l && (

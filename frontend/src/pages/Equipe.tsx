@@ -99,7 +99,8 @@ function EquipeSocio() {
                     {!m.ativo ? <Badge tom="neutro">Desativado</Badge> : m.convite_pendente ? <Badge tom="atencao">Convite enviado</Badge> : <Badge tom="bom">Ativo</Badge>}
                     {m.segundo_fator && <> <Badge tom="neutro">2FA</Badge></>}
                   </td>
-                  <td className="direita acoes-linha">
+                  <td className="num">
+                    <div className="acoes-linha fim">
                     {m.ativo && m.convite_pendente && (
                       <button type="button" className="btn btn-sec btn-sm" onClick={() => void reenviar(m.id)}>Reenviar convite</button>
                     )}
@@ -108,6 +109,7 @@ function EquipeSocio() {
                         {m.ativo ? "Desativar" : "Reativar"}
                       </button>
                     )}
+                    </div>
                   </td>
                 </tr>
               ))}

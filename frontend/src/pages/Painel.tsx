@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, type PontoSerie, type Resumo } from "../api";
-import { useEstado } from "../estado";
+import { useEstado, useIaLigada } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competencia, inteiro, moeda, pct, variacao } from "../format";
 import { Icone } from "../components/Icone";
@@ -137,6 +137,7 @@ function Qualidade({ q, duplicidades }: { q: Resumo["qualidade"]; duplicidades: 
 
 export function Painel() {
   const { cliente, selecao } = useEstado();
+  const iaLigada = useIaLigada();
   const navegar = useNavigate();
   const [comp, setComp] = useState("");
   const id = cliente?.id ?? null;
@@ -158,6 +159,7 @@ export function Painel() {
         <SeletorCompetencia valor={comp || r?.competencia || ""} aoMudar={setComp} />
       </header>
 
+      {iaLigada && (
       <div className="chips" aria-label="Perguntas rápidas">
         <span className="chips-rotulo">
           <Icone nome="assistente" tamanho={15} /> Pergunte à IA:
@@ -168,6 +170,7 @@ export function Painel() {
           </button>
         ))}
       </div>
+      )}
 
       {res.erro && <CaixaErro mensagem={res.erro} aoTentar={res.recarregar} />}
 

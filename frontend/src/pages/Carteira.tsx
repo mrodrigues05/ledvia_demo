@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
-import { competencia, inteiro, moeda, pct } from "../format";
+import { competencia, inteiro, moeda, pct, qtd } from "../format";
 import { Icone } from "../components/Icone";
 import { Badge, CaixaErro, Cartao, Skeleton, Vazio } from "../components/ui";
 import { useAcesso } from "../components/Acesso";
@@ -29,7 +29,7 @@ function ValorEntregue() {
         </div>
         <div>
           <span className="suave">IA nos últimos 30 dias</span>
-          <strong>{inteiro(ia.chamadas)} chamadas</strong>
+          <strong>{qtd(ia.chamadas, "chamada", "chamadas")}</strong>
           <small className="suave">
             {ia.custo_estimado_usd != null ? `≈ US$ ${ia.custo_estimado_usd.toFixed(2).replace(".", ",")} (preço de lista)` : "custo: modelo sem preço cadastrado"}
           </small>
@@ -107,10 +107,10 @@ export function Carteira() {
                   )}
                 </div>
                 <dl className="carteira-numeros">
-                  <div><dt>Receita</dt><dd className="mono">{moeda(l.receita)}</dd></div>
-                  <div><dt>Resultado</dt><dd className={`mono ${l.resultado < 0 ? "negativo" : ""}`}>{moeda(l.resultado)}</dd></div>
-                  <div><dt>Margem</dt><dd className="mono">{pct(l.margem)}</dd></div>
-                  <div><dt>A receber vencido</dt><dd className="mono">{moeda(l.a_receber_vencido)}</dd></div>
+                  <div><dt>Receita</dt><dd className="num">{moeda(l.receita)}</dd></div>
+                  <div><dt>Resultado</dt><dd className={`num ${l.resultado < 0 ? "negativo" : ""}`}>{moeda(l.resultado)}</dd></div>
+                  <div><dt>Margem</dt><dd className="num">{pct(l.margem)}</dd></div>
+                  <div><dt>A receber vencido</dt><dd className="num">{moeda(l.a_receber_vencido)}</dd></div>
                 </dl>
                 {l.sinais.length > 0 && (
                   <ul className="carteira-sinais">

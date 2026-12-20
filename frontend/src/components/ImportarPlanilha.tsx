@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, textoErro, type DecisaoImportacao, type EtapaImportacao, type Importacao, type PreviaImportacao, type RegistroImportacao } from "../api";
 import { useEstado } from "../estado";
-import { moeda, numero } from "../format";
+import { moeda, numero, qtd, inteiro } from "../format";
 import { ROTULO_GRUPO } from "../grupos";
 import { useAcesso } from "./Acesso";
 import { Icone } from "./Icone";
@@ -366,7 +366,7 @@ function Revisao({
         <span className="imp-acoes-dir">
           <button type="button" className="btn btn-sec" onClick={descartar} disabled={gravando}>Descartar</button>
           <button type="button" className="btn btn-pri" onClick={gravar} disabled={gravando}>
-            {gravando ? <Spinner rotulo="Gravando em segundo plano…" /> : alteradas.length ? `Gravar com ${alteradas.length} ajuste(s)` : "Gravar na base"}
+            {gravando ? <Spinner rotulo="Gravando em segundo plano…" /> : alteradas.length ? `Gravar com ${qtd(alteradas.length, "ajuste", "ajustes")}` : "Gravar na base"}
           </button>
         </span>
       </div>
@@ -392,7 +392,7 @@ function Resultado({ r }: { r: Importacao }) {
             <strong>{e.nome}</strong>
             {e.cliente_novo ? <Badge tom="info" semIcone>cliente novo</Badge> : <Badge tom="neutro" semIcone>cliente existente</Badge>}
             {e.conferencia.confere ? <Badge tom="bom">soma confere ao centavo</Badge> : <Badge tom="critico">soma não confere</Badge>}
-            {e.duplicidades > 0 && <Badge tom="atencao">{e.duplicidades} possível(is) duplicidade(s) com outras fontes</Badge>}
+            {e.duplicidades > 0 && <Badge tom="atencao">{e.duplicidades === 1 ? "1 possível duplicidade" : `${inteiro(e.duplicidades)} possíveis duplicidades`} com outras fontes</Badge>}
           </div>
           <p className="suave">
             {numero(e.conferencia.linhas)} lançamentos · entradas {moeda(e.conferencia.entradas)} · saídas {moeda(e.conferencia.saidas)} ·{" "}

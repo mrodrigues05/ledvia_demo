@@ -174,7 +174,7 @@ async fn propor(pool: &SqlitePool, escopo: &super::Escopo, nome: &str, entrada: 
         Ok(c) => c,
         Err(m) => return erro(nome, entrada, m),
     };
-    let origem = crate::acoes::Origem { escritorio_id: p.escritorio_id, origem: "chat", referencia: p.referencia.clone(), criada_por: Some(&p.email) };
+    let origem = crate::acoes::Origem { escritorio_id: p.escritorio_id, origem: "chat", referencia: p.referencia.clone(), criada_por: Some(&p.nome) };
     match crate::acoes::propor(pool, &origem, cliente, &acao, Some(&motivo)).await {
         Ok(prop) => {
             let resumo = format!("proposta {} aguardando aprovação: {}", prop.id, prop.resumo);
@@ -326,9 +326,9 @@ pub async fn executar(
             let r = dados::calculadora::avaliar_lote(&itens);
             let falhas = r.iter().filter(|x| x.erro.is_some()).count();
             let resumo = if falhas == 0 {
-                format!("{} conta(s) feitas pelo motor", r.len())
+                format!("{} pelo motor", dados::util::qtd(r.len(), "conta feita", "contas feitas"))
             } else {
-                format!("{} conta(s), {falhas} com erro", r.len())
+                format!("{}, {falhas} com erro", dados::util::qtd(r.len(), "conta", "contas"))
             };
             Execucao {
                 para_modelo: json!({"resultados": r}).to_string(),

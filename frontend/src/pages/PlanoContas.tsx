@@ -83,8 +83,8 @@ export function PlanoContas() {
                 <tr>
                   <th>Categoria</th>
                   <th>Tipo</th>
-                  <th className="direita">Lançamentos</th>
-                  <th className="direita">Total</th>
+                  <th className="num">Lançamentos</th>
+                  <th className="num">Total</th>
                   <th>Grupo da DRE</th>
                   <th>Origem</th>
                 </tr>
@@ -94,8 +94,8 @@ export function PlanoContas() {
                   <tr key={c.id}>
                     <td>{c.nome}</td>
                     <td className="suave">{c.tipo === "receita" ? "Receita" : "Despesa"}</td>
-                    <td className="direita mono">{inteiro(c.lancamentos)}</td>
-                    <td className="direita mono">{moeda(c.total)}</td>
+                    <td className="num">{inteiro(c.lancamentos)}</td>
+                    <td className="num">{moeda(c.total)}</td>
                     <td>
                       <select
                         className="sel-grupo"

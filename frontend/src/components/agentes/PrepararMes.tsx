@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { api, textoErro, type Preparo, type SituacaoPreparo } from "../../api";
 import { useAssincrono } from "../../hooks";
-import { competenciaAnterior, competenciaLonga, dataHora } from "../../format";
+import { competenciaAnterior, competenciaLonga, dataHora, qtd } from "../../format";
 import { Badge, CaixaErro, Cartao, type Tom } from "../ui";
 
 const SITUACAO: Record<SituacaoPreparo, { rotulo: string; tom: Tom }> = {
@@ -135,7 +135,7 @@ export function PrepararMes({ aoPreparar }: { aoPreparar?: () => void }) {
                   {competenciaLonga(h.competencia)} · {dataHora(h.criado_em)}
                 </button>{" "}
                 <small className="suave">
-                  {h.travados} travado(s), {h.aguardando_aprovacao} com propostas, {h.prontos} pronto(s)
+                  {qtd(h.travados, "travado", "travados")}, {h.aguardando_aprovacao} com propostas, {qtd(h.prontos, "pronto", "prontos")}
                 </small>
               </li>
             ))}

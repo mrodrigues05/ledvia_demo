@@ -151,3 +151,8 @@ const ROTULOS_TABELA: Record<string, string> = {
 export function nomeTipoTabela(t: string): string {
   return ROTULOS_TABELA[t] ?? t.replace(/_/g, " ");
 }
+
+/** "1 lançamento", "3 lançamentos" (número formatado e concordância). */
+export function qtd(n: number, singular: string, plural: string): string {
+  return `${inteiro(n)} ${n === 1 ? singular : plural}`;
+}
