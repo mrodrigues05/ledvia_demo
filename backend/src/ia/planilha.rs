@@ -138,7 +138,7 @@ pub fn validar_duvidas(m: &Mapeamento, duvidas: Vec<Duvida>) -> Vec<Duvida> {
 }
 
 /// Primeiro objeto JSON do texto (a resposta pode vir com cercas de código).
-fn extrair_json<T: DeserializeOwned>(texto: &str) -> Result<T, String> {
+pub(crate) fn extrair_json<T: DeserializeOwned>(texto: &str) -> Result<T, String> {
     let (Some(i), Some(f)) = (texto.find('{'), texto.rfind('}')) else {
         return Err("a IA não devolveu JSON".into());
     };

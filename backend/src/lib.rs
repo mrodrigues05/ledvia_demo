@@ -8,6 +8,7 @@ pub mod contas;
 pub mod ia;
 pub mod importar;
 pub mod preparo;
+pub mod rotinas;
 pub mod totp;
 
 use std::path::Path;
@@ -58,6 +59,12 @@ pub fn iniciar_agendador(estado: AppEstado) {
                     }
                 }
                 Err(e) => tracing::error!("preparo automático: {e}"),
+            }
+            // rotinas do escritório: as ativas devidas hoje
+            match rotinas::executar_devidas(&estado, chrono::Local::now().date_naive()).await {
+                Ok(0) => {}
+                Ok(n) => tracing::info!(n, "rotinas executadas"),
+                Err(e) => tracing::error!("rotinas: {e}"),
             }
             // fechamento automático: no dia configurado, rascunhos do mês anterior
             match ia::fila::lotes_automaticos_devidos(&estado.pool, chrono::Local::now().date_naive()).await {

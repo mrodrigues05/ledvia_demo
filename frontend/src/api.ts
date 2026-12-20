@@ -490,6 +490,28 @@ export interface PreparoResumido {
   revisar_fechamento: number;
   prontos: number;
 }
+export type PassoRotina =
+  | { bloco: "preparar_mes"; mes: "anterior" | "atual" }
+  | { bloco: "gerar_rascunhos"; mes: "anterior" | "atual" }
+  | { bloco: "propor_pedidos_pendencia"; minimo_itens: number };
+export interface PlanoRotina {
+  nome: string;
+  agenda: { tipo: "mensal"; dia: number } | { tipo: "semanal"; dia_semana: number } | { tipo: "manual" };
+  passos: PassoRotina[];
+  clientes: number[] | null;
+}
+export interface Rotina {
+  id: number;
+  nome: string;
+  texto_original: string | null;
+  plano: PlanoRotina;
+  descricao: string[];
+  ativa: boolean;
+  criada_por: string | null;
+  criada_em: string;
+  ultima_execucao: string | null;
+  execucoes: { origem: string; iniciada_em: string; resultado: string[]; erro: string | null }[];
+}
 export type EstadoProposta = "pendente" | "executando" | "aprovada" | "recusada" | "falhou";
 export interface Proposta {
   id: number;
@@ -909,6 +931,12 @@ export const api = {
     const atual = await req<ConfiguracaoEscritorio>("/api/escritorio/configuracao");
     return req<ConfiguracaoEscritorio>("/api/escritorio/configuracao", json("PUT", { ...atual, ...mudanca }));
   },
+  rotinas: () => req<Rotina[]>("/api/rotinas"),
+  rascunhoRotina: (texto: string) => req<{ plano: PlanoRotina; descricao: string[]; duvidas: string[] }>("/api/rotinas/rascunho", json("POST", { texto })),
+  criarRotina: (plano: PlanoRotina, texto_original?: string) => req<Rotina>("/api/rotinas", json("POST", { plano, texto_original: texto_original ?? null })),
+  alterarRotina: (id: number, ativa: boolean) => req<Rotina>(`/api/rotinas/${id}`, json("PATCH", { ativa })),
+  apagarRotina: (id: number) => req<void>(`/api/rotinas/${id}`, { method: "DELETE" }),
+  executarRotina: (id: number) => req<Rotina>(`/api/rotinas/${id}/executar`, { method: "POST" }),
   preparos: () => req<PreparoResumido[]>("/api/preparos"),
   preparo: (id: number) => req<Preparo>(`/api/preparos/${id}`),
   preparar: (competencia?: string) => req<Preparo>("/api/preparos", json("POST", { competencia: competencia ?? null })),

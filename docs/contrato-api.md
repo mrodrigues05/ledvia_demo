@@ -203,6 +203,18 @@ O código valida os parâmetros contra a base, monta o resumo e grava a proposta
 - Automático: `dia_preparo_auto` (1 a 28) em `PUT /api/escritorio/configuracao` faz o agendador preparar o mês anterior
   de todos os clientes uma vez por mês, nesse dia.
 
+## Rotinas do escritório (linguagem natural)
+- `POST /api/rotinas/rascunho` `{texto}` → `{plano, descricao: [linhas], duvidas: [texto]}`. A IA (origem `rotina`) traduz
+  o texto num plano feito só de blocos do catálogo; o código valida e escreve a `descricao`. Nada é gravado. Bloco fora
+  do catálogo → 400. Sem IA no servidor → 400 (use o plano direto em `POST /api/rotinas`).
+  Plano: `{nome, agenda: {tipo: mensal, dia 1..28} | {tipo: semanal, dia_semana 1..7} | {tipo: manual},
+  passos: [{bloco: preparar_mes, mes: anterior|atual} | {bloco: gerar_rascunhos, mes} | {bloco: propor_pedidos_pendencia,
+  minimo_itens}], clientes: null | [ids]}`.
+- `POST /api/rotinas` `{plano, texto_original?}` → 201 (salvar é a aprovação). `GET /api/rotinas` (com as 5 últimas
+  execuções), `PATCH /api/rotinas/:id` `{ativa}`, `DELETE /api/rotinas/:id`, `POST /api/rotinas/:id/executar` (agora).
+- O agendador roda as rotinas ativas uma vez por período (mensal: no dia ou depois, se o servidor estava parado;
+  semanal: no dia). Nenhum bloco altera a base: preparo, rascunhos de fechamento e propostas para aprovar.
+
 ## Fechamento mensal
 - `POST /api/clientes/:id/fechamentos` `{"competencia": "2026-11"}` → `Fechamento`
 - `GET /api/clientes/:id/fechamentos` → `[Fechamento]` (mês mais recente primeiro; um por cliente e mês —

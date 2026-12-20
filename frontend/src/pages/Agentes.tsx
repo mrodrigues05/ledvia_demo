@@ -3,6 +3,7 @@ import { useState } from "react";
 import { PrepararMes } from "../components/agentes/PrepararMes";
 import { PropostasPendentes } from "../components/agentes/Propostas";
 import { RegistroIa } from "../components/agentes/RegistroIa";
+import { Rotinas } from "../components/agentes/Rotinas";
 
 export function Agentes() {
   // depois de um preparo, a lista de propostas recarrega
@@ -17,6 +18,7 @@ export function Agentes() {
       </header>
       <PropostasPendentes key={versao} />
       <PrepararMes aoPreparar={() => setVersao((v) => v + 1)} />
+      <Rotinas />
       <RegistroIa />
     </div>
   );

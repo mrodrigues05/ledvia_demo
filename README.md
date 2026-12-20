@@ -26,6 +26,7 @@ testadas. A IA **explica e sugere**; ela não soma, não divide, não projeta.
 | A leitura da IA é **conferida pelo motor**: sinal de erro (tabela vazia, data ou valor não lidos) volta para a IA corrigir; na dúvida ela **pergunta** ao contador, e a resposta vira leitura confirmada | `motor::planilha::diagnosticar` e `ajustar`, `backend/src/importar.rs` (`autocorrigir`, `rota_responder`) |
 | A IA **propõe** ações (mover conta, pedir ao cliente, tirar duplicado, gerar fechamento); só o contador aprova e o código executa | `backend/src/acoes.rs`, página **Agentes** e cartões no assistente |
 | **Preparar o mês** da carteira: conferências em código por cliente viram propostas e uma lista travado / para aprovar / pronto (manual ou agendado) | `backend/src/preparo.rs`, página **Agentes** |
+| **Rotinas em português**: a IA traduz o pedido num plano de blocos de um catálogo fixo; o código descreve, o contador salva e o agendador executa | `backend/src/rotinas.rs`, página **Agentes** |
 | Cada chamada à IA fica registrada (origem, tempo, parada, ferramentas, tokens, custo, erro) | página **Agentes** e `GET /api/ia/registro` |
 
 ## O que a v1 entrega

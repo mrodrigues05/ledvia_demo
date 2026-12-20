@@ -593,3 +593,62 @@ async fn preparar_o_mes_confere_a_carteira_e_so_propoe() {
     backend::preparo::automatico(&est.pool, 1, "2026-12").await.unwrap();
     assert!(backend::preparo::automaticos_devidos(&est.pool, hoje).await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn rotina_em_portugues_vira_plano_do_catalogo_e_o_codigo_executa() {
+    let api = MockHttpClient::new();
+    let plano = json!({"nome": "Fechamento do mês", "agenda": {"tipo": "mensal", "dia": 3},
+        "passos": [{"bloco": "preparar_mes", "mes": "anterior"}, {"bloco": "propor_pedidos_pendencia", "minimo_itens": 1}], "clientes": null});
+    api.push_message(BetaMessage::mock(json!({"plano": plano, "duvidas": ["Mandar WhatsApp não está no catálogo; ficou de fora."]}).to_string()));
+    // segunda tentativa: a IA inventa um bloco que não existe
+    api.push_message(BetaMessage::mock(json!({"plano": {"nome": "x", "agenda": {"tipo": "manual"}, "passos": [{"bloco": "apagar_lancamentos"}]}}).to_string()));
+    let ia = Ia { cliente: api.client(), modelo: "claude-opus-5-5".into() };
+    let (est, _d) = estado(Some(ia)).await;
+    let app = logado(est.clone()).await;
+    json_de(&app, "POST", "/api/demo", None).await;
+
+    let texto = "Todo dia 3, prepara o mês anterior e pede as pendências a quem tiver alguma. E manda um WhatsApp.";
+    let (s, r) = json_de(&app, "POST", "/api/rotinas/rascunho", Some(json!({"texto": texto}))).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert_eq!(r["plano"], plano);
+    assert_eq!(r["descricao"][0], "Todo dia 3 do mês, para todos os clientes:");
+    assert!(r["duvidas"][0].as_str().unwrap().contains("WhatsApp"));
+    let pedido = api.requests()[0].json()["messages"][0]["content"].to_string();
+    assert!(pedido.contains("SOMENTE os blocos") && pedido.contains("WhatsApp"), "{pedido}");
+    let rotina: String = sqlx::query_scalar("SELECT origem FROM uso_ia ORDER BY id DESC LIMIT 1").fetch_one(&est.pool).await.unwrap();
+    assert_eq!(rotina, "rotina");
+    // nada gravado no rascunho
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM rotinas").fetch_one(&est.pool).await.unwrap();
+    assert_eq!(n, 0);
+
+    let (s, r2) = json_de(&app, "POST", "/api/rotinas/rascunho", Some(json!({"texto": "apaga tudo"}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{r2}");
+    assert!(r2.to_string().contains("fora do catálogo"));
+
+    // salvar é a aprovação; plano inválido não salva
+    let (s, _) = json_de(&app, "POST", "/api/rotinas", Some(json!({"plano": {"nome": "x", "agenda": {"tipo": "mensal", "dia": 31}, "passos": [{"bloco": "preparar_mes", "mes": "anterior"}]}}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, salva) = json_de(&app, "POST", "/api/rotinas", Some(json!({"plano": plano, "texto_original": texto}))).await;
+    assert_eq!(s, StatusCode::CREATED, "{salva}");
+    let id = salva["id"].as_i64().unwrap();
+
+    // executar agora: o preparo roda e as propostas ficam pendentes (nada executado)
+    let (s, r) = json_de(&app, "POST", &format!("/api/rotinas/{id}/executar"), None).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    let log = r["execucoes"][0]["resultado"].to_string();
+    assert!(log.contains("preparo de") && log.contains("pedido(s) de pendência proposto(s)"), "{r}");
+    assert_eq!(r["execucoes"][0]["erro"], Value::Null);
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM acoes_propostas WHERE estado = 'pendente'").fetch_one(&est.pool).await.unwrap();
+    assert!(n > 0);
+
+    // agendador: no dia 3, uma vez; desligada não roda
+    let dia3 = chrono::NaiveDate::from_ymd_opt(2027, 2, 3).unwrap();
+    assert_eq!(backend::rotinas::executar_devidas(&est, dia3).await.unwrap(), 1);
+    assert_eq!(backend::rotinas::executar_devidas(&est, dia3).await.unwrap(), 0);
+    let (_, r) = json_de(&app, "PATCH", &format!("/api/rotinas/{id}"), Some(json!({"ativa": false}))).await;
+    assert_eq!(r["ativa"], false);
+    let dia3_mar = chrono::NaiveDate::from_ymd_opt(2027, 3, 3).unwrap();
+    assert_eq!(backend::rotinas::executar_devidas(&est, dia3_mar).await.unwrap(), 0);
+    let (_, lista) = json_de(&app, "GET", "/api/rotinas", None).await;
+    assert_eq!(lista[0]["execucoes"].as_array().unwrap().len(), 2);
+}

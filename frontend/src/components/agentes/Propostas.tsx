@@ -16,7 +16,12 @@ const ESTADO: Record<Proposta["estado"], { rotulo: string; tom: Tom }> = {
   falhou: { rotulo: "não foi possível fazer", tom: "critico" },
 };
 
-const ORIGEM: Record<string, string> = { chat: "assistente", preparar_mes: "preparar o mês", rotina: "rotina" };
+// quem propôs: a IA (no assistente) ou as conferências em código (preparo do mês, rotinas)
+const ORIGEM: Record<string, string> = {
+  chat: "proposta pela IA no assistente",
+  preparar_mes: "proposta pelas conferências do preparo do mês",
+  rotina: "proposta por uma rotina",
+};
 
 export function CartaoProposta({ inicial, mostrarCliente = false, aoMudar }: { inicial: Proposta; mostrarCliente?: boolean; aoMudar?: (p: Proposta) => void }) {
   const [p, setP] = useState(inicial);
@@ -46,7 +51,7 @@ export function CartaoProposta({ inicial, mostrarCliente = false, aoMudar }: { i
       <div className="proposta-rodape">
         <Badge tom={e.tom}>{e.rotulo}</Badge>
         <small className="suave">
-          {mostrarCliente && `${p.cliente} · `}proposta pela IA ({ORIGEM[p.origem] ?? p.origem}) em {dataHora(p.criada_em)}
+          {mostrarCliente && `${p.cliente} · `}{ORIGEM[p.origem] ?? p.origem} em {dataHora(p.criada_em)}
           {p.decidida_por && ` · decidida por ${p.decidida_por}`}
         </small>
       </div>
@@ -77,14 +82,14 @@ export function PropostasPendentes() {
   }
   return (
     <Cartao
-      titulo={`Propostas da IA${pendentes.dados?.length ? ` (${pendentes.dados.length})` : ""}`}
+      titulo={`Propostas para aprovar${pendentes.dados?.length ? ` (${pendentes.dados.length})` : ""}`}
       acao={
         <button type="button" className="btn-icone" onClick={recarregar} aria-label="Atualizar">
           <Icone nome="sync" tamanho={16} />
         </button>
       }
     >
-      <p className="suave">A IA propõe; você aprova; o sistema faz, pelas mesmas funções das telas. Nada muda na base sem o seu clique.</p>
+      <p className="suave">O assistente e as conferências do mês propõem; você aprova; o sistema faz, pelas mesmas funções das telas. Nada muda na base sem o seu clique.</p>
       {pendentes.erro && <CaixaErro mensagem={pendentes.erro} aoTentar={recarregar} />}
       {pendentes.carregando && !pendentes.dados && <Skeleton altura={80} />}
       {pendentes.dados && pendentes.dados.length === 0 && <Vazio titulo="Nenhuma proposta pendente">Peça ao assistente, ou rode o preparo do mês.</Vazio>}
