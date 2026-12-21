@@ -554,6 +554,61 @@ impl Livro {
             .collect()
     }
 
+    /// Entrada da previsão de caixa: a data base é o último pagamento lançado;
+    /// o saldo só existe com saldo inicial informado.
+    pub fn entrada_caixa(&self) -> Option<crate::caixa::EntradaCaixa> {
+        let quitados = || self.lancamentos.iter().filter(|l| l.status == "quitado");
+        let base: String = quitados().filter_map(|l| l.data_pagamento.as_deref()).max()?.chars().take(10).collect();
+        let base_d = crate::util::parse_data(&base)?;
+        let desde = crate::util::iso(base_d - chrono::Duration::days(crate::caixa::DIAS_HISTORICO));
+        let cat = |l: &Lancamento| l.categoria.clone().unwrap_or_else(|| "Sem categoria".into());
+        let saldo_centavos = self.saldo_inicial.map(|ini| {
+            ini + quitados()
+                .filter(|l| l.data_pagamento.as_deref().is_some_and(|p| p[..p.len().min(10)] <= *base.as_str()))
+                .map(|l| {
+                    let v = l.centavos_pagos.unwrap_or(l.centavos);
+                    if l.tipo == "receita" { v } else { -v }
+                })
+                .sum::<i64>()
+        });
+        Some(crate::caixa::EntradaCaixa {
+            data_base: base.clone(),
+            saldo_centavos,
+            abertos: self
+                .lancamentos
+                .iter()
+                .filter(|l| l.status == "aberto")
+                .map(|l| crate::caixa::TituloAberto {
+                    tipo: l.tipo.clone(),
+                    centavos: l.centavos,
+                    vencimento: l.data_vencimento.clone().unwrap_or_else(|| l.data_competencia.clone()),
+                    contraparte: l.contraparte.clone(),
+                    categoria: cat(l),
+                    descricao: l.descricao.clone(),
+                })
+                .collect(),
+            pagos: quitados()
+                .filter_map(|l| {
+                    let p = l.data_pagamento.clone()?;
+                    (p.as_str() > desde.as_str() && p[..p.len().min(10)] <= *base.as_str()).then(|| crate::caixa::TituloPago {
+                        tipo: l.tipo.clone(),
+                        centavos: l.centavos_pagos.unwrap_or(l.centavos),
+                        competencia: l.data_competencia.clone(),
+                        vencimento: l.data_vencimento.clone(),
+                        pagamento: p,
+                        contraparte: l.contraparte.clone(),
+                        categoria: cat(l),
+                    })
+                })
+                .collect(),
+        })
+    }
+
+    /// Caixa das próximas 13 semanas.
+    pub fn caixa_13_semanas(&self) -> Option<crate::caixa::PrevisaoCaixa> {
+        crate::caixa::prever(&self.entrada_caixa()?)
+    }
+
     /// Por que o resultado mudou do mês anterior para `comp`.
     pub fn por_que_mudou(&self, comp: &str) -> Option<crate::causas::PorQueMudou> {
         let anterior = somar_meses(comp, -1)?;
@@ -741,6 +796,30 @@ mod testes {
             local: None,
             bruto: None,
         }
+    }
+
+    #[test]
+    fn caixa_13_semanas_no_navegador() {
+        let mut lancs = vec![];
+        for (k, d) in ["2026-09-05", "2026-10-05", "2026-11-05"].iter().enumerate() {
+            lancs.push(l(k as i64 + 1, "despesa", d, 3000.0, Some("Aluguel")));
+        }
+        lancs.push(l(10, "receita", "2026-11-20", 9000.0, Some("Vendas")));
+        let mut aberto = l(11, "receita", "2026-11-25", 1500.0, Some("Vendas"));
+        aberto.status = "aberto".into();
+        aberto.data_pagamento = None;
+        aberto.data_vencimento = Some("2026-12-10".into());
+        lancs.push(aberto);
+        let mut livro = Livro { lancamentos: lancs, ..Default::default() };
+        let p = livro.caixa_13_semanas().unwrap();
+        assert_eq!(p.data_base, "2026-11-20");
+        assert!(!p.tem_saldo);
+        livro.saldo_inicial = Some(100_000);
+        let p = livro.caixa_13_semanas().unwrap();
+        // 1.000 + 9.000 − 9.000 de aluguel = 1.000 em 20/11
+        assert_eq!(p.saldo_atual, 1000.0);
+        assert!(p.semanas.iter().flat_map(|w| &w.itens).any(|i| i.origem == "mensal" && i.descricao == "Aluguel"));
+        assert!(p.semanas.iter().flat_map(|w| &w.itens).any(|i| i.origem == "titulo" && i.valor == 1500.0));
     }
 
     #[test]

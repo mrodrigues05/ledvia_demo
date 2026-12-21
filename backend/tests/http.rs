@@ -198,6 +198,9 @@ async fn pergunta_direta_e_respondida_pelo_motor_sem_ia() {
     assert!(texto.contains(&motor::simples::brl(receita)), "{texto}");
     assert!(texto.contains("\"nao_verificados\":[]"), "todos os números vêm do motor: {texto}");
     assert!(!texto.contains("event: erro"), "{texto}");
+    // "Vai faltar caixa?" sem IA: previsão de 13 semanas do motor
+    let (_, texto) = chamar(&app, "POST", "/api/chat", Some(json!({"cliente_id": 1, "mensagens": [{"role": "user", "content": "Vai faltar caixa nas próximas semanas?"}]}))).await;
+    assert!(texto.contains("prever_caixa") && texto.contains("\"origem\":\"motor\""), "{texto}");
     let usos: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM uso_ia").fetch_one(&est.pool).await.unwrap();
     assert_eq!(usos, 0);
     let modelo: String = sqlx::query_scalar("SELECT modelo FROM conversas").fetch_one(&est.pool).await.unwrap();
@@ -267,9 +270,9 @@ async fn agente_usa_ferramenta_sql_com_escopo() {
     assert_eq!(req["fallbacks"], "default");
     assert_eq!(req["thinking"]["type"], "adaptive");
     assert_eq!(req["output_config"]["effort"], "medium");
-    // 9 de leitura (inclui analisar_fpa, calcular, estimar_das, simular_cenario e explicar_variacao) + 4 que só propõem (usuário do escritório)
+    // 10 de leitura (inclui analisar_fpa, calcular, estimar_das, simular_cenario, explicar_variacao e prever_caixa) + 4 que só propõem (usuário do escritório)
     let nomes: Vec<&str> = req["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(nomes.len(), 13, "{nomes:?}");
+    assert_eq!(nomes.len(), 14, "{nomes:?}");
     assert!(nomes.contains(&"propor_reclassificacao"));
     // cada chamada à IA fica registrada (tokens para custo)
     let usos: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM uso_ia WHERE origem = 'chat'").fetch_one(&est.pool).await.unwrap();
@@ -815,6 +818,31 @@ async fn oportunidades_em_reais_com_decisao_e_piloto() {
         _ => "economia_anual_reais",
     };
     assert!((p["oportunidades"][campo].as_f64().unwrap() - reais).abs() < 0.005, "{p}");
+}
+
+#[tokio::test]
+async fn caixa_de_13_semanas_fecha_semana_a_semana() {
+    let (est, _d) = estado(None).await;
+    let app = logado(est.clone()).await;
+    json_de(&app, "POST", "/api/demo", None).await;
+    let (_, clientes) = json_de(&app, "GET", "/api/clientes", None).await;
+    for c in clientes.as_array().unwrap() {
+        let id = c["id"].as_i64().unwrap();
+        let (s, p) = json_de(&app, "GET", &format!("/api/clientes/{id}/caixa-13-semanas"), None).await;
+        assert_eq!(s, StatusCode::OK, "{p}");
+        let semanas = p["semanas"].as_array().unwrap();
+        assert_eq!(semanas.len(), 13);
+        let mut saldo = p["saldo_atual"].as_f64().unwrap();
+        for w in semanas {
+            saldo += w["entradas"].as_f64().unwrap() - w["saidas"].as_f64().unwrap();
+            assert!((w["saldo_final"].as_f64().unwrap() - saldo).abs() < 0.01, "{w}");
+        }
+    }
+    // a falta de caixa aparece nas oportunidades como risco
+    let (_, o) = json_de(&app, "GET", "/api/oportunidades", None).await;
+    assert!(o["itens"].as_array().unwrap().iter().any(|i| i["tipo"] == "falta_de_caixa" && i["natureza"] == "risco"), "{o}");
+    let (s, _) = json_de(&app, "GET", "/api/clientes/999/caixa-13-semanas", None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

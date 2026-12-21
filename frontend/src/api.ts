@@ -869,6 +869,40 @@ export interface CausaVariacao {
   /** Nome da conta (causas do tipo "conta"): é a ela que o escritório anota. */
   conta?: string;
 }
+/** Caixa das próximas 13 semanas (motor::caixa). */
+export interface ItemCaixa {
+  data: string;
+  sentido: "entrada" | "saida";
+  origem: "titulo" | "mensal" | "frequente";
+  descricao: string;
+  valor: number;
+  regra: string;
+}
+export interface SemanaCaixa {
+  semana: number;
+  inicio: string;
+  fim: string;
+  saldo_inicial: number;
+  entradas: number;
+  saidas: number;
+  saldo_final: number;
+  itens: ItemCaixa[];
+}
+export interface PrevisaoCaixa {
+  data_base: string;
+  tem_saldo: boolean;
+  saldo_atual: number;
+  semanas: SemanaCaixa[];
+  menor_saldo: number;
+  semana_menor: number;
+  primeira_negativa: number | null;
+  falta: number;
+  duvidosos: ItemCaixa[];
+  total_duvidoso: number;
+  resumo: string;
+  alavancas: string[];
+  premissas: string[];
+}
 /** Memória do escritório: o que o contador anotou sobre o mês de um cliente. */
 export interface Anotacao {
   id: number;
@@ -1154,6 +1188,7 @@ export const api = {
   origem: (id: number, lancamento: number) => req<Origem>(`/api/clientes/${id}/lancamentos/${lancamento}/origem`),
   ponte: (id: number, competencia: string) => req<Ponte>(`/api/clientes/${id}/ponte?competencia=${competencia}`),
   porQueMudou: (id: number, competencia: string) => req<PorQueMudou>(`/api/clientes/${id}/por-que-mudou?competencia=${competencia}`),
+  caixa13: (id: number) => req<PrevisaoCaixa>(`/api/clientes/${id}/caixa-13-semanas`),
   anotar: (id: number, a: { competencia: string; conta?: string; texto: string; nao_recorrente: boolean }) =>
     req<Anotacao>(`/api/clientes/${id}/anotacoes`, json("POST", a)),
   apagarAnotacao: (id: number, anotacao: number) => req<void>(`/api/clientes/${id}/anotacoes/${anotacao}`, { method: "DELETE" }),

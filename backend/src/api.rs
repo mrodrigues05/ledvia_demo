@@ -193,6 +193,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/lancamentos/{lanc}/origem", get(origem_lancamento))
         .route("/api/clientes/{id}/ponte", get(ponte))
         .route("/api/clientes/{id}/por-que-mudou", get(por_que_mudou))
+        .route("/api/clientes/{id}/caixa-13-semanas", get(caixa_13_semanas))
         .route("/api/clientes/{id}/anotacoes", post(crate::memoria::rota_salvar))
         .route("/api/clientes/{id}/anotacoes/{anotacao}", delete(crate::memoria::rota_apagar))
         .route("/api/memoria", get(crate::memoria::rota_listar))
@@ -734,6 +735,14 @@ async fn por_que_mudou(
         serde_json::to_value(dados::memoria::por_que_com_memoria(&e.pool, id, &competencia).await?.ok_or_else(invalida)?)
     };
     Ok(Json(v.unwrap_or_default()))
+}
+
+async fn caixa_13_semanas(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<dados::caixa::PrevisaoCaixa> {
+    exigir_cliente(&e.pool, id).await?;
+    dados::caixa::previsao(&e.pool, id)
+        .await?
+        .map(Json)
+        .ok_or_else(|| ErroApi::nao_encontrado("sem extrato nem pagamentos lançados: não há base para prever o caixa"))
 }
 
 async fn ponte(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroCompetencia>) -> Resultado<dados::recibo::Ponte> {

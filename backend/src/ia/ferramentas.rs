@@ -65,6 +65,12 @@ pub struct ExplicarVariacao {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct PreverCaixa {
+    /// Id do cliente. Obrigatório só quando a conversa é do escritório todo; ignorado quando a conversa já é de um cliente.
+    pub cliente_id: Option<i64>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct EstimarDas {
     /// Mês de apuração no formato AAAA-MM, por exemplo 2026-11.
     pub competencia: String,
@@ -427,6 +433,50 @@ pub async fn executar(
                 }
                 Ok(None) => erro(nome, entrada, "competência inválida; use AAAA-MM".into()),
                 Err(err) => erro(nome, entrada, format!("falha ao explicar a variação: {err}")),
+            }
+        }
+        "prever_caixa" => {
+            let Ok(e) = serde_json::from_value::<PreverCaixa>(entrada.clone()) else {
+                return erro(nome, entrada, "entrada inválida: informe {\"cliente_id\": 1} na conversa do escritório".into());
+            };
+            let cliente = match escopo.resolver(e.cliente_id) {
+                Ok(c) => c,
+                Err(m) => return erro(nome, entrada, m),
+            };
+            match dados::caixa::previsao(pool, cliente).await {
+                Ok(Some(p)) => {
+                    let resumo = p.resumo.clone();
+                    // para a IA: as semanas sem a lista de itens (os maiores vão no resumo de cada semana)
+                    let semanas: Vec<_> = p
+                        .semanas
+                        .iter()
+                        .map(|w| {
+                            let mut itens = w.itens.clone();
+                            itens.sort_by(|a, b| b.valor.total_cmp(&a.valor));
+                            json!({"semana": w.semana, "inicio": w.inicio, "entradas": w.entradas, "saidas": w.saidas,
+                                   "saldo_final": w.saldo_final, "maiores": itens.into_iter().take(3).collect::<Vec<_>>()})
+                        })
+                        .collect();
+                    let para_modelo = json!({"data_base": p.data_base, "tem_saldo": p.tem_saldo, "saldo_atual": p.saldo_atual,
+                        "menor_saldo": p.menor_saldo, "semana_menor": p.semana_menor, "primeira_negativa": p.primeira_negativa,
+                        "falta": p.falta, "total_duvidoso": p.total_duvidoso, "resumo": p.resumo, "alavancas": p.alavancas,
+                        "premissas": p.premissas, "semanas": semanas});
+                    Execucao {
+                        para_modelo: para_modelo.to_string(),
+                        erro: false,
+                        passo: json!({
+                            "ferramenta": nome,
+                            "entrada": entrada,
+                            "resumo": resumo,
+                            "colunas": ["semana", "entradas", "saídas", "saldo no fim"],
+                            "linhas": p.semanas.iter().map(|w| json!([w.inicio, w.entradas, w.saidas, w.saldo_final])).collect::<Vec<_>>(),
+                        }),
+                        sql_executado: None,
+                        resumo,
+                    }
+                }
+                Ok(None) => erro(nome, entrada, "sem extrato nem pagamentos lançados: não há base para prever o caixa".into()),
+                Err(err) => erro(nome, entrada, format!("falha ao prever o caixa: {err}")),
             }
         }
         "estimar_das" => {

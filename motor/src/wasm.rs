@@ -199,6 +199,19 @@ fn consultar(l: &Livro, op: &str, v: &Value) -> Result<Value, String> {
         "resumo" => val(l.resumo(v.get("competencia").and_then(Value::as_str).filter(|c| !c.is_empty()), hoje)),
         "fechamento" => val(l.fechamento(&comp()?, hoje)),
         // sem IA: "por que o resultado mudou?" pelas causas do motor; null se não for
+        "responder_caixa" => {
+            if !crate::respostas::entender_caixa(texto(v, "pergunta")?) {
+                return Ok(Value::Null);
+            }
+            let Some(p) = l.caixa_13_semanas() else { return Ok(Value::Null) };
+            let (txt, calculados) = crate::respostas::responder_caixa(&p);
+            let mut refs = crate::verificador::Referencias::default();
+            for x in [serde_json::to_string(&p), serde_json::to_string(&calculados)].into_iter().flatten() {
+                refs.adicionar_json(&x);
+            }
+            let conferencia = crate::verificador::conferir(&txt, &refs);
+            Ok(json!({"texto": txt, "semanas": p.semanas.iter().map(|w| json!([w.inicio, w.entradas, w.saidas, w.saldo_final])).collect::<Vec<_>>(), "verificacao": conferencia}))
+        }
         "responder_por_que" => {
             let Some(comp) = crate::respostas::entender_por_que(texto(v, "pergunta")?, &l.competencia_padrao(hoje)) else { return Ok(Value::Null) };
             let Some(p) = l.por_que_mudou(&comp) else { return Ok(Value::Null) };
@@ -250,6 +263,7 @@ fn consultar(l: &Livro, op: &str, v: &Value) -> Result<Value, String> {
         }
         "ponte" => val(l.ponte(&comp()?)),
         "por_que_mudou" => val(l.por_que_mudou(&comp()?)),
+        "caixa_13_semanas" => val(l.caixa_13_semanas().ok_or("sem pagamentos lançados: não há base para prever o caixa")?),
         "recibo" => val(l.recibo(&comp()?, texto(v, "grupo")?, v.get("limite").and_then(Value::as_u64).unwrap_or(100) as usize).ok_or("grupo desconhecido")?),
         "origem" => val(l.origem(id(v, "lancamento")?).ok_or("lançamento não encontrado")?),
         "plano" => val(l.plano_contas()),

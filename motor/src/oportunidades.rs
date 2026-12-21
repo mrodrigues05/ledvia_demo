@@ -15,6 +15,8 @@
 //!   mês, sem anualizar (a conferir).
 //! - **recebiveis_vencidos**: títulos a receber vencidos; o valor é o caixa a
 //!   recuperar.
+//! - **falta_de_caixa**: a previsão de 13 semanas (`crate::caixa`) fica no
+//!   vermelho; o valor é a falta no pior momento (risco a evitar).
 
 use serde::{Deserialize, Serialize};
 
@@ -287,6 +289,33 @@ pub struct TituloVencido {
     pub devedor: String,
     pub centavos: i64,
     pub dias_atraso: i64,
+}
+
+/// Risco: o caixa das próximas 13 semanas fica negativo.
+pub fn falta_de_caixa(empresa: &str, p: &crate::caixa::PrevisaoCaixa) -> Option<Oportunidade> {
+    if !p.tem_saldo || p.falta <= 0.0 {
+        return None;
+    }
+    let semana = &p.semanas[(p.semana_menor - 1) as usize];
+    let quando = crate::util::parse_data(&semana.inicio).map(|d| d.format("%d/%m").to_string()).unwrap_or_default();
+    let mut passos = vec![format!("Saldo em {}: {}.", crate::util::parse_data(&p.data_base).map(|d| d.format("%d/%m/%Y").to_string()).unwrap_or_default(), brl(p.saldo_atual))];
+    passos.push(format!("Pior semana: {quando}, com saldo previsto de {}.", brl(p.menor_saldo)));
+    passos.extend(p.alavancas.iter().cloned());
+    Some(Oportunidade {
+        tipo: "falta_de_caixa".into(),
+        chave: "falta_de_caixa".into(),
+        titulo: "Caixa no vermelho nas próximas semanas".into(),
+        natureza: "risco".into(),
+        valor_centavos: centavos(p.falta),
+        resumo: p.resumo.clone(),
+        passos,
+        premissas: p.premissas.clone(),
+        acao: "Abrir o caixa de 13 semanas com o cliente: cobrar vencidos, negociar prazos ou contratar capital de giro antes da semana crítica.".into(),
+        mensagem_cliente: format!(
+            "Olá! Fizemos a previsão de caixa da {empresa} para as próximas 13 semanas e, mantido o ritmo atual, vai faltar {} na semana de {quando}. Dá tempo de agir: podemos conversar sobre cobrança dos atrasados e prazos com fornecedores?",
+            brl(p.falta)
+        ),
+    })
 }
 
 /// Caixa a recuperar com os títulos a receber vencidos.

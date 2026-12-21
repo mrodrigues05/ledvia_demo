@@ -101,6 +101,7 @@ const rotas: [string, RegExp, Rota][] = [
   // recibo, ponte, origem
   ["GET", /^\/api\/clientes\/(\d+)\/recibo$/, async (m, q) => chamar("recibo", { id: +m[1], competencia: await competencia(+m[1], q), grupo: q.get("grupo") ?? "", limite: 200 })],
   ["GET", /^\/api\/clientes\/(\d+)\/ponte$/, async (m, q) => chamar("ponte", { id: +m[1], competencia: await competencia(+m[1], q) })],
+  ["GET", /^\/api\/clientes\/(\d+)\/caixa-13-semanas$/, async (m) => chamar("caixa_13_semanas", { id: +m[1] })],
   ["GET", /^\/api\/clientes\/(\d+)\/por-que-mudou$/, async (m, q) => chamar("por_que_mudou", { id: +m[1], competencia: await competencia(+m[1], q) })],
   ["GET", /^\/api\/clientes\/(\d+)\/lancamentos\/(\d+)\/origem$/, async (m) => {
     const o = await chamar<{ lancamento: { fonte: string } }>("origem", { id: +m[1], lancamento: +m[2] });

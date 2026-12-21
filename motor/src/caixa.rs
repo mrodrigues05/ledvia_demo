@@ -1,0 +1,598 @@
+//! Caixa das próximas 13 semanas: semana a semana, quanto entra, quanto sai e
+//! o saldo previsto, com a regra de cada valor. "Vai faltar R$ X na semana de
+//! dd/mm" sai daqui, calculado em código.
+//!
+//! De onde vem cada valor:
+//! - **Saldo de partida**: extrato bancário até a data base (o último dia com
+//!   extrato).
+//! - **Títulos em aberto**: a pagar no vencimento. A receber no vencimento
+//!   mais o atraso típico daquele cliente (mediana do histórico). A receber
+//!   vencido há mais de 30 dias não entra: fica à parte como duvidoso.
+//! - **Contas mensais** (aparecem em cada um dos últimos 3 períodos de 30 dias,
+//!   no máximo 2 vezes em cada): repetem no dia típico do mês, pela mediana
+//!   dos 3 períodos, quando ainda não há título lançado perto dessa data.
+//! - **Contas frequentes** (mais de 2 vezes por período, como vendas e
+//!   compras de insumo): média semanal dos últimos 90 dias, a partir de hoje
+//!   mais o prazo típico entre a competência e o pagamento (antes disso, quem
+//!   entra ou sai são os títulos já lançados).
+//! - Contas que não aparecem nos 3 períodos ficam de fora (irregulares).
+//!
+//! A IA explica e sugere a partir daqui; não refaz a conta.
+
+use std::collections::BTreeMap;
+
+use chrono::{Datelike, Duration, NaiveDate};
+use serde::{Deserialize, Serialize};
+
+use crate::simples::brl;
+use crate::util::iso;
+
+pub const SEMANAS: i64 = 13;
+/// Recebível vencido há mais que isso fica fora da previsão (duvidoso).
+pub const DIAS_DUVIDOSO: i64 = 30;
+/// Janela do histórico usado para achar o que se repete.
+pub const DIAS_HISTORICO: i64 = 90;
+/// Título lançado a até tantos dias da data típica cobre a conta mensal daquele mês.
+const DIAS_COBERTURA: i64 = 10;
+
+/// Título em aberto (contas a receber ou a pagar).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TituloAberto {
+    /// receita | despesa
+    pub tipo: String,
+    /// Valor positivo, em centavos.
+    pub centavos: i64,
+    /// AAAA-MM-DD
+    pub vencimento: String,
+    pub contraparte: Option<String>,
+    pub categoria: String,
+    pub descricao: Option<String>,
+}
+
+/// Título já quitado: o histórico de onde saem atrasos e recorrências.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TituloPago {
+    pub tipo: String,
+    pub centavos: i64,
+    pub competencia: String,
+    pub vencimento: Option<String>,
+    pub pagamento: String,
+    pub contraparte: Option<String>,
+    pub categoria: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct EntradaCaixa {
+    /// Último dia conhecido (normalmente o último dia do extrato).
+    pub data_base: String,
+    /// Saldo bancário na data base; None sem extrato.
+    pub saldo_centavos: Option<i64>,
+    pub abertos: Vec<TituloAberto>,
+    /// Quitados nos últimos 90 dias até a data base.
+    pub pagos: Vec<TituloPago>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ItemCaixa {
+    pub data: String,
+    /// entrada | saida
+    pub sentido: String,
+    /// titulo | mensal | frequente
+    pub origem: String,
+    pub descricao: String,
+    pub valor: f64,
+    /// Por que entra nesta data, com o número.
+    pub regra: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SemanaCaixa {
+    pub semana: i64,
+    pub inicio: String,
+    pub fim: String,
+    pub saldo_inicial: f64,
+    pub entradas: f64,
+    pub saidas: f64,
+    pub saldo_final: f64,
+    pub itens: Vec<ItemCaixa>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PrevisaoCaixa {
+    pub data_base: String,
+    /// false = sem extrato: o "saldo" é só o acumulado do fluxo, partindo de zero.
+    pub tem_saldo: bool,
+    pub saldo_atual: f64,
+    pub semanas: Vec<SemanaCaixa>,
+    pub menor_saldo: f64,
+    /// Semana (1..13) do menor saldo.
+    pub semana_menor: i64,
+    /// Primeira semana com saldo final negativo.
+    pub primeira_negativa: Option<i64>,
+    /// Quanto falta no pior momento (0 se o caixa cobre).
+    pub falta: f64,
+    /// Recebíveis vencidos há mais de 30 dias (fora da previsão).
+    pub duvidosos: Vec<ItemCaixa>,
+    pub total_duvidoso: f64,
+    pub resumo: String,
+    /// O que dá para fazer, com o valor.
+    pub alavancas: Vec<String>,
+    /// As regras usadas, com os números.
+    pub premissas: Vec<String>,
+}
+
+fn r(c: i64) -> f64 {
+    c as f64 / 100.0
+}
+
+fn data(s: &str) -> Option<NaiveDate> {
+    NaiveDate::parse_from_str(s.get(..10)?, "%Y-%m-%d").ok()
+}
+
+fn dm(d: NaiveDate) -> String {
+    format!("{:02}/{:02}", d.day(), d.month())
+}
+
+fn mediana(v: &mut [i64]) -> Option<i64> {
+    if v.is_empty() {
+        return None;
+    }
+    v.sort_unstable();
+    let n = v.len();
+    Some(if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]).div_euclid(2) })
+}
+
+fn sentido(tipo: &str) -> &'static str {
+    if tipo == "receita" { "entrada" } else { "saida" }
+}
+
+/// Dia `dia` do mês de `d` (limitado ao último dia do mês).
+fn no_dia(ano: i32, mes: u32, dia: u32) -> Option<NaiveDate> {
+    (1..=dia.min(31)).rev().find_map(|d| NaiveDate::from_ymd_opt(ano, mes, d))
+}
+
+/// Imposto e folha não se negociam com o fornecedor: ficam fora das sugestões de prazo.
+fn negociavel(descricao: &str) -> bool {
+    let t = format!(" {} ", crate::util::normalizar_texto(descricao));
+    let fixos = [
+        "imposto", "irpj", "csll", " iss", "icms", " pis", "cofins", " das ", "simples nacional", "inss", "fgts", "receita federal",
+        "sefaz", "prefeitura", "tribut",
+    ];
+    !fixos.iter().any(|k| t.contains(k)) && !crate::simples::e_folha(descricao)
+}
+
+/// Previsão das próximas 13 semanas a partir da data base.
+pub fn prever(e: &EntradaCaixa) -> Option<PrevisaoCaixa> {
+    let base = data(&e.data_base)?;
+    let inicio = base + Duration::days(1);
+    let fim_horizonte = base + Duration::days(7 * SEMANAS);
+    let semana_de = |d: NaiveDate| -> Option<i64> {
+        let k = (d - inicio).num_days();
+        (0..7 * SEMANAS).contains(&k).then_some(k / 7)
+    };
+    let mut itens: Vec<(i64, NaiveDate, ItemCaixa, i64)> = Vec::new(); // (semana, data, item, centavos com sinal)
+    let mut premissas = Vec::new();
+    let mut duvidosos = Vec::new();
+    let mut total_duvidoso = 0i64;
+    let mut fora_do_horizonte = 0usize;
+
+    // ---- atraso típico de cada cliente (recebimentos)
+    let mut atrasos: BTreeMap<String, Vec<i64>> = BTreeMap::new();
+    let mut todos_atrasos = Vec::new();
+    for p in e.pagos.iter().filter(|p| p.tipo == "receita") {
+        let (Some(v), Some(pg)) = (p.vencimento.as_deref().and_then(data), data(&p.pagamento)) else { continue };
+        let dias = (pg - v).num_days().max(0);
+        todos_atrasos.push(dias);
+        if let Some(c) = &p.contraparte {
+            atrasos.entry(c.clone()).or_default().push(dias);
+        }
+    }
+    let atraso_geral = mediana(&mut todos_atrasos).unwrap_or(0);
+    let mut atraso_de: BTreeMap<String, i64> = BTreeMap::new();
+    for (c, mut v) in atrasos {
+        if v.len() >= 2 {
+            atraso_de.insert(c, mediana(&mut v).unwrap_or(0));
+        }
+    }
+    let atraso = |c: &Option<String>| c.as_ref().and_then(|c| atraso_de.get(c).copied()).unwrap_or(atraso_geral);
+    if atraso_geral > 0 || atraso_de.values().any(|d| *d > 0) {
+        let mut atrasados: Vec<(&String, &i64)> = atraso_de.iter().filter(|(_, d)| **d > 0).collect();
+        atrasados.sort_by_key(|(c, d)| (-**d, (*c).clone()));
+        let lista: Vec<String> = atrasados.iter().take(3).map(|(c, d)| format!("{c} ({d} dias)")).collect();
+        premissas.push(format!(
+            "A receber: vencimento + atraso típico do cliente (mediana do histórico; geral: {atraso_geral} dias){}.",
+            if lista.is_empty() { String::new() } else { format!(". Quem mais atrasa: {}", lista.join(", ")) }
+        ));
+    } else {
+        premissas.push("A receber: no vencimento (os clientes pagaram em dia nos últimos 90 dias).".into());
+    }
+
+    // ---- títulos em aberto
+    let mut abertos_por_conta: BTreeMap<(String, String), Vec<NaiveDate>> = BTreeMap::new();
+    for t in &e.abertos {
+        let Some(venc) = data(&t.vencimento) else { continue };
+        // data em que o título deve entrar ou sair: cobre a conta mensal daquele mês
+        let esperado = if t.tipo == "receita" { venc + Duration::days(atraso(&t.contraparte)) } else { venc };
+        abertos_por_conta.entry((t.tipo.clone(), t.categoria.clone())).or_default().push(esperado);
+        let quem = t.contraparte.clone().or_else(|| t.descricao.clone()).unwrap_or_else(|| t.categoria.clone());
+        let descricao = format!("{quem} · {}", t.categoria);
+        let (quando, regra) = if t.tipo == "receita" {
+            let a = atraso(&t.contraparte);
+            let previsto = venc + Duration::days(a);
+            if previsto > base {
+                let regra = if a > 0 {
+                    format!("Vence {}; {} costuma pagar {a} dias depois.", dm(venc), quem)
+                } else {
+                    format!("Vence {}.", dm(venc))
+                };
+                (previsto, regra)
+            } else {
+                let vencido = (base - venc).num_days();
+                if vencido > DIAS_DUVIDOSO {
+                    total_duvidoso += t.centavos;
+                    duvidosos.push(ItemCaixa {
+                        data: iso(venc),
+                        sentido: "entrada".into(),
+                        origem: "titulo".into(),
+                        descricao,
+                        valor: r(t.centavos),
+                        regra: format!("Vencido há {vencido} dias: fica fora da previsão até ser cobrado."),
+                    });
+                    continue;
+                }
+                (inicio, format!("Vencido há {vencido} dias: previsto para a primeira semana."))
+            }
+        } else if venc > base {
+            (venc, format!("Vence {}.", dm(venc)))
+        } else {
+            (inicio, format!("Venceu {} e segue em aberto: previsto para a primeira semana.", dm(venc)))
+        };
+        let Some(s) = semana_de(quando) else {
+            fora_do_horizonte += 1;
+            continue;
+        };
+        let sinal = if t.tipo == "receita" { 1 } else { -1 };
+        itens.push((
+            s,
+            quando,
+            ItemCaixa { data: iso(quando), sentido: sentido(&t.tipo).into(), origem: "titulo".into(), descricao, valor: r(t.centavos), regra },
+            sinal * t.centavos,
+        ));
+    }
+
+    // ---- o que se repete (últimos 90 dias, em 3 períodos de 30)
+    struct Conta {
+        periodos: [i64; 3],
+        qtd: i64,
+        dias: Vec<i64>,
+        prazos: Vec<i64>,
+    }
+    let mut contas: BTreeMap<(String, String), Conta> = BTreeMap::new();
+    for p in &e.pagos {
+        let Some(pg) = data(&p.pagamento) else { continue };
+        let atras = (base - pg).num_days();
+        if !(0..DIAS_HISTORICO).contains(&atras) {
+            continue;
+        }
+        let periodo = (2 - atras / 30) as usize; // 0 = mais antigo
+        let c = contas
+            .entry((p.tipo.clone(), p.categoria.clone()))
+            .or_insert_with(|| Conta { periodos: [0; 3], qtd: 0, dias: vec![], prazos: vec![] });
+        c.periodos[periodo] += p.centavos;
+        c.qtd += 1;
+        c.dias.push(pg.day() as i64);
+        if let Some(comp) = data(&p.competencia) {
+            c.prazos.push((pg - comp).num_days().max(0));
+        }
+    }
+    let mut irregulares = (0usize, 0i64);
+    for ((tipo, categoria), mut c) in contas {
+        if c.periodos.contains(&0) {
+            irregulares = (irregulares.0 + 1, irregulares.1 + c.periodos.iter().sum::<i64>());
+            continue;
+        }
+        let sinal = if tipo == "receita" { 1 } else { -1 };
+        if c.qtd <= 6 {
+            // mensal: valor típico no dia típico
+            let mut ps = c.periodos.to_vec();
+            let valor = mediana(&mut ps).unwrap_or(0);
+            let dia = mediana(&mut c.dias).unwrap_or(1).clamp(1, 31) as u32;
+            let mut mes = NaiveDate::from_ymd_opt(base.year(), base.month(), 1)?;
+            while mes <= fim_horizonte {
+                if let Some(d) = no_dia(mes.year(), mes.month(), dia)
+                    && d > base
+                    && d <= fim_horizonte
+                {
+                    let coberto = abertos_por_conta
+                        .get(&(tipo.clone(), categoria.clone()))
+                        .is_some_and(|v| v.iter().any(|x| (*x - d).num_days().abs() <= DIAS_COBERTURA));
+                    if !coberto && let Some(s) = semana_de(d) {
+                        itens.push((
+                            s,
+                            d,
+                            ItemCaixa {
+                                data: iso(d),
+                                sentido: sentido(&tipo).into(),
+                                origem: "mensal".into(),
+                                descricao: categoria.clone(),
+                                valor: r(valor),
+                                regra: format!(
+                                    "Todo mês por volta do dia {dia}; valor típico {} (mediana dos últimos 3 meses).",
+                                    brl(r(valor))
+                                ),
+                            },
+                            sinal * valor,
+                        ));
+                    }
+                }
+                mes = mes.checked_add_months(chrono::Months::new(1))?;
+            }
+        } else {
+            // frequente: média semanal, a partir do prazo típico
+            let total: i64 = c.periodos.iter().sum();
+            let semanal = (total * 7 + DIAS_HISTORICO / 2) / DIAS_HISTORICO;
+            let prazo = mediana(&mut c.prazos).unwrap_or(0);
+            let comeca = inicio + Duration::days(prazo);
+            premissas.push(format!(
+                "{categoria}: {} por semana (média dos últimos 90 dias: {} ÷ 90 × 7), a partir de {} (prazo típico de {prazo} dias entre a {} e o {}).",
+                brl(r(semanal)),
+                brl(r(total)),
+                dm(comeca),
+                if tipo == "receita" { "venda" } else { "compra" },
+                if tipo == "receita" { "recebimento" } else { "pagamento" },
+            ));
+            for s in 0..SEMANAS {
+                let ini = inicio + Duration::days(7 * s);
+                let dias_validos = (ini + Duration::days(7) - comeca.max(ini)).num_days().clamp(0, 7);
+                if dias_validos == 0 {
+                    continue;
+                }
+                let valor = (semanal * dias_validos + 3) / 7;
+                let regra = if dias_validos == 7 {
+                    format!("Média semanal dos últimos 90 dias ({}).", brl(r(semanal)))
+                } else {
+                    format!("{dias_validos} de 7 dias a partir de {} × {} por semana.", dm(comeca), brl(r(semanal)))
+                };
+                itens.push((
+                    s,
+                    comeca.max(ini),
+                    ItemCaixa {
+                        data: iso(comeca.max(ini)),
+                        sentido: sentido(&tipo).into(),
+                        origem: "frequente".into(),
+                        descricao: format!("{categoria} (estimado)"),
+                        valor: r(valor),
+                        regra,
+                    },
+                    sinal * valor,
+                ));
+            }
+        }
+    }
+    if irregulares.0 > 0 {
+        premissas.push(format!(
+            "{} {} sem repetição nos últimos 3 meses {} de fora ({} no período).",
+            irregulares.0,
+            if irregulares.0 == 1 { "conta" } else { "contas" },
+            if irregulares.0 == 1 { "fica" } else { "ficam" },
+            brl(r(irregulares.1.abs()))
+        ));
+    }
+    if fora_do_horizonte > 0 {
+        premissas.push(format!("{fora_do_horizonte} títulos vencem depois das 13 semanas e não entram."));
+    }
+
+    // ---- semana a semana
+    itens.sort_by(|a, b| (a.0, a.1, b.3.abs()).cmp(&(b.0, b.1, a.3.abs())));
+    let tem_saldo = e.saldo_centavos.is_some();
+    let saldo0 = e.saldo_centavos.unwrap_or(0);
+    premissas.insert(
+        0,
+        if tem_saldo {
+            format!("Saldo de partida: {} no extrato em {}.", brl(r(saldo0)), dm(base))
+        } else {
+            "Sem extrato bancário: o saldo parte de zero e mostra só o acumulado do fluxo.".into()
+        },
+    );
+    let mut saldo = saldo0;
+    let mut semanas = Vec::new();
+    let (mut menor, mut semana_menor, mut primeira_negativa) = (i64::MAX, 1, None);
+    for s in 0..SEMANAS {
+        let ini = inicio + Duration::days(7 * s);
+        let da_semana: Vec<&(i64, NaiveDate, ItemCaixa, i64)> = itens.iter().filter(|x| x.0 == s).collect();
+        let ent: i64 = da_semana.iter().filter(|x| x.3 > 0).map(|x| x.3).sum();
+        let sai: i64 = -da_semana.iter().filter(|x| x.3 < 0).map(|x| x.3).sum::<i64>();
+        let saldo_ini = saldo;
+        saldo += ent - sai;
+        if saldo < menor {
+            menor = saldo;
+            semana_menor = s + 1;
+        }
+        if saldo < 0 && primeira_negativa.is_none() {
+            primeira_negativa = Some(s + 1);
+        }
+        semanas.push(SemanaCaixa {
+            semana: s + 1,
+            inicio: iso(ini),
+            fim: iso(ini + Duration::days(6)),
+            saldo_inicial: r(saldo_ini),
+            entradas: r(ent),
+            saidas: r(sai),
+            saldo_final: r(saldo),
+            itens: da_semana.iter().map(|x| x.2.clone()).collect(),
+        });
+    }
+    let falta = (-menor).max(0);
+    let ini_menor = data(&semanas[(semana_menor - 1) as usize].inicio)?;
+
+    // ---- resumo e alavancas
+    let resumo = if !tem_saldo {
+        let liquido = saldo - saldo0;
+        format!(
+            "Sem extrato bancário, não dá para dizer se falta caixa. Nas próximas 13 semanas entram {} e saem {} (líquido {}).",
+            brl(r(itens.iter().filter(|x| x.3 > 0).map(|x| x.3).sum())),
+            brl(r(-itens.iter().filter(|x| x.3 < 0).map(|x| x.3).sum::<i64>())),
+            brl(r(liquido))
+        )
+    } else if falta > 0 {
+        let primeira = primeira_negativa.unwrap_or(semana_menor);
+        let ini_neg = data(&semanas[(primeira - 1) as usize].inicio)?;
+        let quando = if primeira == semana_menor {
+            String::new()
+        } else {
+            format!(" O saldo fica negativo a partir da semana de {}.", dm(ini_neg))
+        };
+        format!("Vai faltar {} na semana de {} (saldo previsto de {}).{quando}", brl(r(falta)), dm(ini_menor), brl(r(menor)))
+    } else {
+        format!(
+            "O caixa cobre as próximas 13 semanas. O menor saldo previsto é {} na semana de {}.",
+            brl(r(menor)),
+            dm(ini_menor)
+        )
+    };
+    let mut alavancas = Vec::new();
+    if tem_saldo && falta > 0 && total_duvidoso > 0 {
+        let cobre = if total_duvidoso >= falta {
+            "cobre a falta inteira".to_string()
+        } else {
+            format!("cobre {}% da falta", total_duvidoso * 100 / falta)
+        };
+        alavancas.push(format!(
+            "Cobrar os recebíveis vencidos há mais de {DIAS_DUVIDOSO} dias ({}) {cobre}.",
+            brl(r(total_duvidoso))
+        ));
+    }
+    if tem_saldo && falta > 0 {
+        // saídas negociáveis nas semanas que levam ao aperto (imposto e folha não entram)
+        let desde = primeira_negativa.unwrap_or(semana_menor) - 3;
+        let mut saidas: Vec<&(i64, NaiveDate, ItemCaixa, i64)> = itens
+            .iter()
+            .filter(|x| x.3 < 0 && x.0 >= desde && x.0 < semana_menor && x.2.origem != "frequente" && negociavel(&x.2.descricao))
+            .collect();
+        saidas.sort_by_key(|x| x.3);
+        let maiores: Vec<String> = saidas.iter().take(3).map(|x| format!("{} em {} ({})", x.2.descricao, dm(x.1), brl(x.2.valor))).collect();
+        if !maiores.is_empty() {
+            alavancas.push(format!("Negociar prazo das maiores saídas até lá: {}.", maiores.join("; ")));
+        }
+    }
+    if !tem_saldo {
+        alavancas.push("Informe o saldo bancário (extrato OFX ou saldo inicial) para a previsão partir do saldo real.".into());
+    }
+
+    Some(PrevisaoCaixa {
+        data_base: iso(base),
+        tem_saldo,
+        saldo_atual: r(saldo0),
+        semanas,
+        menor_saldo: r(menor),
+        semana_menor,
+        primeira_negativa,
+        falta: r(falta),
+        duvidosos,
+        total_duvidoso: r(total_duvidoso),
+        resumo,
+        alavancas,
+        premissas,
+    })
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn pago(tipo: &str, reais: i64, comp: &str, venc: &str, pag: &str, quem: Option<&str>, cat: &str) -> TituloPago {
+        TituloPago {
+            tipo: tipo.into(),
+            centavos: reais * 100,
+            competencia: comp.into(),
+            vencimento: Some(venc.into()),
+            pagamento: pag.into(),
+            contraparte: quem.map(String::from),
+            categoria: cat.into(),
+        }
+    }
+
+    fn aberto(tipo: &str, reais: i64, venc: &str, quem: Option<&str>, cat: &str) -> TituloAberto {
+        TituloAberto { tipo: tipo.into(), centavos: reais * 100, vencimento: venc.into(), contraparte: quem.map(String::from), categoria: cat.into(), descricao: None }
+    }
+
+    fn entrada() -> EntradaCaixa {
+        let mut pagos = vec![];
+        // aluguel dia 10, três meses
+        for m in ["2026-09-10", "2026-10-10", "2026-11-10"] {
+            pagos.push(pago("despesa", 5000, m, m, m, Some("Imobiliária"), "Aluguel"));
+        }
+        // Hotel paga 10 dias depois do vencimento
+        for (v, p) in [("2026-09-20", "2026-09-30"), ("2026-10-20", "2026-10-30"), ("2026-11-20", "2026-11-30")] {
+            pagos.push(pago("receita", 3000, v, v, p, Some("Hotel"), "Serviços"));
+        }
+        // consultoria esporádica (só um período): irregular
+        pagos.push(pago("receita", 9000, "2026-11-01", "2026-11-01", "2026-11-01", Some("X"), "Consultoria"));
+        EntradaCaixa {
+            data_base: "2026-12-01".into(),
+            saldo_centavos: Some(6000 * 100),
+            abertos: vec![
+                aberto("receita", 2000, "2026-12-05", Some("Hotel"), "Serviços"),
+                aberto("receita", 700, "2026-10-01", Some("Velho"), "Serviços"),
+                aberto("despesa", 5000, "2026-12-09", Some("Imobiliária"), "Aluguel"),
+            ],
+            pagos,
+        }
+    }
+
+    #[test]
+    fn previsao_fecha_semana_a_semana_e_acha_a_falta() {
+        let p = prever(&entrada()).unwrap();
+        assert_eq!(p.semanas.len(), 13);
+        assert_eq!(p.semanas[0].inicio, "2026-12-02");
+        // saldos encadeados
+        let mut s = p.saldo_atual;
+        for w in &p.semanas {
+            assert!((w.saldo_inicial - s).abs() < 1e-9);
+            s = w.saldo_inicial + w.entradas - w.saidas;
+            assert!((w.saldo_final - s).abs() < 1e-6, "{w:?}");
+        }
+        // Hotel: vence 05/12 + 10 dias de atraso → 15/12 (semana 3, 16/12..? 02/12+14 = 16/12 → 15/12 é semana 2)
+        let hotel = p.semanas.iter().flat_map(|w| &w.itens).find(|i| i.descricao.starts_with("Hotel")).unwrap();
+        assert_eq!(hotel.data, "2026-12-15");
+        // aluguel de dezembro já lançado (09/12) cobre o mensal do dia 10; janeiro e fevereiro entram como mensal
+        let alugueis: Vec<&ItemCaixa> = p.semanas.iter().flat_map(|w| &w.itens).filter(|i| i.descricao.contains("Aluguel")).collect();
+        assert_eq!(alugueis.iter().map(|i| i.data.as_str()).collect::<Vec<_>>(), vec!["2026-12-09", "2027-01-10", "2027-02-10"]);
+        assert_eq!(alugueis[1].origem, "mensal");
+        // recebível vencido há 61 dias é duvidoso
+        assert_eq!(p.total_duvidoso, 700.0);
+        // 6.000 − 5.000 (09/12) + 2.000 (15/12) + 3.000 (Hotel, dia 30) − 5.000 (10/01) + 3.000 (30/01) − 5.000 (10/02) = −1.000
+        assert_eq!(p.menor_saldo, -1000.0);
+        assert_eq!(p.falta, 1000.0);
+        assert!(p.resumo.starts_with("Vai faltar R$ 1.000,00 na semana de 10/02"), "{}", p.resumo);
+        assert!(p.alavancas.iter().any(|a| a.contains("cobre 70% da falta")), "{:?}", p.alavancas);
+        assert!(p.premissas.iter().any(|x| x.contains("Hotel (10 dias)")), "{:?}", p.premissas);
+        assert!(p.premissas.iter().any(|x| x.contains("1 conta sem repetição nos últimos 3 meses fica de fora")), "{:?}", p.premissas);
+    }
+
+    #[test]
+    fn frequente_entra_depois_do_prazo_e_sem_extrato_nao_afirma_falta() {
+        let mut e = entrada();
+        e.saldo_centavos = None;
+        // vendas toda semana, recebidas 14 dias depois da venda
+        let mut d = data("2026-09-03").unwrap();
+        while d <= data("2026-12-01").unwrap() {
+            let comp = d - Duration::days(14);
+            e.pagos.push(pago("receita", 700, &iso(comp), &iso(d), &iso(d), None, "Vendas"));
+            d += Duration::days(7);
+        }
+        let p = prever(&e).unwrap();
+        assert!(!p.tem_saldo && p.resumo.starts_with("Sem extrato"), "{}", p.resumo);
+        let vendas: Vec<&SemanaCaixa> = p.semanas.iter().filter(|w| w.itens.iter().any(|i| i.descricao.starts_with("Vendas"))).collect();
+        // começa em 16/12 (02/12 + 14): semana 3 inteira
+        assert_eq!(vendas[0].semana, 3);
+        assert!(p.alavancas.iter().any(|a| a.contains("saldo bancário")));
+    }
+
+    #[test]
+    fn data_invalida_nao_preve() {
+        let mut e = entrada();
+        e.data_base = "x".into();
+        assert!(prever(&e).is_none());
+    }
+}

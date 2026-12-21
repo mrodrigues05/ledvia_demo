@@ -595,6 +595,20 @@ pub async fn carregar_demo(pool: &SqlitePool, cofre: &Cofre) -> Result<Vec<Clien
         }
         clientes.push(cliente);
     }
+    // saldo de abertura (01/01/2026) da conta com extrato: sem ele, o saldo bancário
+    // seria só a soma do extrato do ano e duas empresas começariam no vermelho
+    for (cnpj, abertura) in [("22333444000155", 116_000.0), ("33444555000166", 318_000.0)] {
+        sqlx::query(
+            "UPDATE contas_bancarias SET saldo_inicial = ?, data_saldo_inicial = '2026-01-01'
+             WHERE id = (SELECT b.id FROM contas_bancarias b JOIN clientes c ON c.id = b.cliente_id
+                         WHERE c.cnpj = ? ORDER BY (SELECT COUNT(*) FROM movimentos_bancarios m WHERE m.conta_bancaria_id = b.id) DESC, b.id LIMIT 1)
+               AND saldo_inicial = 0",
+        )
+        .bind(abertura)
+        .bind(cnpj)
+        .execute(pool)
+        .await?;
+    }
     // memória do escritório: a anotação que explica o pico de manutenção da padaria
     if let Some(padaria) = clientes.first() {
         sqlx::query(

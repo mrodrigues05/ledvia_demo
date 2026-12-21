@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 
 use super::ferramentas::{
     self, AnalisarFpa, Calcular, CalcularFechamento, ConsultarSql, EstimarDas, ListarFontes, ProporGerarFechamento, ProporIgnorarDuplicidade,
-    ExplicarVariacao, ProporPedidoAoCliente, ProporReclassificacao, SimularCenario, VerificarQualidade,
+    ExplicarVariacao, PreverCaixa, ProporPedidoAoCliente, ProporReclassificacao, SimularCenario, VerificarQualidade,
 };
 use super::verificador::{self, Referencias};
 use super::{BETA_FALLBACK, Escopo, Ia, limpar_antes_do_fallback, prompt::PROMPT_SISTEMA};
@@ -73,6 +73,12 @@ fn ferramentas_disponiveis() -> Vec<BetaTool> {
             "Calculadora do motor. Você não faz contas: toda soma, diferença, divisão, média, variação ou participação que não veio \
              pronta de outra ferramenta deve ser enviada aqui, com os números copiados dos resultados (ponto decimal, sem separador \
              de milhar). Devolve o valor de cada conta, calculado em Rust.",
+        ),
+        BetaTool::strict_for_type::<PreverCaixa>("prever_caixa").description(
+            "Caixa das próximas 13 semanas, calculado pelo motor: saldo de partida do extrato, títulos a receber (com o atraso \
+             típico de cada cliente) e a pagar, contas mensais e frequentes do histórico. Devolve entradas, saídas e saldo por \
+             semana, a falta no pior momento, recebíveis duvidosos, alavancas e as premissas. Use para 'vai faltar caixa?', \
+             'previsão de caixa', capital de giro; cite os números como vieram e explique as premissas.",
         ),
         BetaTool::strict_for_type::<ExplicarVariacao>("explicar_variacao").description(
             "Por que o resultado mudou do mês anterior para este: a variação decomposta em causas, em reais, calculadas pelo \
@@ -201,6 +207,34 @@ async fn resposta_por_que(pool: &SqlitePool, cliente_id: i64, pergunta: &str, tx
     true
 }
 
+/// Sem IA: "vai faltar caixa?" respondido pelo motor (`motor::caixa`).
+async fn resposta_caixa(pool: &SqlitePool, cliente_id: i64, pergunta: &str, tx: &mpsc::Sender<Evento>) -> bool {
+    let inicio = std::time::Instant::now();
+    if !motor::respostas::entender_caixa(pergunta) {
+        return false;
+    }
+    let Ok(Some(p)) = dados::caixa::previsao(pool, cliente_id).await else { return false };
+    let (texto, calculados) = motor::respostas::responder_caixa(&p);
+    let mut refs = Referencias::default();
+    refs.adicionar_json(&serde_json::to_string(&p).unwrap_or_default());
+    refs.adicionar_json(&serde_json::to_string(&calculados).unwrap_or_default());
+    let conferencia = verificador::conferir(&texto, &refs);
+    let conversa = registrar_conversa(pool, Some(cliente_id), pergunta, "motor").await;
+    finalizar_conversa_verificada(pool, conversa, Some(&texto), None, Some(&conferencia)).await;
+    let ms = inicio.elapsed().as_millis();
+    let _ = tx
+        .send(evento(
+            "passo",
+            json!({"ferramenta": "prever_caixa", "entrada": {}, "resumo": format!("sem IA, em {ms} ms"),
+                   "colunas": ["semana", "entradas", "saídas", "saldo no fim"],
+                   "linhas": p.semanas.iter().map(|w| json!([w.inicio, w.entradas, w.saidas, w.saldo_final])).collect::<Vec<_>>()}),
+        ))
+        .await;
+    let _ = tx.send(evento("verificacao", serde_json::to_value(&conferencia).unwrap_or_default())).await;
+    let _ = tx.send(evento("resposta", json!({"texto": texto, "origem": "motor", "ms": ms}))).await;
+    true
+}
+
 /// Chama a IA transmitindo o texto enquanto ele é escrito (evento `parcial`).
 /// O texto transmitido é rascunho: a tela o troca pela `resposta` conferida, e
 /// um `passo` (ferramenta ou correção do verificador) o descarta.
@@ -285,7 +319,7 @@ async fn conversar_interno(
     let Some(ia) = ia else {
         // sem IA, o motor ainda explica "por que o resultado mudou" com as causas
         if let Some(id) = escopo.cliente
-            && resposta_por_que(pool, id, &pergunta, tx).await
+            && (resposta_por_que(pool, id, &pergunta, tx).await || resposta_caixa(pool, id, &pergunta, tx).await)
         {
             return Ok(());
         }

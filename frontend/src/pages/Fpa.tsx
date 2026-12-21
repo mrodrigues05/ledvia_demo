@@ -1,3 +1,4 @@
+import { Caixa13 } from "../components/Caixa13";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, textoErro, type LeituraFpa, type LinhaOrcamento, type PontoProjecao, type TomInsight } from "../api";
@@ -395,6 +396,9 @@ export function Fpa() {
               <Projecao l={l} />
             </Cartao>
           </div>
+          <Cartao titulo="Caixa das próximas 13 semanas" acao={<Badge tom="info" semIcone>calculado pelo motor</Badge>}>
+            <Caixa13 key={cliente.id} cliente={cliente.id} />
+          </Cartao>
         </div>
       )}
 

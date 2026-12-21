@@ -10,6 +10,7 @@
 
 pub mod calculadora;
 pub mod carteira;
+pub mod caixa;
 pub mod causas;
 pub mod classificar;
 pub mod explicacao;

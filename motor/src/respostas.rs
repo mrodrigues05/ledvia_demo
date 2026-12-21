@@ -53,6 +53,7 @@ const PARA_A_IA: &[&str] = &[
     "no ano", "do ano", "este ano", "media", " vs ", " x ", " versus ", "entre", "cada ", "por cliente", "por categoria",
     "por fornecedor", "detalh", "lista", "quem ", "motivo", "causa", "mudou", "caiu", "subiu", "aument", "diminu", "reduz",
     "cresc", "meta", "orcad", "orcamento", "previst", "imposto", "das ", "simples", "fator r", "reforma", "lancamento",
+    "faltar", "falta ", "proxim", "semanas", "vai ",
 ];
 
 fn indicadores(t: &str) -> Vec<Indicador> {
@@ -132,6 +133,42 @@ pub fn entender_por_que(pergunta: &str, padrao: &str) -> Option<String> {
         return None;
     }
     competencia(t.trim(), padrao)
+}
+
+/// "Vai faltar caixa?", "previsão de caixa", "caixa das próximas semanas":
+/// a previsão de 13 semanas do motor (`motor::caixa`).
+pub fn entender_caixa(pergunta: &str) -> bool {
+    let t = format!(" {} ", normalizar_texto(pergunta));
+    let sobre_caixa = ["caixa", "saldo", "dinheiro"].iter().any(|k| t.contains(k));
+    let futuro = ["previs", "prever", "proje", "faltar", "falta ", "proxim", "semanas", " vai ", "aperto", "fico no vermelho", "ficar no vermelho"]
+        .iter()
+        .any(|k| t.contains(k));
+    let outra_coisa = ["e se", "simul", "compar", "por que", "porque", "imposto", "devo ", "deveria", "como "].iter().any(|k| t.contains(k));
+    sobre_caixa && futuro && !outra_coisa && t.split_whitespace().count() <= 16
+}
+
+/// Texto da previsão de caixa e os números derivados (para o verificador).
+pub fn responder_caixa(p: &crate::caixa::PrevisaoCaixa) -> (String, Vec<f64>) {
+    let mut t = format!("**{}**\n\n", p.resumo);
+    let mut calculados = vec![p.falta, p.menor_saldo, p.saldo_atual, p.total_duvidoso];
+    t.push_str("| Semana | Entradas | Saídas | Saldo no fim |\n|---|---|---|---|\n");
+    for w in &p.semanas {
+        let ini = crate::util::parse_data(&w.inicio).map(|d| d.format("%d/%m").to_string()).unwrap_or_default();
+        t.push_str(&format!("| {ini} | {} | {} | {} |\n", brl(w.entradas), brl(w.saidas), brl(w.saldo_final)));
+        calculados.extend([w.entradas, w.saidas, w.saldo_final, w.saldo_inicial]);
+    }
+    if !p.alavancas.is_empty() {
+        t.push_str("\n**O que dá para fazer**\n");
+        for a in &p.alavancas {
+            t.push_str(&format!("- {a}\n"));
+        }
+    }
+    t.push_str("\n**Como foi calculado**\n");
+    for x in &p.premissas {
+        t.push_str(&format!("- {x}\n"));
+    }
+    t.push_str("\n_Resposta do motor de cálculo, sem IA. O detalhe de cada semana está em FP&A → Caixa das próximas 13 semanas._");
+    (t, calculados)
 }
 
 /// Texto da resposta "por que mudou" e os números derivados (para o verificador).
@@ -278,6 +315,16 @@ mod testes {
         assert_eq!(entender_por_que("por que o DAS subiu?", "2026-11"), None);
         assert_eq!(entender_por_que("qual foi o lucro?", "2026-11"), None);
         assert_eq!(entender_por_que("por que o lucro caiu entre setembro e outubro?", "2026-11"), None);
+    }
+
+    #[test]
+    fn entende_caixa_futuro() {
+        assert!(entender_caixa("Vai faltar caixa?"));
+        assert!(entender_caixa("previsão de caixa das próximas semanas"));
+        assert!(entender_caixa("vou ficar no vermelho? quanto de saldo nas próximas semanas"));
+        assert!(!entender_caixa("qual o saldo de caixa de novembro?"));
+        assert!(!entender_caixa("e se as vendas caírem 10%, vai faltar caixa?"));
+        assert_eq!(entender("vai faltar caixa?", "2026-11"), None, "não é o caixa do mês");
     }
 
     #[test]

@@ -367,6 +367,14 @@ pub const FORMULAS: &[Formula] = &[
         detalhes: "A anotação é do escritório (memória do escritório). É como se a conta tivesse ficado no nível do mês anterior; o resultado oficial não muda.",
         codigo: "motor/src/causas.rs::sem_nao_recorrentes",
     },
+    Formula {
+        id: "caixa_13_semanas",
+        grupo: "Caixa",
+        nome: "Caixa das próximas 13 semanas",
+        formula: "Saldo da semana = saldo anterior + entradas − saídas; a receber = vencimento + atraso típico do cliente; mensal = mediana dos 3 últimos períodos no dia típico; frequente = total de 90 dias ÷ 90 × 7 por semana, a partir do prazo típico",
+        detalhes: "Saldo de partida = saldo inicial + extrato até a data base. Recebível vencido há mais de 30 dias fica fora (duvidoso). Conta mensal com título lançado a até 10 dias da data típica não entra de novo. Falta = −(menor saldo), se negativo.",
+        codigo: "motor/src/caixa.rs::prever",
+    },
 ];
 
 #[cfg(test)]

@@ -963,3 +963,35 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .memoria-lista { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .memoria-item { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--borda); border-radius: var(--raio-sm); background: var(--superficie); }
 .memoria-item-cab { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+/* caixa das próximas 13 semanas */
+.caixa13 { display: flex; flex-direction: column; gap: 12px; }
+.caixa-manchete { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--raio-sm); background: var(--superficie-2); border-left: 3px solid var(--borda-forte); }
+.caixa-manchete.falta { background: var(--critico-suave); border-left-color: var(--critico); }
+.caixa-manchete.ok { background: var(--bom-suave); border-left-color: var(--bom); }
+.caixa-manchete .suave { font-size: 12.5px; }
+.caixa-alavancas { margin: 0; padding-left: 20px; font-size: 13.5px; display: flex; flex-direction: column; gap: 4px; }
+.caixa-grafico { margin: 0; }
+.caixa-barra { cursor: pointer; }
+.caixa-alvo { fill: transparent; }
+.caixa-barra:hover .caixa-alvo { fill: var(--superficie-2); }
+.caixa-sel { fill: var(--pri-suave); }
+.lg-neg { background: var(--critico); }
+.tabela-rolavel { overflow-x: auto; }
+.caixa-tabela tr.clicavel { cursor: pointer; }
+.caixa-tabela tr.clicavel:hover td { background: var(--superficie-2); }
+.caixa-tabela tr.selecionada td { background: var(--pri-suave); }
+.caixa-tabela tr.pior td:first-child { font-weight: 700; }
+.caixa-tabela td { font-variant-numeric: tabular-nums; }
+.caixa-semana h4 { margin: 0 0 8px; font-size: 14px; }
+.caixa-itens { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; }
+.caixa-itens li { display: flex; flex-direction: column; gap: 2px; }
+.caixa-itens .num { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 650; }
+.fpa-metodo ul { margin: 6px 0 0; padding-left: 18px; line-height: 1.55; }
+@media (max-width: 600px) {
+  .caixa-tabela .so-largo { display: none; }
+  .caixa-tabela th, .caixa-tabela td { padding-left: 6px; padding-right: 6px; font-size: 12.5px; }
+  .caixa-grafico .g-eixo { display: none; }
+  .caixa-tabela .col-larga { display: none; }
+}
+.caixa-semana-total { margin: -4px 0 8px; font-size: 12.5px; }
+.caixa-tabela { width: 100%; }

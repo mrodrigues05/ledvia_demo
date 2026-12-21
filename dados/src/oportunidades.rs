@@ -41,6 +41,8 @@ pub async fn do_cliente(
     else {
         return Ok(vec![]);
     };
+    // a previsão de caixa é de hoje: só entra quando se olha o mês atual
+    let mes_atual = competencia.is_none();
     let competencia = match competencia {
         Some(c) => c.to_string(),
         None => crate::metricas::competencia_padrao(pool, cliente_id).await?,
@@ -121,6 +123,13 @@ pub async fn do_cliente(
         {
             achadas.push(o);
         }
+    }
+
+    if mes_atual
+        && let Some(p) = crate::caixa::previsao(pool, cliente_id).await?
+        && let Some(o) = motor::oportunidades::falta_de_caixa(&nome, &p)
+    {
+        achadas.push(o);
     }
 
     ordenar(&mut achadas);

@@ -76,6 +76,21 @@ export function chatLocal(corpo: { cliente_id: number | null; mensagens: Mensage
             return;
           }
         }
+        if (!ia && corpo.cliente_id != null && ultima?.role === "user") {
+          // sem IA: "vai faltar caixa?" pela previsão de 13 semanas do motor
+          const t0 = performance.now();
+          const r = await chamar<{ texto: string; semanas: unknown[][]; verificacao: Verificacao } | null>("responder_caixa", {
+            id: corpo.cliente_id,
+            pergunta: ultima.content,
+          });
+          if (r) {
+            const ms = Math.round(performance.now() - t0);
+            enviar("passo", { ferramenta: "prever_caixa", entrada: {}, resumo: `sem IA, em ${ms} ms`, colunas: ["semana", "entradas", "saídas", "saldo no fim"], linhas: r.semanas });
+            enviar("verificacao", r.verificacao);
+            enviar("resposta", { texto: r.texto, origem: "motor", ms });
+            return;
+          }
+        }
         if (!ia) {
           enviar("erro", { mensagem: "Sem o Claude, o motor responde perguntas diretas como \"qual foi a receita de outubro?\". Para análises, abra esta página no Claude e autorize o uso quando ele pedir." });
           return;

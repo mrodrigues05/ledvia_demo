@@ -410,6 +410,19 @@ Tudo é calculado em SQL/Rust, de forma determinística; a IA só explica (ferra
   | null` (resultado como se as contas anotadas "não se repete" tivessem ficado no nível do mês anterior;
   `motor::causas::sem_nao_recorrentes`). O papel cliente recebe só as causas.
 
+## Caixa das próximas 13 semanas
+- `GET /api/clientes/:id/caixa-13-semanas` (também o papel cliente) → `{data_base, tem_saldo, saldo_atual, semanas: [{semana,
+  inicio, fim, saldo_inicial, entradas, saidas, saldo_final, itens: [{data, sentido: "entrada"|"saida", origem:
+  "titulo"|"mensal"|"frequente", descricao, valor, regra}]}], menor_saldo, semana_menor, primeira_negativa, falta, duvidosos,
+  total_duvidoso, resumo, alavancas, premissas}`. 404 sem extrato nem pagamentos. Calculado em `motor::caixa::prever`:
+  data base = último dia do extrato; saldo = saldo inicial + extrato; a receber no vencimento + atraso típico do cliente
+  (mediana); vencido há mais de 30 dias fica fora (duvidoso); a pagar no vencimento; contas mensais (nos 3 períodos de 30
+  dias, até 2 vezes em cada) no dia típico pela mediana, se não houver título perto; contas frequentes pela média semanal
+  dos 90 dias, a partir do prazo típico. Sem extrato (`tem_saldo: false`) o saldo parte de zero e o resumo não afirma falta.
+- Oportunidades: `falta_de_caixa` (natureza `risco`, valor = falta) quando a previsão fica no vermelho; só no mês atual.
+- Agente: ferramenta `prever_caixa`; sem IA, "vai faltar caixa?" é respondida pelo motor (`passo` `prever_caixa`,
+  `origem: "motor"`), também no modo navegador (operações `caixa_13_semanas` e `responder_caixa`).
+
 ## Memória do escritório (anotações)
 Anotação = `{id, cliente_id, cliente, competencia, conta, texto, nao_recorrente, autor, criada_em}`; `conta` vazio = o mês
 todo. Uma por cliente, mês e conta (gravar de novo substitui). Só o escritório; o cliente não vê, e a IA não lê pelo SQL.
