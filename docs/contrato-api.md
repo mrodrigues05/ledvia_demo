@@ -403,7 +403,21 @@ Tudo é calculado em SQL/Rust, de forma determinística; a IA só explica (ferra
   resultado_atual, variacao, causas: [{tipo, titulo, efeito, detalhe, passos}], confere, resumo, mensagem_cliente}`.
   `tipo` ∈ `volume` (nº de vendas × ticket anterior), `valor_medio` (Δticket × vendas atuais), `receita`,
   `proporcional` (custo que acompanhou a receita), `fora_da_proporcao`, `conta` (categoria), `outras`.
-  Σ efeitos == variação ao centavo (`confere`). Calculado em `motor::causas::explicar`; sem IA
+  Σ efeitos == variação ao centavo (`confere`). Calculado em `motor::causas::explicar`; sem IA.
+  Causas do tipo `conta` trazem `conta` (nome da categoria). Para o escritório, a resposta traz também a **memória do
+  escritório**: `anotacoes` (do mês), `anteriores` (a anotação mais recente de cada conta que é causa agora, de meses
+  anteriores) e `sem_nao_recorrentes: {contas, retirado, resultado_atual, resultado_recorrente, variacao_recorrente, passos}
+  | null` (resultado como se as contas anotadas "não se repete" tivessem ficado no nível do mês anterior;
+  `motor::causas::sem_nao_recorrentes`). O papel cliente recebe só as causas.
+
+## Memória do escritório (anotações)
+Anotação = `{id, cliente_id, cliente, competencia, conta, texto, nao_recorrente, autor, criada_em}`; `conta` vazio = o mês
+todo. Uma por cliente, mês e conta (gravar de novo substitui). Só o escritório; o cliente não vê, e a IA não lê pelo SQL.
+- `POST /api/clientes/:id/anotacoes` `{competencia, conta?, texto, nao_recorrente?}` → anotação. 400 se texto vazio,
+  mais de 1.000 caracteres ou `nao_recorrente` sem conta
+- `DELETE /api/clientes/:id/anotacoes/:anotacao` → 204 (404 se não existe)
+- `GET /api/memoria?busca=` → anotações dos clientes visíveis, mais recentes primeiro (busca em texto, conta e cliente)
+- IA: a ferramenta `explicar_variacao` (escritório) e a explicação do fechamento recebem as anotações como contexto
 - `GET /api/clientes/:id/simples?competencia=&folha=` → `{rbt12, meses_base, faixa, anexo_configurado, anexo_aplicado,
   aliquota_nominal, parcela_deduzir, aliquota_efetiva, receita_mes, das_estimado, fator_r, passos, avisos}`;
   400 se o anexo não foi informado · `PUT /api/clientes/:id/tributacao` (escritório) `{anexo_simples: "I".."V"|null, fator_r}` → 204

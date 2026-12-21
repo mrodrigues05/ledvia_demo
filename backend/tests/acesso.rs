@@ -121,6 +121,7 @@ async fn escritorios_nao_se_enxergam() {
         ("GET", "/api/fontes/1/agendamento".to_string()),
         ("POST", "/api/fontes/1/sincronizar".to_string()),
         ("GET", "/api/clientes/999999/fpa".to_string()),
+        ("POST", format!("/api/clientes/{cli_a}/anotacoes")),
     ] {
         let (s, _) = req(&app, m, &u, Some(&b), Some(json!({"competencia": "2026-11"}))).await;
         assert!(s == StatusCode::NOT_FOUND || s == StatusCode::METHOD_NOT_ALLOWED, "{m} {u}: {s}");
@@ -170,9 +171,19 @@ async fn papel_cliente_ve_so_a_propria_empresa() {
         ("GET", format!("/api/clientes/{c1}/oportunidades")),
         ("POST", format!("/api/clientes/{c1}/oportunidades/decisao")),
         ("GET", format!("/api/clientes/{c1}/reforma")),
+        ("POST", format!("/api/clientes/{c1}/anotacoes")),
+        ("DELETE", format!("/api/clientes/{c1}/anotacoes/1")),
+        ("GET", "/api/memoria".to_string()),
     ] {
         assert_eq!(req(&app, m, &u, Some(&c), Some(json!({"competencia": "2026-11", "nome": "x"}))).await.0, StatusCode::FORBIDDEN, "{m} {u}");
     }
+    // por que mudou: o cliente vê as causas, nunca as anotações internas do escritório
+    let caminho = format!("/api/clientes/{c1}/por-que-mudou?competencia=2026-11");
+    let (s, pq) = req(&app, "GET", &caminho, Some(&c), None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(pq.get("anotacoes").is_none() && !pq.to_string().contains("compressor"), "{pq}");
+    let (_, pq) = req(&app, "GET", &caminho, Some(&a), None).await;
+    assert!(pq.to_string().contains("compressor") && pq["sem_nao_recorrentes"].is_object(), "{pq}");
     // a tentativa recusada fica na auditoria
     let (_, aud) = req(&app, "GET", "/api/auditoria", Some(&a), None).await;
     assert!(aud.as_array().unwrap().iter().any(|r| r["usuario_email"] == "carla@padaria.com.br" && r["status"] == 403), "{aud}");

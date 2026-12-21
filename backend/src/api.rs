@@ -193,6 +193,9 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/lancamentos/{lanc}/origem", get(origem_lancamento))
         .route("/api/clientes/{id}/ponte", get(ponte))
         .route("/api/clientes/{id}/por-que-mudou", get(por_que_mudou))
+        .route("/api/clientes/{id}/anotacoes", post(crate::memoria::rota_salvar))
+        .route("/api/clientes/{id}/anotacoes/{anotacao}", delete(crate::memoria::rota_apagar))
+        .route("/api/memoria", get(crate::memoria::rota_listar))
         .route("/api/clientes/{id}/simples", get(simples))
         .route("/api/clientes/{id}/reforma", get(reforma))
         .route("/api/clientes/{id}/tributacao", put(salvar_tributacao))
@@ -714,13 +717,23 @@ async fn origem_lancamento(State(e): State<AppEstado>, Path((id, lanc)): Path<(i
         .ok_or_else(|| ErroApi::nao_encontrado("lançamento não encontrado"))
 }
 
-async fn por_que_mudou(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroCompetencia>) -> Resultado<dados::causas::PorQueMudou> {
+/// Para o escritório, com a memória (anotações e resultado sem o que não se
+/// repete); para o papel cliente, só as causas.
+async fn por_que_mudou(
+    State(e): State<AppEstado>,
+    Extension(u): Extension<Usuario>,
+    Path(id): Path<i64>,
+    Query(f): Query<FiltroCompetencia>,
+) -> Resultado<Value> {
     exigir_cliente(&e.pool, id).await?;
     let competencia = competencia_ou_padrao(&e.pool, id, f.competencia).await?;
-    dados::causas::por_que_mudou(&e.pool, id, &competencia)
-        .await?
-        .map(Json)
-        .ok_or_else(|| ErroApi::requisicao("competência inválida; use AAAA-MM"))
+    let invalida = || ErroApi::requisicao("competência inválida; use AAAA-MM");
+    let v = if u.e_cliente() {
+        serde_json::to_value(dados::causas::por_que_mudou(&e.pool, id, &competencia).await?.ok_or_else(invalida)?)
+    } else {
+        serde_json::to_value(dados::memoria::por_que_com_memoria(&e.pool, id, &competencia).await?.ok_or_else(invalida)?)
+    };
+    Ok(Json(v.unwrap_or_default()))
 }
 
 async fn ponte(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroCompetencia>) -> Resultado<dados::recibo::Ponte> {

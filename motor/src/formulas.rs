@@ -359,6 +359,14 @@ pub const FORMULAS: &[Formula] = &[
         detalhes: "Soma das causas = variação do resultado, ao centavo (o arredondamento fica na causa residual). Contas além das 5 maiores entram em \"Outras contas\".",
         codigo: "motor/src/causas.rs::explicar",
     },
+    Formula {
+        id: "sem_nao_recorrentes",
+        grupo: "Rastreio dos números",
+        nome: "Resultado sem o que não se repete",
+        formula: "Resultado recorrente = resultado do mês − Σ efeito das contas anotadas \"não se repete\"; efeito = conta no mês − conta no mês anterior",
+        detalhes: "A anotação é do escritório (memória do escritório). É como se a conta tivesse ficado no nível do mês anterior; o resultado oficial não muda.",
+        codigo: "motor/src/causas.rs::sem_nao_recorrentes",
+    },
 ];
 
 #[cfg(test)]

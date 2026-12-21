@@ -818,6 +818,39 @@ async fn oportunidades_em_reais_com_decisao_e_piloto() {
 }
 
 #[tokio::test]
+async fn memoria_do_escritorio_anota_e_tira_o_que_nao_se_repete() {
+    let (est, _d) = estado(None).await;
+    let app = logado(est.clone()).await;
+    json_de(&app, "POST", "/api/demo", None).await;
+    let (_, clientes) = json_de(&app, "GET", "/api/clientes", None).await;
+    let padaria = clientes.as_array().unwrap().iter().find(|c| c["nome"].as_str().unwrap().contains("Padaria")).unwrap();
+    let id = padaria["id"].as_i64().unwrap();
+    let (s, pq) = json_de(&app, "GET", &format!("/api/clientes/{id}/por-que-mudou?competencia=2026-11"), None).await;
+    assert_eq!(s, StatusCode::OK);
+    let anotacao = &pq["anotacoes"][0];
+    assert_eq!(anotacao["conta"], "Manutenção de equipamentos");
+    let sem = &pq["sem_nao_recorrentes"];
+    let esperado = pq["resultado_atual"].as_f64().unwrap() - sem["retirado"].as_f64().unwrap();
+    assert!((sem["resultado_recorrente"].as_f64().unwrap() - esperado).abs() < 0.005, "{pq}");
+
+    // anotação do mês todo + uma conta; validação
+    let (s, nova) = json_de(&app, "POST", &format!("/api/clientes/{id}/anotacoes"),
+        Some(json!({"competencia": "2026-11", "texto": "Mudança de fornecedor de farinha"}))).await;
+    assert_eq!(s, StatusCode::OK, "{nova}");
+    let (s, _) = json_de(&app, "POST", &format!("/api/clientes/{id}/anotacoes"),
+        Some(json!({"competencia": "2026-11", "texto": "x", "nao_recorrente": true}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (_, lista) = json_de(&app, "GET", "/api/memoria?busca=farinha", None).await;
+    assert_eq!(lista.as_array().unwrap().len(), 1);
+    // em dezembro, a anotação de novembro volta como memória
+    let (_, dez) = json_de(&app, "GET", &format!("/api/clientes/{id}/por-que-mudou?competencia=2026-12"), None).await;
+    assert!(dez["anteriores"].as_array().unwrap().iter().any(|a| a["texto"].as_str().unwrap().contains("farinha")), "{dez}");
+    let aid = nova["id"].as_i64().unwrap();
+    assert_eq!(chamar(&app, "DELETE", &format!("/api/clientes/{id}/anotacoes/{aid}"), None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(chamar(&app, "DELETE", &format!("/api/clientes/{id}/anotacoes/{aid}"), None).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn reforma_tributaria_compara_das_e_por_fora_com_lei() {
     let (est, _d) = estado(None).await;
     let app = logado(est.clone()).await;

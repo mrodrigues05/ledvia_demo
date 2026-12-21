@@ -866,6 +866,29 @@ export interface CausaVariacao {
   efeito: number;
   detalhe: string;
   passos: string[];
+  /** Nome da conta (causas do tipo "conta"): é a ela que o escritório anota. */
+  conta?: string;
+}
+/** Memória do escritório: o que o contador anotou sobre o mês de um cliente. */
+export interface Anotacao {
+  id: number;
+  cliente_id: number;
+  cliente: string;
+  competencia: string;
+  /** "" = o mês todo */
+  conta: string;
+  texto: string;
+  nao_recorrente: boolean;
+  autor: string;
+  criada_em: string;
+}
+export interface SemNaoRecorrentes {
+  contas: string[];
+  retirado: number;
+  resultado_atual: number;
+  resultado_recorrente: number;
+  variacao_recorrente: number;
+  passos: string[];
 }
 export interface PorQueMudou {
   competencia: string;
@@ -877,6 +900,10 @@ export interface PorQueMudou {
   confere: boolean;
   resumo: string;
   mensagem_cliente: string;
+  /** Só para o escritório (memória do escritório). */
+  anotacoes?: Anotacao[];
+  anteriores?: Anotacao[];
+  sem_nao_recorrentes?: SemNaoRecorrentes | null;
 }
 
 export interface Ponte {
@@ -1127,6 +1154,10 @@ export const api = {
   origem: (id: number, lancamento: number) => req<Origem>(`/api/clientes/${id}/lancamentos/${lancamento}/origem`),
   ponte: (id: number, competencia: string) => req<Ponte>(`/api/clientes/${id}/ponte?competencia=${competencia}`),
   porQueMudou: (id: number, competencia: string) => req<PorQueMudou>(`/api/clientes/${id}/por-que-mudou?competencia=${competencia}`),
+  anotar: (id: number, a: { competencia: string; conta?: string; texto: string; nao_recorrente: boolean }) =>
+    req<Anotacao>(`/api/clientes/${id}/anotacoes`, json("POST", a)),
+  apagarAnotacao: (id: number, anotacao: number) => req<void>(`/api/clientes/${id}/anotacoes/${anotacao}`, { method: "DELETE" }),
+  memoria: (busca?: string) => req<Anotacao[]>(`/api/memoria${busca ? `?busca=${encodeURIComponent(busca)}` : ""}`),
   simples: (id: number, competencia: string, folha?: number | null) =>
     req<EstimativaDas>(`/api/clientes/${id}/simples?competencia=${competencia}${folha != null ? `&folha=${folha}` : ""}`),
   salvarTributacao: (id: number, anexo_simples: string | null, fator_r: boolean) =>

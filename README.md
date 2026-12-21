@@ -53,6 +53,7 @@ testadas. A IA **explica e sugere**; ela não soma, não divide, não projeta.
 | Fila de fechamentos | **Gerar todos** de uma vez, **dia automático** do mês, fila na ordem de trabalho, **edição do texto** com histórico e nova conferência dos números |
 | Higiene dos dados | **Sugestão de categoria** pelo histórico e **conciliação assistida** com pontuação explicada; nada muda sem aceite |
 | Número com recibo | Cada valor da DRE abre os lançamentos que o compõem e o **registro original** da fonte; **ponte do resultado** mês a mês, fechando ao centavo; **por que mudou**: a variação em causas (vendas, valor médio, custo fora da proporção, contas) com a conta e a mensagem pronta para o cliente |
+| Memória do escritório | O contador anota o motivo de uma causa ("troca do forno, não se repete"); a anotação volta quando a conta mexer de novo, vai para a IA como contexto e o motor mostra o **resultado sem o que não se repete**, com a conta. O cliente não vê |
 | Impostos e cenários | **DAS do Simples** estimado (LC 155/2016, fator R) com a conta passo a passo e **simulação "e se"** com ponto de equilíbrio; o agente usa as mesmas funções |
 | Pedidos ao cliente | O motor separa o que só o cliente sabe responder, o escritório edita e **aprova**, o cliente **responde no portal** |
 | Operação | Alerta ao sócio quando uma fonte falha, **valor entregue** (aprovados sem edição, horas poupadas, custo da IA), **restauração de backup** ensaiada e **avaliação com a IA real** |

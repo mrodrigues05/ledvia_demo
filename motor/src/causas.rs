@@ -42,6 +42,23 @@ pub struct Causa {
     pub detalhe: String,
     /// A conta, em português, com os números.
     pub passos: Vec<String>,
+    /// Nome da conta (só nas causas do tipo `conta`): é a ela que o escritório anota.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conta: Option<String>,
+}
+
+/// O resultado do mês sem as contas que o escritório anotou como "não se repete".
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SemNaoRecorrentes {
+    pub contas: Vec<String>,
+    /// Soma dos efeitos retirados (o que o evento fez no resultado).
+    pub retirado: f64,
+    pub resultado_atual: f64,
+    /// Resultado como se essas contas tivessem ficado no nível do mês anterior.
+    pub resultado_recorrente: f64,
+    /// Variação contra o mês anterior, sem o que não se repete.
+    pub variacao_recorrente: f64,
+    pub passos: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -90,7 +107,7 @@ fn div_arred(a: i128, b: i128) -> i64 {
 }
 
 fn causa(tipo: &str, titulo: String, efeito_c: i64, detalhe: String, passos: Vec<String>) -> (Causa, i64) {
-    (Causa { tipo: tipo.into(), titulo, efeito: r(efeito_c), detalhe, passos }, efeito_c)
+    (Causa { tipo: tipo.into(), titulo, efeito: r(efeito_c), detalhe, passos, conta: None }, efeito_c)
 }
 
 /// Decompõe a variação do resultado de `anterior` para `atual`.
@@ -216,13 +233,15 @@ pub fn explicar(competencia: &str, competencia_anterior: &str, atual: &[Moviment
                 (false, true) => "entrou mais",
                 (false, false) => "entrou menos",
             };
-            causas.push(causa(
+            let mut c = causa(
                 "conta",
                 format!("{cat}: {verbo}"),
                 efeito,
                 format!("{} em {m0} → {} em {m1}.", brl(r(va)), brl(r(vb))),
                 vec![format!("{cat}: {} → {} = efeito {} no resultado.", brl(r(va)), brl(r(vb)), sinal(efeito))],
-            ));
+            );
+            c.0.conta = Some(cat);
+            causas.push(c);
         } else {
             resto = (resto.0 + 1, resto.1 + efeito);
         }
@@ -283,6 +302,56 @@ pub fn explicar(competencia: &str, competencia_anterior: &str, atual: &[Moviment
     }
 }
 
+/// Tira do resultado o efeito das contas que o escritório anotou como "não se
+/// repete": é como se elas tivessem ficado no nível do mês anterior. `None` se
+/// nenhuma dessas contas está entre as causas do mês.
+pub fn sem_nao_recorrentes(p: &PorQueMudou, contas: &[String]) -> Option<SemNaoRecorrentes> {
+    let centavos = |v: f64| (v * 100.0).round() as i64;
+    let mut retirado = 0i64;
+    let mut usadas = Vec::new();
+    let mut passos = Vec::new();
+    for c in &p.causas {
+        let Some(conta) = &c.conta else { continue };
+        if !contas.iter().any(|x| x == conta) || usadas.contains(conta) {
+            continue;
+        }
+        retirado += centavos(c.efeito);
+        usadas.push(conta.clone());
+        passos.push(format!(
+            "{conta}: efeito de {} no mês, anotado como não recorrente (a conta volta ao nível de {}).",
+            sinal(centavos(c.efeito)),
+            mes(&p.competencia_anterior)
+        ));
+    }
+    if usadas.is_empty() {
+        return None;
+    }
+    let atual = centavos(p.resultado_atual);
+    let recorrente = atual - retirado;
+    let variacao = recorrente - centavos(p.resultado_anterior);
+    passos.push(format!(
+        "Resultado de {} sem o que não se repete = {} − ({}) = {}.",
+        mes(&p.competencia),
+        brl(r(atual)),
+        sinal(retirado),
+        brl(r(recorrente))
+    ));
+    passos.push(format!(
+        "Contra {} em {}: variação de {}.",
+        brl(p.resultado_anterior),
+        mes(&p.competencia_anterior),
+        sinal(variacao)
+    ));
+    Some(SemNaoRecorrentes {
+        contas: usadas,
+        retirado: r(retirado),
+        resultado_atual: r(atual),
+        resultado_recorrente: r(recorrente),
+        variacao_recorrente: r(variacao),
+        passos,
+    })
+}
+
 /// " Quem mais pesou: A (−R$ x), B (+R$ y)." — clientes com maior variação na receita bruta.
 fn clientes_que_pesaram(atual: &[Movimento], anterior: &[Movimento]) -> String {
     let mut v: Vec<(String, i64)> = Vec::new();
@@ -330,6 +399,19 @@ mod testes {
             m("despesas_operacionais", "Energia", None, -650.0, 1),
         ];
         (atu, ant)
+    }
+
+    #[test]
+    fn sem_nao_recorrentes_tira_o_evento_do_resultado() {
+        let (atu, ant) = cenario();
+        let p = explicar("2026-11", "2026-10", &atu, &ant);
+        assert!(sem_nao_recorrentes(&p, &["Aluguel".into()]).is_none(), "aluguel não mudou: não é causa");
+        let s = sem_nao_recorrentes(&p, &["Manutenção".into(), "Inexistente".into()]).unwrap();
+        assert_eq!(s.contas, vec!["Manutenção".to_string()]);
+        assert_eq!(s.retirado, -2000.0);
+        assert_eq!(s.resultado_recorrente, p.resultado_atual + 2000.0);
+        assert_eq!(s.variacao_recorrente, s.resultado_recorrente - p.resultado_anterior);
+        assert!(s.passos.iter().any(|x| x.contains("sem o que não se repete")), "{:?}", s.passos);
     }
 
     #[test]

@@ -78,6 +78,9 @@ fn ferramentas_disponiveis() -> Vec<BetaTool> {
             "Por que o resultado mudou do mês anterior para este: a variação decomposta em causas, em reais, calculadas pelo \
              motor (número de vendas, valor médio por venda e clientes que mais pesaram; custos que acompanharam a receita e o que \
              saiu da proporção; contas de despesa e receita que mais mexeram). A soma das causas é igual à variação, ao centavo. \
+             Para o escritório traz também a memória do escritório: anotações do contador sobre o mês (fatos confirmados, \
+             como 'troca do forno, não se repete'), as anotações anteriores das mesmas contas e o resultado sem o que não se \
+             repete (sem_nao_recorrentes). Use as anotações como contexto e cite-as; não invente motivo que não esteja nelas. \
              Use sempre que o usuário perguntar por que algo subiu ou caiu; explique as causas e sugira o que fazer.",
         ),
         BetaTool::strict_for_type::<VerificarQualidade>("verificar_qualidade").description(

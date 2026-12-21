@@ -942,3 +942,24 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .porque-lista .link { align-self: flex-start; font-size: 12.5px; }
 .porque-passos { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--texto-2); font-variant-numeric: tabular-nums; }
 .porque-mais { align-self: flex-start; font-size: 13px; }
+/* memória do escritório */
+.porque-sem { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--raio-sm); background: var(--pri-suave); font-size: 13.5px; }
+.porque-sem .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.porque-sem .link { align-self: flex-start; font-size: 12.5px; }
+.porque-acoes { display: flex; gap: 14px; }
+.notas { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+.nota { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 13px; padding: 6px 8px; border-left: 3px solid var(--pri); background: var(--superficie-2); border-radius: 0 var(--raio-sm) var(--raio-sm) 0; flex-wrap: wrap; }
+.nota > span:first-of-type { flex: 1 1 200px; }
+.nota svg { margin-top: 2px; flex: none; }
+.nota-anterior { border-left-color: var(--borda-forte); color: var(--texto-2); display: block; }
+.nota-acoes { display: flex; gap: 12px; }
+.nota-acoes .link, .nota-anotar { font-size: 12.5px; }
+.nota-anotar { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; }
+.nota-form { display: flex; flex-direction: column; gap: 6px; }
+.nota-form textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--borda-forte); border-radius: var(--raio-sm); resize: vertical; background: var(--superficie); }
+.nota-check { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+.nota-dica { font-size: 12px; }
+.memoria-busca { max-width: 360px; }
+.memoria-lista { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.memoria-item { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--borda); border-radius: var(--raio-sm); background: var(--superficie); }
+.memoria-item-cab { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px; }

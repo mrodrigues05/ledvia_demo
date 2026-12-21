@@ -72,10 +72,10 @@ perguntas objetivas para enviar ao cliente e pendências de dados a resolver (ca
 async fn explicar_com_ia(
     uso: (&SqlitePool, i64),
     ia: &Ia,
-    nome_cliente: &str,
-    regime: &str,
+    (nome_cliente, regime): (&str, &str),
     m: &MetricasFechamento,
     memoria: Option<&Memoria>,
+    anotacoes: &str,
     correcao: Option<&[String]>,
 ) -> Result<Explicacao, String> {
     let metricas = serde_json::to_string_pretty(m).map_err(|e| e.to_string())?;
@@ -85,6 +85,13 @@ async fn explicar_com_ia(
     );
     if let Some(mem) = memoria {
         pedido.push_str(&secao_memoria(mem));
+    }
+    if !anotacoes.is_empty() {
+        pedido.push_str(&format!(
+            "\n\nAnotações do escritório (memória do escritório: fatos confirmados pelo contador, deste mês e de meses \
+             anteriores). Use-as para explicar a causa em vez de perguntar de novo ao cliente; um item marcado \
+             [não se repete] não deve virar alerta de tendência. Não cite números que estejam só nas anotações.\n{anotacoes}"
+        ));
     }
     if let Some(numeros) = correcao {
         pedido.push_str(&format!(
@@ -131,13 +138,14 @@ async fn explicar_conferido(
     regime: &str,
     m: &MetricasFechamento,
     memoria: Option<&Memoria>,
+    anotacoes: &str,
 ) -> Result<Explicacao, String> {
-    let primeira = explicar_com_ia(uso, ia, nome_cliente, regime, m, memoria, None).await?;
+    let primeira = explicar_com_ia(uso, ia, (nome_cliente, regime), m, memoria, anotacoes, None).await?;
     let c = conferir_explicacao(&primeira, m);
     if c.ok() {
         return Ok(primeira);
     }
-    let segunda = explicar_com_ia(uso, ia, nome_cliente, regime, m, memoria, Some(&c.nao_verificados)).await?;
+    let segunda = explicar_com_ia(uso, ia, (nome_cliente, regime), m, memoria, anotacoes, Some(&c.nao_verificados)).await?;
     let c2 = conferir_explicacao(&segunda, m);
     if c2.ok() {
         Ok(segunda)
@@ -174,6 +182,9 @@ pub async fn gerar(
     let metricas = dados::metricas::fechamento(pool, cliente_id, competencia).await?;
     let regime = cliente.regime_tributario.clone().unwrap_or_else(|| "não informado".into());
     let memoria = memoria_do_mes_anterior(pool, cliente_id, competencia).await?;
+    let mut notas = dados::memoria::do_mes(pool, cliente_id, competencia).await?;
+    notas.extend(dados::memoria::anteriores(pool, cliente_id, competencia).await?.into_iter().take(10));
+    let anotacoes = dados::memoria::para_ia(&notas);
     let por_regras = || {
         let mut e = explicacao_por_regras(&cliente.nome, &metricas);
         if let Some(mem) = &memoria {
@@ -183,7 +194,7 @@ pub async fn gerar(
     };
 
     let (explicacao, gerado_por) = match ia {
-        Some(ia) => match explicar_conferido((pool, cliente_id), ia, &cliente.nome, &regime, &metricas, memoria.as_ref()).await {
+        Some(ia) => match explicar_conferido((pool, cliente_id), ia, &cliente.nome, &regime, &metricas, memoria.as_ref(), &anotacoes).await {
             Ok(e) => (e, ia.modelo.clone()),
             Err(erro) => {
                 tracing::warn!("explicação por IA falhou ({erro}); usando regras");

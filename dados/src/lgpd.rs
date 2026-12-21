@@ -26,6 +26,7 @@ const TABELAS: &[&str] = &[
     "usuarios",
     "avisos",
     "pedidos_pendencia",
+    "anotacoes",
 ];
 
 /// Colunas que nunca saem numa exportação.

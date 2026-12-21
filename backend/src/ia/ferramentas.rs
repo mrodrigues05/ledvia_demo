@@ -394,11 +394,25 @@ pub async fn executar(
                 Ok(c) => c,
                 Err(m) => return erro(nome, entrada, m),
             };
-            match dados::causas::por_que_mudou(pool, cliente, &e.competencia).await {
-                Ok(Some(p)) => {
+            // escritório: com a memória (anotações do contador e resultado sem o que não se repete)
+            let com_memoria = if escopo.proponente.is_some() {
+                dados::memoria::por_que_com_memoria(pool, cliente, &e.competencia).await
+            } else {
+                dados::causas::por_que_mudou(pool, cliente, &e.competencia)
+                    .await
+                    .map(|o| o.map(|base| dados::memoria::PorQueComMemoria { base, anotacoes: vec![], anteriores: vec![], sem_nao_recorrentes: None }))
+            };
+            match com_memoria {
+                Ok(Some(m)) => {
+                    let p = &m.base;
                     let resumo = format!("{} causas; variação {}", p.causas.len(), dados::util::formatar_reais(p.variacao));
+                    let para_modelo = if escopo.proponente.is_some() {
+                        serde_json::to_string(&m)
+                    } else {
+                        serde_json::to_string(p)
+                    };
                     Execucao {
-                        para_modelo: serde_json::to_string(&p).unwrap_or_default(),
+                        para_modelo: para_modelo.unwrap_or_default(),
                         erro: false,
                         passo: json!({
                             "ferramenta": nome,

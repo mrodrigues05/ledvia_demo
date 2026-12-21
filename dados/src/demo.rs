@@ -595,6 +595,16 @@ pub async fn carregar_demo(pool: &SqlitePool, cofre: &Cofre) -> Result<Vec<Clien
         }
         clientes.push(cliente);
     }
+    // memória do escritório: a anotação que explica o pico de manutenção da padaria
+    if let Some(padaria) = clientes.first() {
+        sqlx::query(
+            "INSERT OR IGNORE INTO anotacoes (cliente_id, competencia, conta, texto, nao_recorrente, autor)
+             VALUES (?, '2026-11', 'Manutenção de equipamentos', 'Troca do compressor do forno. Não deve se repetir.', 1, 'Escritório (demonstração)')",
+        )
+        .bind(padaria.id)
+        .execute(pool)
+        .await?;
+    }
     Ok(clientes)
 }
 

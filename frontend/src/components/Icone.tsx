@@ -12,6 +12,7 @@ const PATHS: Record<string, string> = {
   erro: "M12 22a10 10 0 100-20 10 10 0 000 20zM15 9l-6 6M9 9l6 6",
   enviar: "M4 12l16-8-6 16-2-6z",
   parar: "M7 7h10v10H7z",
+  memoria: "M6 3h12v18l-6-4-6 4zM9 8h6M9 11h4",
   copiar: "M9 9h11v11H9zM5 15H4V4h11v1",
   imprimir: "M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z",
   upload: "M12 16V4M7 9l5-5 5 5M4 16v4h16v-4",
