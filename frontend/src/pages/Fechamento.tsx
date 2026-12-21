@@ -8,7 +8,7 @@ import { useAssincrono } from "../hooks";
 import { competencia, competenciaAnterior, competenciaLonga, dataHora, inteiro, moeda, pct, rotuloModelo, variacao, qtd } from "../format";
 import { Icone } from "../components/Icone";
 import { SeloConferencia } from "../components/Conferencia";
-import { PonteResultado, ValorComRecibo } from "../components/Recibo";
+import { PonteResultado, PorQueMudou, ValorComRecibo } from "../components/Recibo";
 import { useAcesso } from "../components/Acesso";
 import { DEMO } from "../demo/mock";
 import { PrecisaCliente } from "../components/PrecisaCliente";
@@ -344,6 +344,12 @@ function Relatorio({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Clien
         <h3>Ponte do resultado</h3>
         <p className="suave">O que mudou o resultado em relação ao mês anterior, grupo a grupo.</p>
         <PonteResultado cliente={cliente.id} comp={f.competencia} />
+      </section>
+
+      <section className="rel-secao">
+        <h3>Por que mudou</h3>
+        <p className="suave">A mesma variação, nas causas: vendas, valor médio, custos fora da proporção e as contas que mais mexeram. A soma fecha ao centavo.</p>
+        <PorQueMudou cliente={cliente.id} comp={f.competencia} />
       </section>
 
       <div className="rel-grade">

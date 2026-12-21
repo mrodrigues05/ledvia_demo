@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 
 use super::ferramentas::{
     self, AnalisarFpa, Calcular, CalcularFechamento, ConsultarSql, EstimarDas, ListarFontes, ProporGerarFechamento, ProporIgnorarDuplicidade,
-    ProporPedidoAoCliente, ProporReclassificacao, SimularCenario, VerificarQualidade,
+    ExplicarVariacao, ProporPedidoAoCliente, ProporReclassificacao, SimularCenario, VerificarQualidade,
 };
 use super::verificador::{self, Referencias};
 use super::{BETA_FALLBACK, Escopo, Ia, limpar_antes_do_fallback, prompt::PROMPT_SISTEMA};
@@ -73,6 +73,12 @@ fn ferramentas_disponiveis() -> Vec<BetaTool> {
             "Calculadora do motor. Você não faz contas: toda soma, diferença, divisão, média, variação ou participação que não veio \
              pronta de outra ferramenta deve ser enviada aqui, com os números copiados dos resultados (ponto decimal, sem separador \
              de milhar). Devolve o valor de cada conta, calculado em Rust.",
+        ),
+        BetaTool::strict_for_type::<ExplicarVariacao>("explicar_variacao").description(
+            "Por que o resultado mudou do mês anterior para este: a variação decomposta em causas, em reais, calculadas pelo \
+             motor (número de vendas, valor médio por venda e clientes que mais pesaram; custos que acompanharam a receita e o que \
+             saiu da proporção; contas de despesa e receita que mais mexeram). A soma das causas é igual à variação, ao centavo. \
+             Use sempre que o usuário perguntar por que algo subiu ou caiu; explique as causas e sugira o que fazer.",
         ),
         BetaTool::strict_for_type::<VerificarQualidade>("verificar_qualidade").description(
             "Lista problemas de qualidade dos dados: lançamentos sem categoria, movimentos bancários não conciliados, duplicidades \
@@ -166,6 +172,32 @@ async fn finalizar_conversa_verificada(
     }
 }
 
+/// Sem IA: "por que o resultado mudou?" respondido pelo motor (`motor::causas`).
+async fn resposta_por_que(pool: &SqlitePool, cliente_id: i64, pergunta: &str, tx: &mpsc::Sender<Evento>) -> bool {
+    let inicio = std::time::Instant::now();
+    let Ok(padrao) = dados::metricas::competencia_padrao(pool, cliente_id).await else { return false };
+    let Some(comp) = motor::respostas::entender_por_que(pergunta, &padrao) else { return false };
+    let Ok(Some(p)) = dados::causas::por_que_mudou(pool, cliente_id, &comp).await else { return false };
+    let (texto, calculados) = motor::respostas::responder_por_que(&p);
+    let mut refs = Referencias::default();
+    refs.adicionar_json(&serde_json::to_string(&p).unwrap_or_default());
+    refs.adicionar_json(&serde_json::to_string(&calculados).unwrap_or_default());
+    let conferencia = verificador::conferir(&texto, &refs);
+    let conversa = registrar_conversa(pool, Some(cliente_id), pergunta, "motor").await;
+    finalizar_conversa_verificada(pool, conversa, Some(&texto), None, Some(&conferencia)).await;
+    let ms = inicio.elapsed().as_millis();
+    let _ = tx
+        .send(evento(
+            "passo",
+            json!({"ferramenta": "explicar_variacao", "entrada": {"competencia": comp}, "resumo": format!("sem IA, em {ms} ms"),
+                   "colunas": ["causa", "efeito no resultado"], "linhas": p.causas.iter().map(|c| json!([c.titulo, c.efeito])).collect::<Vec<_>>()}),
+        ))
+        .await;
+    let _ = tx.send(evento("verificacao", serde_json::to_value(&conferencia).unwrap_or_default())).await;
+    let _ = tx.send(evento("resposta", json!({"texto": texto, "origem": "motor", "ms": ms}))).await;
+    true
+}
+
 /// Chama a IA transmitindo o texto enquanto ele é escrito (evento `parcial`).
 /// O texto transmitido é rascunho: a tela o troca pela `resposta` conferida, e
 /// um `passo` (ferramenta ou correção do verificador) o descarta.
@@ -248,6 +280,12 @@ async fn conversar_interno(
         return Ok(());
     }
     let Some(ia) = ia else {
+        // sem IA, o motor ainda explica "por que o resultado mudou" com as causas
+        if let Some(id) = escopo.cliente
+            && resposta_por_que(pool, id, &pergunta, tx).await
+        {
+            return Ok(());
+        }
         return Err("O assistente de IA não está configurado. Defina a variável de ambiente ANTHROPIC_API_KEY \
                     (ou faça login com `ant auth login`) e reinicie o back-end. Sem IA, o motor responde \
                     perguntas diretas como \"qual foi a receita de outubro?\"; painel, fontes e fechamento \

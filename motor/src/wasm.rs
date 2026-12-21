@@ -198,6 +198,18 @@ fn consultar(l: &Livro, op: &str, v: &Value) -> Result<Value, String> {
         "competencia_padrao" => Ok(json!(l.competencia_padrao(hoje))),
         "resumo" => val(l.resumo(v.get("competencia").and_then(Value::as_str).filter(|c| !c.is_empty()), hoje)),
         "fechamento" => val(l.fechamento(&comp()?, hoje)),
+        // sem IA: "por que o resultado mudou?" pelas causas do motor; null se não for
+        "responder_por_que" => {
+            let Some(comp) = crate::respostas::entender_por_que(texto(v, "pergunta")?, &l.competencia_padrao(hoje)) else { return Ok(Value::Null) };
+            let Some(p) = l.por_que_mudou(&comp) else { return Ok(Value::Null) };
+            let (txt, calculados) = crate::respostas::responder_por_que(&p);
+            let mut refs = crate::verificador::Referencias::default();
+            for x in [serde_json::to_string(&p), serde_json::to_string(&calculados)].into_iter().flatten() {
+                refs.adicionar_json(&x);
+            }
+            let conferencia = crate::verificador::conferir(&txt, &refs);
+            Ok(json!({"texto": txt, "competencia": comp, "causas": p.causas, "verificacao": conferencia}))
+        }
         // pergunta direta (um indicador, um mês): resposta do motor, sem IA; null se não for
         "responder" => {
             let Some(p) = crate::respostas::entender(texto(v, "pergunta")?, &l.competencia_padrao(hoje)) else { return Ok(Value::Null) };
@@ -237,6 +249,7 @@ fn consultar(l: &Livro, op: &str, v: &Value) -> Result<Value, String> {
             val(l.simular(&comp()?, &c)?)
         }
         "ponte" => val(l.ponte(&comp()?)),
+        "por_que_mudou" => val(l.por_que_mudou(&comp()?)),
         "recibo" => val(l.recibo(&comp()?, texto(v, "grupo")?, v.get("limite").and_then(Value::as_u64).unwrap_or(100) as usize).ok_or("grupo desconhecido")?),
         "origem" => val(l.origem(id(v, "lancamento")?).ok_or("lançamento não encontrado")?),
         "plano" => val(l.plano_contas()),

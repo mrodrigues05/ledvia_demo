@@ -540,6 +540,26 @@ impl Livro {
         crate::simulacao::simular(comp, &self.contribuicoes(comp), cenario, das)
     }
 
+    /// Lançamentos do mês agregados por linha da DRE, categoria e contraparte (para `causas`).
+    pub fn movimentos(&self, comp: &str) -> Vec<crate::causas::Movimento> {
+        let mut m: BTreeMap<(String, String, Option<String>), (i64, i64)> = BTreeMap::new();
+        for l in self.do_mes(comp).filter(|l| self.operacional(l)) {
+            let cat = l.categoria.clone().unwrap_or_else(|| "Sem categoria".into());
+            let e = m.entry((self.linha(l), cat, l.contraparte.clone())).or_default();
+            e.0 += if l.tipo == "receita" { l.centavos } else { -l.centavos };
+            e.1 += 1;
+        }
+        m.into_iter()
+            .map(|((linha, categoria, contraparte), (centavos, qtd))| crate::causas::Movimento { linha, categoria, contraparte, centavos, qtd })
+            .collect()
+    }
+
+    /// Por que o resultado mudou do mês anterior para `comp`.
+    pub fn por_que_mudou(&self, comp: &str) -> Option<crate::causas::PorQueMudou> {
+        let anterior = somar_meses(comp, -1)?;
+        Some(crate::causas::explicar(comp, &anterior, &self.movimentos(comp), &self.movimentos(&anterior)))
+    }
+
     pub fn ponte(&self, comp: &str) -> Option<Ponte> {
         let anterior = somar_meses(comp, -1)?;
         Some(crate::ponte::montar(comp, &anterior, &self.contribuicoes(comp), &self.contribuicoes(&anterior)))

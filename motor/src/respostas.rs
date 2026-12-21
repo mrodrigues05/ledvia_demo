@@ -120,6 +120,41 @@ fn competencia(t: &str, padrao: &str) -> Option<String> {
     }
 }
 
+/// Pergunta de "por que" sobre o resultado de um mês (resultado, lucro, receita,
+/// despesa...): o mês, se o motor pode responder com `causas`. Usada quando não há
+/// IA; com IA, a pergunta vai para ela, que chama a mesma decomposição.
+pub fn entender_por_que(pergunta: &str, padrao: &str) -> Option<String> {
+    let t = format!(" {} ", normalizar_texto(pergunta));
+    let pede_causa = [" por que ", " porque ", " pq ", " o que aconteceu", " o que explica", " motivo", " causa"].iter().any(|k| t.contains(k));
+    let sobre_o_mes = ["resultado", "lucro", "prejuizo", "margem", "receita", "faturamento", "vendas", "despesa", "gasto"].iter().any(|k| t.contains(k));
+    let outra_coisa = ["e se", "simul", "compar", "proje", "previs", "imposto", "das ", "simples", "devo ", "deveria", "como "].iter().any(|k| t.contains(k));
+    if !pede_causa || !sobre_o_mes || outra_coisa || t.split_whitespace().count() > 16 {
+        return None;
+    }
+    competencia(t.trim(), padrao)
+}
+
+/// Texto da resposta "por que mudou" e os números derivados (para o verificador).
+pub fn responder_por_que(p: &crate::causas::PorQueMudou) -> (String, Vec<f64>) {
+    let mut t = format!("**{}**\n\n", p.resumo);
+    let mut calculados = vec![p.variacao, p.variacao.abs()];
+    if !p.causas.is_empty() {
+        t.push_str("| Causa | Efeito no resultado | Detalhe |\n|---|---|---|\n");
+        for c in &p.causas {
+            let efeito = if c.efeito >= 0.0 { format!("+{}", brl(c.efeito)) } else { brl(c.efeito) };
+            t.push_str(&format!("| {} | {} | {} |\n", c.titulo.replace('|', "/"), efeito, c.detalhe.replace('|', "/")));
+            calculados.push(c.efeito);
+            calculados.push(c.efeito.abs());
+        }
+        t.push_str(&format!(
+            "\nA soma das causas é igual à variação do resultado ({}), ao centavo.\n",
+            if p.variacao >= 0.0 { format!("+{}", brl(p.variacao)) } else { brl(p.variacao) }
+        ));
+    }
+    t.push_str("\n_Resposta do motor de cálculo, sem IA. A conta de cada causa está em Fechamento → Por que mudou._");
+    (t, calculados)
+}
+
 /// Entende uma pergunta direta. `padrao` é o mês usado quando a pergunta não diz
 /// qual (o último mês fechado, que é também o "mês passado").
 pub fn entender(pergunta: &str, padrao: &str) -> Option<Pergunta> {
@@ -233,6 +268,16 @@ mod testes {
         assert_eq!(e("quais as maiores despesas de outubro"), Some((Indicador::MaioresDespesas, "2026-10".into())));
         assert_eq!(e("como ficou o caixa?"), None, "\"como\" pede análise");
         assert_eq!(e("saldo de caixa de novembro"), Some((Indicador::Caixa, "2026-11".into())));
+    }
+
+    #[test]
+    fn entende_por_que() {
+        assert_eq!(entender_por_que("Por que o lucro caiu em outubro?", "2026-11"), Some("2026-10".into()));
+        assert_eq!(entender_por_que("pq o resultado mudou?", "2026-11"), Some("2026-11".into()));
+        assert_eq!(entender_por_que("o que explica a queda da receita", "2026-11"), Some("2026-11".into()));
+        assert_eq!(entender_por_que("por que o DAS subiu?", "2026-11"), None);
+        assert_eq!(entender_por_que("qual foi o lucro?", "2026-11"), None);
+        assert_eq!(entender_por_que("por que o lucro caiu entre setembro e outubro?", "2026-11"), None);
     }
 
     #[test]

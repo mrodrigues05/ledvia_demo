@@ -57,6 +57,14 @@ pub struct ListarFontes {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct ExplicarVariacao {
+    /// Mês no formato AAAA-MM; a comparação é com o mês anterior.
+    pub competencia: String,
+    /// Id do cliente. Obrigatório só quando a conversa é do escritório todo; ignorado quando a conversa já é de um cliente.
+    pub cliente_id: Option<i64>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct EstimarDas {
     /// Mês de apuração no formato AAAA-MM, por exemplo 2026-11.
     pub competencia: String,
@@ -376,6 +384,35 @@ pub async fn executar(
                     }
                 }
                 Err(err) => erro(nome, entrada, format!("falha ao listar fontes: {err}")),
+            }
+        }
+        "explicar_variacao" => {
+            let Ok(e) = serde_json::from_value::<ExplicarVariacao>(entrada.clone()) else {
+                return erro(nome, entrada, "entrada inválida: informe {\"competencia\": \"AAAA-MM\"}".into());
+            };
+            let cliente = match escopo.resolver(e.cliente_id) {
+                Ok(c) => c,
+                Err(m) => return erro(nome, entrada, m),
+            };
+            match dados::causas::por_que_mudou(pool, cliente, &e.competencia).await {
+                Ok(Some(p)) => {
+                    let resumo = format!("{} causas; variação {}", p.causas.len(), dados::util::formatar_reais(p.variacao));
+                    Execucao {
+                        para_modelo: serde_json::to_string(&p).unwrap_or_default(),
+                        erro: false,
+                        passo: json!({
+                            "ferramenta": nome,
+                            "entrada": entrada,
+                            "resumo": resumo,
+                            "colunas": ["causa", "efeito no resultado"],
+                            "linhas": p.causas.iter().map(|c| json!([c.titulo, c.efeito])).collect::<Vec<_>>(),
+                        }),
+                        sql_executado: None,
+                        resumo,
+                    }
+                }
+                Ok(None) => erro(nome, entrada, "competência inválida; use AAAA-MM".into()),
+                Err(err) => erro(nome, entrada, format!("falha ao explicar a variação: {err}")),
             }
         }
         "estimar_das" => {

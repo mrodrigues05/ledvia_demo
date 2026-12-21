@@ -192,6 +192,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/recibo", get(recibo))
         .route("/api/clientes/{id}/lancamentos/{lanc}/origem", get(origem_lancamento))
         .route("/api/clientes/{id}/ponte", get(ponte))
+        .route("/api/clientes/{id}/por-que-mudou", get(por_que_mudou))
         .route("/api/clientes/{id}/simples", get(simples))
         .route("/api/clientes/{id}/reforma", get(reforma))
         .route("/api/clientes/{id}/tributacao", put(salvar_tributacao))
@@ -711,6 +712,15 @@ async fn origem_lancamento(State(e): State<AppEstado>, Path((id, lanc)): Path<(i
         .await?
         .map(Json)
         .ok_or_else(|| ErroApi::nao_encontrado("lançamento não encontrado"))
+}
+
+async fn por_que_mudou(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroCompetencia>) -> Resultado<dados::causas::PorQueMudou> {
+    exigir_cliente(&e.pool, id).await?;
+    let competencia = competencia_ou_padrao(&e.pool, id, f.competencia).await?;
+    dados::causas::por_que_mudou(&e.pool, id, &competencia)
+        .await?
+        .map(Json)
+        .ok_or_else(|| ErroApi::requisicao("competência inválida; use AAAA-MM"))
 }
 
 async fn ponte(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroCompetencia>) -> Resultado<dados::recibo::Ponte> {

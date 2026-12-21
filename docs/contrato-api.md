@@ -186,6 +186,10 @@ despesa, resultado, margem, caixa, vencido a receber/pagar, maiores despesas; m�
 `verificacao` e `resposta` com `origem: "motor"`. Pedido de causa, comparação, período, simulação ou conselho segue
 para a IA. Funciona também sem IA configurada e no modo navegador (WebAssembly, operação `responder`).
 
+**"Por que mudou?" sem IA:** sem IA configurada, "por que o resultado/lucro/receita mudou (caiu, subiu)…" é respondida
+pelo motor com as causas da variação (`passo` com `ferramenta: "explicar_variacao"`, `resposta` com `origem: "motor"`).
+Com IA, a IA chama a ferramenta `explicar_variacao` e redige a explicação sobre as causas calculadas.
+
 Sem `ANTHROPIC_API_KEY`/credencial: perguntas diretas são respondidas pelo motor; as demais recebem `event: erro`
 explicando como configurar.
 
@@ -395,13 +399,18 @@ Tudo é calculado em SQL/Rust, de forma determinística; a IA só explica (ferra
   (`payload` = o registro exatamente como veio da fonte)
 - `GET /api/clientes/:id/ponte?competencia=` → `{competencia, competencia_anterior, resultado_anterior, resultado_atual,
   passos: [{grupo, rotulo, anterior, atual, efeito}], confere}`
+- `GET /api/clientes/:id/por-que-mudou?competencia=` → `{competencia, competencia_anterior, resultado_anterior,
+  resultado_atual, variacao, causas: [{tipo, titulo, efeito, detalhe, passos}], confere, resumo, mensagem_cliente}`.
+  `tipo` ∈ `volume` (nº de vendas × ticket anterior), `valor_medio` (Δticket × vendas atuais), `receita`,
+  `proporcional` (custo que acompanhou a receita), `fora_da_proporcao`, `conta` (categoria), `outras`.
+  Σ efeitos == variação ao centavo (`confere`). Calculado em `motor::causas::explicar`; sem IA
 - `GET /api/clientes/:id/simples?competencia=&folha=` → `{rbt12, meses_base, faixa, anexo_configurado, anexo_aplicado,
   aliquota_nominal, parcela_deduzir, aliquota_efetiva, receita_mes, das_estimado, fator_r, passos, avisos}`;
   400 se o anexo não foi informado · `PUT /api/clientes/:id/tributacao` (escritório) `{anexo_simples: "I".."V"|null, fator_r}` → 204
 - `POST /api/clientes/:id/simulacao` `{competencia?, cenario: {receita_pct?, custos_acompanham_receita?, ajustes: [{grupo, pct?, valor?}]}}`
   → `{linhas: [{grupo, rotulo, base, simulado, diferenca}], resultado_base, resultado_simulado, margem_base, margem_simulada,
   ponto_equilibrio, das_base, das_simulado, premissas}`
-- Agente: ferramentas `estimar_das` e `simular_cenario` chamam as mesmas funções (a IA pede, o motor calcula)
+- Agente: ferramentas `estimar_das`, `simular_cenario` e `explicar_variacao` chamam as mesmas funções (a IA pede, o motor calcula)
 
 ## Pedidos de pendência ao cliente
 - `GET /api/clientes/:id/pedidos/rascunho` (escritório) → `{assunto, corpo, itens: [{tipo: "movimento"|"lancamento", ref_id,

@@ -855,6 +855,28 @@ export interface PassoPonte {
   anterior: number;
   atual: number;
   efeito: number;
+  /** Dica ao passar o mouse; sem ela, "anterior → atual". */
+  dica?: string;
+}
+
+/** Por que o resultado mudou: causas em reais (soma = variação, ao centavo). */
+export interface CausaVariacao {
+  tipo: "volume" | "valor_medio" | "receita" | "proporcional" | "fora_da_proporcao" | "conta" | "outras";
+  titulo: string;
+  efeito: number;
+  detalhe: string;
+  passos: string[];
+}
+export interface PorQueMudou {
+  competencia: string;
+  competencia_anterior: string;
+  resultado_anterior: number;
+  resultado_atual: number;
+  variacao: number;
+  causas: CausaVariacao[];
+  confere: boolean;
+  resumo: string;
+  mensagem_cliente: string;
 }
 
 export interface Ponte {
@@ -1104,6 +1126,7 @@ export const api = {
     req<Recibo>(`/api/clientes/${id}/recibo?competencia=${competencia}&grupo=${encodeURIComponent(grupo)}`),
   origem: (id: number, lancamento: number) => req<Origem>(`/api/clientes/${id}/lancamentos/${lancamento}/origem`),
   ponte: (id: number, competencia: string) => req<Ponte>(`/api/clientes/${id}/ponte?competencia=${competencia}`),
+  porQueMudou: (id: number, competencia: string) => req<PorQueMudou>(`/api/clientes/${id}/por-que-mudou?competencia=${competencia}`),
   simples: (id: number, competencia: string, folha?: number | null) =>
     req<EstimativaDas>(`/api/clientes/${id}/simples?competencia=${competencia}${folha != null ? `&folha=${folha}` : ""}`),
   salvarTributacao: (id: number, anexo_simples: string | null, fator_r: boolean) =>

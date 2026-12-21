@@ -60,6 +60,22 @@ export function chatLocal(corpo: { cliente_id: number | null; mensagens: Mensage
           }
         }
         const ia = await obterIa();
+        if (!ia && corpo.cliente_id != null && ultima?.role === "user") {
+          // sem IA: "por que o resultado mudou?" pelas causas do motor
+          const t0 = performance.now();
+          const r = await chamar<{ texto: string; competencia: string; causas: { titulo: string; efeito: number }[]; verificacao: Verificacao } | null>("responder_por_que", {
+            id: corpo.cliente_id,
+            pergunta: ultima.content,
+            hoje: hoje(),
+          });
+          if (r) {
+            const ms = Math.round(performance.now() - t0);
+            enviar("passo", { ferramenta: "explicar_variacao", entrada: { competencia: r.competencia }, resumo: `sem IA, em ${ms} ms`, colunas: ["causa", "efeito no resultado"], linhas: r.causas.map((c) => [c.titulo, c.efeito]) });
+            enviar("verificacao", r.verificacao);
+            enviar("resposta", { texto: r.texto, origem: "motor", ms });
+            return;
+          }
+        }
         if (!ia) {
           enviar("erro", { mensagem: "Sem o Claude, o motor responde perguntas diretas como \"qual foi a receita de outubro?\". Para análises, abra esta página no Claude e autorize o uso quando ele pedir." });
           return;

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, type LinhaRecibo, type Ponte as TPonte } from "../api";
+import { api, type LinhaRecibo, type Ponte as TPonte, type PorQueMudou as TPorQue } from "../api";
 import { useAssincrono } from "../hooks";
 import { competencia, data, dataHora, inteiro, moeda, qtd } from "../format";
 import { Icone } from "./Icone";
@@ -139,6 +139,69 @@ export function PonteResultado({ cliente, comp }: { cliente: number; comp: strin
   return <Cascata p={p.dados} />;
 }
 
+/** Por que o resultado mudou: as causas em reais (cascata) e a conta de cada uma. */
+export function PorQueMudou({ cliente, comp }: { cliente: number; comp: string }) {
+  const r = useAssincrono(() => api.porQueMudou(cliente, comp), [cliente, comp]);
+  const [aberta, setAberta] = useState<number | null>(null);
+  const [copiado, setCopiado] = useState(false);
+  const [todas, setTodas] = useState(false);
+  if (r.carregando && !r.dados) return <Skeleton altura={200} />;
+  if (r.erro) return <p className="suave">{r.erro}</p>;
+  const d: TPorQue | null = r.dados;
+  if (!d) return null;
+  if (d.causas.length === 0) return <p className="suave">{d.resumo}</p>;
+  const ponte: TPonte = {
+    competencia: d.competencia,
+    competencia_anterior: d.competencia_anterior,
+    resultado_anterior: d.resultado_anterior,
+    resultado_atual: d.resultado_atual,
+    confere: d.confere,
+    passos: d.causas.map((c, i) => ({ grupo: `${i}`, rotulo: c.titulo, anterior: 0, atual: 0, efeito: c.efeito, dica: c.detalhe })),
+  };
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(d!.mensagem_cliente);
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 2000);
+    } catch {
+      /* sem área de transferência */
+    }
+  }
+  return (
+    <div className="porque">
+      <p className="porque-resumo">{d.resumo}</p>
+      <Cascata p={ponte} />
+      <ol className="porque-lista">
+        {(todas ? d.causas : d.causas.slice(0, 3)).map((c, i) => (
+          <li key={i}>
+            <div className="porque-linha">
+              <strong>{c.titulo}</strong>
+              <span className={`num ${c.efeito >= 0 ? "positivo" : "negativo"}`}>{c.efeito >= 0 ? "+" : ""}{moeda(c.efeito)}</span>
+            </div>
+            <span className="suave">{c.detalhe}</span>
+            <button type="button" className="link nao-imprimir" onClick={() => setAberta(aberta === i ? null : i)}>
+              {aberta === i ? "Fechar a conta" : "Ver a conta"}
+            </button>
+            {aberta === i && (
+              <ol className="porque-passos">{c.passos.map((p, j) => <li key={j}>{p}</li>)}</ol>
+            )}
+          </li>
+        ))}
+      </ol>
+      {d.causas.length > 3 && (
+        <button type="button" className="link nao-imprimir porque-mais" onClick={() => setTodas(!todas)}>
+          {todas ? "Mostrar só as 3 maiores" : `Ver o detalhe das outras ${d.causas.length - 3} causas`}
+        </button>
+      )}
+      <div className="acoes-linha nao-imprimir">
+        <button type="button" className="btn btn-sec btn-sm" onClick={copiar}>
+          <Icone nome={copiado ? "ok" : "copiar"} tamanho={14} /> {copiado ? "Copiado" : "Copiar explicação para o cliente"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function Cascata({ p }: { p: TPonte }) {
   // posições acumuladas (início → fim de cada barra)
   let acum = p.resultado_anterior;
@@ -166,7 +229,7 @@ export function Cascata({ p }: { p: TPonte }) {
         <span role="cell" className="num">{moeda(p.resultado_anterior)}</span>
       </div>
       {barras.map((b) => (
-        <div className="cascata-linha" role="row" key={b.grupo} title={`${b.rotulo}: ${moeda(b.anterior)} → ${moeda(b.atual)}`}>
+        <div className="cascata-linha" role="row" key={b.grupo} title={b.dica ?? `${b.rotulo}: ${moeda(b.anterior)} → ${moeda(b.atual)}`}>
           <span role="cell">{b.rotulo}</span>
           <Barra de={b.de} ate={b.ate} classe={b.efeito >= 0 ? "sobe" : "desce"} />
           <span role="cell" className={`num ${b.efeito >= 0 ? "positivo" : "negativo"}`}>

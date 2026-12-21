@@ -203,7 +203,12 @@ async fn pergunta_direta_e_respondida_pelo_motor_sem_ia() {
     let modelo: String = sqlx::query_scalar("SELECT modelo FROM conversas").fetch_one(&est.pool).await.unwrap();
     assert_eq!(modelo, "motor");
     // pedido de análise segue para a IA (aqui desligada)
-    let (_, texto) = chamar(&app, "POST", "/api/chat", Some(json!({"cliente_id": 1, "mensagens": [{"role": "user", "content": "Por que a receita caiu?"}]}))).await;
+    // "Por que…" sem IA: o motor decompõe a variação em causas.
+    let (_, texto) = chamar(&app, "POST", "/api/chat", Some(json!({"cliente_id": 1, "mensagens": [{"role": "user", "content": "Por que o resultado mudou?"}]}))).await;
+    assert!(texto.contains("explicar_variacao") && texto.contains("\"origem\":\"motor\""), "{texto}");
+    assert!(!texto.contains("event: erro"), "{texto}");
+    // O que só a IA faz continua pedindo a chave.
+    let (_, texto) = chamar(&app, "POST", "/api/chat", Some(json!({"cliente_id": 1, "mensagens": [{"role": "user", "content": "Como posso melhorar a margem?"}]}))).await;
     assert!(texto.contains("event: erro") && texto.contains("perguntas diretas"), "{texto}");
 }
 
@@ -262,9 +267,9 @@ async fn agente_usa_ferramenta_sql_com_escopo() {
     assert_eq!(req["fallbacks"], "default");
     assert_eq!(req["thinking"]["type"], "adaptive");
     assert_eq!(req["output_config"]["effort"], "medium");
-    // 8 de leitura (inclui analisar_fpa, calcular, estimar_das e simular_cenario) + 4 que só propõem (usuário do escritório)
+    // 9 de leitura (inclui analisar_fpa, calcular, estimar_das, simular_cenario e explicar_variacao) + 4 que só propõem (usuário do escritório)
     let nomes: Vec<&str> = req["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(nomes.len(), 12, "{nomes:?}");
+    assert_eq!(nomes.len(), 13, "{nomes:?}");
     assert!(nomes.contains(&"propor_reclassificacao"));
     // cada chamada à IA fica registrada (tokens para custo)
     let usos: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM uso_ia WHERE origem = 'chat'").fetch_one(&est.pool).await.unwrap();
