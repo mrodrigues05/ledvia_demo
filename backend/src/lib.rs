@@ -15,6 +15,7 @@ pub mod preparo;
 pub mod rotinas;
 pub mod tokens_api;
 pub mod totp;
+pub mod whatsapp;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -103,11 +104,18 @@ pub fn iniciar_caixa_de_saida(estado: AppEstado) {
         Some(e) => tracing::info!(enviador = e.descricao(), "envio de e-mails ligado"),
         None => tracing::warn!("sem enviador de e-mail (EMAIL_WEBHOOK_URL ou EMAIL_DIR): e-mails ficam pendentes"),
     }
+    let whatsapp = dados::whatsapp::EnviadorWhatsapp::do_ambiente();
+    if whatsapp.is_some() {
+        tracing::info!("envio pelo WhatsApp ligado");
+    }
     tokio::spawn(async move {
         let mut relogio = tokio::time::interval(std::time::Duration::from_secs(60));
         relogio.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             relogio.tick().await;
+            if let Some(w) = &whatsapp {
+                whatsapp_da_rodada(&estado, w).await;
+            }
             if let Err(e) = contas::limpar_vencidos(&estado.pool).await {
                 tracing::error!("limpeza de sessões: {e}");
             }
@@ -124,4 +132,25 @@ pub fn iniciar_caixa_de_saida(estado: AppEstado) {
             }
         }
     });
+}
+
+/// WhatsApp na rodada da caixa de saída: lembretes devidos (pedido sem resposta
+/// há 3 dias, no máximo 2) e envio das mensagens pendentes.
+async fn whatsapp_da_rodada(estado: &AppEstado, w: &dados::whatsapp::EnviadorWhatsapp) {
+    let envio = whatsapp::envio();
+    match dados::pedidos::lembretes_devidos(&estado.pool).await {
+        Ok(devidos) => {
+            for (cliente, pedido) in devidos {
+                if let Err(e) = dados::pedidos::lembrar(&estado.pool, &estado.cofre, cliente, pedido, &envio).await {
+                    tracing::warn!("lembrete do pedido {pedido}: {e}");
+                }
+            }
+        }
+        Err(e) => tracing::error!("lembretes: {e}"),
+    }
+    match dados::avisos::despachar(&estado.pool, w, 50).await {
+        Ok((0, 0)) => {}
+        Ok((ok, falhas)) => tracing::info!(ok, falhas, "mensagens de WhatsApp"),
+        Err(e) => tracing::error!("whatsapp: {e}"),
+    }
 }

@@ -10,7 +10,7 @@ O código para o piloto está pronto (ver README, "Pré-lançamento"). O que fal
 | Chave da IA | fundador | criar conta no Console da Anthropic, `ant auth login` ou `ANTHROPIC_API_KEY` | `cargo run -p backend --bin avaliar` roda e passa (≥ 90%) |
 | Contas reais de ERP | fundador + 1º escritório | conta sandbox/teste de **Omie**, **Conta Azul** e **Bling** (ou credencial de um cliente piloto, com autorização) | sincronização real sem erro e números batendo com o relatório do próprio ERP |
 | Provedor de e-mail | fundador | escolher (Resend, Postmark, SES…), criar um endpoint que receba `{para, assunto, texto}` e apontar `EMAIL_WEBHOOK_URL` | convite e "esqueci a senha" chegam na caixa de entrada (não no spam): SPF/DKIM configurados |
-| WhatsApp (opcional) | fundador | só se o piloto pedir: conta WhatsApp Business API; até lá, "Abrir no WhatsApp" | — |
+| WhatsApp (opcional) | fundador | sem conta, o botão "Enviar pelo WhatsApp" já leva mensagem e link prontos. Para envio automático: conta na Cloud API da Meta, modelo `ledvia_pedido` aprovado (uma variável), webhook em `/api/publico/whatsapp` e as variáveis `WHATSAPP_*` | primeiro pedido enviado e respondido pelo WhatsApp de um cliente do piloto |
 | Jurídico | advogado | revisar `docs/lgpd/` (termos, DPA, retenção) e responder os 4 pontos abertos | documentos assinados e publicados |
 | Hospedagem | fundador | construir a imagem (`docker build`), subir com volume persistente, HTTPS e `CHAVE_CREDENCIAIS` guardada fora do servidor | `GET /api/saude` responde pelo domínio; backup diário agendado e um **ensaio de restauração** feito |
 

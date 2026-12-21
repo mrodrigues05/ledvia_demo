@@ -1,9 +1,9 @@
-import { useState } from "react";
-import { api, textoErro, type PedidoPendencia, type RascunhoPedido } from "../api";
+import { useState, type FormEvent } from "react";
+import { api, textoErro, type PedidoPendencia, type RascunhoPedido, type RespostaItem } from "../api";
 import { useAcesso } from "../components/Acesso";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
-import { data, dataHora, moeda, pct, qtd } from "../format";
+import { agrupar, data, dataHora, moeda, pct, qtd } from "../format";
 import { PrecisaCliente } from "../components/PrecisaCliente";
 import { Badge, CaixaErro, Cartao, Skeleton, Spinner } from "../components/ui";
 
@@ -209,8 +209,10 @@ function Pedidos({ id, ehCliente }: { id: number; ehCliente: boolean }) {
       {!ehCliente && !rasc && (
         <p className="suave">
           O motor separa o que só o cliente sabe responder (movimento no banco sem lançamento, lançamento sem categoria e sem histórico). Você revisa o texto e decide quando enviar.
+          O cliente responde item por item por um link, sem senha, e pode mandar foto do comprovante.
         </p>
       )}
+      {!ehCliente && <NumeroWhatsapp id={id} />}
       {erro && <CaixaErro mensagem={erro} />}
       {aviso && <p className="aviso-acesso ok" role="status">{aviso}</p>}
       {rasc && (
@@ -292,7 +294,7 @@ function ItemPedidoView({
       </button>
       {aberto && (
         <div className="pedido-corpo">
-          <pre className="pedido-texto">{p.corpo}</pre>
+          {!ehCliente && p.status !== "rascunho" && p.valor ? <ProgressoPedido p={p} id={id} /> : <pre className="pedido-texto">{p.corpo}</pre>}
           {p.resposta && !ehCliente && (
             <div className="pedido-resposta">
               <span className="suave">Resposta do cliente · {dataHora(p.respondido_em)}</span>
@@ -320,7 +322,7 @@ function ItemPedidoView({
             <div className="acoes-linha">
               {p.status === "rascunho" && (
                 <>
-                  <button type="button" className="btn btn-pri btn-sm" disabled={ocupado} onClick={() => executar(() => api.acaoPedido(id, p.id, "enviar"), (r) => aoAviso(`Enviado para ${qtd(r.avisos, "acesso", "acessos")} do cliente.`))}>
+                  <button type="button" className="btn btn-pri btn-sm" disabled={ocupado} onClick={() => executar(() => api.acaoPedido(id, p.id, "enviar"), (r) => aoAviso(r.avisos > 0 ? `Aprovado: ${qtd(r.avisos, "mensagem", "mensagens")} na caixa de saída. O link de resposta também está abaixo.` : "Aprovado. Agora mande o link pelo WhatsApp (botão abaixo)."))}>
                     Aprovar e enviar
                   </button>
                   <button type="button" className="btn btn-sec btn-sm" disabled={ocupado} onClick={() => executar(() => api.acaoPedido(id, p.id, "descartar"))}>
@@ -333,14 +335,152 @@ function ItemPedidoView({
                   Marcar como resolvido
                 </button>
               )}
+              {p.whatsapp_url && (p.status === "enviado" || p.status === "respondido") && (
+                <a className="btn btn-pri btn-sm" href={p.whatsapp_url} target="_blank" rel="noreferrer">
+                  Enviar pelo WhatsApp
+                </a>
+              )}
+              {p.link && <button type="button" className="btn btn-sec btn-sm" onClick={() => copiarTexto(p.link!, "Link de resposta copiado.", aoAviso)}>Copiar link</button>}
+              {p.link && p.valor && p.valor.itens_faltando > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-sec btn-sm"
+                  disabled={ocupado}
+                  onClick={() => {
+                    // abre a aba já no clique (o navegador bloqueia janela aberta depois de uma espera)
+                    const aba = window.open("", "_blank");
+                    void executar(() => api.lembrarPedido(id, p.id), (l) => {
+                      if (l.enfileirado) {
+                        aba?.close();
+                        aoAviso("Lembrete na caixa de saída do WhatsApp, com o que ainda falta.");
+                      } else if (aba) aba.location.href = l.whatsapp_url;
+                      else aoAviso("Lembrete pronto; libere janelas novas para abrir o WhatsApp.");
+                    });
+                  }}
+                >
+                  Lembrar{p.lembretes ? ` (${p.lembretes}×)` : ""}
+                </button>
+              )}
               <button type="button" className="btn btn-sec btn-sm" onClick={copiar}>Copiar texto</button>
-              <a className="btn btn-sec btn-sm" href={`https://wa.me/?text=${encodeURIComponent(`${p.assunto}\n\n${p.corpo}`)}`} target="_blank" rel="noreferrer">
-                Abrir no WhatsApp
-              </a>
             </div>
           )}
         </div>
       )}
     </li>
+  );
+}
+
+async function copiarTexto(texto: string, ok: string, aoAviso: (m: string) => void) {
+  try {
+    await navigator.clipboard.writeText(texto);
+    aoAviso(ok);
+  } catch {
+    aoAviso("Não foi possível copiar; selecione o texto manualmente.");
+  }
+}
+
+/** Número de WhatsApp da empresa: com a API ligada, o pedido sai sozinho; sem ela, o botão abre o WhatsApp com a mensagem pronta. */
+function NumeroWhatsapp({ id }: { id: number }) {
+  const w = useAssincrono(() => api.whatsappCliente(id), [id]);
+  const [editando, setEditando] = useState(false);
+  const [numero, setNumero] = useState("");
+  const [erro, setErro] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
+  if (!w.dados) return null;
+  const atual = w.dados.whatsapp;
+
+  async function salvar(e: FormEvent) {
+    e.preventDefault();
+    setSalvando(true);
+    setErro(null);
+    try {
+      await api.definirWhatsapp(id, numero.trim() || null);
+      setEditando(false);
+      w.recarregar();
+    } catch (err) {
+      setErro(textoErro(err));
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  const legivel = (n: string) => (n.startsWith("55") && n.length >= 12 ? `(${n.slice(2, 4)}) ${n.slice(4, -4)}-${n.slice(-4)}` : `+${n}`);
+  return (
+    <div className="zap-numero">
+      {!editando ? (
+        <p>
+          <span className="suave">WhatsApp da empresa:</span> {atual ? <strong>{legivel(atual)}</strong> : <span className="suave">não informado</span>}{" "}
+          <button type="button" className="btn-link" onClick={() => { setNumero(atual ? legivel(atual) : ""); setEditando(true); }}>{atual ? "Trocar" : "Informar"}</button>
+          <span className="suave"> · {w.dados.api_configurada ? "envio automático pelo WhatsApp ligado" : "o botão abre o WhatsApp com a mensagem e o link prontos"}</span>
+        </p>
+      ) : (
+        <form className="zap-form" onSubmit={salvar}>
+          <label className="campo"><span>WhatsApp da empresa (com DDD)</span>
+            <input inputMode="tel" autoComplete="tel" placeholder="(11) 98765-4321" value={numero} onChange={(e) => setNumero(e.target.value)} autoFocus />
+          </label>
+          <button className="btn btn-pri btn-sm" type="submit" disabled={salvando}>{salvando ? <Spinner rotulo="Salvando…" /> : "Salvar"}</button>
+          <button className="btn btn-sec btn-sm" type="button" onClick={() => setEditando(false)}>Cancelar</button>
+          {erro && <p className="erro-acesso" role="alert">{erro}</p>}
+        </form>
+      )}
+    </div>
+  );
+}
+
+/** Quanto do pedido já foi explicado, em reais, e a resposta de cada item (com comprovante). */
+function ProgressoPedido({ p, id }: { p: PedidoPendencia; id: number }) {
+  const v = p.valor!;
+  const respostas = p.respostas ?? [];
+  const doItem = (tipo: string, ref: number) => respostas.filter((r) => r.tipo === tipo && r.ref_id === ref);
+  const gerais = respostas.filter((r) => r.tipo === null);
+  const pct = v.total > 0 ? Math.round((v.respondido / v.total) * 100) : 100;
+  return (
+    <div className="zap-progresso">
+      <p>
+        {v.itens_faltando === 0 ? <strong>Tudo respondido</strong> : <>Faltam <strong>{moeda(v.faltando)}</strong> de {moeda(v.total)} sem explicação</>}
+        <span className="suave"> · {v.itens_respondidos} de {qtd(v.itens, "item respondido", "itens respondidos")}</span>
+      </p>
+      <div className="resp-barra" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Valor já explicado"><span style={{ width: `${pct}%` }} /></div>
+      <ul className="zap-itens">
+        {agrupar(p.itens).map((g) => {
+          const i = g[0];
+          const rs = doItem(i.tipo, i.ref_id);
+          const total = g.reduce((t, x) => t + Math.round(Math.abs(x.valor) * 100), 0) / 100;
+          return (
+            <li key={`${i.tipo}:${i.ref_id}`} className={rs.length ? "zap-ok" : ""}>
+              <div className="zap-item-cab">
+                <span>{g.length > 1 ? `${g.length}× ${moeda(i.valor)} · de ${data(i.data)} a ${data(g[g.length - 1].data)}` : data(i.data)} · {i.descricao || "sem descrição"}</span>
+                <span className="num">{moeda(total)}</span>
+              </div>
+              {rs.length === 0 ? <span className="suave">sem resposta</span> : rs.map((r) => <Resposta key={r.id} r={r} id={id} pedido={p.id} />)}
+            </li>
+          );
+        })}
+      </ul>
+      {gerais.length > 0 && (
+        <div className="zap-gerais">
+          <span className="suave">Mensagens pelo WhatsApp (sem item)</span>
+          {gerais.map((r) => <Resposta key={r.id} r={r} id={id} pedido={p.id} />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const CANAL = { link: "pelo link", portal: "pelo portal", whatsapp: "pelo WhatsApp" } as const;
+
+function Resposta({ r, id, pedido }: { r: RespostaItem; id: number; pedido: number }) {
+  const [erro, setErro] = useState<string | null>(null);
+  return (
+    <p className="zap-resposta">
+      {r.texto && <span>“{r.texto}”</span>}
+      {r.anexo_nome && (
+        <button type="button" className="btn-link" onClick={() => api.abrirAnexo(id, pedido, r.id).catch((e) => setErro(textoErro(e)))}>
+          {r.anexo_tipo?.startsWith("image/") ? "ver foto" : "ver comprovante"}
+        </button>
+      )}
+      <span className="suave"> · {CANAL[r.canal]} · {dataHora(r.criada_em.replace(" ", "T") + "Z")}</span>
+      {erro && <span className="erro-acesso"> {erro}</span>}
+    </p>
   );
 }

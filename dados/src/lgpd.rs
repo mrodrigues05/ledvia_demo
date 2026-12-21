@@ -26,11 +26,12 @@ const TABELAS: &[&str] = &[
     "usuarios",
     "avisos",
     "pedidos_pendencia",
+    "pedido_respostas",
     "anotacoes",
 ];
 
 /// Colunas que nunca saem numa exportação.
-const SEGREDOS: &[&str] = &["config_cifrada", "senha_hash", "falhas_login", "bloqueado_ate", "totp_segredo", "totp_ultimo_passo"];
+const SEGREDOS: &[&str] = &["config_cifrada", "senha_hash", "falhas_login", "bloqueado_ate", "totp_segredo", "totp_ultimo_passo", "link_hash", "link_cifrado", "anexo_bytes"];
 
 async fn colunas(pool: &SqlitePool, tabela: &str) -> Result<Vec<String>, sqlx::Error> {
     let todas: Vec<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info(?) ORDER BY cid").bind(tabela).fetch_all(pool).await?;

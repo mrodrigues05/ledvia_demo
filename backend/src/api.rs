@@ -210,6 +210,12 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/pedidos/{pedido}/resposta", post(responder_pedido))
         .route("/api/clientes/{id}/pedidos/{pedido}/resolver", post(resolver_pedido))
         .route("/api/clientes/{id}/pedidos/{pedido}/descartar", post(descartar_pedido))
+        .route("/api/clientes/{id}/pedidos/{pedido}/lembrar", post(crate::whatsapp::rota_lembrar))
+        .route("/api/clientes/{id}/pedidos/{pedido}/respostas/{resposta}/anexo", get(crate::whatsapp::rota_anexo))
+        .route("/api/clientes/{id}/whatsapp", get(crate::whatsapp::rota_obter).put(crate::whatsapp::rota_definir))
+        .route("/api/publico/pedidos/{token}", get(crate::whatsapp::rota_publico))
+        .route("/api/publico/pedidos/{token}/respostas", post(crate::whatsapp::rota_publico_responder))
+        .route("/api/publico/whatsapp", get(crate::whatsapp::rota_verificar).post(crate::whatsapp::rota_webhook))
         .route("/api/chat", post(chat))
         .route("/api/configuracao-inicial", post(acesso::configuracao_inicial))
         .route("/api/login", post(acesso::login))
@@ -846,9 +852,11 @@ impl From<dados::pedidos::ErroPedido> for ErroApi {
     }
 }
 
-async fn listar_pedidos(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Path(id): Path<i64>) -> Resultado<Vec<dados::pedidos::Pedido>> {
+async fn listar_pedidos(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Path(id): Path<i64>) -> Resultado<Vec<dados::pedidos::PedidoDetalhe>> {
     exigir_cliente(&e.pool, id).await?;
-    Ok(Json(dados::pedidos::listar(&e.pool, id, u.e_cliente()).await?))
+    let lista = dados::pedidos::listar(&e.pool, id, u.e_cliente()).await?;
+    // o link de resposta e o atalho do WhatsApp são do escritório
+    Ok(Json(dados::pedidos::detalhar(&e.pool, &e.cofre, id, lista, !u.e_cliente(), &crate::contas::app_url()).await?))
 }
 
 async fn rascunho_pedido(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Path(id): Path<i64>) -> Resultado<dados::pedidos::Rascunho> {
@@ -877,7 +885,7 @@ async fn criar_pedido(
 
 async fn enviar_pedido(State(e): State<AppEstado>, Path((id, pedido)): Path<(i64, i64)>) -> Resultado<dados::pedidos::Pedido> {
     exigir_cliente(&e.pool, id).await?;
-    Ok(Json(dados::pedidos::enviar(&e.pool, id, pedido).await?))
+    Ok(Json(dados::pedidos::enviar(&e.pool, &e.cofre, id, pedido, &crate::whatsapp::envio()).await?))
 }
 
 #[derive(Deserialize)]

@@ -170,7 +170,9 @@ fn token_do_pedido(req: &Request) -> Option<String> {
 }
 
 fn rota_publica(metodo: &Method, caminho: &str) -> bool {
+    // /api/publico/: link de resposta dos pedidos (o token é a credencial) e webhook do WhatsApp (assinado)
     !caminho.starts_with("/api/")
+        || caminho.starts_with("/api/publico/")
         || matches!(
             (metodo.as_str(), caminho),
             ("GET", "/api/saude")

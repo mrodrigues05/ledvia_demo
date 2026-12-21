@@ -55,6 +55,7 @@ testadas. A IA **explica e sugere**; ela não soma, não divide, não projeta.
 | Número com recibo | Cada valor da DRE abre os lançamentos que o compõem e o **registro original** da fonte; **ponte do resultado** mês a mês, fechando ao centavo; **por que mudou**: a variação em causas (vendas, valor médio, custo fora da proporção, contas) com a conta e a mensagem pronta para o cliente |
 | Caixa de 13 semanas | Semana a semana, o que entra e sai e o saldo previsto: títulos com o atraso típico de cada cliente, contas mensais e frequentes do histórico. "Vai faltar R$ X na semana de dd/mm", o que cobre a falta e a regra de cada valor; o risco aparece nas Oportunidades |
 | Ledvia no Claude (MCP) | Chave pessoal em "Minha conta" e um comando: o Claude Code (ou outro cliente MCP) passa a consultar a carteira com as mesmas ferramentas do assistente, números do motor e conta à mostra. Só leitura, mesmo escopo do usuário, revogável na hora e auditado |
+| Pedidos pelo WhatsApp | O cliente recebe no WhatsApp "faltam 16 itens (R$ 6.991,20 sem explicação)" e um link sem senha; responde item por item, com foto do comprovante, e o escritório vê o valor explicado subir. Itens iguais (a tarifa de todo mês) se respondem de uma vez; lembretes com o que ainda falta |
 | Memória do escritório | O contador anota o motivo de uma causa ("troca do forno, não se repete"); a anotação volta quando a conta mexer de novo, vai para a IA como contexto e o motor mostra o **resultado sem o que não se repete**, com a conta. O cliente não vê |
 | Impostos e cenários | **DAS do Simples** estimado (LC 155/2016, fator R) com a conta passo a passo e **simulação "e se"** com ponto de equilíbrio; o agente usa as mesmas funções |
 | Pedidos ao cliente | O motor separa o que só o cliente sabe responder, o escritório edita e **aprova**, o cliente **responde no portal** |
@@ -149,6 +150,9 @@ Ensaio de backup e restauração: `sh scripts/testar-backup.sh`.
 | `APP_URL` | `http://localhost:5173` | Endereço público, para os links dos e-mails |
 | `EMAIL_WEBHOOK_URL` / `EMAIL_WEBHOOK_TOKEN` | — | Envio de e-mail por webhook (`POST {para, assunto, texto}`), para ligar ao provedor escolhido |
 | `EMAIL_DIR` | — | Alternativa de desenvolvimento: grava cada e-mail como `.eml` |
+| `WHATSAPP_TOKEN` / `WHATSAPP_PHONE_NUMBER_ID` | — | Cloud API do WhatsApp Business: com as duas, pedidos e lembretes saem sozinhos pelo WhatsApp. Sem elas, o botão abre o WhatsApp com a mensagem e o link prontos |
+| `WHATSAPP_TEMPLATE` / `WHATSAPP_IDIOMA` / `WHATSAPP_API_URL` | `ledvia_pedido` / `pt_BR` / `https://graph.facebook.com/v23.0` | Modelo aprovado na Meta (uma variável no corpo, `{{1}}`, que recebe a mensagem inteira) |
+| `WHATSAPP_APP_SECRET` / `WHATSAPP_VERIFY_TOKEN` | — | Webhook `/api/publico/whatsapp`: assinatura das entregas e verificação do endereço (respostas pelo WhatsApp entram no pedido) |
 | `CADASTRO_ABERTO` | desligado | `1` permite que um escritório novo se cadastre sozinho |
 | `EXIGIR_2FA_SOCIO` | desligado (`1` na imagem Docker) | Sócio só usa o sistema com segundo fator ativo |
 | `MINUTOS_POUPADOS_POR_FECHAMENTO` | `120` | Premissa do "horas poupadas" na tela da carteira |
@@ -188,8 +192,10 @@ está nesta tabela.
   de aplicação, o banco precisa ir para o Postgres: gatilhos, inventário e plano em
   `docs/POSTGRES.md`. A fila de importação já é segura com vários servidores.
 - E-mail sai por webhook ou arquivo: falta escolher o provedor (SES, Postmark, Resend...) e
-  apontar `EMAIL_WEBHOOK_URL`. WhatsApp: hoje é "copiar texto" e "abrir no WhatsApp"; envio
-  automático precisa da API do WhatsApp Business.
+  apontar `EMAIL_WEBHOOK_URL`. WhatsApp: sem conta da API, o escritório envia pelo atalho
+  (mensagem e link prontos). Com a API, envio, lembretes e respostas pelo webhook foram
+  testados contra uma Graph API simulada; falta testar com a conta real da Meta e aprovar
+  o modelo `ledvia_pedido`.
 - O agente e a explicação pela IA foram testados com o mock do SDK; a qualidade, a latência e
   o custo com credencial real se medem com `cargo run -p backend --bin avaliar`, que ainda não
   foi rodado. O mesmo vale para a leitura de planilhas pela IA (`avaliar_leitura -- --ia`).

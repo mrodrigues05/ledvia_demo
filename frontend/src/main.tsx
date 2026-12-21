@@ -1,4 +1,4 @@
-import { lazy, useState, type ComponentType, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ComponentType, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, MemoryRouter, Navigate, Route, Routes } from "react-router-dom";
 import { BarraDemo, DEMO, papelDemo } from "./demo/mock";
@@ -27,7 +27,9 @@ function pagina(rota: string, carregar: Carregador): ComponentType {
   };
 }
 if (typeof window !== "undefined") {
-  window.addEventListener("load", () => setTimeout(() => precarregadas.forEach((b) => void b().catch(() => undefined)), 200));
+  // na página pública de resposta (/r/…), nada do resto do app é baixado
+  if (!location.pathname.startsWith("/r/"))
+    window.addEventListener("load", () => setTimeout(() => precarregadas.forEach((b) => void b().catch(() => undefined)), 200));
 }
 const Importar = pagina("/fontes", () => import("./pages/Importar").then((m) => m.Importar));
 const Painel = pagina("/", () => import("./pages/Painel").then((m) => m.Painel));
@@ -58,8 +60,18 @@ function Roteador({ children, papel }: { children: ReactNode; papel: string }) {
   return LOCAL ? <MemoryRouter>{children}</MemoryRouter> : <BrowserRouter>{children}</BrowserRouter>;
 }
 
+// Link de resposta de um pedido (WhatsApp/e-mail): página pública, sem login e sem o resto do app.
+const ResponderPedido = lazy(() => import("./pages/ResponderPedido").then((m) => ({ default: m.ResponderPedido })));
+const LINK_RESPOSTA = !DEMO && !LOCAL && typeof location !== "undefined" ? /^\/r\/([0-9a-f]{64})\/?$/.exec(location.pathname)?.[1] : undefined;
+
 function App() {
   const [papel, setPapel] = useState(papelDemo());
+  if (LINK_RESPOSTA)
+    return (
+      <Suspense fallback={null}>
+        <ResponderPedido token={LINK_RESPOSTA} />
+      </Suspense>
+    );
   return (
     <>
       {DEMO && <BarraDemo papel={papel} aoTrocar={setPapel} />}

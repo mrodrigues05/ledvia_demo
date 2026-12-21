@@ -37,7 +37,7 @@ pub fn exigir_2fa_socio() -> bool {
     ligado("EXIGIR_2FA_SOCIO")
 }
 
-fn app_url() -> String {
+pub(crate) fn app_url() -> String {
     std::env::var("APP_URL").unwrap_or_else(|_| "http://localhost:8080".into()).trim_end_matches('/').to_string()
 }
 

@@ -460,7 +460,26 @@ todo. Uma por cliente, mês e conta (gravar de novo substitui). Só o escritóri
 - `GET /api/clientes/:id/pedidos/rascunho` (escritório) → `{assunto, corpo, itens: [{tipo: "movimento"|"lancamento", ref_id,
   data, descricao, valor}], resolvidas_pelo_escritorio}` — só o que depende do cliente (itens com sugestão ficam fora)
 - `POST /api/clientes/:id/pedidos` `{assunto, corpo, itens}` → 201 `Pedido` (rascunho)
-- `POST .../pedidos/:p/enviar` → `Pedido` (um aviso por acesso de cliente ativo na caixa de saída; 409 se não há acesso) ·
+- `POST .../pedidos/:p/enviar` → `Pedido`: cria o link de resposta (sem login, 30 dias) e põe na caixa de saída um
+  e-mail por acesso de cliente ativo e, com a API do WhatsApp e o número da empresa, uma mensagem de WhatsApp
+  (`avisos` = quantas). Sem nenhum dos dois, fica enviado e o escritório manda o link pelo atalho ·
   `POST .../pedidos/:p/resolver` · `POST .../pedidos/:p/descartar` (só rascunho)
 - `GET /api/clientes/:id/pedidos` → lista (o cliente vê só enviados) · `POST .../pedidos/:p/resposta` `{resposta}` (cliente)
-- `Pedido = {id, status: "rascunho"|"enviado"|"respondido"|"resolvido"|"cancelado", assunto, corpo, itens, avisos, resposta, ...}`
+- `Pedido = {id, status: "rascunho"|"enviado"|"respondido"|"resolvido"|"cancelado", assunto, corpo, itens, avisos, resposta,
+  lembretes, valor: {total, respondido, faltando, itens, itens_respondidos, itens_faltando}, respostas: [{id, tipo, ref_id,
+  texto, anexo_nome, anexo_tipo, canal: "link"|"portal"|"whatsapp", criada_em}], link?, whatsapp_url?}`. `valor` é a soma
+  dos itens em módulo, ao centavo; um item conta como respondido com texto ou anexo. `link` e `whatsapp_url`
+  (wa.me com a mensagem pronta) só para o escritório
+- `GET`/`PUT /api/clientes/:id/whatsapp` `{whatsapp}` → `{whatsapp, api_configurada}`; o número é normalizado
+  (`(11) 98765-4321` → `5511987654321`; outro país com `+`). 409 se inválido
+- `POST .../pedidos/:p/lembrar` → `{texto, whatsapp_url, enfileirado}` (o que ainda falta; na fila do WhatsApp se houver
+  API e número). Automático com a API: pedido sem nenhuma resposta, a cada 3 dias, no máximo 2
+- `GET .../pedidos/:p/respostas/:r/anexo` → o arquivo (escritório)
+- Público, sem login (o token é a credencial; vale até encerrar ou expirar): `GET /api/publico/pedidos/:token` →
+  `{cliente, escritorio, assunto, status, itens, respostas, valor, validade}` · `POST /api/publico/pedidos/:token/respostas`
+  multipart `tipo`, `ref_id` (um ou vários: itens iguais respondidos juntos), `texto`, `arquivo?` (JPG, PNG, WEBP, HEIC
+  ou PDF, até 10 MB) → o mesmo. Página: `/r/:token`
+- Webhook da Meta: `GET /api/publico/whatsapp` (verificação com `WHATSAPP_VERIFY_TOKEN`) · `POST` (assinatura
+  `X-Hub-Signature-256` com `WHATSAPP_APP_SECRET`, senão 401). Texto, foto e documento vão para o pedido aberto mais
+  recente do número (o 9 do celular é opcional), sem duplicar a mesma mensagem; o cliente recebe "Recebido" com o
+  que ainda falta. Número sem pedido aberto: nada é guardado

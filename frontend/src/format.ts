@@ -159,3 +159,13 @@ export function nomeTipoTabela(t: string): string {
 export function qtd(n: number, singular: string, plural: string): string {
   return `${inteiro(n)} ${n === 1 ? singular : plural}`;
 }
+
+/** Itens iguais (mesmo tipo, descrição e valor, como a tarifa de todo mês) viram um cartão só. */
+export function agrupar<T extends { tipo: string; descricao: string | null; valor: number }>(itens: T[]): T[][] {
+  const grupos = new Map<string, T[]>();
+  for (const i of itens) {
+    const k = `${i.tipo}|${i.descricao ?? ""}|${Math.round(i.valor * 100)}`;
+    grupos.set(k, [...(grupos.get(k) ?? []), i]);
+  }
+  return [...grupos.values()];
+}

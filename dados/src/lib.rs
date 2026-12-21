@@ -37,6 +37,7 @@ pub mod simulacao;
 pub mod modelo;
 pub mod pipeline;
 pub mod util;
+pub mod whatsapp;
 
 use std::str::FromStr;
 use std::time::Duration;

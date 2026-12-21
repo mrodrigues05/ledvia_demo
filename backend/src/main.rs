@@ -5,7 +5,9 @@
 //! CHAVE_CREDENCIAIS (32 bytes base64 para cifrar credenciais das fontes),
 //! APP_URL (endereço público, para links de e-mail), EMAIL_WEBHOOK_URL /
 //! EMAIL_WEBHOOK_TOKEN ou EMAIL_DIR (envio de e-mails), CADASTRO_ABERTO=1,
-//! EXIGIR_2FA_SOCIO=1, AGENDADOR=desligado.
+//! EXIGIR_2FA_SOCIO=1, AGENDADOR=desligado, WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID
+//! (envio pela Cloud API; também WHATSAPP_TEMPLATE, WHATSAPP_IDIOMA, WHATSAPP_API_URL) e
+//! WHATSAPP_APP_SECRET / WHATSAPP_VERIFY_TOKEN (webhook das respostas).
 
 use tracing_subscriber::EnvFilter;
 

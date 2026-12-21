@@ -1039,6 +1039,51 @@ export interface PedidoPendencia {
   resposta: string | null;
   respondido_em: string | null;
   resolvido_em: string | null;
+  lembretes?: number;
+  lembrado_em?: string | null;
+  /** Calculado em código: soma dos itens e quanto ainda falta explicar. */
+  valor?: ValorPedido;
+  respostas?: RespostaItem[];
+  /** Só para o escritório: link de resposta sem login e atalho do WhatsApp com a mensagem pronta. */
+  link?: string;
+  whatsapp_url?: string;
+}
+
+export interface ValorPedido {
+  total: number;
+  respondido: number;
+  faltando: number;
+  itens: number;
+  itens_respondidos: number;
+  itens_faltando: number;
+}
+
+export interface RespostaItem {
+  id: number;
+  tipo: string | null;
+  ref_id: number | null;
+  texto: string;
+  anexo_nome: string | null;
+  anexo_tipo: string | null;
+  canal: "link" | "portal" | "whatsapp";
+  criada_em: string;
+}
+
+/** Pedido aberto pelo link de resposta (sem login). */
+export interface PedidoPublico {
+  cliente: string;
+  escritorio: string;
+  assunto: string;
+  status: string;
+  itens: ItemPedido[];
+  respostas: RespostaItem[];
+  valor: ValorPedido;
+  validade: string;
+}
+
+export interface WhatsappCliente {
+  whatsapp: string | null;
+  api_configurada: boolean;
 }
 
 export interface ValorEntregue {
@@ -1217,6 +1262,23 @@ export const api = {
     req<PedidoPendencia>(`/api/clientes/${id}/pedidos`, json("POST", p)),
   acaoPedido: (id: number, pedido: number, acao: "enviar" | "resolver" | "descartar") =>
     req<PedidoPendencia>(`/api/clientes/${id}/pedidos/${pedido}/${acao}`, { method: "POST" }),
+  whatsappCliente: (id: number) => req<WhatsappCliente>(`/api/clientes/${id}/whatsapp`),
+  definirWhatsapp: (id: number, whatsapp: string | null) => req<WhatsappCliente>(`/api/clientes/${id}/whatsapp`, json("PUT", { whatsapp })),
+  lembrarPedido: (id: number, pedido: number) =>
+    req<{ texto: string; whatsapp_url: string; enfileirado: boolean }>(`/api/clientes/${id}/pedidos/${pedido}/lembrar`, { method: "POST" }),
+  abrirAnexo: async (id: number, pedido: number, resposta: number) => {
+    const headers = new Headers();
+    const t = token();
+    if (t) headers.set("Authorization", `Bearer ${t}`);
+    const res = await fetch(`/api/clientes/${id}/pedidos/${pedido}/respostas/${resposta}/anexo`, { headers });
+    if (!res.ok) throw new ErroApi(await mensagemDeErro(res), res.status);
+    const url = URL.createObjectURL(await res.blob());
+    window.open(url, "_blank", "noopener");
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  },
+  pedidoPublico: (tokenLink: string) => req<PedidoPublico>(`/api/publico/pedidos/${tokenLink}`, { headers: { Authorization: "" } }),
+  responderPublico: (tokenLink: string, form: FormData) =>
+    req<PedidoPublico>(`/api/publico/pedidos/${tokenLink}/respostas`, { method: "POST", body: form, headers: { Authorization: "" } }),
   responderPedido: (id: number, pedido: number, resposta: string) =>
     req<PedidoPendencia>(`/api/clientes/${id}/pedidos/${pedido}/resposta`, json("POST", { resposta })),
   operacao: () => req<Operacao>("/api/operacao"),
