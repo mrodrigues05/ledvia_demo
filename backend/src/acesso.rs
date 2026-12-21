@@ -104,6 +104,29 @@ async fn usuario_da_sessao(pool: &SqlitePool, token: &str) -> Result<Option<Usua
     .await
 }
 
+/// Usuário dono de uma chave de acesso pessoal (servidor MCP): chave não
+/// revogada e usuário ativo. Marca o último uso (no máximo uma vez por minuto).
+pub(crate) async fn usuario_do_token_api(pool: &SqlitePool, token: &str) -> Result<Option<Usuario>, sqlx::Error> {
+    let hash = hash_token(token);
+    let u: Option<Usuario> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{SELECT_USUARIO} JOIN tokens_api t ON t.usuario_id = u.id
+         WHERE t.token_hash = ? AND t.revogado_em IS NULL AND u.ativo = 1"
+    )))
+    .bind(&hash)
+    .fetch_optional(pool)
+    .await?;
+    if u.is_some() {
+        sqlx::query(
+            "UPDATE tokens_api SET ultimo_uso = datetime('now')
+             WHERE token_hash = ? AND (ultimo_uso IS NULL OR ultimo_uso < datetime('now', '-1 minute'))",
+        )
+        .bind(&hash)
+        .execute(pool)
+        .await?;
+    }
+    Ok(u)
+}
+
 pub async fn ha_usuarios(pool: &SqlitePool) -> Result<bool, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM usuarios").fetch_one(pool).await? > 0)
 }
@@ -204,6 +227,8 @@ fn permitido(u: &Usuario, metodo: &Method, partes: &[&str]) -> Result<(), &'stat
         ["api", "clientes"] | ["api", "eu"] | ["api", "fontes", "catalogo"] if *metodo == Method::GET => Ok(()),
         ["api", "chat"] | ["api", "logout"] if *metodo == Method::POST => Ok(()),
         ["api", "2fa", ..] => Ok(()),
+        // chaves de acesso pessoais (MCP): cada um cuida das suas
+        ["api", "tokens-api", ..] => Ok(()),
         _ => Err(so_escritorio),
     }
 }
@@ -262,7 +287,7 @@ pub async fn autorizar(State(e): State<AppEstado>, mut req: Request, next: Next)
     resp
 }
 
-async fn auditar(pool: &SqlitePool, u: &Usuario, metodo: &Method, caminho: &str, cliente_id: Option<i64>, status: StatusCode) {
+pub(crate) async fn auditar(pool: &SqlitePool, u: &Usuario, metodo: &Method, caminho: &str, cliente_id: Option<i64>, status: StatusCode) {
     let r = sqlx::query(
         "INSERT INTO auditoria (escritorio_id, usuario_id, usuario_email, metodo, caminho, cliente_id, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
     )

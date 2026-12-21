@@ -423,6 +423,23 @@ Tudo é calculado em SQL/Rust, de forma determinística; a IA só explica (ferra
 - Agente: ferramenta `prever_caixa`; sem IA, "vai faltar caixa?" é respondida pelo motor (`passo` `prever_caixa`,
   `origem: "motor"`), também no modo navegador (operações `caixa_13_semanas` e `responder_caixa`).
 
+## Servidor MCP (usar a Ledvia no Claude Code e em outros clientes MCP)
+Transporte Streamable HTTP, só JSON (sem fluxo SSE e sem sessão). Autenticação por chave pessoal; a chave age como o
+usuário dono (escritório todo, ou só a empresa no acesso de cliente) e só lê.
+- `GET /api/tokens-api` → `[{id, nome, prefixo, criado_em, ultimo_uso}]` (chaves ativas do próprio usuário)
+- `POST /api/tokens-api` `{nome}` → o mesmo + `chave` (`ldv_` + 64 hex), mostrada só agora; o banco guarda o SHA-256.
+  400 se nome vazio ou com mais de 60 caracteres, ou com 10 chaves ativas
+- `DELETE /api/tokens-api/:id` → 204; revoga na hora (404 se não é sua)
+- `POST /mcp` com `Authorization: Bearer ldv_…`, uma mensagem JSON-RPC 2.0 por pedido: `initialize` (versões
+  2025-11-25, 2025-06-18, 2025-03-26 e 2024-11-05), `ping`, `tools/list`, `tools/call`; notificações → 202.
+  401 sem chave válida (o token de sessão do site não serve aqui, e a chave não abre `/api`); 403 se o cabeçalho
+  `Origin` não for o próprio host. `GET`/`DELETE /mcp` → 405
+- Ferramentas: `listar_clientes` + as de leitura do assistente (`consultar_sql`, `calcular_fechamento`, `analisar_fpa`,
+  `calcular`, `prever_caixa`, `explicar_variacao`, `verificar_qualidade`, `listar_fontes`, `estimar_das`,
+  `simular_cenario`), com os mesmos esquemas; as `propor_*` ficam de fora. Resultado: `{content: [{type: "text", text:
+  JSON do motor}], isError}`. Cada chamada vai para a auditoria como `POST /mcp/<ferramenta>`
+- Conectar: `claude mcp add --transport http ledvia https://SEU-HOST/mcp --header "Authorization: Bearer ldv_…"`
+
 ## Memória do escritório (anotações)
 Anotação = `{id, cliente_id, cliente, competencia, conta, texto, nao_recorrente, autor, criada_em}`; `conta` vazio = o mês
 todo. Uma por cliente, mês e conta (gravar de novo substitui). Só o escritório; o cliente não vê, e a IA não lê pelo SQL.

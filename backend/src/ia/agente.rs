@@ -52,7 +52,7 @@ fn ferramentas_de_proposta() -> Vec<BetaTool> {
     ]
 }
 
-fn ferramentas_disponiveis() -> Vec<BetaTool> {
+pub(crate) fn ferramentas_disponiveis() -> Vec<BetaTool> {
     vec![
         BetaTool::strict_for_type::<ConsultarSql>("consultar_sql").description(
             "Executa UMA consulta SQL somente leitura (SELECT/WITH, dialeto SQLite) nas tabelas e views do dicionário de dados \

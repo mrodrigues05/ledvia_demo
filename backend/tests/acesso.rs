@@ -224,3 +224,101 @@ async fn lgpd_exportar_e_excluir() {
     assert!(caminhos.contains(&format!("DELETE /api/clientes/{c1}")), "{caminhos:?}");
     assert!(caminhos.contains(&format!("GET /api/clientes/{c1}/exportar")), "{caminhos:?}");
 }
+
+/// Chamada ao servidor MCP com uma chave pessoal.
+async fn mcp(app: &Router, chave: &str, metodo: &str, params: Value) -> (StatusCode, Value) {
+    req(app, "POST", "/mcp", Some(chave), Some(json!({"jsonrpc": "2.0", "id": 7, "method": metodo, "params": params}))).await
+}
+
+#[tokio::test]
+async fn servidor_mcp_com_chave_pessoal() {
+    let (est, _d) = estado(None).await;
+    let app = rotas(est.clone());
+    let a = configurar(&app).await;
+    let (_, demo) = req(&app, "POST", "/api/demo", Some(&a), None).await;
+    let c1 = demo["clientes"][0]["id"].as_i64().unwrap();
+
+    // sem chave, com token de sessão ou com chave inventada: 401
+    let falsa = format!("ldv_{}", "0".repeat(64));
+    for t in [None, Some(a.as_str()), Some(falsa.as_str())] {
+        let (s, _) = req(&app, "POST", "/mcp", t, Some(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}))).await;
+        assert_eq!(s, StatusCode::UNAUTHORIZED);
+    }
+    assert_eq!(req(&app, "POST", "/api/tokens-api", Some(&a), Some(json!({"nome": " "}))).await.0, StatusCode::BAD_REQUEST);
+    let (s, criada) = req(&app, "POST", "/api/tokens-api", Some(&a), Some(json!({"nome": "Claude Code do notebook"}))).await;
+    assert_eq!(s, StatusCode::OK, "{criada}");
+    let chave = criada["chave"].as_str().unwrap().to_string();
+    assert!(chave.starts_with("ldv_") && chave.starts_with(criada["prefixo"].as_str().unwrap()));
+    // a chave não abre a API do site (só o /mcp)
+    assert_eq!(req(&app, "GET", "/api/clientes", Some(&chave), None).await.0, StatusCode::UNAUTHORIZED);
+    let guardado: String = sqlx::query_scalar("SELECT token_hash FROM tokens_api").fetch_one(&est.pool).await.unwrap();
+    assert!(!guardado.contains(&chave[4..]), "só o hash fica no banco");
+
+    let (s, ini) = mcp(&app, &chave, "initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "teste", "version": "1"}})).await;
+    assert_eq!(s, StatusCode::OK, "{ini}");
+    assert_eq!(ini["result"]["protocolVersion"], "2025-06-18");
+    assert_eq!(ini["result"]["serverInfo"]["name"], "ledvia");
+    let (_, ini) = mcp(&app, &chave, "initialize", json!({"protocolVersion": "1999-01-01"})).await;
+    assert!(ini["result"]["protocolVersion"].as_str().unwrap().starts_with("20"), "versão desconhecida: oferece a nossa");
+    let (s, _) = req(&app, "POST", "/mcp", Some(&chave), Some(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))).await;
+    assert_eq!(s, StatusCode::ACCEPTED);
+    assert_eq!(req(&app, "GET", "/mcp", Some(&chave), None).await.0, StatusCode::METHOD_NOT_ALLOWED);
+
+    let (_, lista) = mcp(&app, &chave, "tools/list", json!({})).await;
+    let nomes: Vec<&str> = lista["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert!(nomes.contains(&"listar_clientes") && nomes.contains(&"prever_caixa") && nomes.contains(&"consultar_sql"), "{nomes:?}");
+    assert!(!nomes.iter().any(|n| n.starts_with("propor_")), "só leitura");
+    for t in lista["result"]["tools"].as_array().unwrap() {
+        assert_eq!(t["inputSchema"]["type"], "object", "{t}");
+        assert_eq!(t["annotations"]["readOnlyHint"], true);
+    }
+
+    let (_, r) = mcp(&app, &chave, "tools/call", json!({"name": "listar_clientes", "arguments": {}})).await;
+    let clientes: Value = serde_json::from_str(r["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(clientes["total"], demo["clientes"].as_array().unwrap().len(), "{clientes}");
+    let (_, r) = mcp(&app, &chave, "tools/call", json!({"name": "explicar_variacao", "arguments": {"cliente_id": c1, "competencia": "2026-11"}})).await;
+    assert_eq!(r["result"]["isError"], false, "{r}");
+    assert!(r["result"]["content"][0]["text"].as_str().unwrap().contains("compressor"), "o escritório recebe a própria memória: {r}");
+    let (_, r) = mcp(&app, &chave, "tools/call", json!({"name": "propor_gerar_fechamento", "arguments": {}})).await;
+    assert_eq!(r["error"]["code"], -32602, "{r}");
+    let (_, r) = mcp(&app, &chave, "resources/list", json!({})).await;
+    assert_eq!(r["error"]["code"], -32601);
+
+    // outro escritório: não enxerga os clientes de A, nem com o id
+    let b = escritorio_b(&est, &app).await;
+    let (_, cb) = req(&app, "POST", "/api/tokens-api", Some(&b), Some(json!({"nome": "B"}))).await;
+    let chave_b = cb["chave"].as_str().unwrap();
+    let (_, r) = mcp(&app, chave_b, "tools/call", json!({"name": "prever_caixa", "arguments": {"cliente_id": c1}})).await;
+    assert_eq!(r["result"]["isError"], true, "{r}");
+    let (_, r) = mcp(&app, chave_b, "tools/call", json!({"name": "listar_clientes", "arguments": {}})).await;
+    assert!(r["result"]["content"][0]["text"].as_str().unwrap().contains("\"total\":0"), "{r}");
+    // B não revoga a chave de A
+    let id_a = criada["id"].as_i64().unwrap();
+    assert_eq!(req(&app, "DELETE", &format!("/api/tokens-api/{id_a}"), Some(&b), None).await.0, StatusCode::NOT_FOUND);
+
+    // acesso de cliente: só a própria empresa, sem a memória interna do escritório
+    let (_, _) = req(
+        &app,
+        "POST",
+        "/api/usuarios",
+        Some(&a),
+        Some(json!({"nome": "Carla", "email": "carla@padaria.com.br", "senha": "senha-da-carla-1", "papel": "cliente", "cliente_id": c1})),
+    )
+    .await;
+    let (_, sessao) = req(&app, "POST", "/api/login", None, Some(json!({"email": "carla@padaria.com.br", "senha": "senha-da-carla-1"}))).await;
+    let (s, cc) = req(&app, "POST", "/api/tokens-api", sessao["token"].as_str(), Some(json!({"nome": "Meu Claude"}))).await;
+    assert_eq!(s, StatusCode::OK, "{cc}");
+    let chave_c = cc["chave"].as_str().unwrap();
+    let (_, r) = mcp(&app, chave_c, "tools/call", json!({"name": "listar_clientes", "arguments": {}})).await;
+    assert!(r["result"]["content"][0]["text"].as_str().unwrap().contains("\"total\":1"), "{r}");
+    let (_, r) = mcp(&app, chave_c, "tools/call", json!({"name": "explicar_variacao", "arguments": {"cliente_id": c1, "competencia": "2026-11"}})).await;
+    assert!(!r["result"]["content"][0]["text"].as_str().unwrap().contains("compressor"), "{r}");
+
+    // cada chamada fica na auditoria; revogada, a chave para na hora
+    let (_, aud) = req(&app, "GET", "/api/auditoria", Some(&a), None).await;
+    assert!(aud.as_array().unwrap().iter().any(|r| r["caminho"] == "/mcp/explicar_variacao"), "{aud}");
+    assert_eq!(req(&app, "DELETE", &format!("/api/tokens-api/{id_a}"), Some(&a), None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(mcp(&app, &chave, "tools/list", json!({})).await.0, StatusCode::UNAUTHORIZED);
+    let (_, minhas) = req(&app, "GET", "/api/tokens-api", Some(&a), None).await;
+    assert_eq!(minhas, json!([]));
+}

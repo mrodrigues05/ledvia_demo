@@ -995,3 +995,16 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 }
 .caixa-semana-total { margin: -4px 0 8px; font-size: 12.5px; }
 .caixa-tabela { width: 100%; }
+
+/* Chaves de acesso (servidor MCP) */
+.mcp { display: grid; gap: 14px; }
+.mcp > p { margin: 0; max-width: 72ch; }
+.mcp-nova { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--borda); border-left: 3px solid var(--pri); border-radius: var(--raio-sm); background: var(--superficie-2); }
+.mcp-nova p { margin: 0; }
+.mcp-comando { display: block; padding: 10px 12px; border-radius: var(--raio-sm); background: var(--superficie); border: 1px solid var(--borda); font-size: 13px; word-break: break-all; white-space: pre-wrap; user-select: all; }
+.mcp-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.mcp-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.mcp-form .campo { flex: 1 1 260px; margin: 0; }
+.mcp-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mcp-lista li { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--borda); border-radius: var(--raio-sm); flex-wrap: wrap; }
+.mcp-lista li > div { min-width: 0; overflow-wrap: anywhere; }

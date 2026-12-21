@@ -1,9 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { api, textoErro } from "../api";
 import { ConfigurarSegundoFator, useAcesso } from "../components/Acesso";
+import { ChavesMcp } from "../components/ChavesMcp";
 import { Badge, Cartao, Spinner } from "../components/ui";
 
-/** Minha conta: segundo fator (todos os papéis). */
+const SO_NAVEGADOR = import.meta.env.VITE_DEMO === "1" || import.meta.env.VITE_LOCAL === "1";
+
+/** Minha conta: segundo fator e chaves de acesso (todos os papéis). */
 export function Conta() {
   const { usuario } = useAcesso();
   const [ativo, setAtivo] = useState(!!usuario.segundo_fator);
@@ -51,6 +54,11 @@ export function Conta() {
           </form>
         )}
       </Cartao>
+      {!SO_NAVEGADOR && (
+        <Cartao titulo="Usar a Ledvia no Claude (servidor MCP)">
+          <ChavesMcp />
+        </Cartao>
+      )}
     </div>
   );
 }

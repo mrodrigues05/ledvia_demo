@@ -7,11 +7,13 @@ pub mod api;
 pub mod contas;
 pub mod ia;
 pub mod importar;
+pub mod mcp;
 pub mod memoria;
 pub mod oportunidades;
 pub mod piloto;
 pub mod preparo;
 pub mod rotinas;
+pub mod tokens_api;
 pub mod totp;
 
 use std::path::Path;

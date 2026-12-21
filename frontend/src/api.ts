@@ -770,6 +770,15 @@ export interface PainelPiloto {
 export type TipoOcorrencia = "numero_errado_ao_cliente" | "erro_pego_na_revisao" | "outro";
 export type TipoEventoPiloto = "alerta_gerou_acao" | "alerta_sem_acao" | "resposta_util" | "resposta_nao_util";
 
+/** Chave de acesso pessoal (servidor MCP). A chave inteira só vem na criação. */
+export interface TokenApi {
+  id: number;
+  nome: string;
+  prefixo: string;
+  criado_em: string;
+  ultimo_uso: string | null;
+}
+
 async function req<T>(caminho: string, init?: RequestInit): Promise<T> {
   let res: Response;
   const headers = new Headers(init?.headers);
@@ -1192,6 +1201,9 @@ export const api = {
   anotar: (id: number, a: { competencia: string; conta?: string; texto: string; nao_recorrente: boolean }) =>
     req<Anotacao>(`/api/clientes/${id}/anotacoes`, json("POST", a)),
   apagarAnotacao: (id: number, anotacao: number) => req<void>(`/api/clientes/${id}/anotacoes/${anotacao}`, { method: "DELETE" }),
+  tokensApi: () => req<TokenApi[]>("/api/tokens-api"),
+  criarTokenApi: (nome: string) => req<TokenApi & { chave: string }>("/api/tokens-api", json("POST", { nome })),
+  revogarTokenApi: (id: number) => req<void>(`/api/tokens-api/${id}`, { method: "DELETE" }),
   memoria: (busca?: string) => req<Anotacao[]>(`/api/memoria${busca ? `?busca=${encodeURIComponent(busca)}` : ""}`),
   simples: (id: number, competencia: string, folha?: number | null) =>
     req<EstimativaDas>(`/api/clientes/${id}/simples?competencia=${competencia}${folha != null ? `&folha=${folha}` : ""}`),
