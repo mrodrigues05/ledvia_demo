@@ -461,6 +461,7 @@ export interface MensagemChat {
 export interface ConfiguracaoEscritorio {
   dia_fechamento_auto: number | null;
   dia_preparo_auto: number | null;
+  benchmark_rede?: boolean;
 }
 export type SituacaoPreparo = "travado" | "aguardando_aprovacao" | "revisar_fechamento" | "pronto";
 export interface PreparoCliente {
@@ -897,6 +898,37 @@ export interface SemanaCaixa {
   saldo_final: number;
   itens: ItemCaixa[];
 }
+export interface IndicadorBenchmark {
+  chave: string;
+  rotulo: string;
+  /** frações (0.12 = 12%) */
+  empresa: number;
+  mediana: number;
+  p25: number;
+  p75: number;
+  melhor_quando: "maior" | "menor";
+  supera: number;
+  impacto_mensal: number | null;
+  frase: string;
+  passos: string[];
+}
+export interface Benchmark {
+  cnae: string | null;
+  cnae_formatado: string | null;
+  de: string | null;
+  ate: string | null;
+  rede: boolean;
+  nivel: "subclasse" | "classe" | "grupo" | "divisao" | null;
+  codigo: string | null;
+  empresas: number;
+  composicao: { carteira: number; rede: number; referencia: number };
+  receita_media_mensal: number;
+  meses: number;
+  indicadores: IndicadorBenchmark[];
+  resumo: string;
+  premissas: string[];
+}
+
 export interface PrevisaoCaixa {
   data_base: string;
   tem_saldo: boolean;
@@ -1243,6 +1275,8 @@ export const api = {
   ponte: (id: number, competencia: string) => req<Ponte>(`/api/clientes/${id}/ponte?competencia=${competencia}`),
   porQueMudou: (id: number, competencia: string) => req<PorQueMudou>(`/api/clientes/${id}/por-que-mudou?competencia=${competencia}`),
   caixa13: (id: number) => req<PrevisaoCaixa>(`/api/clientes/${id}/caixa-13-semanas`),
+  benchmark: (id: number) => req<Benchmark>(`/api/clientes/${id}/benchmark`),
+  definirCnae: (id: number, cnae: string) => req<Benchmark>(`/api/clientes/${id}/cnae`, json("PUT", { cnae })),
   anotar: (id: number, a: { competencia: string; conta?: string; texto: string; nao_recorrente: boolean }) =>
     req<Anotacao>(`/api/clientes/${id}/anotacoes`, json("POST", a)),
   apagarAnotacao: (id: number, anotacao: number) => req<void>(`/api/clientes/${id}/anotacoes/${anotacao}`, { method: "DELETE" }),

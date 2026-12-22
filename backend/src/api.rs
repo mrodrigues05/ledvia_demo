@@ -194,6 +194,8 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/ponte", get(ponte))
         .route("/api/clientes/{id}/por-que-mudou", get(por_que_mudou))
         .route("/api/clientes/{id}/caixa-13-semanas", get(caixa_13_semanas))
+        .route("/api/clientes/{id}/benchmark", get(benchmark))
+        .route("/api/clientes/{id}/cnae", put(definir_cnae))
         .route("/api/clientes/{id}/anotacoes", post(crate::memoria::rota_salvar))
         .route("/api/clientes/{id}/anotacoes/{anotacao}", delete(crate::memoria::rota_apagar))
         .route("/api/memoria", get(crate::memoria::rota_listar))
@@ -744,6 +746,23 @@ async fn por_que_mudou(
         serde_json::to_value(dados::memoria::por_que_com_memoria(&e.pool, id, &competencia).await?.ok_or_else(invalida)?)
     };
     Ok(Json(v.unwrap_or_default()))
+}
+
+/// Comparação com empresas do mesmo CNAE (contas do motor; só mediana e quartis do grupo).
+async fn benchmark(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<dados::benchmark::BenchmarkCliente> {
+    exigir_cliente(&e.pool, id).await?;
+    dados::benchmark::comparar(&e.pool, id).await?.map(Json).ok_or_else(|| ErroApi::nao_encontrado("cliente não encontrado"))
+}
+
+#[derive(Deserialize)]
+struct CorpoCnae {
+    cnae: String,
+}
+
+async fn definir_cnae(State(e): State<AppEstado>, Path(id): Path<i64>, Json(c): Json<CorpoCnae>) -> Resultado<dados::benchmark::BenchmarkCliente> {
+    exigir_cliente(&e.pool, id).await?;
+    dados::benchmark::definir_cnae(&e.pool, id, &c.cnae).await?.map_err(ErroApi::requisicao)?;
+    benchmark(State(e), Path(id)).await
 }
 
 async fn caixa_13_semanas(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<dados::caixa::PrevisaoCaixa> {

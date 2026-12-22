@@ -1,4 +1,7 @@
+import { Benchmark } from "../components/Benchmark";
 import { Caixa13 } from "../components/Caixa13";
+import { useAcesso } from "../components/Acesso";
+import { LOCAL } from "../local/servidor";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, textoErro, type LeituraFpa, type LinhaOrcamento, type PontoProjecao, type TomInsight } from "../api";
@@ -277,6 +280,7 @@ function EditorOrcamento({ l, aoSalvar, aoFechar }: { l: LeituraFpa; aoSalvar: (
 
 export function Fpa() {
   const { cliente, selecao } = useEstado();
+  const papel = useAcesso().usuario.papel;
   const iaLigada = useIaLigada();
   const navegar = useNavigate();
   const [comp, setComp] = useState("");
@@ -399,6 +403,11 @@ export function Fpa() {
           <Cartao titulo="Caixa das próximas 13 semanas" acao={<Badge tom="info" semIcone>calculado pelo motor</Badge>}>
             <Caixa13 key={cliente.id} cliente={cliente.id} />
           </Cartao>
+          {!LOCAL && (
+            <Cartao titulo="Comparação com empresas do mesmo CNAE" acao={<Badge tom="info" semIcone>calculado pelo motor</Badge>}>
+              <Benchmark key={cliente.id} cliente={cliente.id} ehCliente={papel === "cliente"} ehSocio={papel === "socio"} />
+            </Cartao>
+          )}
         </div>
       )}
 

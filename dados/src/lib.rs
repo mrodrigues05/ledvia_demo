@@ -17,6 +17,7 @@ pub mod emails;
 pub mod agenda;
 pub mod agregado;
 pub mod avisos;
+pub mod benchmark;
 pub use motor::calculadora;
 pub mod formulas;
 pub mod higiene;

@@ -423,6 +423,22 @@ Tudo é calculado em SQL/Rust, de forma determinística; a IA só explica (ferra
 - Agente: ferramenta `prever_caixa`; sem IA, "vai faltar caixa?" é respondida pelo motor (`passo` `prever_caixa`,
   `origem: "motor"`), também no modo navegador (operações `caixa_13_semanas` e `responder_caixa`).
 
+## Comparação com empresas do mesmo CNAE
+- `GET /api/clientes/:id/benchmark` (também o papel cliente) → `{cnae, cnae_formatado, de, ate, rede, nivel:
+  "subclasse"|"classe"|"grupo"|"divisao"|null, codigo, empresas, composicao: {carteira, rede, referencia},
+  receita_media_mensal, meses, indicadores: [{chave, rotulo, empresa, mediana, p25, p75, melhor_quando: "maior"|"menor",
+  supera, impacto_mensal, frase, passos}], resumo, premissas}`. Frações (0.12 = 12%). 404 se o cliente não existe.
+- `PUT /api/clientes/:id/cnae` `{cnae}` (escritório) → o mesmo; 7 dígitos com ou sem pontuação, vazio apaga; 400 se inválido.
+- Calculado em `motor::benchmark::comparar` sobre os totais da DRE dos 12 meses até a última competência com receita:
+  margem bruta, despesas operacionais, despesas financeiras e margem líquida = Σ conta ÷ Σ receita bruta (razão das somas).
+  Grupo = nível de CNAE mais específico com pelo menos 5 outras empresas com 6 meses ou mais. Entram as da carteira do
+  escritório; as de outros escritórios só se os dois participam da rede (`benchmark_rede` em `/api/escritorio/configuracao`,
+  só o sócio muda) e a base de referência (`benchmark_referencia`; na demo, 8 empresas fictícias por CNAE, marcadas como
+  `referencia`). Empresas de fora da carteira entram todas ou nenhuma (5 ou mais), para não dar para deduzir uma empresa
+  alheia. Só saem mediana e quartis (interpolação linear); nada identifica uma empresa.
+  `impacto_mensal` = (indicador − mediana) × receita média mensal, só quando a empresa está pior que a mediana.
+- Agente e MCP: ferramenta `comparar_cnae`.
+
 ## Servidor MCP (usar a Ledvia no Claude Code e em outros clientes MCP)
 Transporte Streamable HTTP, só JSON (sem fluxo SSE e sem sessão). Autenticação por chave pessoal; a chave age como o
 usuário dono (escritório todo, ou só a empresa no acesso de cliente) e só lê.
@@ -435,7 +451,7 @@ usuário dono (escritório todo, ou só a empresa no acesso de cliente) e só l�
   401 sem chave válida (o token de sessão do site não serve aqui, e a chave não abre `/api`); 403 se o cabeçalho
   `Origin` não for o próprio host. `GET`/`DELETE /mcp` → 405
 - Ferramentas: `listar_clientes` + as de leitura do assistente (`consultar_sql`, `calcular_fechamento`, `analisar_fpa`,
-  `calcular`, `prever_caixa`, `explicar_variacao`, `verificar_qualidade`, `listar_fontes`, `estimar_das`,
+  `calcular`, `prever_caixa`, `comparar_cnae`, `explicar_variacao`, `verificar_qualidade`, `listar_fontes`, `estimar_das`,
   `simular_cenario`), com os mesmos esquemas; as `propor_*` ficam de fora. Resultado: `{content: [{type: "text", text:
   JSON do motor}], isError}`. Cada chamada vai para a auditoria como `POST /mcp/<ferramenta>`
 - Conectar: `claude mcp add --transport http ledvia https://SEU-HOST/mcp --header "Authorization: Bearer ldv_…"`

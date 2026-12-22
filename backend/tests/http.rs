@@ -270,9 +270,9 @@ async fn agente_usa_ferramenta_sql_com_escopo() {
     assert_eq!(req["fallbacks"], "default");
     assert_eq!(req["thinking"]["type"], "adaptive");
     assert_eq!(req["output_config"]["effort"], "medium");
-    // 10 de leitura (inclui analisar_fpa, calcular, estimar_das, simular_cenario, explicar_variacao e prever_caixa) + 4 que só propõem (usuário do escritório)
+    // 11 de leitura (inclui analisar_fpa, calcular, estimar_das, simular_cenario, explicar_variacao, prever_caixa e comparar_cnae) + 4 que só propõem (usuário do escritório)
     let nomes: Vec<&str> = req["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(nomes.len(), 14, "{nomes:?}");
+    assert_eq!(nomes.len(), 15, "{nomes:?}");
     assert!(nomes.contains(&"propor_reclassificacao"));
     // cada chamada à IA fica registrada (tokens para custo)
     let usos: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM uso_ia WHERE origem = 'chat'").fetch_one(&est.pool).await.unwrap();
@@ -622,7 +622,7 @@ async fn preparar_o_mes_confere_a_carteira_e_so_propoe() {
     // automático: no dia configurado, uma vez por mês
     let hoje = chrono::NaiveDate::from_ymd_opt(2027, 1, 10).unwrap();
     assert!(backend::preparo::automaticos_devidos(&est.pool, hoje).await.unwrap().is_empty());
-    backend::ia::fila::salvar_configuracao(&est.pool, 1, &backend::ia::fila::Configuracao { dia_fechamento_auto: None, dia_preparo_auto: Some(3) }).await.unwrap();
+    backend::ia::fila::salvar_configuracao(&est.pool, 1, &backend::ia::fila::Configuracao { dia_fechamento_auto: None, dia_preparo_auto: Some(3), ..Default::default() }).await.unwrap();
     let devidos = backend::preparo::automaticos_devidos(&est.pool, hoje).await.unwrap();
     assert_eq!(devidos, vec![(1, "2026-12".to_string())]);
     backend::preparo::automatico(&est.pool, 1, "2026-12").await.unwrap();
@@ -842,6 +842,32 @@ async fn caixa_de_13_semanas_fecha_semana_a_semana() {
     let (_, o) = json_de(&app, "GET", "/api/oportunidades", None).await;
     assert!(o["itens"].as_array().unwrap().iter().any(|i| i["tipo"] == "falta_de_caixa" && i["natureza"] == "risco"), "{o}");
     let (s, _) = json_de(&app, "GET", "/api/clientes/999/caixa-13-semanas", None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn comparacao_por_cnae() {
+    let (est, _d) = estado(None).await;
+    let app = logado(est.clone()).await;
+    let (_, demo) = json_de(&app, "POST", "/api/demo", None).await;
+    let id = demo["clientes"][0]["id"].as_i64().unwrap();
+    let (s, b) = json_de(&app, "GET", &format!("/api/clientes/{id}/benchmark"), None).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!((b["cnae_formatado"].as_str(), b["nivel"].as_str(), b["empresas"].as_i64()), (Some("1091-1/02"), Some("subclasse"), Some(8)), "{b}");
+    assert_eq!(b["composicao"]["referencia"], 8);
+    assert!(b["indicadores"].as_array().unwrap().iter().any(|i| i["impacto_mensal"].as_f64().is_some_and(|v| v > 0.0)), "{b}");
+    // CNAE inválido, depois outra divisão sem empresas suficientes
+    let (s, _) = json_de(&app, "PUT", &format!("/api/clientes/{id}/cnae"), Some(json!({"cnae": "123"}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, b) = json_de(&app, "PUT", &format!("/api/clientes/{id}/cnae"), Some(json!({"cnae": "5611-2/01"}))).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert!(b["nivel"].is_null() && b["resumo"].as_str().unwrap().contains("divisão CNAE 56"), "{b}");
+    // a rede é uma configuração do escritório
+    let (_, cfg) = json_de(&app, "PUT", "/api/escritorio/configuracao", Some(json!({"dia_fechamento_auto": null, "dia_preparo_auto": null, "benchmark_rede": true}))).await;
+    assert_eq!(cfg["benchmark_rede"], true, "{cfg}");
+    let (_, b) = json_de(&app, "GET", &format!("/api/clientes/{id}/benchmark"), None).await;
+    assert_eq!(b["rede"], true);
+    let (s, _) = json_de(&app, "GET", "/api/clientes/999/benchmark", None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 }
 

@@ -71,6 +71,12 @@ pub struct PreverCaixa {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct CompararCnae {
+    /// Id do cliente. Obrigatório só quando a conversa é do escritório todo; ignorado quando a conversa já é de um cliente.
+    pub cliente_id: Option<i64>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct EstimarDas {
     /// Mês de apuração no formato AAAA-MM, por exemplo 2026-11.
     pub competencia: String,
@@ -433,6 +439,36 @@ pub async fn executar(
                 }
                 Ok(None) => erro(nome, entrada, "competência inválida; use AAAA-MM".into()),
                 Err(err) => erro(nome, entrada, format!("falha ao explicar a variação: {err}")),
+            }
+        }
+        "comparar_cnae" => {
+            let Ok(e) = serde_json::from_value::<CompararCnae>(entrada.clone()) else {
+                return erro(nome, entrada, "entrada inválida: informe {\"cliente_id\": 1} na conversa do escritório".into());
+            };
+            let cliente = match escopo.resolver(e.cliente_id) {
+                Ok(c) => c,
+                Err(m) => return erro(nome, entrada, m),
+            };
+            match dados::benchmark::comparar(pool, cliente).await {
+                Ok(Some(b)) => {
+                    let resumo = b.benchmark.resumo.clone();
+                    let linhas: Vec<Value> = b
+                        .benchmark
+                        .indicadores
+                        .iter()
+                        .map(|i| json!([i.rotulo, i.empresa, i.mediana, i.impacto_mensal]))
+                        .collect();
+                    Execucao {
+                        para_modelo: serde_json::to_string(&b).unwrap_or_default(),
+                        erro: false,
+                        passo: json!({"ferramenta": nome, "entrada": entrada, "resumo": resumo,
+                                      "colunas": ["indicador", "empresa", "mediana do grupo", "ganho/mês na mediana"], "linhas": linhas}),
+                        sql_executado: None,
+                        resumo,
+                    }
+                }
+                Ok(None) => erro(nome, entrada, "cliente não encontrado".into()),
+                Err(err) => erro(nome, entrada, format!("falha na comparação: {err}")),
             }
         }
         "prever_caixa" => {

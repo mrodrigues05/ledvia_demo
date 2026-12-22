@@ -162,13 +162,20 @@ pub struct Configuracao {
     /// Dia do mês (1 a 28) em que o preparo do mês roda sozinho; `None` = desligado.
     #[serde(default)]
     pub dia_preparo_auto: Option<i64>,
+    /// Participa da rede de comparação por CNAE (empresta os totais anônimos e compara com os dos outros participantes).
+    #[serde(default)]
+    pub benchmark_rede: bool,
 }
 
 pub async fn configuracao(pool: &SqlitePool, escritorio: i64) -> Result<Configuracao, sqlx::Error> {
-    let dias: Option<(Option<i64>, Option<i64>)> =
-        sqlx::query_as("SELECT dia_fechamento_auto, dia_preparo_auto FROM configuracao_escritorio WHERE escritorio_id = ?").bind(escritorio).fetch_optional(pool).await?;
-    let (dia_fechamento_auto, dia_preparo_auto) = dias.unwrap_or_default();
-    Ok(Configuracao { dia_fechamento_auto, dia_preparo_auto })
+    let dias: Option<(Option<i64>, Option<i64>, i64)> = sqlx::query_as(
+        "SELECT dia_fechamento_auto, dia_preparo_auto, benchmark_rede FROM configuracao_escritorio WHERE escritorio_id = ?",
+    )
+    .bind(escritorio)
+    .fetch_optional(pool)
+    .await?;
+    let (dia_fechamento_auto, dia_preparo_auto, rede) = dias.unwrap_or_default();
+    Ok(Configuracao { dia_fechamento_auto, dia_preparo_auto, benchmark_rede: rede == 1 })
 }
 
 pub async fn salvar_configuracao(pool: &SqlitePool, escritorio: i64, c: &Configuracao) -> Result<Configuracao, ErroApi> {
@@ -176,12 +183,14 @@ pub async fn salvar_configuracao(pool: &SqlitePool, escritorio: i64, c: &Configu
         return Err(ErroApi::requisicao("o dia automático vai de 1 a 28"));
     }
     sqlx::query(
-        "INSERT INTO configuracao_escritorio (escritorio_id, dia_fechamento_auto, dia_preparo_auto) VALUES (?, ?, ?)
-         ON CONFLICT (escritorio_id) DO UPDATE SET dia_fechamento_auto = excluded.dia_fechamento_auto, dia_preparo_auto = excluded.dia_preparo_auto",
+        "INSERT INTO configuracao_escritorio (escritorio_id, dia_fechamento_auto, dia_preparo_auto, benchmark_rede) VALUES (?, ?, ?, ?)
+         ON CONFLICT (escritorio_id) DO UPDATE SET dia_fechamento_auto = excluded.dia_fechamento_auto, dia_preparo_auto = excluded.dia_preparo_auto,
+             benchmark_rede = excluded.benchmark_rede",
     )
     .bind(escritorio)
     .bind(c.dia_fechamento_auto)
     .bind(c.dia_preparo_auto)
+    .bind(c.benchmark_rede as i64)
     .execute(pool)
     .await?;
     Ok(configuracao(pool, escritorio).await?)

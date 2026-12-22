@@ -54,6 +54,7 @@ testadas. A IA **explica e sugere**; ela não soma, não divide, não projeta.
 | Higiene dos dados | **Sugestão de categoria** pelo histórico e **conciliação assistida** com pontuação explicada; nada muda sem aceite |
 | Número com recibo | Cada valor da DRE abre os lançamentos que o compõem e o **registro original** da fonte; **ponte do resultado** mês a mês, fechando ao centavo; **por que mudou**: a variação em causas (vendas, valor médio, custo fora da proporção, contas) com a conta e a mensagem pronta para o cliente |
 | Caixa de 13 semanas | Semana a semana, o que entra e sai e o saldo previsto: títulos com o atraso típico de cada cliente, contas mensais e frequentes do histórico. "Vai faltar R$ X na semana de dd/mm", o que cobre a falta e a regra de cada valor; o risco aparece nas Oportunidades |
+| Comparação por CNAE | A empresa contra as do mesmo CNAE (carteira do escritório, rede opcional entre escritórios com reciprocidade): margem bruta, despesas e margem líquida contra mediana e quartis, e quanto sobraria por mês na mediana, com a conta. Grupo mínimo de 5 empresas, nenhuma identificada; na demo, base fictícia marcada |
 | Ledvia no Claude (MCP) | Chave pessoal em "Minha conta" e um comando: o Claude Code (ou outro cliente MCP) passa a consultar a carteira com as mesmas ferramentas do assistente, números do motor e conta à mostra. Só leitura, mesmo escopo do usuário, revogável na hora e auditado |
 | Pedidos pelo WhatsApp | O cliente recebe no WhatsApp "faltam 16 itens (R$ 6.991,20 sem explicação)" e um link sem senha; responde item por item, com foto do comprovante, e o escritório vê o valor explicado subir. Itens iguais (a tarifa de todo mês) se respondem de uma vez; lembretes com o que ainda falta |
 | Memória do escritório | O contador anota o motivo de uma causa ("troca do forno, não se repete"); a anotação volta quando a conta mexer de novo, vai para a IA como contexto e o motor mostra o **resultado sem o que não se repete**, com a conta. O cliente não vê |
@@ -200,6 +201,11 @@ está nesta tabela.
   o custo com credencial real se medem com `cargo run -p backend --bin avaliar`, que ainda não
   foi rodado. O mesmo vale para a leitura de planilhas pela IA (`avaliar_leitura -- --ia`).
 - O conjunto de avaliação da leitura é sintético; falta medir com planilhas reais dos escritórios.
+- Comparação por CNAE: sem base de mercado real. Na demo o grupo é uma base fictícia (marcada
+  na tela); em produção depende de o escritório ter 5 ou mais clientes do ramo ou de a rede ter
+  participantes. Os quatro indicadores usam a DRE gerencial (classificação por grupo): vale
+  conferir com um contador se as categorias dos clientes estão no grupo certo antes de comparar.
+  A rede entre escritórios precisa de cláusula própria no DPA antes de ser ligada.
 - O DAS é estimativa gerencial (sem sublimite de ICMS/ISS, segregação de receitas ou retenções).
 - Termos de uso, DPA e política de retenção em `docs/lgpd/` são **minutas** para revisão jurídica.
 - A imagem Docker não foi construída neste ambiente (sem Docker); o binário, o front-end e o

@@ -375,6 +375,14 @@ pub const FORMULAS: &[Formula] = &[
         detalhes: "Saldo de partida = saldo inicial + extrato até a data base. Recebível vencido há mais de 30 dias fica fora (duvidoso). Conta mensal com título lançado a até 10 dias da data típica não entra de novo. Falta = −(menor saldo), se negativo.",
         codigo: "motor/src/caixa.rs::prever",
     },
+    Formula {
+        id: "benchmark_cnae",
+        grupo: "Comparação",
+        nome: "Comparação com empresas do mesmo CNAE",
+        formula: "Indicador = Σ conta em 12 meses ÷ Σ receita bruta em 12 meses; mediana e quartis do grupo por interpolação linear; ganho na mediana = (indicador − mediana) × receita média mensal",
+        detalhes: "Grupo = nível de CNAE mais específico (subclasse → classe → grupo → divisão) com pelo menos 5 outras empresas com 6 meses ou mais. Empresas de fora da carteira entram só se forem 5 ou mais. Nenhuma empresa é identificada. É comparação, não meta.",
+        codigo: "motor/src/benchmark.rs::comparar",
+    },
 ];
 
 #[cfg(test)]

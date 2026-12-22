@@ -174,9 +174,14 @@ async fn papel_cliente_ve_so_a_propria_empresa() {
         ("POST", format!("/api/clientes/{c1}/anotacoes")),
         ("DELETE", format!("/api/clientes/{c1}/anotacoes/1")),
         ("GET", "/api/memoria".to_string()),
+        ("PUT", format!("/api/clientes/{c1}/cnae")),
     ] {
         assert_eq!(req(&app, m, &u, Some(&c), Some(json!({"competencia": "2026-11", "nome": "x"}))).await.0, StatusCode::FORBIDDEN, "{m} {u}");
     }
+    // comparação por CNAE: o cliente vê só os agregados do grupo
+    let (s, bm) = req(&app, "GET", &format!("/api/clientes/{c1}/benchmark"), Some(&c), None).await;
+    assert_eq!(s, StatusCode::OK, "{bm}");
+    assert!(bm["indicadores"].is_array(), "{bm}");
     // por que mudou: o cliente vê as causas, nunca as anotações internas do escritório
     let caminho = format!("/api/clientes/{c1}/por-que-mudou?competencia=2026-11");
     let (s, pq) = req(&app, "GET", &caminho, Some(&c), None).await;
@@ -279,6 +284,9 @@ async fn servidor_mcp_com_chave_pessoal() {
     let (_, r) = mcp(&app, &chave, "tools/call", json!({"name": "explicar_variacao", "arguments": {"cliente_id": c1, "competencia": "2026-11"}})).await;
     assert_eq!(r["result"]["isError"], false, "{r}");
     assert!(r["result"]["content"][0]["text"].as_str().unwrap().contains("compressor"), "o escritório recebe a própria memória: {r}");
+    let (_, r) = mcp(&app, &chave, "tools/call", json!({"name": "comparar_cnae", "arguments": {"cliente_id": c1}})).await;
+    assert_eq!(r["result"]["isError"], false, "{r}");
+    assert!(r["result"]["content"][0]["text"].as_str().unwrap().contains("mediana"), "{r}");
     let (_, r) = mcp(&app, &chave, "tools/call", json!({"name": "propor_gerar_fechamento", "arguments": {}})).await;
     assert_eq!(r["error"]["code"], -32602, "{r}");
     let (_, r) = mcp(&app, &chave, "resources/list", json!({})).await;

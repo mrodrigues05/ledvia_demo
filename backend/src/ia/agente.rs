@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 
 use super::ferramentas::{
     self, AnalisarFpa, Calcular, CalcularFechamento, ConsultarSql, EstimarDas, ListarFontes, ProporGerarFechamento, ProporIgnorarDuplicidade,
-    ExplicarVariacao, PreverCaixa, ProporPedidoAoCliente, ProporReclassificacao, SimularCenario, VerificarQualidade,
+    CompararCnae, ExplicarVariacao, PreverCaixa, ProporPedidoAoCliente, ProporReclassificacao, SimularCenario, VerificarQualidade,
 };
 use super::verificador::{self, Referencias};
 use super::{BETA_FALLBACK, Escopo, Ia, limpar_antes_do_fallback, prompt::PROMPT_SISTEMA};
@@ -79,6 +79,13 @@ pub(crate) fn ferramentas_disponiveis() -> Vec<BetaTool> {
              típico de cada cliente) e a pagar, contas mensais e frequentes do histórico. Devolve entradas, saídas e saldo por \
              semana, a falta no pior momento, recebíveis duvidosos, alavancas e as premissas. Use para 'vai faltar caixa?', \
              'previsão de caixa', capital de giro; cite os números como vieram e explique as premissas.",
+        ),
+        BetaTool::strict_for_type::<CompararCnae>("comparar_cnae").description(
+            "Compara a empresa com empresas do mesmo CNAE nos últimos 12 meses, calculado pelo motor: margem bruta, despesas \
+             operacionais, despesas financeiras e margem líquida sobre a receita, contra a mediana e os quartis do grupo, e quanto \
+             a empresa ganharia por mês se estivesse na mediana. Nenhuma empresa do grupo é identificada. Use para 'estou gastando \
+             muito?', 'como estou frente ao mercado/concorrentes', 'margem normal do setor'; cite os números como vieram, diga \
+             o tamanho do grupo e lembre que é comparação, não meta. Sem CNAE informado, peça ao escritório para cadastrar.",
         ),
         BetaTool::strict_for_type::<ExplicarVariacao>("explicar_variacao").description(
             "Por que o resultado mudou do mês anterior para este: a variação decomposta em causas, em reais, calculadas pelo \

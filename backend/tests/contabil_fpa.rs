@@ -265,7 +265,7 @@ async fn fechamento_automatico_no_dia_configurado() {
     let esc: i64 = sqlx::query_scalar("INSERT INTO escritorios (nome) VALUES ('E') RETURNING id").fetch_one(&est.pool).await.unwrap();
     let d = |s| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap();
     assert!(backend::ia::fila::lotes_automaticos_devidos(&est.pool, d("2026-12-10")).await.unwrap().is_empty(), "sem configuração");
-    backend::ia::fila::salvar_configuracao(&est.pool, esc, &backend::ia::fila::Configuracao { dia_fechamento_auto: Some(5), dia_preparo_auto: None }).await.unwrap();
+    backend::ia::fila::salvar_configuracao(&est.pool, esc, &backend::ia::fila::Configuracao { dia_fechamento_auto: Some(5), dia_preparo_auto: None, ..Default::default() }).await.unwrap();
     assert!(backend::ia::fila::lotes_automaticos_devidos(&est.pool, d("2026-12-04")).await.unwrap().is_empty(), "antes do dia");
     let devidos = backend::ia::fila::lotes_automaticos_devidos(&est.pool, d("2026-12-05")).await.unwrap();
     assert_eq!(devidos, vec![(esc, "2026-11".to_string())]);

@@ -69,6 +69,8 @@ struct Perfil {
     cnpj: &'static str,
     regime: &'static str,
     segmento: &'static str,
+    /// CNAE principal (fictício para a empresa, real como classificação).
+    cnae: &'static str,
     /// Simples: (anexo, atividade sujeita ao fator R)
     simples: Option<(&'static str, bool)>,
     banco: (&'static str, &'static str, &'static str, &'static str), // (nome conta, bankid, agência, conta)
@@ -101,6 +103,7 @@ fn perfis() -> Vec<Perfil> {
         Perfil {
             nome: "Padaria Pão Dourado Ltda",
             cnpj: "12345678000190",
+            cnae: "1091102",
             regime: "simples_nacional",
             segmento: "varejo",
             simples: Some(("I", false)),
@@ -136,6 +139,7 @@ fn perfis() -> Vec<Perfil> {
         Perfil {
             nome: "Studio Pixel Tecnologia Ltda",
             cnpj: "22333444000155",
+            cnae: "6201501",
             regime: "lucro_presumido",
             segmento: "serviços de tecnologia",
             simples: None,
@@ -174,6 +178,7 @@ fn perfis() -> Vec<Perfil> {
         Perfil {
             nome: "Comercial Verde Distribuidora Ltda",
             cnpj: "33444555000166",
+            cnae: "4639701",
             regime: "lucro_real",
             segmento: "distribuição de alimentos",
             simples: None,
@@ -216,6 +221,7 @@ fn perfis() -> Vec<Perfil> {
         Perfil {
             nome: "Traço Fino Projetos de Engenharia Ltda",
             cnpj: "44555666000177",
+            cnae: "7112000",
             regime: "simples_nacional",
             segmento: "projetos de engenharia",
             simples: Some(("V", true)),
@@ -573,6 +579,7 @@ pub async fn carregar_demo(pool: &SqlitePool, cofre: &Cofre) -> Result<Vec<Clien
                 c
             }
         };
+        sqlx::query("UPDATE clientes SET cnae = COALESCE(cnae, ?) WHERE id = ?").bind(p.cnae).bind(cliente.id).execute(pool).await?;
         let arquivos = gerar(p, 20260 + i as u64 * 7919);
         let slug = normalizar_texto(p.nome).replace(' ', "_");
         let mut entradas = vec![
@@ -619,6 +626,7 @@ pub async fn carregar_demo(pool: &SqlitePool, cofre: &Cofre) -> Result<Vec<Clien
         .execute(pool)
         .await?;
     }
+    crate::benchmark::semear_referencia_demo(pool).await.map_err(ErroPipeline::from)?;
     Ok(clientes)
 }
 
