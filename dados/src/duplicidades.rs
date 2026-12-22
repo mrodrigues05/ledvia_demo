@@ -73,6 +73,17 @@ fn de_planilha(tipo: &str) -> bool {
 
 /// Pares suspeitos ainda sem decisão (até `limite`).
 pub async fn listar(pool: &SqlitePool, cliente_id: i64, limite: i64) -> Result<Vec<Par>, sqlx::Error> {
+    // duplicidade é entre fontes: com uma fonte só, nem cruza os lançamentos (200 mil: 0,5 s → ms)
+    let duas_fontes: Option<i64> = sqlx::query_scalar(
+        "SELECT 1 FROM lancamentos WHERE cliente_id = ?1 AND status <> 'cancelado'
+           AND fonte_id <> (SELECT fonte_id FROM lancamentos WHERE cliente_id = ?1 AND status <> 'cancelado' LIMIT 1) LIMIT 1",
+    )
+    .bind(cliente_id)
+    .fetch_optional(pool)
+    .await?;
+    if duas_fontes.is_none() {
+        return Ok(Vec::new());
+    }
     let pares: Vec<(i64, i64, String)> = sqlx::query_as(
         "SELECT a.id, b.id, a.tipo FROM lancamentos a
          JOIN lancamentos b ON b.cliente_id = a.cliente_id AND b.id > a.id AND b.fonte_id <> a.fonte_id AND b.tipo = a.tipo

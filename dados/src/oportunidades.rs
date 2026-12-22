@@ -94,8 +94,9 @@ pub async fn do_cliente(
     if let Some(fim) = fim_do_mes(&competencia) {
         let referencia = fim.min(chrono::Local::now().date_naive());
         let ref_iso = iso(referencia);
-        let titulos: Vec<(Option<String>, i64, String)> = sqlx::query_as(
-            "SELECT p.nome, CAST(ROUND(l.valor * 100) AS INTEGER), l.data_vencimento FROM lancamentos l
+        // em lote (um JSON só): pode haver dezenas de milhares de títulos vencidos
+        let titulos: Vec<(Option<String>, i64, String)> = crate::util::de_json_em_lote(sqlx::query_scalar(
+            "SELECT json_group_array(json_array(p.nome, CAST(ROUND(l.valor * 100) AS INTEGER), l.data_vencimento)) FROM lancamentos l
              LEFT JOIN contrapartes p ON p.id = l.contraparte_id
              WHERE l.cliente_id = ?1 AND l.tipo = 'receita' AND l.status <> 'cancelado'
                AND l.data_vencimento IS NOT NULL AND l.data_vencimento < ?2
@@ -103,8 +104,8 @@ pub async fn do_cliente(
         )
         .bind(cliente_id)
         .bind(&ref_iso)
-        .fetch_all(pool)
-        .await?;
+        .fetch_one(pool)
+        .await?)?;
         let titulos: Vec<TituloVencido> = titulos
             .into_iter()
             .map(|(devedor, centavos, venc)| TituloVencido {

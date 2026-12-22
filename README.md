@@ -190,17 +190,22 @@ no cliente da demo e num cliente com 200 mil lançamentos):
 
 | Rota (200 mil lançamentos) | Antes | Depois | O que mudou |
 |---|---|---|---|
-| Duplicidades entre fontes | travava (O(n²)) | 0,6 s | índice pelo valor em centavos (migração 0035) |
+| Duplicidades entre fontes | **travava** (O(n²)) | 30 ms | índice pelo valor em centavos; com uma fonte só, nem cruza |
 | Sugestões de categoria / rascunho de pedido | 3,3 s | 3 ms | só lê o histórico quando há lançamento sem categoria; índice de cobertura |
 | Plano de contas | 0,48 s (já na demo) | 3 ms | soma pelo agregado mensal em vez de subconsulta por categoria |
-| Caixa de 13 semanas | 1,2 s, 5,4 MB | 1,1 s, 36 KB | lista os 40 maiores por semana e soma o resto; recebíveis duvidosos idem |
-| Oportunidades da carteira (5 clientes) | 1,6 s | 1,3 s | clientes em paralelo |
-| Painel, FP&A, por que mudou, recibos | 0,05–0,26 s | igual | — |
+| Caixa de 13 semanas | 1,2 s, 5,4 MB | 0,17 s, 36 KB | títulos lidos em lote; 40 maiores por semana e o resto somado |
+| Oportunidades do cliente (mês atual) | 1,4 s | 0,22 s | títulos lidos em lote |
+| Oportunidades da carteira (5 clientes) | 1,6 s | 0,22 s | lote + clientes em paralelo |
+| Painel, FP&A, por que mudou, recibos | 0,05–0,26 s | 0,05–0,15 s | — |
 
-O que segue lento com 200 mil lançamentos: oportunidades do mês atual e caixa de 13 semanas
-(~1,1–1,3 s), que leem ~50 mil títulos abertos e pagos e calculam o atraso de cada devedor. Na
-demo, toda rota fica abaixo de 120 ms, exceto as oportunidades da carteira (1,3 s, porque somam
-o cliente grande).
+**Leitura em lote** (`dados::util::de_json_em_lote`): o sqlx entrega cada linha do SQLite por um
+canal, cerca de 16 µs por linha. Com 30 mil títulos isso dá 500 ms, enquanto o SQLite acha as
+linhas em 15 ms. Leituras grandes pedem uma linha só, com `json_group_array(json_array(...))`, e
+o Rust lê o JSON: 40 ms. Use o mesmo padrão em qualquer leitura nova de milhares de linhas.
+
+Hoje nenhuma rota de leitura passa de 230 ms, nem no cliente de 200 mil lançamentos; na demo
+ficam todas abaixo de 75 ms, menos a carteira de oportunidades (0,22 s, porque soma o cliente
+grande).
 
 ## Limitações conhecidas
 

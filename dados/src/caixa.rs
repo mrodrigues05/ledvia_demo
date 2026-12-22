@@ -48,18 +48,19 @@ pub async fn entrada(pool: &SqlitePool, cliente_id: i64) -> Result<Option<Entrad
     let Some((base, com_extrato)) = data_base(pool, cliente_id).await? else { return Ok(None) };
     let base = base.chars().take(10).collect::<String>();
     let saldo_centavos = if com_extrato { saldo(pool, cliente_id, &base).await? } else { None };
-    let abertos: Vec<LinhaAberto> = sqlx::query_as(
-        "SELECT l.tipo, CAST(ROUND(l.valor * 100) AS INTEGER), COALESCE(l.data_vencimento, l.data_competencia),
-                p.nome, COALESCE(c.nome, 'Sem categoria'), l.descricao
+    // em lote (um JSON só): um cliente grande tem dezenas de milhares de títulos
+    let abertos: Vec<LinhaAberto> = crate::util::de_json_em_lote(sqlx::query_scalar(
+        "SELECT json_group_array(json_array(l.tipo, CAST(ROUND(l.valor * 100) AS INTEGER), COALESCE(l.data_vencimento, l.data_competencia),
+                p.nome, COALESCE(c.nome, 'Sem categoria'), l.descricao))
          FROM lancamentos l LEFT JOIN categorias c ON c.id = l.categoria_id LEFT JOIN contrapartes p ON p.id = l.contraparte_id
          WHERE l.cliente_id = ? AND l.status = 'aberto'",
     )
     .bind(cliente_id)
-    .fetch_all(pool)
-    .await?;
-    let pagos: Vec<LinhaPago> = sqlx::query_as(
-        "SELECT l.tipo, CAST(ROUND(COALESCE(l.valor_pago, l.valor) * 100) AS INTEGER), l.data_competencia, l.data_vencimento,
-                l.data_pagamento, p.nome, COALESCE(c.nome, 'Sem categoria')
+    .fetch_one(pool)
+    .await?)?;
+    let pagos: Vec<LinhaPago> = crate::util::de_json_em_lote(sqlx::query_scalar(
+        "SELECT json_group_array(json_array(l.tipo, CAST(ROUND(COALESCE(l.valor_pago, l.valor) * 100) AS INTEGER), l.data_competencia,
+                l.data_vencimento, l.data_pagamento, p.nome, COALESCE(c.nome, 'Sem categoria')))
          FROM lancamentos l LEFT JOIN categorias c ON c.id = l.categoria_id LEFT JOIN contrapartes p ON p.id = l.contraparte_id
          WHERE l.cliente_id = ? AND l.status = 'quitado' AND l.data_pagamento IS NOT NULL
            AND l.data_pagamento > date(?, '-90 days') AND l.data_pagamento <= ?",
@@ -67,8 +68,8 @@ pub async fn entrada(pool: &SqlitePool, cliente_id: i64) -> Result<Option<Entrad
     .bind(cliente_id)
     .bind(&base)
     .bind(format!("{base}T99"))
-    .fetch_all(pool)
-    .await?;
+    .fetch_one(pool)
+    .await?)?;
     Ok(Some(EntradaCaixa {
         data_base: base,
         saldo_centavos,
