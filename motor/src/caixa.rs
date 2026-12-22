@@ -34,6 +34,8 @@ pub const DIAS_DUVIDOSO: i64 = 30;
 pub const DIAS_HISTORICO: i64 = 90;
 /// Título lançado a até tantos dias da data típica cobre a conta mensal daquele mês.
 const DIAS_COBERTURA: i64 = 10;
+/// Itens listados por semana (os maiores); o resto vai somado em `outros_*`. Os totais usam todos.
+pub const ITENS_POR_SEMANA: usize = 40;
 
 /// Título em aberto (contas a receber ou a pagar).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -94,7 +96,15 @@ pub struct SemanaCaixa {
     pub entradas: f64,
     pub saidas: f64,
     pub saldo_final: f64,
+    /// Os maiores itens da semana (até `ITENS_POR_SEMANA`), em ordem de data.
     pub itens: Vec<ItemCaixa>,
+    /// Itens menores que ficaram fora da lista (já somados em entradas e saídas).
+    #[serde(default)]
+    pub outros_qtd: usize,
+    #[serde(default)]
+    pub outros_entradas: f64,
+    #[serde(default)]
+    pub outros_saidas: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -109,10 +119,13 @@ pub struct PrevisaoCaixa {
     pub semana_menor: i64,
     /// Primeira semana com saldo final negativo.
     pub primeira_negativa: Option<i64>,
-    /// Quanto falta no pior momento (0 se o caixa cobre).
+    /// Quanto falta no pior momento (0 se o caixa cobre ou se não há extrato para saber).
     pub falta: f64,
-    /// Recebíveis vencidos há mais de 30 dias (fora da previsão).
+    /// Recebíveis vencidos há mais de 30 dias (fora da previsão): os maiores, até `ITENS_POR_SEMANA`.
     pub duvidosos: Vec<ItemCaixa>,
+    /// Quantos são ao todo (o total em reais está em `total_duvidoso`).
+    #[serde(default)]
+    pub duvidosos_qtd: usize,
     pub total_duvidoso: f64,
     pub resumo: String,
     /// O que dá para fazer, com o valor.
@@ -402,13 +415,19 @@ pub fn prever(e: &EntradaCaixa) -> Option<PrevisaoCaixa> {
         let da_semana: Vec<&(i64, NaiveDate, ItemCaixa, i64)> = itens.iter().filter(|x| x.0 == s).collect();
         let ent: i64 = da_semana.iter().filter(|x| x.3 > 0).map(|x| x.3).sum();
         let sai: i64 = -da_semana.iter().filter(|x| x.3 < 0).map(|x| x.3).sum::<i64>();
+        // lista só os maiores (por valor), de volta em ordem de data
+        let mut por_valor = da_semana.clone();
+        por_valor.sort_by_key(|x| std::cmp::Reverse(x.3.abs()));
+        let outros = por_valor.split_off(por_valor.len().min(ITENS_POR_SEMANA));
+        let mut listados = por_valor;
+        listados.sort_by(|a, b| (a.1, b.3.abs()).cmp(&(b.1, a.3.abs())));
         let saldo_ini = saldo;
         saldo += ent - sai;
         if saldo < menor {
             menor = saldo;
             semana_menor = s + 1;
         }
-        if saldo < 0 && primeira_negativa.is_none() {
+        if tem_saldo && saldo < 0 && primeira_negativa.is_none() {
             primeira_negativa = Some(s + 1);
         }
         semanas.push(SemanaCaixa {
@@ -419,10 +438,14 @@ pub fn prever(e: &EntradaCaixa) -> Option<PrevisaoCaixa> {
             entradas: r(ent),
             saidas: r(sai),
             saldo_final: r(saldo),
-            itens: da_semana.iter().map(|x| x.2.clone()).collect(),
+            itens: listados.iter().map(|x| x.2.clone()).collect(),
+            outros_qtd: outros.len(),
+            outros_entradas: r(outros.iter().filter(|x| x.3 > 0).map(|x| x.3).sum()),
+            outros_saidas: r(-outros.iter().filter(|x| x.3 < 0).map(|x| x.3).sum::<i64>()),
         });
     }
-    let falta = (-menor).max(0);
+    // sem extrato não há saldo de partida: o acumulado negativo não quer dizer que falta caixa
+    let falta = if tem_saldo { (-menor).max(0) } else { 0 };
     let ini_menor = data(&semanas[(semana_menor - 1) as usize].inicio)?;
 
     // ---- resumo e alavancas
@@ -479,6 +502,9 @@ pub fn prever(e: &EntradaCaixa) -> Option<PrevisaoCaixa> {
         alavancas.push("Informe o saldo bancário (extrato OFX ou saldo inicial) para a previsão partir do saldo real.".into());
     }
 
+    let duvidosos_qtd = duvidosos.len();
+    duvidosos.sort_by(|a, b| b.valor.total_cmp(&a.valor).then_with(|| a.data.cmp(&b.data)));
+    duvidosos.truncate(ITENS_POR_SEMANA);
     Some(PrevisaoCaixa {
         data_base: iso(base),
         tem_saldo,
@@ -489,6 +515,7 @@ pub fn prever(e: &EntradaCaixa) -> Option<PrevisaoCaixa> {
         primeira_negativa,
         falta: r(falta),
         duvidosos,
+        duvidosos_qtd,
         total_duvidoso: r(total_duvidoso),
         resumo,
         alavancas,
@@ -583,6 +610,8 @@ mod testes {
         }
         let p = prever(&e).unwrap();
         assert!(!p.tem_saldo && p.resumo.starts_with("Sem extrato"), "{}", p.resumo);
+        // sem saldo de partida, acumulado negativo não é falta de caixa
+        assert_eq!((p.falta, p.primeira_negativa), (0.0, None));
         let vendas: Vec<&SemanaCaixa> = p.semanas.iter().filter(|w| w.itens.iter().any(|i| i.descricao.starts_with("Vendas"))).collect();
         // começa em 16/12 (02/12 + 14): semana 3 inteira
         assert_eq!(vendas[0].semana, 3);
@@ -594,5 +623,26 @@ mod testes {
         let mut e = entrada();
         e.data_base = "x".into();
         assert!(prever(&e).is_none());
+    }
+
+    #[test]
+    fn semana_cheia_lista_os_maiores_e_soma_o_resto() {
+        let mut e = entrada();
+        let antes = prever(&e).unwrap();
+        // 100 títulos a pagar na mesma data, de R$ 1 a R$ 100
+        let venc = antes.semanas[1].inicio.clone();
+        for v in 1..=100 {
+            e.abertos.push(aberto("despesa", v, &venc, Some("Fornecedor"), "Compras"));
+        }
+        let p = prever(&e).unwrap();
+        let w = &p.semanas[1];
+        assert_eq!(w.itens.len(), ITENS_POR_SEMANA);
+        assert!(w.outros_qtd >= 100 - ITENS_POR_SEMANA);
+        // os listados mais os outros fecham com as saídas da semana
+        let listados: f64 = w.itens.iter().filter(|i| i.sentido == "saida").map(|i| i.valor).sum();
+        assert!((listados + w.outros_saidas - w.saidas).abs() < 0.01, "{} + {} != {}", listados, w.outros_saidas, w.saidas);
+        assert!((w.saidas - antes.semanas[1].saidas - 5050.0).abs() < 0.01);
+        // o maior dos 100 está na lista, o menor não
+        assert!(w.itens.iter().any(|i| i.valor == 100.0) && !w.itens.iter().any(|i| i.valor == 1.0));
     }
 }

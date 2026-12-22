@@ -413,12 +413,15 @@ Tudo é calculado em SQL/Rust, de forma determinística; a IA só explica (ferra
 ## Caixa das próximas 13 semanas
 - `GET /api/clientes/:id/caixa-13-semanas` (também o papel cliente) → `{data_base, tem_saldo, saldo_atual, semanas: [{semana,
   inicio, fim, saldo_inicial, entradas, saidas, saldo_final, itens: [{data, sentido: "entrada"|"saida", origem:
-  "titulo"|"mensal"|"frequente", descricao, valor, regra}]}], menor_saldo, semana_menor, primeira_negativa, falta, duvidosos,
-  total_duvidoso, resumo, alavancas, premissas}`. 404 sem extrato nem pagamentos. Calculado em `motor::caixa::prever`:
+  "titulo"|"mensal"|"frequente", descricao, valor, regra}], outros_qtd, outros_entradas, outros_saidas}], menor_saldo,
+  semana_menor, primeira_negativa, falta, duvidosos, duvidosos_qtd, total_duvidoso, resumo, alavancas, premissas}`. Cada
+  semana lista os 40 maiores itens (`itens`, por data); o resto vem somado em `outros_*` e já está em `entradas`/`saidas`.
+  `duvidosos` traz os 40 maiores; `duvidosos_qtd` diz quantos são e `total_duvidoso` soma todos. 404 sem extrato nem pagamentos. Calculado em `motor::caixa::prever`:
   data base = último dia do extrato; saldo = saldo inicial + extrato; a receber no vencimento + atraso típico do cliente
   (mediana); vencido há mais de 30 dias fica fora (duvidoso); a pagar no vencimento; contas mensais (nos 3 períodos de 30
   dias, até 2 vezes em cada) no dia típico pela mediana, se não houver título perto; contas frequentes pela média semanal
-  dos 90 dias, a partir do prazo típico. Sem extrato (`tem_saldo: false`) o saldo parte de zero e o resumo não afirma falta.
+  dos 90 dias, a partir do prazo típico. Sem extrato (`tem_saldo: false`) o saldo parte de zero (o `saldo_final` é o acumulado de entradas menos saídas), o resumo
+  não afirma falta, e `falta` = 0 e `primeira_negativa` = null.
 - Oportunidades: `falta_de_caixa` (natureza `risco`, valor = falta) quando a previsão fica no vermelho; só no mês atual.
 - Agente: ferramenta `prever_caixa`; sem IA, "vai faltar caixa?" é respondida pelo motor (`passo` `prever_caixa`,
   `origem: "motor"`), também no modo navegador (operações `caixa_13_semanas` e `responder_caixa`).

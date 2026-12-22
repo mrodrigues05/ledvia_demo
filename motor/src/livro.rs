@@ -564,7 +564,7 @@ impl Livro {
         let cat = |l: &Lancamento| l.categoria.clone().unwrap_or_else(|| "Sem categoria".into());
         let saldo_centavos = self.saldo_inicial.map(|ini| {
             ini + quitados()
-                .filter(|l| l.data_pagamento.as_deref().is_some_and(|p| p[..p.len().min(10)] <= *base.as_str()))
+                .filter(|l| l.data_pagamento.as_deref().is_some_and(|p| p.get(..10).unwrap_or(p) <= base.as_str()))
                 .map(|l| {
                     let v = l.centavos_pagos.unwrap_or(l.centavos);
                     if l.tipo == "receita" { v } else { -v }
@@ -590,7 +590,7 @@ impl Livro {
             pagos: quitados()
                 .filter_map(|l| {
                     let p = l.data_pagamento.clone()?;
-                    (p.as_str() > desde.as_str() && p[..p.len().min(10)] <= *base.as_str()).then(|| crate::caixa::TituloPago {
+                    (p.as_str() > desde.as_str() && p.get(..10).unwrap_or(&p) <= base.as_str()).then(|| crate::caixa::TituloPago {
                         tipo: l.tipo.clone(),
                         centavos: l.centavos_pagos.unwrap_or(l.centavos),
                         competencia: l.data_competencia.clone(),

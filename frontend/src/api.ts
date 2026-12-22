@@ -896,7 +896,11 @@ export interface SemanaCaixa {
   entradas: number;
   saidas: number;
   saldo_final: number;
+  /** os maiores itens da semana; os menores vêm somados em outros_* */
   itens: ItemCaixa[];
+  outros_qtd?: number;
+  outros_entradas?: number;
+  outros_saidas?: number;
 }
 export interface IndicadorBenchmark {
   chave: string;
@@ -938,7 +942,9 @@ export interface PrevisaoCaixa {
   semana_menor: number;
   primeira_negativa: number | null;
   falta: number;
+  /** os maiores; duvidosos_qtd diz quantos são ao todo */
   duvidosos: ItemCaixa[];
+  duvidosos_qtd?: number;
   total_duvidoso: number;
   resumo: string;
   alavancas: string[];

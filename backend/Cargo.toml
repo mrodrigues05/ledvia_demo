@@ -25,7 +25,7 @@ sqlparser = { version = "0.64.0", features = ["visitor"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "chrono", "json"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["full"] }
-tower-http = { version = "0.7.1", features = ["cors", "fs", "trace", "limit", "compression-gzip", "compression-br"] }
+tower-http = { version = "0.7.1", features = ["cors", "fs", "trace", "limit", "compression-gzip", "compression-br", "catch-panic"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 

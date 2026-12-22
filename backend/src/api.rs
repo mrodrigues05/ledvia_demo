@@ -251,6 +251,8 @@ pub fn rotas(estado: AppEstado) -> Router {
         .layer(CompressionLayer::new())
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
+        // um pânico numa rota vira 500 com JSON (e vai para o log), em vez de derrubar a conexão
+        .layer(tower_http::catch_panic::CatchPanicLayer::custom(resposta_ao_panico))
 }
 
 /// Arquivos de `/assets/` têm o hash no nome: o navegador guarda por um ano. O `index.html`
@@ -1202,4 +1204,18 @@ async fn chat(
         Some((Ok(evento), rx))
     });
     Sse::new(stream).keep_alive(KeepAlive::default())
+}
+
+fn resposta_ao_panico(erro: Box<dyn std::any::Any + Send + 'static>) -> axum::response::Response {
+    let detalhe = erro
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| erro.downcast_ref::<&str>().copied())
+        .unwrap_or("sem detalhe");
+    tracing::error!(detalhe, "pânico ao atender a requisição");
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        Json(serde_json::json!({ "erro": "erro interno; a equipe foi avisada no registro do servidor" })),
+    )
+        .into_response()
 }

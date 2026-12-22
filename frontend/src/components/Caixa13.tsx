@@ -11,7 +11,8 @@ function dm(iso: string): string {
   return data(iso).slice(0, 5);
 }
 
-/** Saldo no fim de cada semana: barras a partir do zero; negativo em vermelho. */
+/** Saldo no fim de cada semana: barras a partir do zero; negativo em vermelho.
+ *  Sem extrato não há saldo de partida: mostra o acumulado de entradas menos saídas, em cor neutra. */
 function Grafico({ p, sel, aoEscolher }: { p: PrevisaoCaixa; sel: number | null; aoEscolher: (n: number) => void }) {
   const L = 920;
   const A = 230;
@@ -27,16 +28,16 @@ function Grafico({ p, sel, aoEscolher }: { p: PrevisaoCaixa; sel: number | null;
   const zero = y(0);
   return (
     <figure className="fpa-grafico caixa-grafico">
-      <svg viewBox={`0 0 ${L} ${A}`} role="img" aria-label="Saldo previsto no fim de cada semana">
+      <svg viewBox={`0 0 ${L} ${A}`} role="img" aria-label={p.tem_saldo ? "Saldo previsto no fim de cada semana" : "Entradas menos saídas acumuladas por semana"}>
         <line x1={0} x2={L} y1={zero} y2={zero} className="g-zero" />
         {p.semanas.map((w, i) => {
           const cx = passo * i + passo / 2;
           const y0 = Math.min(zero, y(w.saldo_final));
           const h = Math.max(Math.abs(y(w.saldo_final) - zero), 1.5);
-          const classe = w.saldo_final < 0 ? "g-neg" : "g-real";
+          const classe = !p.tem_saldo ? (w.saldo_final < 0 ? "g-acum-neg" : "g-real") : w.saldo_final < 0 ? "g-neg" : "g-real";
           return (
             <g key={w.semana} onClick={() => aoEscolher(w.semana)} className="caixa-barra">
-              <title>{`Semana de ${dm(w.inicio)}: entra ${moeda(w.entradas)}, sai ${moeda(w.saidas)}, saldo ${moeda(w.saldo_final)}`}</title>
+              <title>{`Semana de ${dm(w.inicio)}: entra ${moeda(w.entradas)}, sai ${moeda(w.saidas)}, ${p.tem_saldo ? "saldo" : "acumulado"} ${moeda(w.saldo_final)}`}</title>
               <rect x={cx - passo / 2} y={0} width={passo} height={A} className={sel === w.semana ? "caixa-sel" : "caixa-alvo"} />
               <rect x={cx - larg / 2} y={y0} width={larg} height={h} rx={4} className={classe} />
               {(i % 2 === 0 || p.semanas.length <= 8) && (
@@ -47,8 +48,17 @@ function Grafico({ p, sel, aoEscolher }: { p: PrevisaoCaixa; sel: number | null;
         })}
       </svg>
       <figcaption className="fpa-legenda">
-        <span><i className="lg-real" /> Saldo no fim da semana</span>
-        <span><i className="lg-neg" /> No vermelho</span>
+        {p.tem_saldo ? (
+          <>
+            <span><i className="lg-real" /> Saldo no fim da semana</span>
+            {vals.some((v) => v < 0) && <span><i className="lg-neg" /> No vermelho</span>}
+          </>
+        ) : (
+          <>
+            <span><i className="lg-real" /> Entradas menos saídas, acumulado desde hoje</span>
+            {vals.some((v) => v < 0) && <span><i className="lg-acum-neg" /> Saiu mais do que entrou (sem saldo de partida)</span>}
+          </>
+        )}
       </figcaption>
     </figure>
   );
@@ -71,6 +81,15 @@ function Itens({ w }: { w: SemanaCaixa }) {
           <span className="suave">{it.regra}</span>
         </li>
       ))}
+      {(w.outros_qtd ?? 0) > 0 && (
+        <li className="suave">
+          Mais {w.outros_qtd} itens menores:
+          {(w.outros_entradas ?? 0) > 0 && <> entradas de {moeda(w.outros_entradas ?? 0)}</>}
+          {(w.outros_entradas ?? 0) > 0 && (w.outros_saidas ?? 0) > 0 && ";"}
+          {(w.outros_saidas ?? 0) > 0 && <> saídas de {moeda(w.outros_saidas ?? 0)}</>}
+          {" "}(já somados nos totais da semana).
+        </li>
+      )}
     </ul>
   );
 }
@@ -106,7 +125,7 @@ export function Caixa13({ cliente }: { cliente: number }) {
               <th>Semana</th>
               <th className="num col-larga">Entradas</th>
               <th className="num col-larga">Saídas</th>
-              <th className="num">Saldo no fim</th>
+              <th className="num">{p.tem_saldo ? "Saldo no fim" : "Acumulado"}</th>
             </tr>
           </thead>
           <tbody>
@@ -130,7 +149,7 @@ export function Caixa13({ cliente }: { cliente: number }) {
                 </td>
                 <td className="num col-larga">{moeda(w.entradas)}</td>
                 <td className="num col-larga">{moeda(w.saidas)}</td>
-                <td className={`num${w.saldo_final < 0 ? " negativo" : ""}`}>{moeda(w.saldo_final)}</td>
+                <td className={`num${p.tem_saldo && w.saldo_final < 0 ? " negativo" : ""}`}>{moeda(w.saldo_final)}</td>
               </tr>
             ))}
           </tbody>
@@ -142,7 +161,7 @@ export function Caixa13({ cliente }: { cliente: number }) {
             Semana de {dm(escolhida.inicio)} a {dm(escolhida.fim)}: o que entra e o que sai
           </h4>
           <p className="suave caixa-semana-total">
-            Entra {moeda(escolhida.entradas)} · sai {moeda(escolhida.saidas)} · saldo no fim {moeda(escolhida.saldo_final)}
+            Entra {moeda(escolhida.entradas)} · sai {moeda(escolhida.saidas)} · {p.tem_saldo ? "saldo no fim" : "acumulado"} {moeda(escolhida.saldo_final)}
           </p>
           <Itens w={escolhida} />
         </div>
@@ -162,6 +181,9 @@ export function Caixa13({ cliente }: { cliente: number }) {
                 <span className="suave">{d.regra}</span>
               </li>
             ))}
+            {(p.duvidosos_qtd ?? 0) > p.duvidosos.length && (
+              <li className="suave">Mais {(p.duvidosos_qtd ?? 0) - p.duvidosos.length} títulos menores, já somados no total acima.</li>
+            )}
           </ul>
         </details>
       )}

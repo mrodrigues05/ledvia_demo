@@ -108,8 +108,9 @@ pub fn parse_data(s: &str) -> Option<NaiveDate> {
         return None;
     }
     // ISO com hora: "2026-11-05T10:00:00-03:00" ou "2026-11-05 10:00:00"
+    // `get(..10)` e não `[..10]`: o corte pode cair no meio de um caractere acentuado
     if t.len() >= 10 && t.as_bytes()[4] == b'-' && t.as_bytes()[7] == b'-' {
-        return NaiveDate::parse_from_str(&t[..10], "%Y-%m-%d").ok();
+        return NaiveDate::parse_from_str(t.get(..10)?, "%Y-%m-%d").ok();
     }
     for fmt in ["%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y"] {
         if t.len() != 10 {
@@ -121,7 +122,8 @@ pub fn parse_data(s: &str) -> Option<NaiveDate> {
     }
     // "05/11/2026 10:30"
     if t.len() > 10 && t.as_bytes().get(2) == Some(&b'/')
-        && let Ok(d) = NaiveDate::parse_from_str(&t[..10], "%d/%m/%Y") {
+        && let Some(dia) = t.get(..10)
+        && let Ok(d) = NaiveDate::parse_from_str(dia, "%d/%m/%Y") {
             return Some(d);
         }
     if let Ok(d) = NaiveDate::parse_from_str(t, "%d/%m/%y") {
@@ -239,15 +241,49 @@ pub fn decodificar_texto(bytes: &[u8]) -> String {
 }
 
 
-/// "1 lançamento", "3 lançamentos": número e concordância, sem "(s)".
+/// "1 lançamento", "3 lançamentos", "18.547 títulos": número com ponto de milhar e concordância, sem "(s)".
 pub fn qtd<T: std::fmt::Display + PartialEq + From<u8>>(n: T, singular: &str, plural: &str) -> String {
     let palavra = if n == T::from(1) { singular } else { plural };
-    format!("{n} {palavra}")
+    format!("{} {palavra}", milhar(&n.to_string()))
+}
+
+/// Ponto a cada três dígitos de um inteiro ("18547" → "18.547"); outro texto volta igual.
+fn milhar(n: &str) -> String {
+    let (sinal, d) = n.strip_prefix('-').map_or(("", n), |r| ("-", r));
+    if d.len() <= 3 || !d.bytes().all(|b| b.is_ascii_digit()) {
+        return n.to_string();
+    }
+    let mut s = String::with_capacity(d.len() + d.len() / 3);
+    for (i, c) in d.chars().enumerate() {
+        if i > 0 && (d.len() - i) % 3 == 0 {
+            s.push('.');
+        }
+        s.push(c);
+    }
+    format!("{sinal}{s}")
 }
 
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn data_com_acento_nao_derruba() {
+        // corte por byte no meio de um caractere: tem de devolver None, não entrar em pânico
+        assert_eq!(parse_data("2026-11-0é"), None);
+        assert_eq!(parse_data("05/11/202é 10:30"), None);
+        assert_eq!(parse_data("2026-11-05T10:00"), NaiveDate::from_ymd_opt(2026, 11, 5));
+        assert_eq!(parse_data("05/11/2026 10:30"), NaiveDate::from_ymd_opt(2026, 11, 5));
+    }
+
+    #[test]
+    fn quantidade_com_milhar() {
+        assert_eq!(qtd(1usize, "título", "títulos"), "1 título");
+        assert_eq!(qtd(999usize, "título", "títulos"), "999 títulos");
+        assert_eq!(qtd(18547usize, "título", "títulos"), "18.547 títulos");
+        assert_eq!(qtd(1234567i64, "título", "títulos"), "1.234.567 títulos");
+        assert_eq!(qtd(-2500i64, "dia", "dias"), "-2.500 dias");
+    }
 
     #[test]
     fn valores_brasileiros() {

@@ -283,6 +283,9 @@ pub fn despesas_acima(empresa: &str, competencia: &str, series: &[(String, Vec<(
     saida
 }
 
+/// Rótulo do devedor quando o título não tem contraparte.
+pub const SEM_DEVEDOR: &str = "Sem devedor identificado";
+
 /// Um título a receber vencido na data de referência.
 #[derive(Debug, Clone)]
 pub struct TituloVencido {
@@ -354,24 +357,40 @@ pub fn recebiveis_vencidos(empresa: &str, referencia: &str, titulos: &[TituloVen
         passos.push(format!("Com mais de 90 dias: {} (avaliar provisão para perdas).", brl(antigos_c as f64 / 100.0)));
     }
     let principal = &por_devedor[0].0;
+    let sem_devedor = principal == SEM_DEVEDOR;
     Some(Oportunidade {
         tipo: "recebiveis_vencidos".into(),
         chave: "recebiveis_vencidos".into(),
         titulo: "Títulos vencidos a receber".into(),
         natureza: "caixa_a_recuperar".into(),
         valor_centavos: total_c,
-        resumo: format!(
-            "{} vencidos, {} só de {principal}.",
-            crate::util::qtd(titulos.len(), "título", "títulos"),
-            brl(por_devedor[0].1 as f64 / 100.0)
-        ),
+        resumo: if sem_devedor {
+            format!(
+                "{} vencidos; {} deles sem devedor identificado no cadastro.",
+                crate::util::qtd(titulos.len(), "título", "títulos"),
+                brl(por_devedor[0].1 as f64 / 100.0)
+            )
+        } else {
+            format!(
+                "{} vencidos, {} só de {principal}.",
+                crate::util::qtd(titulos.len(), "título", "títulos"),
+                brl(por_devedor[0].1 as f64 / 100.0)
+            )
+        },
         passos,
         premissas: vec!["Considera títulos com vencimento anterior à data de referência e ainda em aberto nela.".into()],
         acao: "Montar a régua de cobrança com o cliente, começando pelos maiores devedores.".into(),
-        mensagem_cliente: format!(
-            "Olá! A {empresa} tem {} a receber em títulos vencidos, a maior parte de {principal}. Quer que a gente prepare a lista para a cobrança?",
-            brl(total)
-        ),
+        mensagem_cliente: if sem_devedor {
+            format!(
+                "Olá! A {empresa} tem {} a receber em títulos vencidos, a maior parte sem o devedor no cadastro. Quer que a gente prepare a lista para a cobrança?",
+                brl(total)
+            )
+        } else {
+            format!(
+                "Olá! A {empresa} tem {} a receber em títulos vencidos, a maior parte de {principal}. Quer que a gente prepare a lista para a cobrança?",
+                brl(total)
+            )
+        },
     })
 }
 

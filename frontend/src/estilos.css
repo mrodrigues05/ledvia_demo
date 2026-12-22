@@ -477,7 +477,7 @@ details[open] > summary .passo-chevron { transform: rotate(90deg); }
   .fech-layout { grid-template-columns: minmax(0, 1fr); }
   .fech-lista { position: static; }
   .fech-lista ul { flex-direction: row; overflow-x: auto; }
-  .fech-item { width: auto; flex-shrink: 0; }
+  .fech-item { width: auto; flex-shrink: 0; min-width: 150px; max-width: 190px; }
   .relatorio { padding: 18px 16px; }
   .rel-cab { flex-direction: column; }
   .rel-cab h2 { font-size: 22px; }
@@ -976,6 +976,8 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .caixa-barra:hover .caixa-alvo { fill: var(--superficie-2); }
 .caixa-sel { fill: var(--pri-suave); }
 .lg-neg { background: var(--critico); }
+.g-acum-neg { fill: var(--texto-3); }
+.lg-acum-neg { background: var(--texto-3); }
 .tabela-rolavel { overflow-x: auto; }
 .caixa-tabela tr.clicavel { cursor: pointer; }
 .caixa-tabela tr.clicavel:hover td { background: var(--superficie-2); }
@@ -1084,4 +1086,13 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
   .bm-faixa { grid-column: 1 / -1; grid-row: 2; }
   .bm-valores { grid-column: 1; grid-row: 3; text-align: left; }
   .bm-impacto { grid-column: 2; grid-row: 3; }
+}
+
+/* Toque: links e botões de texto ganham área de toque invisível de ~36px,
+   sem mudar o desenho (a área extra é um pseudo-elemento transparente). */
+@media (pointer: coarse) {
+  .link, .link-acesso, .btn-link, .carteira-nome { position: relative; }
+  .link::after, .link-acesso::after, .btn-link::after, .carteira-nome::after {
+    content: ""; position: absolute; inset: -9px -6px;
+  }
 }

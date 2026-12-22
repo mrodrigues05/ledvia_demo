@@ -41,10 +41,13 @@ fn validar_competencia(c: &Option<String>) -> Result<(), ErroApi> {
 /// GET /api/oportunidades — a carteira inteira, maior valor primeiro (cada cliente no seu último mês fechado).
 pub async fn rota_carteira(State(e): State<AppEstado>, Extension(u): Extension<Usuario>) -> Result<Json<Lista>, ErroApi> {
     let ids = acesso::clientes_visiveis(&e.pool, &u).await?;
-    let mut itens = Vec::new();
-    for id in ids {
-        itens.extend(op::do_cliente(&e.pool, id, None).await?);
-    }
+    // clientes em paralelo (leituras; o pool tem várias conexões), 4 por vez
+    use futures::{StreamExt, TryStreamExt};
+    let por_cliente: Vec<Vec<_>> = futures::stream::iter(ids.into_iter().map(|id| op::do_cliente(&e.pool, id, None)))
+        .buffered(4)
+        .try_collect()
+        .await?;
+    let mut itens: Vec<_> = por_cliente.into_iter().flatten().collect();
     itens.sort_by(|a, b| b.oportunidade.valor_centavos.cmp(&a.oportunidade.valor_centavos).then(a.cliente.cmp(&b.cliente)));
     let totais = op::totais(&itens);
     Ok(Json(Lista { itens, totais }))

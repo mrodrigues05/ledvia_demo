@@ -59,6 +59,19 @@ type LinhaPendente = (i64, String, String, Option<String>, Option<i64>, Option<S
 type LinhaCandidato = (i64, Option<String>, Option<String>, f64, String, i64);
 
 pub async fn sugestoes_categoria(pool: &SqlitePool, cliente_id: i64, limite: usize) -> Result<Vec<SugestaoCategoria>, sqlx::Error> {
+    let pendentes: Vec<LinhaPendente> = sqlx::query_as(
+        "SELECT l.id, l.data_competencia, l.tipo, l.descricao, l.contraparte_id, cp.nome, l.valor
+         FROM lancamentos l LEFT JOIN contrapartes cp ON cp.id = l.contraparte_id
+         WHERE l.cliente_id = ? AND l.categoria_id IS NULL AND l.status <> 'cancelado'
+         ORDER BY l.valor DESC LIMIT 2000",
+    )
+    .bind(cliente_id)
+    .fetch_all(pool)
+    .await?;
+    // sem lançamento sem categoria não há o que sugerir: o histórico (a parte cara) nem é lido
+    if pendentes.is_empty() {
+        return Ok(Vec::new());
+    }
     // histórico por contraparte e por descrição (agrupado no banco: poucas linhas)
     let por_contraparte: Vec<(String, i64, i64, i64)> = sqlx::query_as(
         "SELECT tipo, contraparte_id, categoria_id, COUNT(*) FROM lancamentos
@@ -93,15 +106,6 @@ pub async fn sugestoes_categoria(pool: &SqlitePool, cliente_id: i64, limite: usi
         }
     }
 
-    let pendentes: Vec<LinhaPendente> = sqlx::query_as(
-        "SELECT l.id, l.data_competencia, l.tipo, l.descricao, l.contraparte_id, cp.nome, l.valor
-         FROM lancamentos l LEFT JOIN contrapartes cp ON cp.id = l.contraparte_id
-         WHERE l.cliente_id = ? AND l.categoria_id IS NULL AND l.status <> 'cancelado'
-         ORDER BY l.valor DESC LIMIT 2000",
-    )
-    .bind(cliente_id)
-    .fetch_all(pool)
-    .await?;
     let mut saida = Vec::new();
     for (id, data, tipo, descricao, cp_id, cp_nome, valor) in pendentes {
         let por_cp = cp_id.and_then(|c| hist_cp.get(&(tipo.clone(), c))).and_then(melhor);

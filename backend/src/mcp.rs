@@ -40,6 +40,7 @@ fn titulo(nome: &str) -> &'static str {
         "listar_fontes" => "Fontes de dados conectadas",
         "estimar_das" => "Estimativa do DAS (Simples Nacional)",
         "simular_cenario" => "Simulação \"e se\"",
+        "comparar_cnae" => "Comparação com empresas do mesmo CNAE",
         _ => "Ferramenta da Ledvia",
     }
 }

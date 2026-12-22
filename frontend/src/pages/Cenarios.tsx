@@ -33,7 +33,17 @@ export function Cenarios() {
         </div>
         <SeletorCompetencia valor={comp} aoMudar={setComp} />
       </header>
-      <Simples key={`s-${cliente.id}`} id={cliente.id} comp={comp} />
+      {/* o DAS só existe no Simples; sem regime informado, o cartão pede o anexo */}
+      {cliente.regime_tributario == null || cliente.regime_tributario === "simples_nacional" ? (
+        <Simples key={`s-${cliente.id}`} id={cliente.id} comp={comp} />
+      ) : (
+        <Cartao titulo="Impostos">
+          <p className="suave">
+            {cliente.nome} está no {cliente.regime_tributario === "lucro_real" ? "Lucro Real" : cliente.regime_tributario === "lucro_presumido" ? "Lucro Presumido" : "regime informado"}.
+            O cálculo do DAS vale só para o Simples Nacional; a estimativa deste regime ainda não está no motor. Os cenários abaixo valem para qualquer regime.
+          </p>
+        </Cartao>
+      )}
       {!LOCAL && !ehCliente && cliente.regime_tributario === "simples_nacional" && <Reforma key={`r-${cliente.id}`} id={cliente.id} comp={comp} />}
       <ESe key={`e-${cliente.id}`} id={cliente.id} comp={comp} />
     </div>

@@ -56,12 +56,14 @@ pub struct ContaGerencial {
 /// Plano de contas do cliente, com uso de cada conta. Não classificadas primeiro.
 pub async fn listar(pool: &SqlitePool, cliente_id: i64) -> Result<Vec<ContaGerencial>, sqlx::Error> {
     let linhas: Vec<(i64, String, String, String, i64, i64, f64)> = sqlx::query_as(
-        "SELECT MIN(c.id), c.nome, c.tipo, MAX(c.grupo_dre), MAX(c.grupo_dre_manual),
-                (SELECT COUNT(*) FROM lancamentos l JOIN categorias c2 ON c2.id = l.categoria_id
-                  WHERE c2.cliente_id = c.cliente_id AND c2.nome = c.nome AND c2.tipo = c.tipo AND l.status <> 'cancelado'),
-                (SELECT COALESCE(SUM(CAST(ROUND(l.valor * 100) AS INTEGER)), 0) / 100.0 FROM lancamentos l JOIN categorias c2 ON c2.id = l.categoria_id
-                  WHERE c2.cliente_id = c.cliente_id AND c2.nome = c.nome AND c2.tipo = c.tipo AND l.status <> 'cancelado')
-         FROM categorias c WHERE c.cliente_id = ?
+        // contagem e soma por conta vêm do agregado mensal (mantido por gatilhos, sem os cancelados)
+        "WITH por_conta AS (
+             SELECT categoria_id, SUM(qtd) AS qtd, SUM(centavos) AS centavos FROM agregado_mensal
+             WHERE cliente_id = ?1 AND qtd > 0 GROUP BY categoria_id)
+         SELECT MIN(c.id), c.nome, c.tipo, MAX(c.grupo_dre), MAX(c.grupo_dre_manual),
+                COALESCE(SUM(p.qtd), 0), COALESCE(SUM(p.centavos), 0) / 100.0
+         FROM categorias c LEFT JOIN por_conta p ON p.categoria_id = c.id
+         WHERE c.cliente_id = ?1
          GROUP BY c.nome, c.tipo
          ORDER BY CASE WHEN MAX(c.grupo_dre) = 'nao_classificado' THEN 0 ELSE 1 END, c.tipo DESC, c.nome",
     )

@@ -108,10 +108,10 @@ pub async fn do_cliente(
         let titulos: Vec<TituloVencido> = titulos
             .into_iter()
             .map(|(devedor, centavos, venc)| TituloVencido {
-                devedor: devedor.unwrap_or_else(|| "Sem devedor identificado".into()),
+                devedor: devedor.unwrap_or_else(|| motor::oportunidades::SEM_DEVEDOR.into()),
                 centavos,
                 dias_atraso: chrono::NaiveDate::parse_from_str(
-                    &venc[..venc.len().min(10)],
+                    venc.get(..10).unwrap_or(&venc),
                     "%Y-%m-%d",
                 )
                 .map(|d| (referencia - d).num_days())
