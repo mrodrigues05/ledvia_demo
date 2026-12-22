@@ -72,15 +72,17 @@ async function chamar(token, metodo, caminho, corpo) {
   }
   async function varrer(papel, token, ids) {
     for (const p of ["/api/saude", "/api/eu", "/api/clientes", "/api/carteira", "/api/operacao", "/api/formulas", "/api/fontes/catalogo",
-      "/api/usuarios", "/api/auditoria", "/api/escritorio/configuracao", "/api/fechamentos/fila", "/api/fechamentos/lotes", "/api/oportunidades"]) await gravar(papel, token, p);
+      "/api/usuarios", "/api/auditoria", "/api/escritorio/configuracao", "/api/fechamentos/fila", "/api/fechamentos/lotes", "/api/oportunidades",
+      "/api/memoria", "/api/preparos", "/api/rotinas", "/api/piloto", "/api/tokens-api"]) await gravar(papel, token, p);
     for (const m of MESES) await gravar(papel, token, `/api/fechamentos/fila?competencia=${m}`);
     for (const id of ids) {
       const base = `/api/clientes/${id}`;
       for (const p of ["/resumo", "/fpa", "/fontes", "/saude-fontes", "/ingestoes", "/fechamentos", "/plano-contas", "/avisos",
-        "/sugestoes/categorias", "/sugestoes/conciliacao", "/pedidos", "/pedidos/rascunho", "/oportunidades"]) await gravar(papel, token, base + p);
+        "/sugestoes/categorias", "/sugestoes/conciliacao", "/pedidos", "/pedidos/rascunho", "/oportunidades",
+        "/caixa-13-semanas", "/benchmark", "/whatsapp"]) await gravar(papel, token, base + p);
       for (const m of MESES) {
         for (const p of [`/resumo?competencia=${m}`, `/fpa?competencia=${m}`, `/ponte?competencia=${m}`, `/simples?competencia=${m}`, `/oportunidades?competencia=${m}`,
-          `/fechamentos/${m}/edicoes`]) await gravar(papel, token, base + p);
+          `/fechamentos/${m}/edicoes`, `/por-que-mudou?competencia=${m}`]) await gravar(papel, token, base + p);
         // reforma tributária: padrão e o deslizante de vendas a empresas (passo de 10%)
         if (clientes.find((c) => c.id === id)?.regime_tributario === "simples_nacional") {
           await gravar(papel, token, `${base}/reforma?competencia=${m}`);
@@ -135,7 +137,8 @@ async function chamar(token, metodo, caminho, corpo) {
     await pagina.goto(B);
     await pagina.evaluate((t) => localStorage.setItem("ledvia:sessao", t), token);
     const rotas = papel === "socio"
-      ? ["/carteira", "/", "/fila", "/fechamento", "/fpa", "/cenarios", "/fontes", "/plano-contas", "/pendencias", "/formulas", "/equipe", "/conta"]
+      ? ["/carteira", "/oportunidades", "/", "/fila", "/fechamento", "/fpa", "/cenarios", "/fontes", "/plano-contas", "/pendencias", "/memoria", "/agentes",
+         "/formulas", "/piloto", "/equipe", "/conta"]
       : ["/", "/fechamento", "/fpa", "/cenarios", "/fontes", "/pendencias", "/formulas", "/conta"];
     const ids = papel === "socio" ? clientes.map((c) => c.id) : [padaria.id];
     for (const id of ids) {
@@ -149,6 +152,15 @@ async function chamar(token, metodo, caminho, corpo) {
   }
   await navegador.close();
 
+  // o link de resposta e o atalho do WhatsApp apontam para o servidor da gravação: ficam de fora
+  for (const papel of ["socio", "cliente"]) {
+    for (const [caminho, g] of Object.entries(gravado[papel])) {
+      if (/\/pedidos$/.test(caminho) && Array.isArray(g.b)) for (const p of g.b) { delete p.link; delete p.whatsapp_url; }
+      if (/\/avisos$/.test(caminho) && Array.isArray(g.b)) {
+        for (const a of g.b) if (typeof a.corpo === "string") a.corpo = a.corpo.replace(/https?:\/\/\S+\/r\/[0-9a-f]{64}/g, "(link de resposta)");
+      }
+    }
+  }
   fs.writeFileSync(SAIDA, JSON.stringify(gravado));
   const n = Object.keys(gravado.socio).length + Object.keys(gravado.cliente).length;
   console.log(`gravado: ${SAIDA} (${n} respostas, ${Object.keys(gravado.sim).length} cenários, ${(fs.statSync(SAIDA).size / 1e6).toFixed(1)} MB)`);
