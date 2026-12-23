@@ -14,6 +14,7 @@ function ValorEntregue() {
   const v = op.dados.valor;
   const ia = v.ia_30d;
   const emailsFalhos = op.dados.emails_sistema["falhou"] ?? 0;
+  const semReplica = op.dados.backup?.replica_externa === false;
   return (
     <Cartao titulo="Valor entregue">
       <div className="ese-cards">
@@ -40,10 +41,15 @@ function ValorEntregue() {
           <small className="suave">vezes que a IA citou número sem origem e refez o texto</small>
         </div>
       </div>
-      {(op.dados.fontes.com_erro > 0 || emailsFalhos > 0) && (
+      {(op.dados.fontes.com_erro > 0 || emailsFalhos > 0 || semReplica) && (
         <p className="suave">
           {op.dados.fontes.com_erro > 0 && <Badge tom="critico">{op.dados.fontes.com_erro} fonte(s) com erro</Badge>}{" "}
-          {emailsFalhos > 0 && <Badge tom="atencao">{emailsFalhos} e-mail(s) não enviados</Badge>}
+          {emailsFalhos > 0 && <Badge tom="atencao">{emailsFalhos} e-mail(s) não enviados</Badge>}{" "}
+          {semReplica && (
+            <span title="Defina LITESTREAM_REPLICA_URL no servidor (README, seção Backup)">
+              <Badge tom="atencao">Backup só neste servidor: sem cópia fora dele</Badge>
+            </span>
+          )}
         </p>
       )}
     </Cartao>

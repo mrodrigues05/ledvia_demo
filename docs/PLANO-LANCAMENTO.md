@@ -12,7 +12,7 @@ O código para o piloto está pronto (ver README, "Pré-lançamento"). O que fal
 | Provedor de e-mail | fundador | escolher (Resend, Postmark, SES…), criar um endpoint que receba `{para, assunto, texto}` e apontar `EMAIL_WEBHOOK_URL` | convite e "esqueci a senha" chegam na caixa de entrada (não no spam): SPF/DKIM configurados |
 | WhatsApp (opcional) | fundador | sem conta, o botão "Enviar pelo WhatsApp" já leva mensagem e link prontos. Para envio automático: conta na Cloud API da Meta, modelo `ledvia_pedido` aprovado (uma variável), webhook em `/api/publico/whatsapp` e as variáveis `WHATSAPP_*` | primeiro pedido enviado e respondido pelo WhatsApp de um cliente do piloto |
 | Jurídico | advogado | revisar `docs/lgpd/` (termos, DPA, retenção) e responder os 4 pontos abertos | documentos assinados e publicados |
-| Hospedagem | fundador | construir a imagem (`docker build`), subir com volume persistente, HTTPS e `CHAVE_CREDENCIAIS` guardada fora do servidor | `GET /api/saude` responde pelo domínio; backup diário agendado e um **ensaio de restauração** feito |
+| Hospedagem | fundador | construir a imagem (`docker build`), subir com volume persistente, HTTPS e `CHAVE_CREDENCIAIS` guardada fora do servidor | `GET /api/saude` responde pelo domínio; réplica fora do servidor ligada (`LITESTREAM_REPLICA_URL`, bucket privado com SSE) e um **ensaio de restauração** feito a partir do bucket |
 
 ## 2. Piloto fechado (semanas 3–8): 2–3 escritórios
 
@@ -55,5 +55,5 @@ feito em produção e os documentos jurídicos estiverem publicados.
 | IA cita número errado | o verificador já barra; a avaliação real mede antes de cada versão |
 | Estimativa de DAS confundida com a apuração oficial | rótulo "estimativa" e aviso do PGDAS-D na tela e no texto do agente |
 | E-mail cai no spam | SPF/DKIM/DMARC no domínio antes do piloto |
-| Perda de dados | backup diário + ensaio de restauração mensal (`scripts/testar-backup.sh` e um ensaio real) |
+| Perda de dados | réplica contínua fora do servidor (Litestream, 14 dias) + ensaio de restauração mensal (`scripts/testar-replica.sh` e um ensaio real a partir do bucket) |
 | Escala além de SQLite | medir com `scripts/bench`; migrar para Postgres quando um servidor tiver mais de ~30 escritórios ou houver escrita concorrente pesada |

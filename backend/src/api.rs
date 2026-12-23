@@ -1182,7 +1182,25 @@ async fn operacao(
         "avisos_pendentes": avisos,
         "sessoes_ativas": sessoes,
         "agregado": conferencia,
+        "backup": backup_externo(),
     })))
+}
+
+/// Réplica fora do servidor (Litestream, ligada por scripts/iniciar.sh). Mostra só o tipo e o
+/// bucket: o resto da URL (endpoint, região) e as credenciais ficam no servidor.
+fn backup_externo() -> Value {
+    descrever_replica(std::env::var("LITESTREAM_REPLICA_URL").ok())
+}
+
+fn descrever_replica(url: Option<String>) -> Value {
+    match url.filter(|u| !u.trim().is_empty()) {
+        Some(url) => {
+            let (tipo, resto) = url.split_once("://").unwrap_or(("?", ""));
+            let bucket = resto.split(['/', '?']).next().unwrap_or("");
+            json!({"replica_externa": true, "destino": format!("{tipo}://{bucket}")})
+        }
+        None => json!({"replica_externa": false, "destino": null}),
+    }
 }
 
 /// Carteira do escritório: clientes visíveis ordenados por prioridade de atenção.
@@ -1316,4 +1334,18 @@ fn resposta_ao_panico(erro: Box<dyn std::any::Any + Send + 'static>) -> axum::re
         Json(serde_json::json!({ "erro": "erro interno; a equipe foi avisada no registro do servidor" })),
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod testes_backup {
+    use super::descrever_replica;
+
+    #[test]
+    fn replica_mostra_so_tipo_e_bucket() {
+        let v = descrever_replica(Some("s3://ledvia-backup/ledvia.db?endpoint=https://conta.r2.cloudflarestorage.com&region=auto".into()));
+        assert_eq!(v["replica_externa"], true);
+        assert_eq!(v["destino"], "s3://ledvia-backup");
+        assert_eq!(descrever_replica(Some("  ".into()))["replica_externa"], false);
+        assert_eq!(descrever_replica(None)["destino"], serde_json::Value::Null);
+    }
 }

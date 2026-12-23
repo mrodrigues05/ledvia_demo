@@ -143,13 +143,51 @@ serve o front-end em http://localhost:8080.
 docker build -t ledvia .
 docker run -p 8080:8080 -v ledvia-dados:/dados \
   -e CHAVE_CREDENCIAIS="$(openssl rand -base64 32)" -e ANTHROPIC_API_KEY=... ledvia
+```
+
+### Backup
+
+**Réplica fora do servidor (produção).** A imagem traz o [Litestream](https://litestream.io)
+(versão fixa, conferida por SHA-256 no build). Com `LITESTREAM_REPLICA_URL` definida, cada mudança
+do banco sobe para um bucket em poucos segundos. O bucket guarda uma cópia completa por dia, por 14
+dias, e a restauração pode voltar a qualquer ponto dessa janela. Se o servidor se perder, um
+servidor novo com o volume vazio restaura sozinho da réplica antes de subir.
+
+```bash
+docker run -p 8080:8080 -v ledvia-dados:/dados -e CHAVE_CREDENCIAIS=... \
+  -e LITESTREAM_REPLICA_URL='s3://ledvia-backup/ledvia.db?endpoint=https://<conta>.r2.cloudflarestorage.com&region=auto' \
+  -e LITESTREAM_ACCESS_KEY_ID=... -e LITESTREAM_SECRET_ACCESS_KEY=... \
+  -e LITESTREAM_BANCO_NOVO=1 ledvia   # LITESTREAM_BANCO_NOVO=1 só no primeiro deploy
+# voltar a um ponto no tempo (servidor PARADO), num arquivo à parte:
+docker run --rm -v ledvia-dados:/dados -e LITESTREAM_REPLICA_URL=... -e LITESTREAM_ACCESS_KEY_ID=... \
+  -e LITESTREAM_SECRET_ACCESS_KEY=... -e LEDVIA_DB=/dados/ledvia.db ledvia \
+  litestream restore -config /etc/litestream.yml -timestamp 2026-12-01T09:00:00Z -o /dados/ledvia-ponto.db /dados/ledvia.db
+```
+
+- **Sem banco local e sem réplica, o servidor recusa subir.** Assim, uma URL digitada errada
+  depois de um desastre não começa um banco vazio por cima do backup bom. No primeiro deploy, use
+  `LITESTREAM_BANCO_NOVO=1` uma vez. Réplica inalcançável (rede, credencial) também impede a subida.
+- **Proteção do bucket:** o Litestream 0.5 não cifra do lado do cliente. Use bucket privado,
+  criptografia do provedor (SSE) e uma chave de acesso só para esse bucket.
+- **Tabelas do Litestream:** ele cria `_litestream_lock` e `_litestream_seq` no banco. São internas.
+- **Sem a variável:** o servidor sobe e avisa no log, e a Carteira do sócio mostra "Backup só neste
+  servidor". `GET /api/operacao` informa `backup.replica_externa`.
+
+**Cópia local** (complementar, no mesmo disco: não protege contra a perda do servidor):
+
+```bash
 # backup consistente com o servidor no ar (mantém as 14 últimas cópias):
 docker exec <container> ledvia-backup /dados/ledvia.db /dados/backups 14
 # restaurar (com o servidor PARADO; o banco atual fica guardado como .antes-<data>):
 docker run --rm -v ledvia-dados:/dados ledvia ledvia-restaurar /dados/backups/ledvia-<data>.db /dados/ledvia.db
 ```
 
-Ensaio de backup e restauração: `sh scripts/testar-backup.sh`.
+**Ensaios:** `sh scripts/testar-backup.sh` (cópia local) e `sh scripts/testar-replica.sh`
+(precisa do `litestream` no PATH e do binário release). O segundo sobe o servidor real sob o
+Litestream, grava, derruba tudo com `kill -9`, apaga o disco e confere que um servidor novo
+restaura o dado. Depois grava de novo, perde o disco de novo e restaura de novo. Por fim, confere
+que, com a URL errada, o servidor recusa subir vazio. Com `REPLICA_URL` e `REPLICA_ERRADA`, o mesmo
+ensaio roda contra um bucket S3 de teste.
 
 ### Variáveis de ambiente
 
@@ -170,6 +208,9 @@ Ensaio de backup e restauração: `sh scripts/testar-backup.sh`.
 | `WHATSAPP_APP_SECRET` / `WHATSAPP_VERIFY_TOKEN` | — | Webhook `/api/publico/whatsapp`: assinatura das entregas e verificação do endereço (respostas pelo WhatsApp entram no pedido) |
 | `CADASTRO_ABERTO` | desligado | `1` permite que um escritório novo se cadastre sozinho |
 | `EXIGIR_2FA_SOCIO` | desligado (`1` na imagem Docker) | Sócio só usa o sistema com segundo fator ativo |
+| `LITESTREAM_REPLICA_URL` | — | Réplica do banco fora do servidor (imagem Docker); ver Backup |
+| `LITESTREAM_ACCESS_KEY_ID` / `LITESTREAM_SECRET_ACCESS_KEY` | — | Credenciais do bucket da réplica |
+| `LITESTREAM_BANCO_NOVO` | — | `1` só no primeiro deploy: permite começar sem réplica |
 | `MINUTOS_POUPADOS_POR_FECHAMENTO` | `120` | Premissa do "horas poupadas" na tela da carteira |
 
 ## Testes
@@ -249,5 +290,6 @@ grande).
   A rede entre escritórios precisa de cláusula própria no DPA antes de ser ligada.
 - O DAS é estimativa gerencial (sem sublimite de ICMS/ISS, segregação de receitas ou retenções).
 - Termos de uso, DPA e política de retenção em `docs/lgpd/` são **minutas** para revisão jurídica.
-- A imagem Docker não foi construída neste ambiente (sem Docker); o binário, o front-end e o
-  script de backup foram testados separadamente.
+- A imagem Docker foi construída e testada aqui com base Ubuntu 24.04 no lugar da Debian, porque
+  a rede deste ambiente não alcança os pacotes do Debian. A imagem oficial (Debian) ainda precisa
+  de um `docker build` onde o `deb.debian.org` responda.

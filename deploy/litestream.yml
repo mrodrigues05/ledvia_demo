@@ -1,0 +1,20 @@
+# Litestream: réplica contínua do banco para fora do servidor (S3, R2, B2, GCS...).
+# Ligado quando LITESTREAM_REPLICA_URL está definida (ver scripts/iniciar.sh).
+# Credenciais por variável de ambiente, nunca neste arquivo:
+#   LITESTREAM_ACCESS_KEY_ID / LITESTREAM_SECRET_ACCESS_KEY (ou AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY).
+# Exemplos de URL:
+#   s3://ledvia-backup/ledvia.db
+#   s3://ledvia-backup/ledvia.db?endpoint=https://<conta>.r2.cloudflarestorage.com&region=auto   (Cloudflare R2)
+# O Litestream 0.5 não cifra do lado do cliente: ligue a criptografia do bucket (SSE) e
+# deixe o bucket privado, com uma chave de acesso só para ele.
+dbs:
+  - path: ${LEDVIA_DB}
+    replica:
+      url: ${LITESTREAM_REPLICA_URL}
+
+# Uma cópia completa por dia, guardadas por 14 dias: casa com a política de retenção
+# (docs/lgpd/retencao.md). Entre as cópias, as mudanças sobem a cada poucos segundos e
+# a restauração pode voltar a qualquer ponto dentro da janela.
+snapshot:
+  interval: 24h
+  retention: 336h

@@ -1145,6 +1145,8 @@ export interface Operacao {
   emails_sistema: Record<string, number>;
   fontes: { total: number; com_erro: number; agendadas: number };
   avisos_pendentes: number;
+  /** Réplica do banco fora do servidor (Litestream). Ausente em versões antigas do servidor. */
+  backup?: { replica_externa: boolean; destino: string | null };
 }
 
 // Na partida, o portão de acesso e o estado pedem a saúde ao mesmo tempo: uma chamada só.
