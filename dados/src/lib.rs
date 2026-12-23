@@ -24,6 +24,7 @@ pub mod benchmark;
 pub use motor::calculadora;
 pub mod formulas;
 pub mod higiene;
+mod indices;
 pub mod lgpd;
 pub mod livro;
 pub mod memoria;

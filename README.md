@@ -294,6 +294,15 @@ Hoje nenhuma rota de leitura passa de 230 ms, nem no cliente de 200 mil lançame
 ficam todas abaixo de 75 ms, menos a carteira de oportunidades (0,22 s, porque soma o cliente
 grande).
 
+**Índices** (revisados na migração 0040, medindo o plano de todas as consultas que o servidor
+executa no cliente de 200 mil lançamentos). Saíram três que eram o começo exato de outro índice.
+Os de `lancamentos` ocupam o dobro da tabela (40 MB para 18 MB) e ficam todos, porque cada um tem
+uso medido. O que parece sobrar, `(cliente, tipo, valor)`, não é usado pelo código, mas atende o SQL
+do assistente ("despesas acima de R$ 10 mil"): sem ele, a consulta passa de 0,01 ms para 80 a 160
+ms. Na gravação não há ganho em tirar índices: 100 mil lançamentos levam cerca de 3 s com ou sem
+eles, e o tempo vai nos gatilhos do agregado. O teste `dados::indices` recusa índice redundante novo
+e confere que as consultas que justificam cada índice continuam usando-o.
+
 ## Limitações conhecidas
 
 - O mapeamento de campos de Omie, Conta Azul e Bling segue a documentação pública e precisa
