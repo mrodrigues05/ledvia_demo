@@ -321,6 +321,7 @@ mod testes {
         let nov = || Entrada::Periodo {
             de: chrono::NaiveDate::from_ymd_opt(2026, 11, 1).unwrap(),
             ate: chrono::NaiveDate::from_ymd_opt(2026, 11, 30).unwrap(),
+            cadastros: true,
         };
         let receita = |pool: SqlitePool| async move {
             let c: i64 = sqlx::query_scalar("SELECT COALESCE(SUM(centavos), 0) FROM agregado_mensal WHERE cliente_id = ? AND tipo = 'receita'")
@@ -353,6 +354,7 @@ mod testes {
         let dez_ = Entrada::Periodo {
             de: chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
             ate: chrono::NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+            cadastros: true,
         };
         pipeline::ingerir(&pool, &cofre, fonte.id, dez_).await.unwrap();
         assert_eq!(receita(pool.clone()).await, 90_000);

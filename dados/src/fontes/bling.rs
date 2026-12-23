@@ -46,11 +46,14 @@ const RECURSOS: &[Recurso] = &[
 #[async_trait::async_trait]
 impl Extrator for ExtratorBling {
     async fn extrair(&mut self, entrada: &Entrada) -> Result<Extracao, ErroFonte> {
-        let Entrada::Periodo { de, ate } = entrada else {
+        let Entrada::Periodo { de, ate, cadastros } = entrada else {
             return Err(ErroFonte::Entrada("o Bling é sincronizado por período".into()));
         };
         let mut ext = Extracao::default();
         for (caminho, entidade, periodo) in RECURSOS {
+            if periodo.is_none() && !*cadastros {
+                continue;
+            }
             let url = format!("{}{}", self.base_url, caminho);
             let mut pagina = 1u32;
             loop {

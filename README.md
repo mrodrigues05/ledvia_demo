@@ -109,6 +109,24 @@ na base dentro da janela e não veio sai das contas (status cancelado) e fica re
 desfazer. Freio contra falha da fonte: se sumir mais de 30% da janela (mínimo 5), nada muda e a
 tela pede confirmação.
 
+**Sincronização agendada incremental** (`dados::agenda`). Cada sincronização agendada de um ERP
+busca:
+- **Janela quente:** dos últimos 35 dias até 13 semanas à frente. Os títulos a vencer entram, e o
+  caixa das 13 semanas não depende de sincronização manual.
+- **Cadastros** (categorias, contas, pessoas): listas inteiras, sem filtro de data, só uma vez por
+  dia. Antes vinham em toda sincronização: com 3 mil pessoas (30 páginas), uma fonte de hora em
+  hora economiza perto de 700 chamadas por dia. Se um título chegar apontando para um cadastro que
+  a Ledvia ainda não tem, a próxima sincronização traz os cadastros sem esperar o dia.
+- **Varredura de um mês antigo** (Conta Azul e Bling): o mês mais antigo que ainda tem título em
+  aberto na Ledvia e não foi varrido nas últimas 24 h. Um título vencido há meses e pago hoje tem
+  o vencimento fora da janela quente; sem a varredura, ficaria "aberto" para sempre. A varredura
+  também declara a janela completa, então exclusões nesse mês são detectadas.
+
+Registro que não mudou não é regravado (a camada bruta compara o hash). A sincronização manual
+segue trazendo tudo do período pedido, com os cadastros. O filtro "alterado desde" de cada ERP
+deixaria isso ainda mais leve, mas os parâmetros precisam ser conferidos na documentação e numa
+conta real antes de usar.
+
 **Conferência de qualidade.** Depois de cada leitura, `dados::conferencia` roda regras em código e
 grava o resultado em `conferencias_dados`, cada achado com o valor em R$ e a conta: o extrato não
 fecha com o saldo que o banco informa no OFX (ou falta o saldo inicial, com a sugestão que fecha),
@@ -324,6 +342,9 @@ e confere que as consultas que justificam cada índice continuam usando-o.
 - Exclusões na origem: cobrem Conta Azul e Bling (contas a receber e a pagar por vencimento). No
   Bling, contas a receber usam `tipoFiltroData=V`, a validar com conta real. Omie fica de fora: o
   filtro de data da API não garante a janela completa por vencimento.
+- Varredura de meses antigos com título em aberto: só Conta Azul e Bling, pelo mesmo motivo. No
+  Omie, a janela recente usa o filtro da API, que parece ser por inclusão ou alteração; se for, as
+  mudanças em títulos antigos já entram. A validar com conta real.
 - Os limites da conferência (10× a mediana, 40% do volume, freio de 30%) são de partida e devem ser
   calibrados com dados reais.
 - SQLite; os valores são gravados ao centavo e somados em inteiros. Com mais de um servidor

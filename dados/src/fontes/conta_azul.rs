@@ -47,11 +47,14 @@ const RECURSOS: &[(&str, &str, bool)] = &[
 #[async_trait::async_trait]
 impl Extrator for ExtratorContaAzul {
     async fn extrair(&mut self, entrada: &Entrada) -> Result<Extracao, ErroFonte> {
-        let Entrada::Periodo { de, ate } = entrada else {
+        let Entrada::Periodo { de, ate, cadastros } = entrada else {
             return Err(ErroFonte::Entrada("a Conta Azul é sincronizada por período".into()));
         };
         let mut ext = Extracao::default();
         for (caminho, entidade, com_periodo) in RECURSOS {
+            if !*com_periodo && !*cadastros {
+                continue;
+            }
             let url = format!("{}{}", self.base_url, caminho);
             let mut pagina = 1u32;
             loop {
@@ -190,6 +193,7 @@ mod testes {
             .extrair(&Entrada::Periodo {
                 de: chrono::NaiveDate::from_ymd_opt(2026, 11, 1).unwrap(),
                 ate: chrono::NaiveDate::from_ymd_opt(2026, 11, 30).unwrap(),
+            cadastros: true,
             })
             .await
             .unwrap();

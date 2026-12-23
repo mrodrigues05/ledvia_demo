@@ -74,11 +74,14 @@ fn br(d: NaiveDate) -> String {
 #[async_trait::async_trait]
 impl Extrator for ExtratorOmie {
     async fn extrair(&mut self, entrada: &Entrada) -> Result<Extracao, ErroFonte> {
-        let Entrada::Periodo { de, ate } = entrada else {
+        let Entrada::Periodo { de, ate, cadastros } = entrada else {
             return Err(ErroFonte::Entrada("o Omie é sincronizado por período, não por arquivo".into()));
         };
         let mut ext = Extracao::default();
         for (recurso, call, chave_lista, entidade, campo_id, com_periodo) in RECURSOS {
+            if !*com_periodo && !*cadastros {
+                continue;
+            }
             let mut pagina = 1u32;
             loop {
                 let mut param = json!({"pagina": pagina, "registros_por_pagina": POR_PAGINA});
@@ -229,6 +232,7 @@ mod testes {
         let periodo = Entrada::Periodo {
             de: NaiveDate::from_ymd_opt(2026, 11, 1).unwrap(),
             ate: NaiveDate::from_ymd_opt(2026, 11, 30).unwrap(),
+            cadastros: true,
         };
         let res = ext.extrair(&periodo).await.unwrap();
         let receber: Vec<_> = res.registros.iter().filter(|r| r.entidade == "conta_receber").collect();

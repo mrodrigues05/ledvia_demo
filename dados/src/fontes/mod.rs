@@ -126,6 +126,13 @@ pub fn catalogo() -> Vec<Plugin> {
     ]
 }
 
+/// O período dos títulos é filtrado pelo vencimento (o que permite varrer um mês antigo que
+/// ainda tem título em aberto). Omie fica de fora: o filtro dele parece ser por inclusão ou
+/// alteração (a validar com uma conta real), e aí a janela recente já pega as mudanças.
+pub fn filtra_titulos_por_vencimento(tipo: &str) -> bool {
+    matches!(tipo, "conta_azul" | "bling")
+}
+
 pub fn plugin(tipo: &str) -> Option<Plugin> {
     catalogo().into_iter().find(|p| p.tipo == tipo)
 }
@@ -147,8 +154,10 @@ pub fn detectar_tipo_arquivo(nome: &str) -> Option<&'static str> {
 /// O que o extrator recebe.
 #[derive(Debug, Clone)]
 pub enum Entrada {
-    /// Fontes de API: período a consultar.
-    Periodo { de: NaiveDate, ate: NaiveDate },
+    /// Fontes de API: período a consultar. `cadastros`: traz também categorias, contas e
+    /// pessoas (listas inteiras, sem filtro de data); a sincronização agendada pede só uma vez
+    /// por dia.
+    Periodo { de: NaiveDate, ate: NaiveDate, cadastros: bool },
     /// Fontes de arquivo.
     Arquivo { nome: String, bytes: Vec<u8> },
 }
@@ -156,7 +165,9 @@ pub enum Entrada {
 impl Entrada {
     pub fn descricao(&self) -> String {
         match self {
-            Entrada::Periodo { de, ate } => format!("Período {} a {}", de.format("%d/%m/%Y"), ate.format("%d/%m/%Y")),
+            Entrada::Periodo { de, ate, cadastros } => {
+                format!("Período {} a {}{}", de.format("%d/%m/%Y"), ate.format("%d/%m/%Y"), if *cadastros { "" } else { " (sem cadastros)" })
+            }
             Entrada::Arquivo { nome, .. } => format!("Arquivo {nome}"),
         }
     }

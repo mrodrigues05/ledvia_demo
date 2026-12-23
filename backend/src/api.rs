@@ -452,7 +452,7 @@ async fn sincronizar(
     if de > ate {
         return Err(ErroApi::requisicao("'de' deve ser anterior a 'ate'"));
     }
-    Ok(Json(pipeline::ingerir(&e.pool, &e.cofre, id, Entrada::Periodo { de, ate }).await?))
+    Ok(Json(pipeline::ingerir(&e.pool, &e.cofre, id, Entrada::Periodo { de, ate, cadastros: true }).await?))
 }
 
 #[derive(Deserialize)]

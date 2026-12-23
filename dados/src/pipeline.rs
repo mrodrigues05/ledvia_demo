@@ -503,6 +503,9 @@ async fn processar(
     Ok(obter_ingestao(pool, ingestao_id).await?)
 }
 
+/// Começo do aviso de referência que não existe (o agendador usa para trazer os cadastros).
+pub const AVISO_REFERENCIA: &str = "referência não encontrada";
+
 /// Resolve uma referência por id_externo: primeiro no lote atual, depois no banco.
 async fn resolver(
     tx: &mut Transaction<'_, Sqlite>,
@@ -524,7 +527,7 @@ async fn resolver(
         .fetch_optional(&mut **tx)
         .await?;
     if achado.is_none() && avisados.insert((tabela, id.clone())) && avisos.len() < MAX_AVISOS {
-        avisos.push(format!("referência não encontrada em {tabela}: '{id}' (o registro foi gravado sem o vínculo)"));
+        avisos.push(format!("{AVISO_REFERENCIA} em {tabela}: '{id}' (o registro foi gravado sem o vínculo)"));
     }
     Ok(achado)
 }
