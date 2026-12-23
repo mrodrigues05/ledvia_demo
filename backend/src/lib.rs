@@ -27,7 +27,26 @@ pub async fn estado_do_ambiente(url_banco: &str) -> anyhow::Result<AppEstado> {
     let pool = dados::conectar(url_banco).await?;
     let pool_leitura = dados::conectar_leitura(url_banco).await?;
     let cofre = dados::cofre::Cofre::do_ambiente(Path::new(".chave_credenciais"))?;
-    Ok(Arc::new(Estado { pool, pool_leitura, cofre, ia: ia::Ia::do_ambiente() }))
+    let armazem = dados::armazem::Armazem::do_ambiente(url_banco)?;
+    tracing::info!("arquivos originais em: {}", armazem.destino);
+    Ok(Arc::new(Estado { pool, pool_leitura, cofre, ia: ia::Ia::do_ambiente(), armazem }))
+}
+
+/// Arquivos que ainda estão dentro do banco (versões antigas) vão para o armazenamento, e o
+/// que sobrou no armazenamento sem uso sai. Em segundo plano, ao iniciar.
+pub fn iniciar_arrumacao_de_arquivos(estado: AppEstado) {
+    tokio::spawn(async move {
+        match dados::memoria_leitura::mover_para_armazem(&estado.pool, &estado.armazem).await {
+            Ok(0) => {}
+            Ok(n) => tracing::info!("{n} arquivo(s) original(is) saíram do banco para {}", estado.armazem.destino),
+            Err(e) => tracing::warn!("arquivos ainda no banco não foram movidos: {e}"),
+        }
+        match dados::memoria_leitura::limpar_orfaos(&estado.pool, &estado.armazem).await {
+            Ok(0) => {}
+            Ok(n) => tracing::info!("{n} arquivo(s) sem uso apagado(s) do armazenamento"),
+            Err(e) => tracing::warn!("limpeza de arquivos sem uso: {e}"),
+        }
+    });
 }
 
 /// Fila das importações: retoma as que ficaram no meio (servidor caiu ou

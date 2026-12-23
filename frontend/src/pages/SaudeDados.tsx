@@ -76,6 +76,17 @@ export function SaudeDados() {
                 <Badge tom="atencao">Só neste servidor</Badge> se o servidor se perder, as cópias vão junto. Defina LITESTREAM_REPLICA_URL (README, seção Backup).
               </p>
             )}
+            {d.backup.arquivos &&
+              (d.backup.arquivos.fora_do_servidor ? (
+                <p className="conf-ok">
+                  <Badge tom="bom">Arquivos originais fora do servidor</Badge> planilhas e extratos enviados ficam em {d.backup.arquivos.destino}.
+                </p>
+              ) : (
+                <p className="conf-ok">
+                  <Badge tom="atencao">Arquivos originais só neste servidor</Badge> planilhas e extratos enviados ficam numa pasta local. Defina
+                  ARQUIVOS_URL ou LITESTREAM_REPLICA_URL (README, seção Backup).
+                </p>
+              ))}
           </Cartao>
 
           <Cartao

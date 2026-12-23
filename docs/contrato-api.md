@@ -36,7 +36,8 @@ inexistente, para não revelar o que existe).
   pct_aprovados_sem_edicao, horas_poupadas_estimadas, premissa_horas, ia_30d: {chamadas, fechamentos_com_ia,
   correcoes_do_verificador, tokens_entrada, tokens_saida, custo_estimado_usd}}, emails_sistema: {status: n}, versao, no_ar_ha_s, ia_configurada, clientes, lancamentos,
   fontes: {total, com_erro, agendadas}, ingestoes_24h: {sucesso, erro}, fechamentos: {revisados, rascunhos},
-  avisos_pendentes, sessoes_ativas, agregado: {divergencias, ms} | null}`. Com `conferir=1`, compara o agregado
+  avisos_pendentes, sessoes_ativas, agregado: {divergencias, ms} | null, backup: {replica_externa, destino, arquivos:
+  {destino, fora_do_servidor}}}`. Com `conferir=1`, compara o agregado
   mensal com a soma direta dos lançamentos (deve dar 0 divergências).
 
 - `GET /api/ia/registro?origem=&referencia=&limite=100` (usuários do escritório) → `{chamadas: [{id, criado_em,
@@ -155,7 +156,8 @@ Prioridade = 3 × críticos + 1 × atenção (regras em `dados/src/carteira.rs::
 - `DELETE /api/clientes/:id/duplicidades/:decisao` → 204 (desfaz; o ignorado volta ao status anterior)
 - `GET /api/saude-dados` → `{clientes: [{cliente_id, nome, estado: ok|atencao|critico, centavos, conferido_em,
   problemas: [{origem: fonte|conferencia|exclusoes, gravidade: critico|atencao|info, titulo, detalhe, centavos}]}],
-  resumo: {clientes, ok, atencao, critico, centavos}, backup: {replica_externa, destino}, conferindo}` — escritório
+  resumo: {clientes, ok, atencao, critico, centavos}, backup: {replica_externa, destino, arquivos: {destino,
+  fora_do_servidor}}, conferindo}` — escritório
   (não o acesso de cliente). Só lê o que já foi calculado: saúde das fontes, a última conferência e as exclusões
   suspensas. Cliente nunca conferido é conferido em segundo plano (`conferindo: true`).
 - `GET /api/clientes/:id/conferencia` → `{calculado_em, achados: [Achado]}` — a última conferência de qualidade

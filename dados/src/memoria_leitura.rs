@@ -8,6 +8,8 @@ use serde::Serialize;
 use serde_json::Value;
 use sqlx::SqlitePool;
 
+use crate::armazem::{Armazem, ErroArmazem};
+
 use crate::util::{normalizar_texto, sha256_hex};
 
 #[derive(Debug, Clone, Serialize)]
@@ -205,23 +207,33 @@ pub async fn corrigir_grupo(pool: &SqlitePool, escritorio_id: i64, nome: &str, t
     Ok(())
 }
 
-/// Guarda o arquivo original (o mesmo conteúdo é guardado uma vez só).
-pub async fn guardar_arquivo(pool: &SqlitePool, escritorio_id: i64, nome: &str, bytes: &[u8], impressao: &str, por: Option<&str>) -> Result<i64, sqlx::Error> {
-    let sha = sha256_hex(bytes);
-    sqlx::query_scalar(
-        "INSERT INTO arquivos_enviados (escritorio_id, nome, sha256, tamanho, bytes, impressao, enviado_por) VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (escritorio_id, sha256) DO UPDATE SET nome = excluded.nome, enviado_em = datetime('now')
+/// Guarda o arquivo original: os bytes vão para o armazenamento de arquivos (fora do banco,
+/// pelo sha256) e o banco fica com os metadados. O mesmo conteúdo é guardado uma vez só.
+pub async fn guardar_arquivo(
+    pool: &SqlitePool,
+    armazem: &Armazem,
+    escritorio_id: i64,
+    nome: &str,
+    bytes: &[u8],
+    impressao: &str,
+    por: Option<&str>,
+) -> Result<i64, ErroArmazem> {
+    let sha = armazem.guardar(bytes).await?;
+    Ok(sqlx::query_scalar(
+        "INSERT INTO arquivos_enviados (escritorio_id, nome, sha256, tamanho, bytes, impressao, enviado_por, armazenado)
+         VALUES (?, ?, ?, ?, X'', ?, ?, 'externo')
+         ON CONFLICT (escritorio_id, sha256) DO UPDATE SET nome = excluded.nome, enviado_em = datetime('now'),
+            bytes = X'', armazenado = 'externo'
          RETURNING id",
     )
     .bind(escritorio_id)
     .bind(nome)
     .bind(&sha)
     .bind(bytes.len() as i64)
-    .bind(bytes)
     .bind(impressao)
     .bind(por)
     .fetch_one(pool)
-    .await
+    .await?)
 }
 
 pub async fn vincular_arquivo(pool: &SqlitePool, arquivo_id: i64, cliente_id: i64) -> Result<(), sqlx::Error> {
@@ -229,9 +241,74 @@ pub async fn vincular_arquivo(pool: &SqlitePool, arquivo_id: i64, cliente_id: i6
     Ok(())
 }
 
-/// (nome, bytes) de um arquivo do escritório.
-pub async fn obter_arquivo(pool: &SqlitePool, escritorio_id: i64, id: i64) -> Result<Option<(String, Vec<u8>)>, sqlx::Error> {
-    sqlx::query_as("SELECT nome, bytes FROM arquivos_enviados WHERE id = ? AND escritorio_id = ?").bind(id).bind(escritorio_id).fetch_optional(pool).await
+/// (nome, bytes) de um arquivo do escritório. Linha antiga ainda no banco: lê de lá.
+pub async fn obter_arquivo(pool: &SqlitePool, armazem: &Armazem, escritorio_id: i64, id: i64) -> Result<Option<(String, Vec<u8>)>, ErroArmazem> {
+    let linha: Option<(String, String, String, Vec<u8>)> =
+        sqlx::query_as("SELECT nome, sha256, armazenado, bytes FROM arquivos_enviados WHERE id = ? AND escritorio_id = ?")
+            .bind(id)
+            .bind(escritorio_id)
+            .fetch_optional(pool)
+            .await?;
+    match linha {
+        None => Ok(None),
+        Some((nome, _, onde, bytes)) if onde == "banco" => Ok(Some((nome, bytes))),
+        Some((nome, sha, _, _)) => Ok(Some((nome, armazem.ler(&sha).await?))),
+    }
+}
+
+/// Move os arquivos antigos (bytes no banco) para o armazenamento, um por vez: guarda, lê de
+/// volta conferindo o hash e só então esvazia os bytes no banco. Devolve quantos moveu.
+pub async fn mover_para_armazem(pool: &SqlitePool, armazem: &Armazem) -> Result<usize, ErroArmazem> {
+    let (mut movidos, mut depois_de) = (0, 0_i64);
+    loop {
+        let linha: Option<(i64, String, Vec<u8>)> =
+            sqlx::query_as("SELECT id, sha256, bytes FROM arquivos_enviados WHERE armazenado = 'banco' AND id > ? ORDER BY id LIMIT 1")
+                .bind(depois_de)
+                .fetch_optional(pool)
+                .await?;
+        let Some((id, sha, bytes)) = linha else { return Ok(movidos) };
+        depois_de = id;
+        if sha256_hex(&bytes) != sha {
+            // bytes no banco não batem com o sha registrado: fica no banco, como está
+            tracing::error!(arquivo_id = id, "arquivo no banco com sha diferente do registrado; mantido no banco");
+            continue;
+        }
+        armazem.guardar(&bytes).await?;
+        armazem.ler(&sha).await?; // confere que voltou intacto antes de esvaziar o banco
+        sqlx::query("UPDATE arquivos_enviados SET bytes = X'', armazenado = 'externo' WHERE id = ? AND armazenado = 'banco'")
+            .bind(id)
+            .execute(pool)
+            .await?;
+        movidos += 1;
+    }
+}
+
+/// Apaga do armazenamento os conteúdos que nenhuma linha usa (sobras de uma exclusão que não
+/// conseguiu apagar no armazenamento). Roda ao iniciar.
+pub async fn limpar_orfaos(pool: &SqlitePool, armazem: &Armazem) -> Result<usize, ErroArmazem> {
+    let guardados = armazem.listar().await?;
+    let mut sobras = Vec::new();
+    for sha in guardados {
+        let em_uso: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM arquivos_enviados WHERE sha256 = ?)").bind(&sha).fetch_one(pool).await?;
+        if !em_uso {
+            sobras.push(sha);
+        }
+    }
+    apagar_sem_uso(pool, armazem, &sobras).await
+}
+
+/// Depois de apagar linhas de `arquivos_enviados`: apaga do armazenamento os conteúdos que
+/// nenhuma linha usa mais (o mesmo sha pode estar em outro escritório).
+pub async fn apagar_sem_uso(pool: &SqlitePool, armazem: &Armazem, shas: &[String]) -> Result<usize, ErroArmazem> {
+    let mut apagados = 0;
+    for sha in shas {
+        let em_uso: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM arquivos_enviados WHERE sha256 = ?)").bind(sha).fetch_one(pool).await?;
+        if !em_uso {
+            armazem.apagar(sha).await?;
+            apagados += 1;
+        }
+    }
+    Ok(apagados)
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -252,4 +329,58 @@ pub async fn arquivos_do_cliente(pool: &SqlitePool, cliente_id: i64) -> Result<V
     .bind(cliente_id)
     .fetch_all(pool)
     .await
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[tokio::test]
+    async fn arquivo_antigo_no_banco_sai_para_o_armazem_sem_perder_nada() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}?mode=rwc", dir.path().join("t.db").display());
+        let pool = crate::conectar(&url).await.unwrap();
+        let esc: i64 = sqlx::query_scalar("INSERT INTO escritorios (nome) VALUES ('Contábil Exemplo') RETURNING id").fetch_one(&pool).await.unwrap();
+        // como as versões antigas gravavam: bytes dentro do banco
+        let antigo = b"data;valor\n01/11/2026;10,00\n".to_vec();
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO arquivos_enviados (escritorio_id, nome, sha256, tamanho, bytes, impressao) VALUES (?, 'velho.csv', ?, ?, ?, 'x') RETURNING id",
+        )
+        .bind(esc)
+        .bind(sha256_hex(&antigo))
+        .bind(antigo.len() as i64)
+        .bind(&antigo)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        // um registro com bytes que não batem com o sha: fica onde está
+        sqlx::query("INSERT INTO arquivos_enviados (escritorio_id, nome, sha256, tamanho, bytes, impressao) VALUES (?, 'ruim.csv', 'ab', 3, X'010203', 'x')")
+            .bind(esc)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let armazem = Armazem::pasta(&dir.path().join("arquivos")).unwrap();
+        // ainda no banco: lê de lá
+        assert_eq!(obter_arquivo(&pool, &armazem, esc, id).await.unwrap().unwrap().1, antigo);
+
+        assert_eq!(mover_para_armazem(&pool, &armazem).await.unwrap(), 1);
+        assert_eq!(mover_para_armazem(&pool, &armazem).await.unwrap(), 0, "não repete");
+        let (onde, tam): (String, i64) =
+            sqlx::query_as("SELECT armazenado, length(bytes) FROM arquivos_enviados WHERE id = ?").bind(id).fetch_one(&pool).await.unwrap();
+        assert_eq!((onde.as_str(), tam), ("externo", 0));
+        assert_eq!(obter_arquivo(&pool, &armazem, esc, id).await.unwrap().unwrap().1, antigo);
+        let ruim: String = sqlx::query_scalar("SELECT armazenado FROM arquivos_enviados WHERE nome = 'ruim.csv'").fetch_one(&pool).await.unwrap();
+        assert_eq!(ruim, "banco");
+
+        // novo envio do mesmo conteúdo: não duplica nem no banco nem no armazenamento
+        let de_novo = guardar_arquivo(&pool, &armazem, esc, "velho (1).csv", &antigo, "x", None).await.unwrap();
+        assert_eq!(de_novo, id);
+        assert_eq!(armazem.listar().await.unwrap().len(), 1);
+
+        // sobra no armazenamento sem linha no banco: a limpeza apaga
+        let sobra = armazem.guardar(b"sem dono").await.unwrap();
+        assert_eq!(limpar_orfaos(&pool, &armazem).await.unwrap(), 1);
+        assert!(!armazem.listar().await.unwrap().contains(&sobra));
+        assert_eq!(armazem.listar().await.unwrap().len(), 1);
+    }
 }

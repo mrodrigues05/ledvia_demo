@@ -84,6 +84,7 @@ async fn pedido_pelo_whatsapp_de_ponta_a_ponta() {
         pool_leitura: dados::conectar_leitura(&url).await.unwrap(),
         cofre: dados::cofre::Cofre::com_chave(&[9; 32]),
         ia: None,
+        armazem: dados::armazem::Armazem::memoria(),
     });
     let app = rotas(est.clone());
     let (_, s) = req(&app, "POST", "/api/configuracao-inicial", None, Some(json!({"escritorio": "Contábil Exemplo", "nome": "Ana", "email": "ana@a.com.br", "senha": "senha-da-ana-123"}))).await;

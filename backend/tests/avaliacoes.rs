@@ -26,7 +26,7 @@ async fn estado(ia: Option<Ia>) -> (Arc<Estado>, tempfile::TempDir) {
     let pool = dados::conectar(&url).await.unwrap();
     let pool_leitura = dados::conectar_leitura(&url).await.unwrap();
     let cofre = dados::cofre::Cofre::com_chave(&[6; 32]);
-    (Arc::new(Estado { pool, pool_leitura, cofre, ia }), dir)
+    (Arc::new(Estado { pool, pool_leitura, cofre, ia, armazem: dados::armazem::Armazem::memoria() }), dir)
 }
 
 async fn req(app: &Router, metodo: &str, uri: &str, token: Option<&str>, corpo: Option<Value>) -> (StatusCode, Value) {

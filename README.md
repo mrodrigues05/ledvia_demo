@@ -181,6 +181,28 @@ docker run --rm -v ledvia-dados:/dados -e LITESTREAM_REPLICA_URL=... -e LITESTRE
 - **Sem a variável:** o servidor sobe e avisa no log, e a Carteira do sócio mostra "Backup só neste
   servidor". `GET /api/operacao` informa `backup.replica_externa`.
 
+**Arquivos originais fora do banco.** As planilhas e extratos enviados (guardados para rastrear e
+reler) não ficam dentro do banco: vão para um armazenamento de arquivos, endereçados pelo SHA-256
+do conteúdo. O mesmo arquivo é guardado uma vez só, a leitura confere o hash e o banco guarda só
+nome, tamanho e hash. Assim o banco e a réplica dele não crescem com arquivos que quase nunca são
+lidos. Destino:
+
+- `ARQUIVOS_URL`, se definida: `s3://bucket/prefixo?endpoint=...&region=...` (S3, R2, B2),
+  `file:///caminho` ou `memory://` (testes). Credenciais em `ARQUIVOS_ACCESS_KEY_ID` e
+  `ARQUIVOS_SECRET_ACCESS_KEY`; sem elas, valem as do Litestream.
+- Sem ela e com `LITESTREAM_REPLICA_URL`: o mesmo bucket da réplica, no prefixo
+  `arquivos-originais`. Assim o backup cobre os dois sem configurar mais nada.
+- Sem nenhuma: a pasta `arquivos/` ao lado do banco. A tela Saúde dos dados avisa "Arquivos
+  originais só neste servidor".
+
+Bases de versões anteriores: ao subir, o servidor move os arquivos que ainda estão dentro do banco,
+um por vez. Cada um é gravado, lido de volta conferindo o hash, e só então esvaziado no banco.
+Também apaga do armazenamento o que nenhuma linha usa. O espaço liberado no banco é reaproveitado
+pelo SQLite; para devolvê-lo ao disco, rode `VACUUM` com o servidor parado (3,6 MB → 0,6 MB no
+teste com um arquivo de 3 MB). Excluir uma empresa apaga também os arquivos que só ela usava.
+Armazenamento fora do ar: o resto do sistema segue normal, e só reler um arquivo responde "tente
+de novo em alguns minutos".
+
 **Cópia local** (complementar, no mesmo disco: não protege contra a perda do servidor):
 
 ```bash
@@ -219,6 +241,8 @@ ensaio roda contra um bucket S3 de teste.
 | `LITESTREAM_REPLICA_URL` | — | Réplica do banco fora do servidor (imagem Docker); ver Backup |
 | `LITESTREAM_ACCESS_KEY_ID` / `LITESTREAM_SECRET_ACCESS_KEY` | — | Credenciais do bucket da réplica |
 | `LITESTREAM_BANCO_NOVO` | — | `1` só no primeiro deploy: permite começar sem réplica |
+| `ARQUIVOS_URL` | o bucket da réplica (`arquivos-originais`), senão `arquivos/` ao lado do banco | Onde ficam as planilhas e extratos originais; ver Backup |
+| `ARQUIVOS_ACCESS_KEY_ID` / `ARQUIVOS_SECRET_ACCESS_KEY` | as do Litestream | Credenciais do bucket dos arquivos |
 | `MINUTOS_POUPADOS_POR_FECHAMENTO` | `120` | Premissa do "horas poupadas" na tela da carteira |
 
 ## Testes

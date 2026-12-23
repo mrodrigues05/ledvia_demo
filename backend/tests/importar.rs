@@ -30,7 +30,7 @@ async fn app_com_estado(ia: Option<Ia>) -> (Router, backend::AppEstado, tempfile
     let pool = dados::conectar(&url).await.unwrap();
     let pool_leitura = dados::conectar_leitura(&url).await.unwrap();
     let cofre = dados::cofre::Cofre::com_chave(&[7; 32]);
-    let estado = Arc::new(Estado { pool, pool_leitura, cofre, ia });
+    let estado = Arc::new(Estado { pool, pool_leitura, cofre, ia, armazem: dados::armazem::Armazem::memoria() });
     let base = rotas(estado.clone());
     let req = Request::builder()
         .method("POST")

@@ -23,6 +23,7 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use dados::fontes::Entrada;
 use dados::fontes::planilha_lida::Pacote;
+use dados::armazem::ErroArmazem;
 use dados::memoria_leitura;
 use dados::pipeline;
 use dados::util::normalizar_texto;
@@ -587,7 +588,7 @@ pub async fn gravar(e: &AppEstado, escritorio_id: i64, previa: &Previa, decisao:
     }
 
     // relê o arquivo guardado com o mesmo mapeamento (determinístico, sem IA)
-    let (nome, bytes) = memoria_leitura::obter_arquivo(&e.pool, escritorio_id, previa.arquivo_id).await?.ok_or_else(|| ErroApi::nao_encontrado("arquivo original não encontrado"))?;
+    let (nome, bytes) = memoria_leitura::obter_arquivo(&e.pool, &e.armazem, escritorio_id, previa.arquivo_id).await?.ok_or_else(|| ErroApi::nao_encontrado("arquivo original não encontrado"))?;
     let arq = planilha::ler(&nome, &bytes).map_err(ErroApi::requisicao)?;
     let leitura = aplicar(&arq, &previa.mapeamento).map_err(ErroApi::requisicao)?;
     let do_contador = memoria_leitura::grupos_do_contador(&e.pool, escritorio_id).await?;
@@ -827,7 +828,7 @@ async fn preparar(e: &AppEstado, u: &Usuario, envio: &Envio) -> Result<(i64, Opt
     }
     // a impressão vai junto com o arquivo; se não der para ler, a leitura diz o motivo
     let impressao = planilha::ler(&envio.nome, &envio.bytes).map(|a| planilha::impressao(&a)).unwrap_or_default();
-    let arquivo_id = memoria_leitura::guardar_arquivo(&e.pool, u.escritorio_id, &envio.nome, &envio.bytes, &impressao, Some(&u.email)).await?;
+    let arquivo_id = memoria_leitura::guardar_arquivo(&e.pool, &e.armazem, u.escritorio_id, &envio.nome, &envio.bytes, &impressao, Some(&u.email)).await?;
     let id = criar_registro(&e.pool, u.escritorio_id, u, cliente_id, arquivo_id, &envio.nome).await?;
     Ok((id, cliente_id, arquivo_id))
 }
@@ -928,7 +929,7 @@ pub async fn rota_responder(State(e): State<AppEstado>, Extension(u): Extension<
         let aba = d.aba.as_deref().unwrap_or_default();
         mapeamento = planilha::ajustar(&mapeamento, aba, &d.campo, &o.valor).map_err(ErroApi::requisicao)?;
     }
-    let (_, bytes) = memoria_leitura::obter_arquivo(&e.pool, u.escritorio_id, previa.arquivo_id)
+    let (_, bytes) = memoria_leitura::obter_arquivo(&e.pool, &e.armazem, u.escritorio_id, previa.arquivo_id)
         .await?
         .ok_or_else(|| ErroApi::requisicao("o arquivo original não está mais guardado; envie de novo"))?;
     let arq = planilha::ler(&previa.arquivo, &bytes).map_err(ErroApi::requisicao)?;
@@ -995,7 +996,7 @@ pub async fn arquivos_do_cliente(State(e): State<AppEstado>, Path(id): Path<i64>
 
 /// Relê um arquivo guardado com a leitura atual (depois de esquecer ou corrigir).
 pub async fn reler(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Path(id): Path<i64>) -> Result<Json<Importacao>, ErroApi> {
-    let (nome, bytes) = memoria_leitura::obter_arquivo(&e.pool, u.escritorio_id, id).await?.ok_or_else(|| ErroApi::nao_encontrado("arquivo não encontrado"))?;
+    let (nome, bytes) = memoria_leitura::obter_arquivo(&e.pool, &e.armazem, u.escritorio_id, id).await?.ok_or_else(|| ErroApi::nao_encontrado("arquivo não encontrado"))?;
     Ok(Json(importar_direto(&e, &u, nome, bytes, None, true).await?))
 }
 
@@ -1166,9 +1167,16 @@ pub mod segundo_plano {
             n += 1;
             match estado.as_str() {
                 "lendo" => match arquivo_id {
-                    Some(a) => match memoria_leitura::obter_arquivo(&e.pool, escritorio, a).await? {
-                        Some((_, bytes)) => ler(e.clone(), id, escritorio, cliente, a, nome, bytes),
-                        None => marcar(&e.pool, id, "erro", Some(("erro", "o arquivo original não está mais guardado".into()))).await?,
+                    Some(a) => match memoria_leitura::obter_arquivo(&e.pool, &e.armazem, escritorio, a).await {
+                        Ok(Some((_, bytes))) => ler(e.clone(), id, escritorio, cliente, a, nome, bytes),
+                        Ok(None) | Err(ErroArmazem::NaoEncontrado(_)) => {
+                            marcar(&e.pool, id, "erro", Some(("erro", "o arquivo original não está mais guardado".into()))).await?
+                        }
+                        Err(ErroArmazem::Corrompido(_)) => {
+                            marcar(&e.pool, id, "erro", Some(("erro", "o arquivo original guardado está corrompido; envie de novo".into()))).await?
+                        }
+                        // armazenamento fora do ar: tenta de novo na próxima volta
+                        Err(err) => tracing::warn!("importação {id}: arquivo original indisponível agora: {err}"),
                     },
                     None => marcar(&e.pool, id, "erro", Some(("erro", "o arquivo original não está mais guardado".into()))).await?,
                 },

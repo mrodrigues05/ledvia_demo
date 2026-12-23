@@ -33,6 +33,8 @@ pub struct Estado {
     pub pool_leitura: SqlitePool,
     pub cofre: Cofre,
     pub ia: Option<Ia>,
+    /// Arquivos originais (fora do banco). Ver `dados::armazem`.
+    pub armazem: dados::armazem::Armazem,
 }
 
 pub type AppEstado = Arc<Estado>;
@@ -67,6 +69,24 @@ impl From<sqlx::Error> for ErroApi {
     fn from(e: sqlx::Error) -> Self {
         tracing::error!("erro de banco: {e}");
         ErroApi { status: StatusCode::INTERNAL_SERVER_ERROR, mensagem: format!("erro de banco de dados: {e}") }
+    }
+}
+
+impl From<dados::armazem::ErroArmazem> for ErroApi {
+    fn from(e: dados::armazem::ErroArmazem) -> Self {
+        use dados::armazem::ErroArmazem as E;
+        match e {
+            E::Banco(b) => b.into(),
+            E::NaoEncontrado(_) => ErroApi::nao_encontrado("o arquivo original não está mais guardado"),
+            outro => {
+                tracing::error!("armazenamento de arquivos: {outro}");
+                let mensagem = match outro {
+                    E::Corrompido(_) => "o arquivo original guardado está corrompido; envie a planilha de novo",
+                    _ => "não consegui buscar o arquivo original agora (armazenamento de arquivos fora do ar); tente de novo em alguns minutos",
+                };
+                ErroApi { status: StatusCode::SERVICE_UNAVAILABLE, mensagem: mensagem.into() }
+            }
+        }
     }
 }
 
@@ -106,7 +126,7 @@ async fn exportar_cliente(State(e): State<AppEstado>, Path(id): Path<i64>) -> Re
 
 /// LGPD: exclui o cliente e todos os dados dele (sócio). A auditoria guarda que a exclusão aconteceu.
 async fn excluir_cliente(State(e): State<AppEstado>, Path(id): Path<i64>) -> Result<StatusCode, ErroApi> {
-    dados::lgpd::excluir(&e.pool, id).await?;
+    dados::lgpd::excluir(&e.pool, &e.armazem, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1183,7 +1203,7 @@ async fn operacao(
         "avisos_pendentes": avisos,
         "sessoes_ativas": sessoes,
         "agregado": conferencia,
-        "backup": backup_externo(),
+        "backup": backup_externo(&e.armazem),
     })))
 }
 
@@ -1209,13 +1229,15 @@ async fn saude_dados(State(e): State<AppEstado>, Extension(u): Extension<Usuario
             CONFERINDO.store(false, std::sync::atomic::Ordering::SeqCst);
         });
     }
-    Ok(Json(json!({"clientes": p.clientes, "resumo": p.resumo, "backup": backup_externo(), "conferindo": conferindo || CONFERINDO.load(std::sync::atomic::Ordering::SeqCst)})))
+    Ok(Json(json!({"clientes": p.clientes, "resumo": p.resumo, "backup": backup_externo(&e.armazem), "conferindo": conferindo || CONFERINDO.load(std::sync::atomic::Ordering::SeqCst)})))
 }
 
 /// Réplica fora do servidor (Litestream, ligada por scripts/iniciar.sh). Mostra só o tipo e o
 /// bucket: o resto da URL (endpoint, região) e as credenciais ficam no servidor.
-fn backup_externo() -> Value {
-    descrever_replica(std::env::var("LITESTREAM_REPLICA_URL").ok())
+fn backup_externo(armazem: &dados::armazem::Armazem) -> Value {
+    let mut v = descrever_replica(std::env::var("LITESTREAM_REPLICA_URL").ok());
+    v["arquivos"] = json!({"destino": armazem.destino, "fora_do_servidor": armazem.fora_do_servidor});
+    v
 }
 
 fn descrever_replica(url: Option<String>) -> Value {

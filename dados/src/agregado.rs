@@ -84,7 +84,7 @@ mod testes {
         let fonte: i64 = sqlx::query_scalar("SELECT id FROM fontes WHERE cliente_id = ? LIMIT 1").bind(c).fetch_one(&pool).await.unwrap();
         crate::pipeline::reprocessar(&pool, fonte).await.unwrap();
         assert!(divergencias(&pool, None).await.unwrap().is_empty(), "após reprocessar");
-        crate::lgpd::excluir(&pool, c).await.unwrap();
+        crate::lgpd::excluir(&pool, &crate::armazem::Armazem::memoria(), c).await.unwrap();
         assert!(divergencias(&pool, None).await.unwrap().is_empty(), "após excluir o cliente");
 
         // reconstruir é idempotente

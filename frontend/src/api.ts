@@ -1146,7 +1146,7 @@ export interface Operacao {
   fontes: { total: number; com_erro: number; agendadas: number };
   avisos_pendentes: number;
   /** Réplica do banco fora do servidor (Litestream). Ausente em versões antigas do servidor. */
-  backup?: { replica_externa: boolean; destino: string | null };
+  backup?: Backup;
 }
 
 // Na partida, o portão de acesso e o estado pedem a saúde ao mesmo tempo: uma chamada só.
@@ -1432,7 +1432,14 @@ export type SaudeDados = {
     problemas: ProblemaDados[];
   }[];
   resumo: { clientes: number; ok: number; atencao: number; critico: number; centavos: number };
-  backup: { replica_externa: boolean; destino: string | null };
+  backup: Backup;
   /** Há clientes sendo conferidos em segundo plano (base anterior à conferência). */
   conferindo: boolean;
 };
+
+/** Backup: réplica do banco fora do servidor e onde ficam os arquivos originais. */
+export interface Backup {
+  replica_externa: boolean;
+  destino: string | null;
+  arquivos?: { destino: string; fora_do_servidor: boolean };
+}

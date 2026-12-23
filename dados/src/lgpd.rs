@@ -86,7 +86,23 @@ pub async fn exportar(pool: &SqlitePool, cliente_id: i64) -> Result<Value, sqlx:
     Ok(Value::Object(saida))
 }
 
-pub async fn excluir(pool: &SqlitePool, cliente_id: i64) -> Result<(), sqlx::Error> {
+/// Exclui a empresa e tudo dela. Os arquivos originais que só ela usava saem também do
+/// armazenamento de arquivos (o que falhar ali sai na limpeza de órfãos ao iniciar).
+pub async fn excluir(pool: &SqlitePool, armazem: &crate::armazem::Armazem, cliente_id: i64) -> Result<(), sqlx::Error> {
+    let shas: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT a.sha256 FROM arquivos_enviados a JOIN arquivo_clientes ac ON ac.arquivo_id = a.id WHERE ac.cliente_id = ?",
+    )
+    .bind(cliente_id)
+    .fetch_all(pool)
+    .await?;
+    excluir_do_banco(pool, cliente_id).await?;
+    if let Err(e) = crate::memoria_leitura::apagar_sem_uso(pool, armazem, &shas).await {
+        tracing::warn!(cliente_id, erro = %e, "arquivos da empresa excluída não saíram do armazenamento; a limpeza de órfãos tenta de novo");
+    }
+    Ok(())
+}
+
+async fn excluir_do_banco(pool: &SqlitePool, cliente_id: i64) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
     // e-mails de conta dos acessos dessa empresa (o resto sai em cascata)
     sqlx::query("DELETE FROM emails_sistema WHERE usuario_id IN (SELECT id FROM usuarios WHERE cliente_id = ?)")
@@ -132,7 +148,22 @@ mod testes {
         let texto = e.to_string();
         assert!(!texto.contains("config_cifrada") && !texto.contains("senha_hash"));
 
-        excluir(&pool, id).await.unwrap();
+        // arquivos: um só desta empresa, um compartilhado com a outra (mesmo conteúdo)
+        let armazem = crate::armazem::Armazem::memoria();
+        // a demo de teste não tem escritório: cria um e põe as duas empresas nele
+        let esc: i64 = sqlx::query_scalar("INSERT INTO escritorios (nome) VALUES ('Contábil Exemplo') RETURNING id").fetch_one(&pool).await.unwrap();
+        sqlx::query("UPDATE clientes SET escritorio_id = ?").bind(esc).execute(&pool).await.unwrap();
+        let so_dela = crate::memoria_leitura::guardar_arquivo(&pool, &armazem, esc, "a.csv", b"so dela", "x", None).await.unwrap();
+        let comum = crate::memoria_leitura::guardar_arquivo(&pool, &armazem, esc, "b.csv", b"das duas", "x", None).await.unwrap();
+        crate::memoria_leitura::vincular_arquivo(&pool, so_dela, id).await.unwrap();
+        crate::memoria_leitura::vincular_arquivo(&pool, comum, id).await.unwrap();
+        crate::memoria_leitura::vincular_arquivo(&pool, comum, outro).await.unwrap();
+        assert_eq!(armazem.listar().await.unwrap().len(), 2);
+
+        excluir(&pool, &armazem, id).await.unwrap();
+        let sobrou = armazem.listar().await.unwrap();
+        assert_eq!(sobrou, vec![crate::util::sha256_hex(b"das duas")], "o arquivo só dela saiu do armazenamento; o comum ficou");
+        assert_eq!(crate::memoria_leitura::obter_arquivo(&pool, &armazem, esc, comum).await.unwrap().unwrap().1, b"das duas");
         for t in TABELAS {
             let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {t} WHERE cliente_id = ?"))).bind(id).fetch_one(&pool).await.unwrap();
             assert_eq!(n, 0, "{t} ainda tem dados do cliente excluído");
