@@ -153,6 +153,11 @@ Prioridade = 3 × críticos + 1 × atenção (regras em `dados/src/carteira.rs::
 - `POST /api/clientes/:id/duplicidades` `{ignorar, manter}` (o ignorado sai dos cálculos, como cancelado, e continua
   assim nas próximas ingestões) ou `{manter_ambos: [a, b]}` (não é duplicado) → 204
 - `DELETE /api/clientes/:id/duplicidades/:decisao` → 204 (desfaz; o ignorado volta ao status anterior)
+- `GET /api/saude-dados` → `{clientes: [{cliente_id, nome, estado: ok|atencao|critico, centavos, conferido_em,
+  problemas: [{origem: fonte|conferencia|exclusoes, gravidade: critico|atencao|info, titulo, detalhe, centavos}]}],
+  resumo: {clientes, ok, atencao, critico, centavos}, backup: {replica_externa, destino}, conferindo}` — escritório
+  (não o acesso de cliente). Só lê o que já foi calculado: saúde das fontes, a última conferência e as exclusões
+  suspensas. Cliente nunca conferido é conferido em segundo plano (`conferindo: true`).
 - `GET /api/clientes/:id/conferencia` → `{calculado_em, achados: [Achado]}` — a última conferência de qualidade
   (roda depois de cada leitura; calcula na hora se nunca rodou). `POST` confere de novo e devolve o mesmo formato.
   `Achado = {regra, gravidade: alta|media|info, titulo, mensagem, centavos, conta: [passo], acao}`. Regras:

@@ -147,6 +147,11 @@ pub async fn detectar(
         }
     }
     tx.commit().await?;
+    if resumo.suspensas > 0
+        && let Err(e) = crate::saude_dados::alertar_suspensas(pool, cliente_id, ingestao_id, resumo.suspensas, resumo.suspensas_centavos).await
+    {
+        tracing::warn!(cliente_id, erro = %e, "alerta de exclusões suspensas falhou");
+    }
     Ok(resumo)
 }
 

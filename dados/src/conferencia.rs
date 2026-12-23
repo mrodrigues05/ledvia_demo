@@ -379,6 +379,10 @@ pub async fn rodar(pool: &SqlitePool, cliente_id: i64) -> Result<Vec<Achado>, sq
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    // alerta aos sócios (achados altos novos); falha no alerta não derruba a conferência
+    if let Err(e) = crate::saude_dados::alertar_conferencia(pool, cliente_id, &achados).await {
+        tracing::warn!(cliente_id, erro = %e, "alerta da conferência falhou");
+    }
     Ok(achados)
 }
 

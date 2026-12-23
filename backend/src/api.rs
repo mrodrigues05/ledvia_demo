@@ -170,6 +170,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/avisos", get(listar_avisos))
         .route("/api/carteira", get(carteira))
         .route("/api/operacao", get(operacao))
+        .route("/api/saude-dados", get(saude_dados))
         .route("/api/oportunidades", get(crate::oportunidades::rota_carteira))
         .route("/api/clientes/{id}/oportunidades", get(crate::oportunidades::rota_cliente))
         .route("/api/clientes/{id}/oportunidades/decisao", post(crate::oportunidades::rota_decidir))
@@ -1184,6 +1185,31 @@ async fn operacao(
         "agregado": conferencia,
         "backup": backup_externo(),
     })))
+}
+
+/// Uma conferência em segundo plano por vez (ver `saude_dados`).
+static CONFERINDO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Saúde dos dados da carteira: problemas por cliente com o R$ em jogo, e o backup.
+async fn saude_dados(State(e): State<AppEstado>, Extension(u): Extension<Usuario>) -> Resultado<Value> {
+    let ids = acesso::clientes_visiveis(&e.pool, &u).await?;
+    let p = dados::saude_dados::painel(&e.pool, &ids, dados::agenda::agora()).await?;
+    // base anterior à conferência (ou cliente sem leitura desde então): confere em segundo
+    // plano, um por vez, sem segurar a resposta; a próxima abertura já mostra o resultado
+    let pendentes: Vec<i64> = p.clientes.iter().filter(|c| c.conferido_em.is_none()).map(|c| c.cliente_id).collect();
+    let conferindo = !pendentes.is_empty() && !CONFERINDO.swap(true, std::sync::atomic::Ordering::SeqCst);
+    if conferindo {
+        let pool = e.pool.clone();
+        tokio::spawn(async move {
+            for id in pendentes {
+                if let Err(err) = dados::conferencia::rodar(&pool, id).await {
+                    tracing::warn!(cliente_id = id, erro = %err, "conferência em segundo plano falhou");
+                }
+            }
+            CONFERINDO.store(false, std::sync::atomic::Ordering::SeqCst);
+        });
+    }
+    Ok(Json(json!({"clientes": p.clientes, "resumo": p.resumo, "backup": backup_externo(), "conferindo": conferindo || CONFERINDO.load(std::sync::atomic::Ordering::SeqCst)})))
 }
 
 /// Réplica fora do servidor (Litestream, ligada por scripts/iniciar.sh). Mostra só o tipo e o

@@ -32,6 +32,7 @@ pub mod fontes;
 pub mod metricas;
 pub mod oportunidades;
 pub mod reforma;
+pub mod saude_dados;
 pub mod pedidos;
 pub mod plano_contas;
 pub mod recibo;

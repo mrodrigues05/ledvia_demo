@@ -1113,3 +1113,13 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .conf-suspensas p { margin: 0; }
 .conf-lista li { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--borda); }
 .conf-lista li:last-child { border-bottom: 0; }
+
+/* Saúde dos dados */
+.saude-probs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.saude-prob { display: grid; gap: 2px; padding-left: 10px; border-left: 3px solid var(--borda); }
+.saude-prob.tom-critico { border-left-color: var(--critico); }
+.saude-prob.tom-atencao { border-left-color: var(--atencao); }
+.saude-total { margin-left: auto; font-weight: 650; }
+.carteira-resumo.quatro { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 900px) { .carteira-resumo.quatro { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.saude-acoes { justify-content: space-between; align-items: center; flex-wrap: wrap; }

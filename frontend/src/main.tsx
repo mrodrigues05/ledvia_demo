@@ -48,6 +48,7 @@ const Agentes = pagina("/agentes", () => import("./pages/Agentes").then((m) => m
 const Piloto = pagina("/piloto", () => import("./pages/Piloto").then((m) => m.Piloto));
 const Oportunidades = pagina("/oportunidades", () => import("./pages/Oportunidades").then((m) => m.Oportunidades));
 const Memoria = pagina("/memoria", () => import("./pages/Memoria").then((m) => m.Memoria));
+const SaudeDados = pagina("/saude-dados", () => import("./pages/SaudeDados").then((m) => m.SaudeDados));
 const Cenarios = pagina("/cenarios", () => import("./pages/Cenarios").then((m) => m.Cenarios));
 
 if (LOCAL) instalarServidorLocal();
@@ -97,6 +98,7 @@ function App() {
           <Route path="agentes" element={<Agentes />} />
           <Route path="piloto" element={<Piloto />} />
           <Route path="memoria" element={<Memoria />} />
+          <Route path="saude-dados" element={<SaudeDados />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

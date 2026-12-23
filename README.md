@@ -115,6 +115,14 @@ fecha com o saldo que o banco informa no OFX (ou falta o saldo inicial, com a su
 datas impossíveis, valor fora do padrão da conta, mês que veio incompleto e totais mensais fora de
 sincronia. Leva 0,25 s no cliente de 200 mil lançamentos.
 
+**Saúde dos dados** (tela do escritório). Junta, por cliente, as fontes com erro ou paradas, os
+achados da conferência e as exclusões suspensas, com o R$ em jogo e o estado do backup. Só lê o que
+já foi calculado: 4 ms para a carteira com o cliente de 200 mil lançamentos. Os sócios recebem
+**um e-mail por episódio** (tabela `alertas_dados`): achado grave novo na conferência (um e-mail
+com todos), lançamentos que somem da fonte de uma vez, fonte parada (verificado de hora em hora).
+Fonte com erro já avisa na própria falha. Quando o problema se resolve, o episódio fecha. Se
+voltar, avisa de novo.
+
 ## Como rodar
 
 Pré-requisitos: Rust ≥ 1.94 e Node ≥ 20.

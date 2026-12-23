@@ -47,8 +47,18 @@ pub fn iniciar_agendador(estado: AppEstado) {
     tokio::spawn(async move {
         let mut relogio = tokio::time::interval(std::time::Duration::from_secs(60));
         relogio.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut voltas: u64 = 0;
         loop {
             relogio.tick().await;
+            // fontes paradas (sem dados novos): aviso aos sócios, de hora em hora, um por episódio
+            if voltas.is_multiple_of(60) {
+                match dados::saude_dados::alertar_desatualizadas(&estado.pool, dados::agenda::agora()).await {
+                    Ok(0) => {}
+                    Ok(n) => tracing::info!(n, "alertas de fonte parada"),
+                    Err(e) => tracing::error!("alerta de fonte parada: {e}"),
+                }
+            }
+            voltas += 1;
             match dados::agenda::executar_pendentes(&estado.pool, &estado.cofre, dados::agenda::agora()).await {
                 Ok(feitas) if !feitas.is_empty() => tracing::info!(n = feitas.len(), "sincronizações agendadas executadas"),
                 Ok(_) => {}

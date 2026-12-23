@@ -1212,6 +1212,7 @@ export const api = {
   ignorarDuplicado: (id: number, ignorar: number, manter: number) => req<void>(`/api/clientes/${id}/duplicidades`, json("POST", { ignorar, manter })),
   naoEDuplicado: (id: number, a: number, b: number) => req<void>(`/api/clientes/${id}/duplicidades`, json("POST", { manter_ambos: [a, b] })),
   desfazerDuplicidade: (id: number, decisao: number) => req<void>(`/api/clientes/${id}/duplicidades/${decisao}`, { method: "DELETE" }),
+  saudeDados: () => req<SaudeDados>("/api/saude-dados"),
   conferencia: (id: number) => req<Conferencia>(`/api/clientes/${id}/conferencia`),
   conferirDeNovo: (id: number) => req<Conferencia>(`/api/clientes/${id}/conferencia`, { method: "POST" }),
   definirSaldoInicial: (id: number, conta: number, valor: number, data?: string) =>
@@ -1412,3 +1413,26 @@ export type ExclusaoOrigem = {
 };
 
 export type ExclusoesOrigem = { itens: ExclusaoOrigem[]; freio: { fracao: number; minimo: number } };
+
+export type ProblemaDados = {
+  origem: "fonte" | "conferencia" | "exclusoes";
+  gravidade: "critico" | "atencao" | "info";
+  titulo: string;
+  detalhe: string;
+  centavos: number | null;
+};
+
+export type SaudeDados = {
+  clientes: {
+    cliente_id: number;
+    nome: string;
+    estado: "ok" | "atencao" | "critico";
+    centavos: number;
+    conferido_em: string | null;
+    problemas: ProblemaDados[];
+  }[];
+  resumo: { clientes: number; ok: number; atencao: number; critico: number; centavos: number };
+  backup: { replica_externa: boolean; destino: string | null };
+  /** Há clientes sendo conferidos em segundo plano (base anterior à conferência). */
+  conferindo: boolean;
+};
