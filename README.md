@@ -100,6 +100,25 @@ contabil-ia/
 
 Para uma fonte nova, crie um plugin em `dados/src/fontes/` com `extrair` (traz registros
 brutos) e `normalizar` (bruto → padronizado) e registre no catálogo. O plugin não escreve SQL.
+Inclua o ERP novo nos testes de contrato (abaixo).
+
+**Contrato dos conectores.** Os conectores leem os campos pelo nome que a API usa hoje. Se o ERP
+renomear um campo, nada dá erro: o título só chega sem categoria, ou todo título vira "aberto". Por
+isso há duas proteções:
+- **No teste** (`dados/tests/contratos.rs`): para cada ERP, `tests/contratos/<erp>.json` guarda
+  respostas no formato da API. O teste roda o conector de verdade contra um servidor simulado e
+  compara a leitura inteira com `<erp>.esperado.json`. Mudança na leitura aparece no diff do commit
+  (regravar: `ATUALIZAR_CONTRATOS=1 cargo test -p dados --test contratos`). Ao montar esses
+  testes, apareceu um bug: o caminho `categorias.0.id` não descia em lista, e **todo título da
+  Conta Azul chegava sem categoria**. Corrigido.
+- **Em produção** (`dados::contrato`): cada envio de API grava o perfil, a fração dos títulos com
+  categoria, vencimento, cliente/fornecedor, conta, documento, situação diferente de "aberto" e
+  data de pagamento dos pagos. Campo que vinha em 80% ou mais dos títulos (mediana dos últimos 5
+  envios) e chega em 10% ou menos, ou situação que some de vez, é quebra de contrato. Nesse caso
+  o envio não é aplicado, nem as exclusões: os dados de antes ficam. A fonte fica com erro dizendo
+  o campo, e na sincronização agendada os sócios recebem e-mail. O envio fica na camada bruta. Se
+  a mudança for esperada, o botão "A mudança é esperada: aplicar" em Fontes reprocessa e recomeça a
+  referência. Envios com menos de 20 títulos não são julgados.
 
 **Excluído na origem.** Quando o ERP apaga uma conta, ela não vem mais na API, e sem cuidado
 continuaria na DRE para sempre. O conector declara as janelas que trouxe por completo
@@ -345,6 +364,9 @@ e confere que as consultas que justificam cada índice continuam usando-o.
 - Varredura de meses antigos com título em aberto: só Conta Azul e Bling, pelo mesmo motivo. No
   Omie, a janela recente usa o filtro da API, que parece ser por inclusão ou alteração; se for, as
   mudanças em títulos antigos já entram. A validar com conta real.
+- As respostas de `dados/tests/contratos/*.json` seguem a documentação pública, com dados fictícios.
+  Trocar por respostas gravadas de contas reais, anonimizadas, assim que houver acesso. Os limites
+  do contrato em produção (80% → 10%, mínimo de 20 títulos) são de partida.
 - Os limites da conferência (10× a mediana, 40% do volume, freio de 30%) são de partida e devem ser
   calibrados com dados reais.
 - SQLite; os valores são gravados ao centavo e somados em inteiros. Com mais de um servidor

@@ -1123,3 +1123,9 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .carteira-resumo.quatro { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 900px) { .carteira-resumo.quatro { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .saude-acoes { justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.contrato-aceitar { margin-top: 8px; }
+@media (max-width: 640px) {
+  /* fonte de API: ícone + texto numa linha; status, agenda e botão na de baixo */
+  .fontes-lista li { flex-wrap: wrap; }
+  .fontes-lista li > div { flex-basis: calc(100% - 46px); }
+}

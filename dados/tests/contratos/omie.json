@@ -1,0 +1,23 @@
+{
+  "formato": "Omie API (app.omie.com.br/api/v1), conforme a documentação pública. Dados fictícios. Trocar por respostas gravadas de uma conta real (com dados anonimizados) quando houver.",
+  "respostas": [
+    {"metodo": "POST", "caminho": "/geral/categorias/", "corpo": {"pagina": 1, "total_de_paginas": 1, "categoria_cadastro": [
+      {"codigo": "1.01.01", "descricao": "Vendas de produtos", "conta_receita": "S"},
+      {"codigo": "2.01.03", "descricao": "Energia elétrica", "conta_receita": "N"}]}},
+    {"metodo": "POST", "caminho": "/geral/contacorrente/", "corpo": {"pagina": 1, "total_de_paginas": 1, "ListarContasCorrentes": [
+      {"nCodCC": 3001, "descricao": "Conta corrente", "codigo_banco": "001", "codigo_agencia": "1234", "numero_conta_corrente": "5678-9",
+       "saldo_inicial": 2500.0, "saldo_data": "01/01/2026"}]}},
+    {"metodo": "POST", "caminho": "/geral/clientes/", "corpo": {"pagina": 1, "total_de_paginas": 1, "clientes_cadastro": [
+      {"codigo_cliente_omie": 501, "razao_social": "Cliente Exemplo Ltda", "cnpj_cpf": "11.222.333/0001-81"},
+      {"codigo_cliente_omie": 502, "razao_social": "Energia Exemplo SA", "cnpj_cpf": "44.555.666/0001-99"}]}},
+    {"metodo": "POST", "caminho": "/financas/contareceber/", "corpo": {"pagina": 1, "total_de_paginas": 1, "conta_receber_cadastro": [
+      {"codigo_lancamento_omie": 9001, "valor_documento": 1500.0, "data_emissao": "01/11/2026", "data_vencimento": "10/11/2026",
+       "status_titulo": "RECEBIDO", "codigo_categoria": "1.01.01", "id_conta_corrente": 3001, "codigo_cliente_fornecedor": 501,
+       "numero_documento": "NF 55", "observacao": "Venda balcão"},
+      {"codigo_lancamento_omie": 9002, "valor_documento": 800.5, "data_emissao": "05/11/2026", "data_vencimento": "05/12/2026",
+       "status_titulo": "A VENCER", "codigo_categoria": "1.01.01", "id_conta_corrente": 3001, "codigo_cliente_fornecedor": 501}]}},
+    {"metodo": "POST", "caminho": "/financas/contapagar/", "corpo": {"pagina": 1, "total_de_paginas": 1, "conta_pagar_cadastro": [
+      {"codigo_lancamento_omie": 9101, "valor_documento": 312.4, "data_emissao": "20/11/2026", "data_vencimento": "15/12/2026",
+       "status_titulo": "CANCELADO", "codigo_categoria": "2.01.03", "codigo_cliente_fornecedor": 502}]}}
+  ]
+}

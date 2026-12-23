@@ -151,6 +151,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/fontes", get(listar_fontes).post(criar_fonte))
         .route("/api/fontes/{id}/sincronizar", post(sincronizar))
         .route("/api/fontes/{id}/reprocessar", post(reprocessar))
+        .route("/api/fontes/{id}/aceitar-contrato", post(aceitar_contrato))
         .route("/api/fontes/{id}/agendamento", put(definir_agendamento))
         .route("/api/clientes/{id}/saude-fontes", get(saude_fontes))
         .route("/api/clientes/{id}/arquivos", get(crate::importar::arquivos_do_cliente).post(enviar_arquivo))
@@ -474,6 +475,15 @@ async fn saude_fontes(State(e): State<AppEstado>, Path(id): Path<i64>) -> Result
 }
 
 async fn reprocessar(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<pipeline::Ingestao> {
+    Ok(Json(pipeline::reprocessar(&e.pool, id).await?))
+}
+
+/// A API do ERP mudou e o escritório confirma que é esperado: a referência do contrato recomeça
+/// e o último envio guardado na camada bruta é aplicado.
+async fn aceitar_contrato(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<pipeline::Ingestao> {
+    if !dados::contrato::aceitar_mudanca(&e.pool, id).await? {
+        return Err(ErroApi::nao_encontrado("fonte não encontrada"));
+    }
     Ok(Json(pipeline::reprocessar(&e.pool, id).await?))
 }
 

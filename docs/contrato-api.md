@@ -180,6 +180,8 @@ Prioridade = 3 × críticos + 1 × atenção (regras em `dados/src/carteira.rs::
   é cancelado de novo)
 - `POST /api/fontes/:id/reprocessar` → `Ingestao` — refaz a camada padronizada a partir da última versão
   de cada registro bruto, sem chamar a fonte (útil quando um mapeamento muda)
+- `POST /api/fontes/:id/aceitar-contrato` → `Ingestao` — a API do ERP mudou e a mudança é esperada: a
+  referência do contrato do conector recomeça e a fonte é reprocessada da camada bruta (escritório; cliente não)
 - `GET /api/clientes/:id/ingestoes` → `[Ingestao]`
 
 `Ingestao = {id, fonte_id, fonte_nome, fonte_tipo, status: "executando"|"sucesso"|"erro", descricao,

@@ -602,6 +602,8 @@ mod testes {
         assert!(p("cliente", Method::POST, "/api/chat"));
         assert!(!p("cliente", Method::POST, "/api/clientes/3/fechamentos"));
         assert!(!p("cliente", Method::POST, "/api/fontes/9/sincronizar"));
+        assert!(!p("cliente", Method::POST, "/api/fontes/9/aceitar-contrato"));
+        assert!(p("analista", Method::POST, "/api/fontes/9/aceitar-contrato"));
         assert!(!p("cliente", Method::POST, "/api/clientes"));
         assert!(!p("cliente", Method::POST, "/api/demo"));
         assert!(!p("cliente", Method::GET, "/api/clientes/3/sugestoes/categorias"));

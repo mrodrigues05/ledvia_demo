@@ -1,0 +1,25 @@
+{
+  "formato": "Bling API v3, conforme a documentação pública (developer.bling.com.br). Dados fictícios. Trocar por respostas gravadas de uma conta real (com dados anonimizados) quando houver.",
+  "respostas": [
+    {"metodo": "GET", "caminho": "/categorias/receitas-despesas", "corpo": {"data": [
+      {"id": 7001, "descricao": "Vendas", "tipo": 2},
+      {"id": 7002, "descricao": "Fornecedores", "tipo": 1}]}},
+    {"metodo": "GET", "caminho": "/contas-contabeis", "corpo": {"data": [
+      {"id": 8001, "descricao": "Banco principal", "banco": {"nome": "Banco Exemplo"}, "agencia": "1234", "conta": "98765-0", "saldoInicial": 1500.5}]}},
+    {"metodo": "GET", "caminho": "/contatos", "corpo": {"data": [
+      {"id": 9001, "nome": "Loja Cliente Exemplo", "numeroDocumento": "11.222.333/0001-81"},
+      {"id": 9002, "nome": "Distribuidora Exemplo", "numeroDocumento": "44.555.666/0001-99"}]}},
+    {"metodo": "GET", "caminho": "/contas/receber", "corpo": {"data": [
+      {"id": 5001, "situacao": 2, "valor": 980.0, "vencimento": "2026-11-20", "dataEmissao": "2026-11-05", "dataPagamento": "2026-11-19",
+       "historico": "Pedido 300", "categoria": {"id": 7001}, "portador": {"id": 8001}, "contato": {"id": 9001}, "numeroDocumento": "300"},
+      {"id": 5002, "situacao": 1, "valor": 450.0, "vencimento": "2026-12-20", "dataEmissao": "2026-12-01",
+       "historico": "Pedido 301", "categoria": {"id": 7001}, "portador": {"id": 8001}, "contato": {"id": 9001}, "numeroDocumento": "301"}]}},
+    {"metodo": "GET", "caminho": "/contas/pagar", "corpo": {"data": [
+      {"id": 6001, "situacao": 5, "valor": 700.0, "vencimento": "2026-12-15", "dataEmissao": "2026-12-01",
+       "historico": "Compra cancelada", "categoria": {"id": 7002}, "contato": {"id": 9002}}]}},
+    {"metodo": "GET", "caminho": "/nfe", "corpo": {"data": [
+      {"id": 4001, "tipo": 1, "situacao": 5, "numero": "1203", "serie": "1", "dataEmissao": "2026-11-05 10:30:00", "valorNota": 980.0,
+       "chaveAcesso": "35261111222333000181550010000012031000012035",
+       "contato": {"id": 9001, "nome": "Loja Cliente Exemplo", "numeroDocumento": "11.222.333/0001-81"}}]}}
+  ]
+}

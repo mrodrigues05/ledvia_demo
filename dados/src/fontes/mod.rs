@@ -262,13 +262,21 @@ pub fn normalizar(tipo: &str, registro: &RegistroBruto, ctx: &Contexto) -> Resul
 
 // ---------- utilitários para ler payloads JSON de APIs ----------
 
+/// Um passo de um caminho como `categorias.0.id`: chave de objeto ou posição de lista.
+fn descer<'a>(v: &'a serde_json::Value, parte: &str) -> Option<&'a serde_json::Value> {
+    match v {
+        serde_json::Value::Array(l) => parte.parse::<usize>().ok().and_then(|i| l.get(i)),
+        _ => v.get(parte),
+    }
+}
+
 /// Primeiro campo presente e não vazio, como texto.
 pub(crate) fn texto(v: &serde_json::Value, caminhos: &[&str]) -> Option<String> {
     for c in caminhos {
         let mut atual = v;
         let mut ok = true;
         for parte in c.split('.') {
-            match atual.get(parte) {
+            match descer(atual, parte) {
                 Some(x) => atual = x,
                 None => {
                     ok = false;
@@ -298,7 +306,7 @@ pub(crate) fn numero(v: &serde_json::Value, caminhos: &[&str]) -> Option<f64> {
         let mut atual = v;
         let mut ok = true;
         for parte in c.split('.') {
-            match atual.get(parte) {
+            match descer(atual, parte) {
                 Some(x) => atual = x,
                 None => {
                     ok = false;
@@ -329,4 +337,18 @@ pub(crate) fn data(v: &serde_json::Value, caminhos: &[&str]) -> Option<String> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn caminho_desce_em_lista() {
+        let v = serde_json::json!({"categorias": [{"id": "c1"}, {"id": "c2"}], "valor": "1.234,50"});
+        assert_eq!(texto(&v, &["categorias.0.id"]).as_deref(), Some("c1"));
+        assert_eq!(texto(&v, &["categorias.1.id"]).as_deref(), Some("c2"));
+        assert_eq!(texto(&v, &["categorias.5.id", "categorias.x", "categorias.0.id"]).as_deref(), Some("c1"));
+        assert_eq!(numero(&v, &["valor"]), Some(1234.5));
+    }
 }

@@ -1195,6 +1195,8 @@ export const api = {
     req<Fonte>(`/api/fontes/${fonteId}/agendamento`, json("PUT", { agendamento })),
   criarFonte: (id: number, corpo: { tipo: string; nome: string; config: Record<string, string> }) =>
     req<Fonte>(`/api/clientes/${id}/fontes`, json("POST", corpo)),
+  /** A API do ERP mudou de propósito: recomeça a referência do contrato e aplica o último envio. */
+  aceitarContrato: (fonteId: number) => req<Ingestao>(`/api/fontes/${fonteId}/aceitar-contrato`, { method: "POST" }),
   sincronizar: (fonteId: number, periodo: { de?: string; ate?: string } = {}) =>
     req<Ingestao>(`/api/fontes/${fonteId}/sincronizar`, json("POST", periodo)),
   enviarArquivo: (id: number, arquivo: File, tipo?: string) => {

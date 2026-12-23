@@ -12,6 +12,7 @@ pub mod causas;
 pub use motor::classificar;
 pub mod cofre;
 pub mod conferencia;
+pub mod contrato;
 pub mod demo;
 pub mod duplicidades;
 pub mod emails;

@@ -1,0 +1,110 @@
+[
+  {
+    "lido": {
+      "entidade": "categoria",
+      "grupo_sugerido": null,
+      "id_externo": "1.01.01",
+      "nome": "Vendas de produtos",
+      "tipo": "receita"
+    },
+    "origem": "categoria:1.01.01"
+  },
+  {
+    "lido": {
+      "entidade": "categoria",
+      "grupo_sugerido": null,
+      "id_externo": "2.01.03",
+      "nome": "Energia elétrica",
+      "tipo": "despesa"
+    },
+    "origem": "categoria:2.01.03"
+  },
+  {
+    "lido": {
+      "agencia": "1234",
+      "banco": "001",
+      "data_saldo_inicial": "2026-01-01",
+      "entidade": "conta_bancaria",
+      "id_externo": "3001",
+      "nome": "Conta corrente",
+      "numero": "5678-9",
+      "saldo_inicial": 2500.0
+    },
+    "origem": "conta_corrente:3001"
+  },
+  {
+    "lido": {
+      "documento": "11222333000181",
+      "entidade": "contraparte",
+      "id_externo": "501",
+      "nome": "Cliente Exemplo Ltda"
+    },
+    "origem": "cliente:501"
+  },
+  {
+    "lido": {
+      "documento": "44555666000199",
+      "entidade": "contraparte",
+      "id_externo": "502",
+      "nome": "Energia Exemplo SA"
+    },
+    "origem": "cliente:502"
+  },
+  {
+    "lido": {
+      "categoria": "1.01.01",
+      "conta_bancaria": "3001",
+      "contraparte": "501",
+      "data_competencia": "2026-11-01",
+      "data_pagamento": "2026-11-10",
+      "data_vencimento": "2026-11-10",
+      "descricao": "Venda balcão",
+      "documento": "NF 55",
+      "entidade": "lancamento",
+      "id_externo": "conta_receber:9001",
+      "status": "quitado",
+      "tipo": "receita",
+      "valor": 1500.0,
+      "valor_pago": null
+    },
+    "origem": "conta_receber:9001"
+  },
+  {
+    "lido": {
+      "categoria": "1.01.01",
+      "conta_bancaria": "3001",
+      "contraparte": "501",
+      "data_competencia": "2026-11-05",
+      "data_pagamento": null,
+      "data_vencimento": "2026-12-05",
+      "descricao": null,
+      "documento": null,
+      "entidade": "lancamento",
+      "id_externo": "conta_receber:9002",
+      "status": "aberto",
+      "tipo": "receita",
+      "valor": 800.5,
+      "valor_pago": null
+    },
+    "origem": "conta_receber:9002"
+  },
+  {
+    "lido": {
+      "categoria": "2.01.03",
+      "conta_bancaria": null,
+      "contraparte": "502",
+      "data_competencia": "2026-11-20",
+      "data_pagamento": null,
+      "data_vencimento": "2026-12-15",
+      "descricao": null,
+      "documento": null,
+      "entidade": "lancamento",
+      "id_externo": "conta_pagar:9101",
+      "status": "cancelado",
+      "tipo": "despesa",
+      "valor": 312.4,
+      "valor_pago": null
+    },
+    "origem": "conta_pagar:9101"
+  }
+]

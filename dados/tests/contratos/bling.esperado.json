@@ -1,0 +1,136 @@
+[
+  {
+    "lido": {
+      "entidade": "categoria",
+      "grupo_sugerido": null,
+      "id_externo": "7001",
+      "nome": "Vendas",
+      "tipo": "receita"
+    },
+    "origem": "categoria:7001"
+  },
+  {
+    "lido": {
+      "entidade": "categoria",
+      "grupo_sugerido": null,
+      "id_externo": "7002",
+      "nome": "Fornecedores",
+      "tipo": "despesa"
+    },
+    "origem": "categoria:7002"
+  },
+  {
+    "lido": {
+      "agencia": "1234",
+      "banco": "Banco Exemplo",
+      "data_saldo_inicial": null,
+      "entidade": "conta_bancaria",
+      "id_externo": "8001",
+      "nome": "Banco principal",
+      "numero": "98765-0",
+      "saldo_inicial": 1500.5
+    },
+    "origem": "conta_financeira:8001"
+  },
+  {
+    "lido": {
+      "documento": "11222333000181",
+      "entidade": "contraparte",
+      "id_externo": "9001",
+      "nome": "Loja Cliente Exemplo"
+    },
+    "origem": "contato:9001"
+  },
+  {
+    "lido": {
+      "documento": "44555666000199",
+      "entidade": "contraparte",
+      "id_externo": "9002",
+      "nome": "Distribuidora Exemplo"
+    },
+    "origem": "contato:9002"
+  },
+  {
+    "lido": {
+      "categoria": "7001",
+      "conta_bancaria": "8001",
+      "contraparte": "9001",
+      "data_competencia": "2026-11-05",
+      "data_pagamento": "2026-11-19",
+      "data_vencimento": "2026-11-20",
+      "descricao": "Pedido 300",
+      "documento": "300",
+      "entidade": "lancamento",
+      "id_externo": "conta_receber:5001",
+      "status": "quitado",
+      "tipo": "receita",
+      "valor": 980.0,
+      "valor_pago": null
+    },
+    "origem": "conta_receber:5001"
+  },
+  {
+    "lido": {
+      "categoria": "7001",
+      "conta_bancaria": "8001",
+      "contraparte": "9001",
+      "data_competencia": "2026-12-01",
+      "data_pagamento": null,
+      "data_vencimento": "2026-12-20",
+      "descricao": "Pedido 301",
+      "documento": "301",
+      "entidade": "lancamento",
+      "id_externo": "conta_receber:5002",
+      "status": "aberto",
+      "tipo": "receita",
+      "valor": 450.0,
+      "valor_pago": null
+    },
+    "origem": "conta_receber:5002"
+  },
+  {
+    "lido": {
+      "categoria": "7002",
+      "conta_bancaria": null,
+      "contraparte": "9002",
+      "data_competencia": "2026-12-01",
+      "data_pagamento": null,
+      "data_vencimento": "2026-12-15",
+      "descricao": "Compra cancelada",
+      "documento": null,
+      "entidade": "lancamento",
+      "id_externo": "conta_pagar:6001",
+      "status": "cancelado",
+      "tipo": "despesa",
+      "valor": 700.0,
+      "valor_pago": null
+    },
+    "origem": "conta_pagar:6001"
+  },
+  {
+    "lido": {
+      "documento": "11222333000181",
+      "entidade": "contraparte",
+      "id_externo": "9001",
+      "nome": "Loja Cliente Exemplo"
+    },
+    "origem": "nfe:4001"
+  },
+  {
+    "lido": {
+      "chave": "35261111222333000181550010000012031000012035",
+      "contraparte": "9001",
+      "data_emissao": "2026-11-05",
+      "entidade": "nota_fiscal",
+      "id_externo": "nfe:4001",
+      "modelo": "nfe",
+      "numero": "1203",
+      "serie": "1",
+      "situacao": "autorizada",
+      "tipo": "saida",
+      "valor_impostos": null,
+      "valor_total": 980.0
+    },
+    "origem": "nfe:4001"
+  }
+]

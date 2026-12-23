@@ -366,6 +366,20 @@ pub async fn ingerir(pool: &SqlitePool, cofre: &Cofre, fonte_id: i64, entrada: E
         .await?;
 
     let mut avisos = extracao.avisos;
+    let lote = normalizar_lote(&fonte, &com_bruto, &mut avisos);
+    // contrato do conector (fontes de API): campo que vinha cheio e agora vem vazio → nada é
+    // aplicado, nem exclusões; o envio fica na camada bruta para reprocessar
+    if eh_api(&fonte) {
+        let quebras = crate::contrato::quebras(&lote.perfil(), &crate::contrato::referencia(pool, fonte_id).await?);
+        if !quebras.is_empty() {
+            let mut registro = serde_json::to_value(lote.perfil()).unwrap_or_default();
+            registro["quebras"] = serde_json::to_value(&quebras).unwrap_or_default();
+            sqlx::query("UPDATE ingestoes SET perfil = ? WHERE id = ?").bind(registro.to_string()).bind(ingestao_id).execute(pool).await?;
+            tracing::warn!(fonte_id, ?quebras, "contrato do conector quebrado: envio não aplicado");
+            registrar_erro(pool, ingestao_id, fonte_id, &crate::contrato::mensagem(&quebras)).await?;
+            return Ok(obter_ingestao(pool, ingestao_id).await?);
+        }
+    }
     // exclusões na origem: o que estava numa janela que a fonte devolveu inteira e não veio
     if !extracao.janelas_completas.is_empty() {
         let presentes: HashSet<(String, String)> = com_bruto.iter().map(|(_, r)| (r.entidade.clone(), r.id_externo.clone())).collect();
@@ -379,7 +393,7 @@ pub async fn ingerir(pool: &SqlitePool, cofre: &Cofre, fonte_id: i64, entrada: E
             avisos.push(format!("{} que não estão mais no arquivo {} dos meses enviados (o histórico fica na camada bruta)", crate::util::qtd(removidos, "lançamento", "lançamentos"), if removidos == 1 { "foi removido" } else { "foram removidos" }));
         }
     }
-    processar(pool, ingestao_id, fonte_id, &fonte, com_bruto, avisos, removidos).await
+    processar(pool, ingestao_id, fonte_id, &fonte, lote, avisos, removidos).await
 }
 
 /// Envio que substitui meses: remove os lançamentos da fonte nesses meses
@@ -429,23 +443,34 @@ pub async fn reprocessar(pool: &SqlitePool, fonte_id: i64) -> Result<Ingestao, E
     }
     let n = regs.len() as i64;
     sqlx::query("UPDATE ingestoes SET brutos_iguais = ? WHERE id = ?").bind(n).bind(ingestao_id).execute(pool).await?;
-    processar(pool, ingestao_id, fonte_id, &fonte, regs, vec![], 0).await
+    let mut avisos = vec![];
+    let lote = normalizar_lote(&fonte, &regs, &mut avisos);
+    processar(pool, ingestao_id, fonte_id, &fonte, lote, avisos, 0).await
 }
 
-/// Normaliza, grava a camada padronizada, concilia e finaliza a ingestão.
-async fn processar(
-    pool: &SqlitePool,
-    ingestao_id: i64,
-    fonte_id: i64,
-    fonte: &DadosFonte,
-    registros: Vec<(i64, RegistroBruto)>,
-    mut avisos: Vec<String>,
-    removidos: i64,
-) -> Result<Ingestao, ErroPipeline> {
+/// Registros de um envio já normalizados.
+struct Lote {
+    registros: usize,
+    falhas: usize,
+    itens: Vec<(i64, Padronizado)>,
+}
+
+impl Lote {
+    fn perfil(&self) -> crate::contrato::Perfil {
+        crate::contrato::perfil(self.registros, self.falhas, &self.itens)
+    }
+}
+
+fn eh_api(fonte: &DadosFonte) -> bool {
+    fontes::plugin(&fonte.tipo).is_some_and(|p| p.modo == "api")
+}
+
+/// Normaliza cada registro bruto; o que não normaliza vira aviso.
+fn normalizar_lote(fonte: &DadosFonte, registros: &[(i64, RegistroBruto)], avisos: &mut Vec<String>) -> Lote {
     let ctx = Contexto { cliente_cnpj: fonte.cliente_cnpj.clone() };
     let mut itens: Vec<(i64, Padronizado)> = Vec::new();
     let mut falhas = 0usize;
-    for (bruto_id, reg) in &registros {
+    for (bruto_id, reg) in registros {
         match fontes::normalizar(&fonte.tipo, reg, &ctx) {
             Ok(ps) => itens.extend(ps.into_iter().map(|p| (*bruto_id, p))),
             Err(e) => {
@@ -459,6 +484,22 @@ async fn processar(
     if falhas > 0 && avisos.len() >= MAX_AVISOS {
         avisos.push(format!("{falhas} registros não puderam ser normalizados no total"));
     }
+    Lote { registros: registros.len(), falhas, itens }
+}
+
+/// Grava a camada padronizada, concilia e finaliza a ingestão.
+async fn processar(
+    pool: &SqlitePool,
+    ingestao_id: i64,
+    fonte_id: i64,
+    fonte: &DadosFonte,
+    lote: Lote,
+    mut avisos: Vec<String>,
+    removidos: i64,
+) -> Result<Ingestao, ErroPipeline> {
+    // perfil do envio aplicado: vira referência do contrato do conector
+    let perfil = eh_api(fonte).then(|| lote.perfil());
+    let mut itens = lote.itens;
     // cadastros primeiro (ordenação estável mantém a ordem original dentro do tipo)
     itens.sort_by_key(|(_, p)| p.ordem());
 
@@ -489,10 +530,11 @@ async fn processar(
         padronizados.insert("removidos".into(), removidos);
     }
     sqlx::query(
-        "UPDATE ingestoes SET status = 'sucesso', finalizada_em = datetime('now'), padronizados = ?, avisos = ? WHERE id = ?",
+        "UPDATE ingestoes SET status = 'sucesso', finalizada_em = datetime('now'), padronizados = ?, avisos = ?, perfil = ? WHERE id = ?",
     )
     .bind(serde_json::to_string(&padronizados).unwrap_or_default())
     .bind(serde_json::to_string(&avisos).unwrap_or_default())
+    .bind(perfil.map(|p| serde_json::to_string(&p).unwrap_or_default()))
     .bind(ingestao_id)
     .execute(pool)
     .await?;

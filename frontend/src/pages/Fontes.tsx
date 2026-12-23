@@ -165,6 +165,9 @@ function SaudeLinha({ s }: { s: SaudeFonte }) {
   return <small className={`saude-fonte tom-${TOM_SAUDE[s.estado]}`}>{s.mensagem}</small>;
 }
 
+/** Começo da mensagem de quebra de contrato do conector (`dados::contrato::mensagem`). */
+const AVISO_CONTRATO = "A API do ERP parece ter mudado";
+
 export function Fontes() {
   const { cliente, selecao, clientes, selecionar } = useEstado();
   const ehCliente = useAcesso().usuario.papel === "cliente";
@@ -225,6 +228,20 @@ export function Fontes() {
   }
   const saudePorFonte = new Map((saude.dados ?? []).map((x) => [x.fonte_id, x]));
 
+  async function aceitarContrato(fonteId: number) {
+    setSincronizando(fonteId);
+    setErroSync(null);
+    try {
+      const ing = await api.aceitarContrato(fonteId);
+      if (ing.status === "erro") setErroSync(ing.erro ?? "Não foi possível aplicar o envio.");
+    } catch (e) {
+      setErroSync(textoErro(e));
+    } finally {
+      setSincronizando(null);
+      atualizar();
+    }
+  }
+
   async function sincronizar(fonteId: number) {
     setSincronizando(fonteId);
     setErroSync(null);
@@ -281,6 +298,14 @@ export function Fontes() {
                       {f.tipo} · última ingestão {f.ultima_ingestao ? dataHora(f.ultima_ingestao) : "—"}
                     </small>
                     {saudePorFonte.get(f.id) && <SaudeLinha s={saudePorFonte.get(f.id)!} />}
+                    {f.status === "erro" && f.ultimo_erro?.startsWith(AVISO_CONTRATO) && (
+                      // a mensagem já aparece na linha de saúde; aqui só a saída
+                      !ehCliente && (
+                        <button type="button" className="btn btn-sec btn-sm contrato-aceitar" onClick={() => aceitarContrato(f.id)} disabled={sincronizando !== null}>
+                          {sincronizando === f.id ? <Spinner rotulo="Aplicando…" /> : "A mudança é esperada: aplicar"}
+                        </button>
+                      )
+                    )}
                   </div>
                   <StatusFonte s={f.status} />
                   {modoPorTipo.get(f.tipo) === "api" && (
