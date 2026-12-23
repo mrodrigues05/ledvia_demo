@@ -83,6 +83,9 @@ impl Extrator for ExtratorOmie {
             loop {
                 let mut param = json!({"pagina": pagina, "registros_por_pagina": POR_PAGINA});
                 if *com_periodo {
+                    // Sem janela completa declarada: pela documentação pública, este filtro
+                    // parece ser por data de inclusão/alteração, não vencimento. Ausência aqui
+                    // não prova exclusão. Validar contra uma conta real antes de declarar.
                     param["filtrar_por_data_de"] = json!(br(*de));
                     param["filtrar_por_data_ate"] = json!(br(*ate));
                     param["apenas_importado_api"] = json!("N");

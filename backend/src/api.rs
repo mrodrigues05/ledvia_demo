@@ -156,6 +156,11 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/arquivos-enviados/{id}/reler", post(crate::importar::reler))
         .route("/api/clientes/{id}/duplicidades", get(listar_duplicidades).post(decidir_duplicidade))
         .route("/api/clientes/{id}/duplicidades/{decisao}", delete(desfazer_duplicidade))
+        .route("/api/clientes/{id}/exclusoes-origem", get(listar_exclusoes))
+        .route("/api/clientes/{id}/conferencia", get(ver_conferencia).post(rodar_conferencia))
+        .route("/api/clientes/{id}/contas-bancarias/{conta}/saldo-inicial", put(definir_saldo_inicial))
+        .route("/api/clientes/{id}/exclusoes-origem/aplicar", post(aplicar_exclusoes))
+        .route("/api/clientes/{id}/exclusoes-origem/{exclusao}", delete(desfazer_exclusao))
         .route("/api/clientes/{id}/ingestoes", get(listar_ingestoes))
         .route("/api/clientes/{id}/fechamentos", get(listar_fechamentos).post(gerar_fechamento))
         .route("/api/clientes/{id}/fpa", get(fpa))
@@ -539,6 +544,99 @@ async fn decidir_duplicidade(
 async fn desfazer_duplicidade(State(e): State<AppEstado>, Path((id, decisao)): Path<(i64, i64)>) -> Result<StatusCode, ErroApi> {
     exigir_cliente(&e.pool, id).await?;
     dados::duplicidades::desfazer(&e.pool, id, decisao).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------- conferência de qualidade dos dados ----------
+
+/// GET: a última conferência (calcula na hora se nunca rodou).
+async fn ver_conferencia(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<dados::conferencia::Conferencia> {
+    exigir_cliente(&e.pool, id).await?;
+    let c = dados::conferencia::ultima(&e.pool, id).await?;
+    if c.calculado_em.is_some() {
+        return Ok(Json(c));
+    }
+    dados::conferencia::rodar(&e.pool, id).await?;
+    Ok(Json(dados::conferencia::ultima(&e.pool, id).await?))
+}
+
+/// POST: confere de novo agora.
+async fn rodar_conferencia(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<dados::conferencia::Conferencia> {
+    exigir_cliente(&e.pool, id).await?;
+    dados::conferencia::rodar(&e.pool, id).await?;
+    Ok(Json(dados::conferencia::ultima(&e.pool, id).await?))
+}
+
+#[derive(Deserialize)]
+struct PedidoSaldoInicial {
+    valor: f64,
+    /// AAAA-MM-DD; sem data, a véspera do primeiro movimento da conta.
+    data: Option<String>,
+}
+
+/// PUT: saldo inicial da conta (a sugestão do extrato ou um valor informado); confere de novo.
+async fn definir_saldo_inicial(
+    State(e): State<AppEstado>,
+    Path((id, conta)): Path<(i64, i64)>,
+    Json(p): Json<PedidoSaldoInicial>,
+) -> Resultado<dados::conferencia::Conferencia> {
+    exigir_cliente(&e.pool, id).await?;
+    if !p.valor.is_finite() || p.valor.abs() > 1e12 {
+        return Err(ErroApi::requisicao("valor inválido"));
+    }
+    if let Some(d) = &p.data
+        && chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").is_err()
+    {
+        return Err(ErroApi::requisicao("data inválida; use AAAA-MM-DD"));
+    }
+    if !dados::conferencia::definir_saldo_inicial(&e.pool, id, conta, p.valor, p.data.as_deref()).await? {
+        return Err(ErroApi::nao_encontrado("conta bancária não encontrada"));
+    }
+    dados::conferencia::rodar(&e.pool, id).await?;
+    Ok(Json(dados::conferencia::ultima(&e.pool, id).await?))
+}
+
+// ---------- exclusões na origem ----------
+
+impl From<dados::exclusoes::ErroExclusao> for ErroApi {
+    fn from(e: dados::exclusoes::ErroExclusao) -> Self {
+        match e {
+            dados::exclusoes::ErroExclusao::NaoEncontrada => ErroApi::nao_encontrado("exclusão não encontrada"),
+            dados::exclusoes::ErroExclusao::Estado(m) => ErroApi::requisicao(m),
+            dados::exclusoes::ErroExclusao::Banco(b) => b.into(),
+        }
+    }
+}
+
+async fn listar_exclusoes(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<Value> {
+    exigir_cliente(&e.pool, id).await?;
+    let itens = dados::exclusoes::listar(&e.pool, id).await?;
+    Ok(Json(json!({
+        "itens": itens,
+        "freio": {"fracao": dados::exclusoes::FRACAO_FREIO, "minimo": dados::exclusoes::MINIMO_FREIO},
+    })))
+}
+
+#[derive(Deserialize)]
+struct PedidoAplicarExclusoes {
+    ingestao_id: i64,
+}
+
+/// POST: o escritório conferiu as suspensas de uma leitura e confirma que foram excluídas.
+async fn aplicar_exclusoes(State(e): State<AppEstado>, Path(id): Path<i64>, Json(p): Json<PedidoAplicarExclusoes>) -> Resultado<Value> {
+    exigir_cliente(&e.pool, id).await?;
+    let n = dados::exclusoes::aplicar_suspensas(&e.pool, id, p.ingestao_id).await?;
+    Ok(Json(json!({"aplicadas": n})))
+}
+
+/// DELETE: "não foi excluído" — o lançamento volta com o status anterior.
+async fn desfazer_exclusao(
+    State(e): State<AppEstado>,
+    Path((id, exclusao)): Path<(i64, i64)>,
+    Extension(u): Extension<Usuario>,
+) -> Result<StatusCode, ErroApi> {
+    exigir_cliente(&e.pool, id).await?;
+    dados::exclusoes::desfazer(&e.pool, id, exclusao, &u.email).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

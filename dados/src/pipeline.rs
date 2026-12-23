@@ -366,6 +366,12 @@ pub async fn ingerir(pool: &SqlitePool, cofre: &Cofre, fonte_id: i64, entrada: E
         .await?;
 
     let mut avisos = extracao.avisos;
+    // exclusões na origem: o que estava numa janela que a fonte devolveu inteira e não veio
+    if !extracao.janelas_completas.is_empty() {
+        let presentes: HashSet<(String, String)> = com_bruto.iter().map(|(_, r)| (r.entidade.clone(), r.id_externo.clone())).collect();
+        let r = crate::exclusoes::detectar(pool, ingestao_id, fonte_id, fonte.cliente_id, &extracao.janelas_completas, &presentes).await?;
+        avisos.extend(r.avisos());
+    }
     let mut removidos = 0i64;
     if let Some(comps) = &extracao.substituir_competencias {
         removidos = remover_ausentes(pool, fonte_id, comps, &com_bruto).await?;
@@ -470,6 +476,10 @@ async fn processar(
         }
     };
     let conciliados = conciliar(pool, fonte.cliente_id).await?;
+    // conferência de qualidade: falha aqui não derruba a leitura (fica no log)
+    if let Err(e) = crate::conferencia::rodar(pool, fonte.cliente_id).await {
+        tracing::warn!(cliente_id = fonte.cliente_id, erro = %e, "conferência de qualidade falhou");
+    }
 
     let mut padronizados = contagem;
     if conciliados > 0 {
@@ -575,7 +585,10 @@ async fn gravar_padronizados(
                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                      ON CONFLICT (fonte_id, id_externo) DO UPDATE SET
                         nome = excluded.nome, banco = excluded.banco, agencia = excluded.agencia, numero = excluded.numero,
-                        saldo_inicial = excluded.saldo_inicial, data_saldo_inicial = excluded.data_saldo_inicial, bruto_id = excluded.bruto_id
+                        -- fonte sem saldo inicial (OFX, ERPs que não informam) não zera o que já estava gravado
+                        saldo_inicial = CASE WHEN excluded.data_saldo_inicial IS NULL THEN contas_bancarias.saldo_inicial ELSE excluded.saldo_inicial END,
+                        data_saldo_inicial = COALESCE(excluded.data_saldo_inicial, contas_bancarias.data_saldo_inicial),
+                        bruto_id = excluded.bruto_id
                      RETURNING id",
                 )
                 .bind(cliente_id)
@@ -621,6 +634,10 @@ async fn gravar_padronizados(
                         data_competencia = excluded.data_competencia, data_vencimento = excluded.data_vencimento,
                         data_pagamento = excluded.data_pagamento,
                         status = CASE WHEN EXISTS (SELECT 1 FROM duplicidades d WHERE d.lancamento_id = lancamentos.id AND d.decisao = 'ignorar')
+                                      THEN 'cancelado'
+                                      -- excluído na origem: reprocessar a camada bruta não o traz de volta
+                                      WHEN EXISTS (SELECT 1 FROM exclusoes_origem x WHERE x.lancamento_id = lancamentos.id
+                                                   AND x.aplicada = 1 AND x.voltou_em IS NULL AND x.desfeita_em IS NULL)
                                       THEN 'cancelado' ELSE excluded.status END,
                         categoria_id = CASE WHEN lancamentos.categoria_manual = 1 THEN lancamentos.categoria_id ELSE excluded.categoria_id END,
                         conta_bancaria_id = excluded.conta_bancaria_id, contraparte_id = excluded.contraparte_id,

@@ -1210,6 +1210,14 @@ export const api = {
   ignorarDuplicado: (id: number, ignorar: number, manter: number) => req<void>(`/api/clientes/${id}/duplicidades`, json("POST", { ignorar, manter })),
   naoEDuplicado: (id: number, a: number, b: number) => req<void>(`/api/clientes/${id}/duplicidades`, json("POST", { manter_ambos: [a, b] })),
   desfazerDuplicidade: (id: number, decisao: number) => req<void>(`/api/clientes/${id}/duplicidades/${decisao}`, { method: "DELETE" }),
+  conferencia: (id: number) => req<Conferencia>(`/api/clientes/${id}/conferencia`),
+  conferirDeNovo: (id: number) => req<Conferencia>(`/api/clientes/${id}/conferencia`, { method: "POST" }),
+  definirSaldoInicial: (id: number, conta: number, valor: number, data?: string) =>
+    req<Conferencia>(`/api/clientes/${id}/contas-bancarias/${conta}/saldo-inicial`, json("PUT", { valor, data })),
+  exclusoesOrigem: (id: number) => req<ExclusoesOrigem>(`/api/clientes/${id}/exclusoes-origem`),
+  aplicarExclusoes: (id: number, ingestao_id: number) =>
+    req<{ aplicadas: number }>(`/api/clientes/${id}/exclusoes-origem/aplicar`, json("POST", { ingestao_id })),
+  desfazerExclusao: (id: number, exclusao: number) => req<void>(`/api/clientes/${id}/exclusoes-origem/${exclusao}`, { method: "DELETE" }),
   /** Planilha de qualquer formato: a IA lê a estrutura, o motor aplica e confere; cria os clientes que faltarem. */
   importar: (arquivo: File, clienteId?: number) => {
     const fd = new FormData();
@@ -1371,3 +1379,34 @@ export function textoErro(e: unknown): string {
   if (e instanceof Error) return e.message;
   return "Erro inesperado.";
 }
+
+/** Um problema que a conferência de qualidade achou, com o valor e a conta. */
+export type AchadoConferencia = {
+  regra: "extrato_nao_fecha" | "datas_absurdas" | "valor_fora_do_padrao" | "mes_incompleto" | "totais_divergentes" | string;
+  gravidade: "alta" | "media" | "info";
+  titulo: string;
+  mensagem: string;
+  centavos: number;
+  conta: string[];
+  acao: { tipo: "saldo_inicial"; conta_bancaria_id: number; valor: number } | null;
+};
+
+export type Conferencia = { calculado_em: string | null; achados: AchadoConferencia[] };
+
+/** Lançamento que sumiu da fonte (excluído no ERP). */
+export type ExclusaoOrigem = {
+  id: number;
+  fonte_id: number;
+  fonte: string;
+  ingestao_id: number | null;
+  lancamento_id: number;
+  descricao: string | null;
+  tipo: "receita" | "despesa";
+  data_vencimento: string | null;
+  valor: number;
+  status_anterior: string;
+  situacao: "cancelada" | "suspensa" | "voltou" | "desfeita";
+  criado_em: string;
+};
+
+export type ExclusoesOrigem = { itens: ExclusaoOrigem[]; freio: { fracao: number; minimo: number } };

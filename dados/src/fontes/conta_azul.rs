@@ -82,6 +82,13 @@ impl Extrator for ExtratorContaAzul {
                 pagina += 1;
             }
         }
+        // a busca de contas a receber e a pagar filtra por vencimento e pagina até o fim
+        ext.janelas_completas.push(super::JanelaCompleta {
+            entidades: vec!["conta_receber".into(), "conta_pagar".into()],
+            campo: super::CampoJanela::Vencimento,
+            de: de.to_string(),
+            ate: ate.to_string(),
+        });
         ext.config_atualizada = self.oauth.config_atualizada(&self.config);
         Ok(ext)
     }

@@ -7,14 +7,25 @@ use sqlx::SqlitePool;
 /// Linhas (competência, tipo, categoria) em que agregado e soma direta divergem
 /// em qualquer centavo (a comparação é inteira, exata). Vazio = consistente.
 pub async fn divergencias(pool: &SqlitePool, cliente_id: Option<i64>) -> Result<Vec<(i64, String, String, i64, f64, f64)>, sqlx::Error> {
+    divergencias_desde(pool, cliente_id, None).await
+}
+
+/// Como `divergencias`, só a partir da competência `desde` (AAAA-MM): a conferência depois
+/// de cada leitura olha os últimos meses, a tela de operação olha tudo.
+pub async fn divergencias_desde(
+    pool: &SqlitePool,
+    cliente_id: Option<i64>,
+    desde: Option<&str>,
+) -> Result<Vec<(i64, String, String, i64, f64, f64)>, sqlx::Error> {
     sqlx::query_as(
         "WITH direto AS (
             SELECT cliente_id, substr(data_competencia, 1, 7) AS competencia, tipo, COALESCE(categoria_id, 0) AS categoria_id,
                    SUM(CAST(ROUND(valor * 100) AS INTEGER)) AS centavos
-            FROM lancamentos WHERE status <> 'cancelado' AND (?1 IS NULL OR cliente_id = ?1) GROUP BY 1, 2, 3, 4),
+            FROM lancamentos WHERE status <> 'cancelado' AND (?1 IS NULL OR cliente_id = ?1)
+              AND (?2 IS NULL OR data_competencia >= ?2 || '-01') GROUP BY 1, 2, 3, 4),
          agregado AS (
             SELECT cliente_id, competencia, tipo, categoria_id, centavos FROM agregado_mensal
-            WHERE qtd > 0 AND (?1 IS NULL OR cliente_id = ?1)),
+            WHERE qtd > 0 AND (?1 IS NULL OR cliente_id = ?1) AND (?2 IS NULL OR competencia >= ?2)),
          chaves AS (SELECT cliente_id, competencia, tipo, categoria_id FROM direto
                     UNION SELECT cliente_id, competencia, tipo, categoria_id FROM agregado)
          SELECT k.cliente_id, k.competencia, k.tipo, k.categoria_id, COALESCE(a.centavos, 0) / 100.0, COALESCE(d.centavos, 0) / 100.0
@@ -24,6 +35,7 @@ pub async fn divergencias(pool: &SqlitePool, cliente_id: Option<i64>) -> Result<
          WHERE COALESCE(a.centavos, 0) <> COALESCE(d.centavos, 0)",
     )
     .bind(cliente_id)
+    .bind(desde)
     .fetch_all(pool)
     .await
 }

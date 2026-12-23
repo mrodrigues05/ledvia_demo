@@ -173,6 +173,28 @@ pub struct Extracao {
     /// fonte nesses meses que não vieram neste envio são removidos (a camada
     /// bruta guarda o histórico). Planilhas: o arquivo novo é a verdade.
     pub substituir_competencias: Option<Vec<String>>,
+    /// Janelas que a fonte devolveu **por inteiro**: tudo dessas entidades com a data no
+    /// período veio neste envio. Um lançamento já gravado que cai na janela e não veio foi
+    /// excluído na origem (`pipeline::detectar_exclusoes`). Declare só quando o filtro da API
+    /// é pela mesma data comparada aqui; na dúvida, não declare.
+    pub janelas_completas: Vec<JanelaCompleta>,
+}
+
+/// Qual data do lançamento o filtro da API usa.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CampoJanela {
+    Vencimento,
+    Competencia,
+}
+
+#[derive(Debug, Clone)]
+pub struct JanelaCompleta {
+    /// Entidades brutas cobertas (ex.: "conta_receber").
+    pub entidades: Vec<String>,
+    pub campo: CampoJanela,
+    /// AAAA-MM-DD, inclusivo.
+    pub de: String,
+    pub ate: String,
 }
 
 #[derive(Debug, thiserror::Error)]

@@ -2,10 +2,12 @@ import { useState, type FormEvent } from "react";
 import { api, textoErro, type Fonte, type Ingestao, type Plugin, type SaudeFonte } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
+import { useAcesso } from "../components/Acesso";
 import { dataHora, inteiro, nomeTipoTabela } from "../format";
 import { Icone } from "../components/Icone";
 import { ImportarPlanilha } from "../components/ImportarPlanilha";
 import { Duplicidades } from "../components/Duplicidades";
+import { ConferenciaDados } from "../components/ConferenciaDados";
 import { ArquivosDoCliente, LeiturasLembradas } from "../components/MemoriaLeitura";
 import { Badge, CaixaErro, Cartao, Modal, Skeleton, Spinner, Vazio } from "../components/ui";
 
@@ -165,6 +167,7 @@ function SaudeLinha({ s }: { s: SaudeFonte }) {
 
 export function Fontes() {
   const { cliente, selecao, clientes, selecionar } = useEstado();
+  const ehCliente = useAcesso().usuario.papel === "cliente";
   const id = cliente?.id ?? null;
   const catalogo = useAssincrono(() => api.catalogo(), []);
   const fontes = useAssincrono(id !== null ? () => api.fontes(id) : null, [id]);
@@ -254,6 +257,7 @@ export function Fontes() {
       </div>
 
       <ImportarPlanilha clienteId={id} aoImportar={atualizar} />
+      {!ehCliente && <ConferenciaDados key={`conf-${id}-${ingestoes.dados?.[0]?.id ?? 0}`} clienteId={id} />}
       <Duplicidades key={`dup-${id}-${ingestoes.dados?.[0]?.id ?? 0}`} clienteId={id} />
       <div className="grade-2">
         <ArquivosDoCliente key={`arq-${id}-${ingestoes.dados?.[0]?.id ?? 0}`} clienteId={id} aoReler={atualizar} />

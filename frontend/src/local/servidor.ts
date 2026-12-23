@@ -150,6 +150,10 @@ const rotas: [string, RegExp, Rota][] = [
   ["GET", /^\/api\/clientes\/(\d+)\/(avisos|pedidos|sugestoes\/categorias|sugestoes\/conciliacao|saude-fontes|fontes|ingestoes)$/, () => []],
   // uma planilha por empresa no navegador: não há duas fontes para comparar
   ["GET", /^\/api\/clientes\/(\d+)\/duplicidades$/, () => ({ pares: [], decisoes: [], dias_de_tolerancia: 3 })],
+  // conferência e exclusões dependem de extrato e ERP (só na versão com servidor)
+  ["GET", /^\/api\/clientes\/(\d+)\/conferencia$/, () => ({ calculado_em: null, achados: [] })],
+  ["POST", /^\/api\/clientes\/(\d+)\/conferencia$/, () => ({ calculado_em: null, achados: [] })],
+  ["GET", /^\/api\/clientes\/(\d+)\/exclusoes-origem$/, () => ({ itens: [], freio: { fracao: 0.3, minimo: 5 } })],
 ];
 
 /** Plano de contas: grupo atual de cada categoria e o que a leitura (IA ou regras) sugeriu. */

@@ -153,6 +153,24 @@ Prioridade = 3 × críticos + 1 × atenção (regras em `dados/src/carteira.rs::
 - `POST /api/clientes/:id/duplicidades` `{ignorar, manter}` (o ignorado sai dos cálculos, como cancelado, e continua
   assim nas próximas ingestões) ou `{manter_ambos: [a, b]}` (não é duplicado) → 204
 - `DELETE /api/clientes/:id/duplicidades/:decisao` → 204 (desfaz; o ignorado volta ao status anterior)
+- `GET /api/clientes/:id/conferencia` → `{calculado_em, achados: [Achado]}` — a última conferência de qualidade
+  (roda depois de cada leitura; calcula na hora se nunca rodou). `POST` confere de novo e devolve o mesmo formato.
+  `Achado = {regra, gravidade: alta|media|info, titulo, mensagem, centavos, conta: [passo], acao}`. Regras:
+  `extrato_nao_fecha` (saldo do banco no OFX × saldo inicial + movimentos; sem saldo inicial,
+  `acao = {tipo: "saldo_inicial", conta_bancaria_id, valor}`), `datas_absurdas`, `valor_fora_do_padrao`
+  (mais de 10× a mediana da conta em 12 meses e mais do dobro do maior valor), `mes_incompleto` (menos de 40% da
+  mediana de lançamentos da fonte), `totais_divergentes` (agregado mensal × soma direta, últimos 12 meses).
+- `PUT /api/clientes/:id/contas-bancarias/:conta/saldo-inicial` `{valor, data?}` → `Conferencia` (sem data: véspera
+  do primeiro movimento da conta). Reimportar o extrato não zera o saldo inicial informado.
+- `GET /api/clientes/:id/exclusoes-origem` → `{itens: [Exclusao], freio: {fracao, minimo}}` — lançamentos que
+  sumiram de uma janela que a fonte declarou completa (contas a receber e a pagar por vencimento no Conta Azul e no
+  Bling). `Exclusao = {id, fonte_id, fonte, ingestao_id, lancamento_id, descricao, tipo, data_vencimento, valor,
+  status_anterior, situacao: cancelada|suspensa|voltou|desfeita, criado_em}`. Até o freio (30% dos lançamentos da
+  janela e no mínimo 5), o ausente sai das contas (status cancelado); acima, nada muda e a exclusão fica `suspensa`.
+- `POST /api/clientes/:id/exclusoes-origem/aplicar` `{ingestao_id}` → `{aplicadas}` (as suspensas daquela leitura
+  saem das contas)
+- `DELETE /api/clientes/:id/exclusoes-origem/:exclusao` → 204 (não foi excluído: volta ao status anterior e não
+  é cancelado de novo)
 - `POST /api/fontes/:id/reprocessar` → `Ingestao` — refaz a camada padronizada a partir da última versão
   de cada registro bruto, sem chamar a fonte (útil quando um mapeamento muda)
 - `GET /api/clientes/:id/ingestoes` → `[Ingestao]`

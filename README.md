@@ -101,6 +101,20 @@ contabil-ia/
 Para uma fonte nova, crie um plugin em `dados/src/fontes/` com `extrair` (traz registros
 brutos) e `normalizar` (bruto → padronizado) e registre no catálogo. O plugin não escreve SQL.
 
+**Excluído na origem.** Quando o ERP apaga uma conta, ela não vem mais na API, e sem cuidado
+continuaria na DRE para sempre. O conector declara as janelas que trouxe por completo
+(`Extracao.janelas_completas`: entidades, campo de data, de/até). Depois da leitura, o que está
+na base dentro da janela e não veio sai das contas (status cancelado) e fica registrado em
+`exclusoes_origem` com o status anterior. Se voltar a aparecer, volta sozinho; o escritório pode
+desfazer. Freio contra falha da fonte: se sumir mais de 30% da janela (mínimo 5), nada muda e a
+tela pede confirmação.
+
+**Conferência de qualidade.** Depois de cada leitura, `dados::conferencia` roda regras em código e
+grava o resultado em `conferencias_dados`, cada achado com o valor em R$ e a conta: o extrato não
+fecha com o saldo que o banco informa no OFX (ou falta o saldo inicial, com a sugestão que fecha),
+datas impossíveis, valor fora do padrão da conta, mês que veio incompleto e totais mensais fora de
+sincronia. Leva 0,25 s no cliente de 200 mil lançamentos.
+
 ## Como rodar
 
 Pré-requisitos: Rust ≥ 1.94 e Node ≥ 20.
@@ -211,6 +225,11 @@ grande).
 
 - O mapeamento de campos de Omie, Conta Azul e Bling segue a documentação pública e precisa
   ser validado com contas reais.
+- Exclusões na origem: cobrem Conta Azul e Bling (contas a receber e a pagar por vencimento). No
+  Bling, contas a receber usam `tipoFiltroData=V`, a validar com conta real. Omie fica de fora: o
+  filtro de data da API não garante a janela completa por vencimento.
+- Os limites da conferência (10× a mediana, 40% do volume, freio de 30%) são de partida e devem ser
+  calibrados com dados reais.
 - SQLite; os valores são gravados ao centavo e somados em inteiros. Com mais de um servidor
   de aplicação, o banco precisa ir para o Postgres: gatilhos, inventário e plano em
   `docs/POSTGRES.md`. A fila de importação já é segura com vários servidores.

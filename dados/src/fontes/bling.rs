@@ -58,6 +58,10 @@ impl Extrator for ExtratorBling {
                 if let Some((ini, fim)) = periodo {
                     q.push(((*ini).into(), de.to_string()));
                     q.push(((*fim).into(), ate.to_string()));
+                    if *entidade == "conta_receber" {
+                        // explícito: o filtro de datas das contas a receber é pelo vencimento
+                        q.push(("tipoFiltroData".into(), "V".into()));
+                    }
                 }
                 let resp = self.oauth.get_json(&self.http, &url, &q).await?;
                 let itens = resp.get("data").and_then(|d| d.as_array()).cloned().unwrap_or_default();
@@ -74,6 +78,13 @@ impl Extrator for ExtratorBling {
                 pagina += 1;
             }
         }
+        // contas a receber (tipoFiltroData=V) e a pagar: período por vencimento, paginado até o fim
+        ext.janelas_completas.push(super::JanelaCompleta {
+            entidades: vec!["conta_receber".into(), "conta_pagar".into()],
+            campo: super::CampoJanela::Vencimento,
+            de: de.to_string(),
+            ate: ate.to_string(),
+        });
         ext.config_atualizada = self.oauth.config_atualizada(&self.config);
         Ok(ext)
     }
