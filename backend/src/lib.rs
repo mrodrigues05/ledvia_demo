@@ -77,6 +77,14 @@ pub fn iniciar_agendador(estado: AppEstado) {
                     Err(e) => tracing::error!("alerta de fonte parada: {e}"),
                 }
             }
+            // retenção da camada bruta: versões substituídas há mais do prazo, uma vez por dia
+            if voltas.is_multiple_of(24 * 60) {
+                match dados::retencao::aplicar(&estado.pool, dados::retencao::anos_do_ambiente(), dados::agenda::agora()).await {
+                    Ok(e) if e.removidos > 0 => tracing::info!(removidos = e.removidos, corte = %e.corte, ms = e.ms, "retenção da camada bruta"),
+                    Ok(_) => {}
+                    Err(e) => tracing::error!("retenção da camada bruta: {e}"),
+                }
+            }
             voltas += 1;
             match dados::agenda::executar_pendentes(&estado.pool, &estado.cofre, dados::agenda::agora()).await {
                 Ok(feitas) if !feitas.is_empty() => tracing::info!(n = feitas.len(), "sincronizações agendadas executadas"),

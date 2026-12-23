@@ -1204,6 +1204,7 @@ async fn operacao(
         "sessoes_ativas": sessoes,
         "agregado": conferencia,
         "backup": backup_externo(&e.armazem),
+        "retencao_bruto": {"anos": dados::retencao::anos_do_ambiente(), "ultima": dados::retencao::ultima(&e.pool).await?},
     })))
 }
 

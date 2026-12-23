@@ -203,6 +203,19 @@ teste com um arquivo de 3 MB). Excluir uma empresa apaga também os arquivos que
 Armazenamento fora do ar: o resto do sistema segue normal, e só reler um arquivo responde "tente
 de novo em alguns minutos".
 
+**Retenção da camada bruta** (`dados::retencao`, uma vez por dia no agendador). Cada mudança de um
+registro na fonte guarda uma versão nova do payload, e as versões antigas se acumulam. As
+substituídas há mais de `RETENCAO_BRUTO_ANOS` (padrão e mínimo: 5, o prazo de revisão fiscal; a
+validar com advogado e especialista fiscal) saem. O prazo conta da chegada da versão que a
+substituiu. A versão atual de cada registro nunca sai, porque o recibo de cada número e o
+reprocessamento dependem dela, nem nada que a camada padronizada use. O "agora" nunca passa do
+registro mais recente do banco, então um relógio errado no servidor não apaga a mais. Cada execução
+fica em `retencao_execucoes`, e `GET /api/operacao` mostra a última. Medido com 1 milhão de versões
+sobre o cliente de 200 mil lançamentos: 595 mil saíram em 17 s, em lotes de 5 mil. O painel do
+cliente grande respondeu igual durante a limpeza (mediana de 80 ms contra 78 ms), e o banco foi de
+304 MB para 154 MB depois do `VACUUM`. Com `AGENDADOR=desligado`, a retenção roda no processo que
+agenda.
+
 **Cópia local** (complementar, no mesmo disco: não protege contra a perda do servidor):
 
 ```bash
@@ -241,6 +254,7 @@ ensaio roda contra um bucket S3 de teste.
 | `LITESTREAM_REPLICA_URL` | — | Réplica do banco fora do servidor (imagem Docker); ver Backup |
 | `LITESTREAM_ACCESS_KEY_ID` / `LITESTREAM_SECRET_ACCESS_KEY` | — | Credenciais do bucket da réplica |
 | `LITESTREAM_BANCO_NOVO` | — | `1` só no primeiro deploy: permite começar sem réplica |
+| `RETENCAO_BRUTO_ANOS` | `5` (mínimo 5) | Versões substituídas da camada bruta saem depois deste prazo; ver Backup |
 | `ARQUIVOS_URL` | o bucket da réplica (`arquivos-originais`), senão `arquivos/` ao lado do banco | Onde ficam as planilhas e extratos originais; ver Backup |
 | `ARQUIVOS_ACCESS_KEY_ID` / `ARQUIVOS_SECRET_ACCESS_KEY` | as do Litestream | Credenciais do bucket dos arquivos |
 | `MINUTOS_POUPADOS_POR_FECHAMENTO` | `120` | Premissa do "horas poupadas" na tela da carteira |

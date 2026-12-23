@@ -37,7 +37,7 @@ inexistente, para não revelar o que existe).
   correcoes_do_verificador, tokens_entrada, tokens_saida, custo_estimado_usd}}, emails_sistema: {status: n}, versao, no_ar_ha_s, ia_configurada, clientes, lancamentos,
   fontes: {total, com_erro, agendadas}, ingestoes_24h: {sucesso, erro}, fechamentos: {revisados, rascunhos},
   avisos_pendentes, sessoes_ativas, agregado: {divergencias, ms} | null, backup: {replica_externa, destino, arquivos:
-  {destino, fora_do_servidor}}}`. Com `conferir=1`, compara o agregado
+  {destino, fora_do_servidor}}, retencao_bruto: {anos, ultima: {executada_em, anos, corte, removidos, ms} | null}}`. Com `conferir=1`, compara o agregado
   mensal com a soma direta dos lançamentos (deve dar 0 divergências).
 
 - `GET /api/ia/registro?origem=&referencia=&limite=100` (usuários do escritório) → `{chamadas: [{id, criado_em,

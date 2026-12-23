@@ -8,6 +8,7 @@
 | Sessão de login | 12 horas ✓ | apagada automaticamente após vencer |
 | Convite / redefinição de senha | 72 h / 60 min ✓ | token apagado após vencer ou ser usado; link removido do e-mail registrado após o envio |
 | Dados de uma empresa cliente | enquanto o Escritório mantiver a empresa | exclusão pelo Escritório (`DELETE /api/clientes/:id`) ✓ |
+| Camada bruta: versões substituídas de um registro (payload como veio da fonte) | 5 anos ✓ (`RETENCAO_BRUTO_ANOS`, mínimo 5) [validar com advogado e especialista fiscal: prazo de revisão do Fisco, CTN arts. 150 §4º e 173] | rotina diária; conta da chegada da versão que a substituiu; a versão atual e as usadas pela camada padronizada ficam enquanto a empresa existir; cada execução registrada em `retencao_execucoes` |
 | Arquivos originais enviados (planilhas, extratos) | enquanto alimentarem alguma empresa ✓ | fora do banco (`ARQUIVOS_URL` ou o bucket da réplica, prefixo `arquivos-originais`); excluir a empresa apaga os que só ela usava, e o que sobrar sem uso sai na limpeza ao iniciar o servidor. [Se o bucket tiver versionamento, definir regra de expiração das versões antigas] |
 | Backups | 14 dias ✓ (configurável) | réplica fora do servidor (Litestream: uma cópia completa por dia, guardada por 14 dias, `deploy/litestream.yml`) e cópias locais (últimas 14); um dado excluído some dos backups quando a cópia mais antiga sai do rodízio |
 | Trilha de auditoria | [5 anos] | rotina de expurgo a implementar |
