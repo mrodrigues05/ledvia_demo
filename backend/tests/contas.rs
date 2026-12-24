@@ -119,7 +119,13 @@ async fn convite_senha_segundo_fator_e_cadastro() {
     let guardado: String = sqlx::query_scalar("SELECT totp_segredo FROM usuarios WHERE email = 'ana@a.com.br'").fetch_one(&est.pool).await.unwrap();
     assert!(!guardado.contains(&segredo), "segredo guardado cifrado");
     assert_eq!(req(&app, "POST", "/api/2fa/ativar", Some(&ana), Some(json!({"codigo": "000000"}))).await.0, StatusCode::BAD_REQUEST);
-    assert_eq!(req(&app, "POST", "/api/2fa/ativar", Some(&ana), Some(json!({"codigo": codigo(&segredo, 0)}))).await.0, StatusCode::NO_CONTENT);
+    let (s, v) = req(&app, "POST", "/api/2fa/ativar", Some(&ana), Some(json!({"codigo": codigo(&segredo, 0)}))).await;
+    assert_eq!(s, StatusCode::OK);
+    let recuperacao: Vec<String> = v["codigos"].as_array().unwrap().iter().map(|c| c.as_str().unwrap().to_string()).collect();
+    assert_eq!(recuperacao.len(), 10);
+    let guardados: Vec<String> = sqlx::query_scalar("SELECT c.hash FROM codigos_recuperacao c JOIN usuarios u ON u.id = c.usuario_id WHERE u.email = 'ana@a.com.br'").fetch_all(&est.pool).await.unwrap();
+    assert_eq!(guardados.len(), 10);
+    assert!(guardados.iter().all(|h| !recuperacao.iter().any(|c| h.contains(&c.replace('-', "")))), "só o hash fica no banco");
     let (s, v) = req(&app, "POST", "/api/login", None, Some(json!({"email": "ana@a.com.br", "senha": "senha-da-ana-123"}))).await;
     assert_eq!((s, v["segundo_fator"].as_bool()), (StatusCode::UNAUTHORIZED, Some(true)), "pede o código");
     let (s, _) = req(&app, "POST", "/api/login", None, Some(json!({"email": "ana@a.com.br", "senha": "senha-da-ana-123", "codigo": codigo(&segredo, 0)}))).await;
@@ -128,6 +134,28 @@ async fn convite_senha_segundo_fator_e_cadastro() {
     assert_eq!(s, StatusCode::OK, "{v}");
     assert_eq!(v["usuario"]["segundo_fator"], true);
     assert_eq!(req(&app, "POST", "/api/2fa/desativar", Some(&ana), Some(json!({"codigo": codigo(&segredo, 1), "senha": "errada-errada"}))).await.0, StatusCode::UNAUTHORIZED);
+
+    // ---- sem o celular: códigos de recuperação
+    let login_com = |c: String| json!({"email": "ana@a.com.br", "senha": "senha-da-ana-123", "codigo": c});
+    let digitado = format!(" {} ", recuperacao[0].to_uppercase().replace('-', " "));
+    let (s, v) = req(&app, "POST", "/api/login", None, Some(login_com(digitado))).await;
+    assert_eq!(s, StatusCode::OK, "código de recuperação entra no lugar do aplicativo: {v}");
+    let ana = v["token"].as_str().unwrap().to_string();
+    let (s, v) = req(&app, "POST", "/api/login", None, Some(login_com(recuperacao[0].clone()))).await;
+    assert_eq!((s, v["erro"].as_str()), (StatusCode::UNAUTHORIZED, Some("código de recuperação inválido ou já usado")), "uso único");
+    let aviso: String = sqlx::query_scalar("SELECT corpo FROM emails_sistema WHERE destino = 'ana@a.com.br' AND assunto = 'Código de recuperação usado' ORDER BY id DESC").fetch_one(&est.pool).await.unwrap();
+    assert!(aviso.contains("Restam 9"), "{aviso}");
+    assert_eq!(req(&app, "GET", "/api/2fa/codigos", Some(&ana), None).await.1["restantes"], 9);
+    // códigos novos: senha + um código; os antigos deixam de valer
+    assert_eq!(req(&app, "POST", "/api/2fa/codigos", Some(&ana), Some(json!({"senha": "errada-errada", "codigo": recuperacao[1]}))).await.0, StatusCode::UNAUTHORIZED);
+    let (s, v) = req(&app, "POST", "/api/2fa/codigos", Some(&ana), Some(json!({"senha": "senha-da-ana-123", "codigo": recuperacao[1]}))).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let novos: Vec<String> = v["codigos"].as_array().unwrap().iter().map(|c| c.as_str().unwrap().to_string()).collect();
+    assert_eq!(req(&app, "POST", "/api/login", None, Some(login_com(recuperacao[2].clone()))).await.0, StatusCode::UNAUTHORIZED, "antigo não vale");
+    // trocar de aparelho sem o celular antigo: desativa com um código de recuperação
+    assert_eq!(req(&app, "POST", "/api/2fa/desativar", Some(&ana), Some(json!({"senha": "senha-da-ana-123", "codigo": novos[0]}))).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(req(&app, "GET", "/api/eu", Some(&ana), None).await.1["segundo_fator"], false);
+    assert_eq!(req(&app, "GET", "/api/2fa/codigos", Some(&ana), None).await.1["restantes"], 0, "códigos saem junto");
 
     // ---- exigência de segundo fator para o sócio
     let hash = backend::acesso::hash_senha("senha-do-davi-123").unwrap();
@@ -141,8 +169,21 @@ async fn convite_senha_segundo_fator_e_cadastro() {
     let (s, v) = req(&app, "GET", "/api/clientes", Some(&davi), None).await;
     assert_eq!((s, v["exige_segundo_fator"].as_bool()), (StatusCode::FORBIDDEN, Some(true)));
     assert_eq!(req(&app, "GET", "/api/eu", Some(&davi), None).await.0, StatusCode::OK);
-    assert_eq!(req(&app, "POST", "/api/2fa/iniciar", Some(&davi), None).await.0, StatusCode::OK);
+    let (_, v) = req(&app, "POST", "/api/2fa/iniciar", Some(&davi), None).await;
+    let segredo_davi = v["segredo"].as_str().unwrap().to_string();
     unsafe { std::env::remove_var("EXIGIR_2FA_SOCIO") };
+    assert_eq!(req(&app, "POST", "/api/2fa/ativar", Some(&davi), Some(json!({"codigo": codigo(&segredo_davi, 0)}))).await.0, StatusCode::OK);
+
+    // ---- o sócio zera o segundo fator de quem perdeu celular e códigos
+    let davi_id: i64 = sqlx::query_scalar("SELECT id FROM usuarios WHERE email = 'davi@a.com.br'").fetch_one(&est.pool).await.unwrap();
+    let ana_id: i64 = sqlx::query_scalar("SELECT id FROM usuarios WHERE email = 'ana@a.com.br'").fetch_one(&est.pool).await.unwrap();
+    assert_eq!(req(&app, "DELETE", &format!("/api/usuarios/{ana_id}/2fa"), Some(&ana), None).await.0, StatusCode::BAD_REQUEST, "o próprio, não");
+    assert_eq!(req(&app, "DELETE", &format!("/api/usuarios/{davi_id}/2fa"), Some(&ana), None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(req(&app, "GET", "/api/eu", Some(&davi), None).await.0, StatusCode::UNAUTHORIZED, "sai de todas as sessões");
+    let (s, v) = req(&app, "POST", "/api/login", None, Some(json!({"email": "davi@a.com.br", "senha": "senha-do-davi-123"}))).await;
+    assert_eq!((s, v["usuario"]["segundo_fator"].as_bool()), (StatusCode::OK, Some(false)), "entra só com a senha e configura de novo");
+    let aviso: String = sqlx::query_scalar("SELECT corpo FROM emails_sistema WHERE destino = 'davi@a.com.br' AND assunto = 'Segundo fator zerado'").fetch_one(&est.pool).await.unwrap();
+    assert!(aviso.contains("Ana zerou o segundo fator"), "{aviso}");
 
     // ---- cadastro de escritório: fechado por padrão
     let novo = json!({"escritorio": "Escritório Novo", "nome": "Eva", "email": "eva@novo.com.br", "senha": "senha-da-eva-123"});

@@ -657,6 +657,9 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
 .link-acesso:hover { text-decoration: underline; }
 .aviso-acesso.ok { background: var(--bom-suave); color: var(--bom); }
 .codigo-2fa { font-family: "IBM Plex Mono", monospace; font-size: 20px !important; letter-spacing: 0.3em; text-align: center; }
+.codigo-2fa.recuperacao { letter-spacing: 0.08em; }
+.codigos-recuperacao { list-style: none; margin: 0; padding: 12px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; border: 1px solid var(--borda); border-radius: var(--raio-md); background: var(--superficie-2, transparent); font-size: 15px; }
+.codigos-recuperacao li { text-align: center; }
 .passos-2fa { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
 .qr-2fa { display: block; width: 180px; height: 180px; margin: 10px 0 6px; border-radius: 8px; background: #fff; padding: 6px; }
 .selo-2fa { display: inline-flex; align-items: center; gap: 6px; }
@@ -1129,3 +1132,4 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
   .fontes-lista li { flex-wrap: wrap; }
   .fontes-lista li > div { flex-basis: calc(100% - 46px); }
 }
+.check { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }

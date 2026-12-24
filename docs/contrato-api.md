@@ -19,7 +19,8 @@ inexistente, para não revelar o que existe).
 
 - `POST /api/configuracao-inicial` `{escritorio, nome, email, senha}` → `Sessao` (só quando não há usuário; depois 409)
 - `POST /api/login` `{email, senha, codigo?}` → `Sessao`. 401 se não confere; **429** após 5 falhas (15 min).
-  Com segundo fator ativo e sem `codigo`: 401 `{segundo_fator: true}` (não conta como falha)
+  Com segundo fator ativo e sem `codigo`: 401 `{segundo_fator: true}` (não conta como falha). `codigo` aceita o do
+  aplicativo ou um código de recuperação
 - `POST /api/logout` → 204 · `GET /api/eu` → `Usuario`
 - `GET /api/usuarios` (sócio) → equipe · `POST /api/usuarios` `{nome, email, senha, papel, cliente_id?}` → 201 ·
   `PATCH /api/usuarios/:id` `{ativo}` (desativar derruba as sessões)
@@ -395,8 +396,16 @@ Tudo é calculado em SQL/Rust, de forma determinística; a IA só explica (ferra
 - `POST /api/senha/esqueci` `{email}` → **202 sempre** (não revela se o e-mail existe; até 3 pedidos/h; link de 60 min)
 - `GET /api/senha/token?token=` → `{finalidade: "redefinir"|"convite", email, nome}` ou **410** se vencido/usado
 - `POST /api/senha/redefinir` `{token, senha}` → derruba as sessões abertas do usuário
-- `POST /api/2fa/iniciar` → `{segredo, uri}` (otpauth, para QR) · `POST /api/2fa/ativar` `{codigo}` → 204 ·
-  `POST /api/2fa/desativar` `{senha, codigo}` → 204. TOTP (RFC 6238, 30 s, ±1 passo, sem reuso do mesmo código)
+- `POST /api/2fa/iniciar` → `{segredo, uri}` (otpauth, para QR) · `POST /api/2fa/ativar` `{codigo}` → `{codigos}`
+  (10 códigos de recuperação, mostrados uma vez) · `POST /api/2fa/desativar` `{senha, codigo}` → 204 (apaga os
+  códigos). TOTP (RFC 6238, 30 s, ±1 passo, sem reuso do mesmo código)
+- **Códigos de recuperação** (`xxxxx-xxxxx`, uso único, no banco só o SHA-256): valem no lugar do código do aplicativo
+  no `login`, no `desativar` (trocar de celular) e para gerar novos. Maiúsculas, espaços e traço não importam.
+  Cada uso vai para a caixa de saída (e-mail "Código de recuperação usado", com quantos restam).
+  `GET /api/2fa/codigos` → `{restantes, total}` · `POST /api/2fa/codigos` `{senha, codigo}` → `{codigos}` (os antigos
+  deixam de valer)
+- `DELETE /api/usuarios/{id}/2fa` (sócio): zera o segundo fator de alguém da equipe que perdeu celular e códigos;
+  encerra as sessões da pessoa e manda e-mail a ela. Não vale para o próprio sócio (400)
 - Com `EXIGIR_2FA_SOCIO=1`, o sócio sem segundo fator recebe **403** `{exige_segundo_fator: true}` em tudo,
   menos `/api/2fa/*`, `/api/eu` e `/api/logout`
 

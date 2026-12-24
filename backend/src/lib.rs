@@ -3,6 +3,7 @@
 pub mod acesso;
 pub mod acoes;
 pub mod observabilidade;
+pub mod recuperacao;
 pub mod avaliacao_leitura;
 pub mod api;
 pub mod contas;

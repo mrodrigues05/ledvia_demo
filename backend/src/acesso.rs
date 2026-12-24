@@ -406,11 +406,19 @@ pub async fn login(State(e): State<AppEstado>, Json(l): Json<Login>) -> Result<R
             // senha certa: pede o código sem contar como falha
             return Ok((StatusCode::UNAUTHORIZED, Json(json!({"erro": "informe o código do aplicativo autenticador", "segundo_fator": true}))).into_response());
         };
-        let segredo = totp_segredo.as_deref().and_then(|t| e.cofre.decifrar(t).ok()).and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
-        let Some(passo) = crate::totp::verificar(&segredo, codigo, chrono::Utc::now().timestamp(), ultimo_passo) else {
-            return falhar(ErroApi { status: StatusCode::UNAUTHORIZED, mensagem: "código do autenticador incorreto".into() }).await;
-        };
-        sqlx::query("UPDATE usuarios SET totp_ultimo_passo = ? WHERE id = ?").bind(passo).bind(id).execute(&e.pool).await?;
+        if crate::recuperacao::e_de_recuperacao(codigo) {
+            // sem o celular: código de recuperação (uso único, conta como tentativa se errado)
+            let Some(restantes) = crate::recuperacao::usar(&e.pool, id, codigo).await? else {
+                return falhar(ErroApi { status: StatusCode::UNAUTHORIZED, mensagem: "código de recuperação inválido ou já usado".into() }).await;
+            };
+            crate::recuperacao::avisar(&e.pool, id, "Código de recuperação usado", &format!("Alguém entrou no Ledvia com um código de recuperação do seu acesso. Restam {restantes}.")).await?;
+        } else {
+            let segredo = totp_segredo.as_deref().and_then(|t| e.cofre.decifrar(t).ok()).and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
+            let Some(passo) = crate::totp::verificar(&segredo, codigo, chrono::Utc::now().timestamp(), ultimo_passo) else {
+                return falhar(ErroApi { status: StatusCode::UNAUTHORIZED, mensagem: "código do autenticador incorreto".into() }).await;
+            };
+            sqlx::query("UPDATE usuarios SET totp_ultimo_passo = ? WHERE id = ?").bind(passo).bind(id).execute(&e.pool).await?;
+        }
     }
     sqlx::query("UPDATE usuarios SET falhas_login = 0, bloqueado_ate = NULL WHERE id = ?").bind(id).execute(&e.pool).await?;
     let token = criar_sessao(&e.pool, id).await?;
@@ -594,6 +602,9 @@ mod testes {
         let p = |papel, m: Method, c: &str| permitido(&u(papel), &m, &c.trim_matches('/').split('/').collect::<Vec<_>>()).is_ok();
         assert!(p("socio", Method::GET, "/api/usuarios"));
         assert!(!p("analista", Method::GET, "/api/usuarios"));
+        assert!(!p("analista", Method::DELETE, "/api/usuarios/4/2fa"));
+        assert!(p("socio", Method::DELETE, "/api/usuarios/4/2fa"));
+        assert!(p("cliente", Method::POST, "/api/2fa/codigos"));
         assert!(!p("analista", Method::GET, "/api/clientes/3/exportar"));
         assert!(!p("analista", Method::DELETE, "/api/clientes/3"));
         assert!(p("analista", Method::POST, "/api/clientes/3/fechamentos"));

@@ -29,12 +29,26 @@ function EquipeSocio() {
   const [excluindo, setExcluindo] = useState<{ id: number; nome: string } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [zerando, setZerando] = useState<number | null>(null);
   const nomeCliente = new Map(clientes.map((c) => [c.id, c.nome]));
 
   async function alternar(id: number, ativo: boolean) {
     setErro(null);
     try {
       await api.alterarAtivo(id, ativo);
+      equipe.recarregar();
+      auditoria.recarregar();
+    } catch (e) {
+      setErro(textoErro(e));
+    }
+  }
+
+  async function zerar(id: number, nome: string) {
+    setErro(null);
+    try {
+      await api.zerar2fa(id);
+      setZerando(null);
+      setAviso(`Segundo fator de ${nome} zerado. No próximo login, a pessoa configura o aplicativo de novo (ela recebeu um e-mail).`);
       equipe.recarregar();
       auditoria.recarregar();
     } catch (e) {
@@ -103,6 +117,15 @@ function EquipeSocio() {
                     <div className="acoes-linha fim">
                     {m.ativo && m.convite_pendente && (
                       <button type="button" className="btn btn-sec btn-sm" onClick={() => void reenviar(m.id)}>Reenviar convite</button>
+                    )}
+                    {m.id !== usuario.id && m.segundo_fator && zerando !== m.id && (
+                      <button type="button" className="btn btn-sec btn-sm" onClick={() => setZerando(m.id)} title="Para quem perdeu o celular e os códigos de recuperação">Zerar 2FA</button>
+                    )}
+                    {zerando === m.id && (
+                      <>
+                        <button type="button" className="btn btn-perigo btn-sm" onClick={() => void zerar(m.id, m.nome)}>Confirmar: zerar 2FA de {m.nome.split(" ")[0]}</button>
+                        <button type="button" className="btn btn-sec btn-sm" onClick={() => setZerando(null)}>Cancelar</button>
+                      </>
                     )}
                     {m.id !== usuario.id && (
                       <button type="button" className="btn btn-sec btn-sm" onClick={() => alternar(m.id, !m.ativo)}>

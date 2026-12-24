@@ -118,6 +118,7 @@ function TelaAcesso({ titulo, subtitulo, children }: { titulo: string; subtitulo
 function Login({ aviso, cadastroAberto, aoEntrar, aoEsqueci, aoCadastro }: { aviso?: string; cadastroAberto: boolean; aoEntrar: (u: Usuario) => void; aoEsqueci: () => void; aoCadastro: () => void }) {
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
+  const [recuperacao, setRecuperacao] = useState(false);
   const [codigo, setCodigo] = useState("");
   const [pedeCodigo, setPedeCodigo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -142,7 +143,7 @@ function Login({ aviso, cadastroAberto, aoEntrar, aoEsqueci, aoCadastro }: { avi
   }
 
   return (
-    <TelaAcesso titulo="Entrar" subtitulo={pedeCodigo ? "Digite o código de 6 dígitos do seu aplicativo autenticador." : "Acesse o escritório ou a sua empresa."}>
+    <TelaAcesso titulo="Entrar" subtitulo={!pedeCodigo ? "Acesse o escritório ou a sua empresa." : recuperacao ? "Digite um dos códigos de recuperação que você guardou. Cada um vale uma vez." : "Digite o código de 6 dígitos do seu aplicativo autenticador."}>
       {aviso && <p className="aviso-acesso">{aviso}</p>}
       <form className="form-acesso" onSubmit={entrar}>
         {!pedeCodigo && (
@@ -151,9 +152,14 @@ function Login({ aviso, cadastroAberto, aoEntrar, aoEsqueci, aoCadastro }: { avi
             <label className="campo"><span>Senha</span><input type="password" autoComplete="current-password" required value={senha} onChange={(e) => setSenha(e.target.value)} /></label>
           </>
         )}
-        {pedeCodigo && (
+        {pedeCodigo && !recuperacao && (
           <label className="campo"><span>Código do autenticador</span>
             <input className="codigo-2fa" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" required autoFocus value={codigo} onChange={(e) => setCodigo(e.target.value)} />
+          </label>
+        )}
+        {pedeCodigo && recuperacao && (
+          <label className="campo"><span>Código de recuperação</span>
+            <input className="codigo-2fa recuperacao" autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder="xxxxx-xxxxx" required autoFocus value={codigo} onChange={(e) => setCodigo(e.target.value)} />
           </label>
         )}
         {erro && <p className="erro-acesso" role="alert">{erro}</p>}
@@ -161,7 +167,12 @@ function Login({ aviso, cadastroAberto, aoEntrar, aoEsqueci, aoCadastro }: { avi
       </form>
       <div className="links-acesso">
         {pedeCodigo ? (
-          <button type="button" className="link-acesso" onClick={() => { setPedeCodigo(false); setErro(null); }}>Voltar</button>
+          <>
+            <button type="button" className="link-acesso" onClick={() => { setRecuperacao(!recuperacao); setCodigo(""); setErro(null); }}>
+              {recuperacao ? "Usar o código do aplicativo" : "Perdi o celular: usar um código de recuperação"}
+            </button>
+            <button type="button" className="link-acesso" onClick={() => { setPedeCodigo(false); setRecuperacao(false); setErro(null); }}>Voltar</button>
+          </>
         ) : (
           <button type="button" className="link-acesso" onClick={aoEsqueci}>Esqueci minha senha</button>
         )}
@@ -245,12 +256,15 @@ function DefinirSenha({ token: t, aoConcluir }: { token: string; aoConcluir: (av
 }
 
 /** Mostra o QR code e confere o primeiro código. Usado no login obrigatório e em Minha conta. */
-export function ConfigurarSegundoFator({ aoAtivar }: { aoAtivar: () => void }) {
+/** `aoConferir`: o código valeu e o segundo fator já está ativo (os códigos de recuperação
+ *  aparecem em seguida); `aoAtivar`: a pessoa guardou os códigos e segue. */
+export function ConfigurarSegundoFator({ aoAtivar, aoConferir }: { aoAtivar: () => void; aoConferir?: () => void }) {
   const [inicio, setInicio] = useState<{ segredo: string; uri: string } | null>(null);
   const [qr, setQr] = useState<string | null>(null);
   const [codigo, setCodigo] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [codigos, setCodigos] = useState<string[] | null>(null);
 
   async function comecar() {
     setErro(null);
@@ -268,14 +282,16 @@ export function ConfigurarSegundoFator({ aoAtivar }: { aoAtivar: () => void }) {
     setEnviando(true);
     setErro(null);
     try {
-      await api.ativar2fa(codigo);
-      aoAtivar();
+      const r = await api.ativar2fa(codigo);
+      setCodigos(r.codigos);
+      aoConferir?.();
     } catch (err) {
       setErro(textoErro(err));
     } finally {
       setEnviando(false);
     }
   }
+  if (codigos) return <CodigosRecuperacao codigos={codigos} aoConcluir={aoAtivar} />;
   if (!inicio) return (
     <div className="form-acesso">
       <p className="suave">Você vai precisar de um aplicativo autenticador no celular (Google Authenticator, Microsoft Authenticator, 1Password…).</p>
@@ -295,6 +311,35 @@ export function ConfigurarSegundoFator({ aoAtivar }: { aoAtivar: () => void }) {
       {erro && <p className="erro-acesso" role="alert">{erro}</p>}
       <button className="btn btn-pri" type="submit" disabled={enviando}>{enviando ? <Spinner rotulo="Conferindo…" /> : "Ativar"}</button>
     </form>
+  );
+}
+
+/** Os códigos de recuperação, mostrados uma vez: só segue depois de guardar. */
+export function CodigosRecuperacao({ codigos, aoConcluir }: { codigos: string[]; aoConcluir: () => void }) {
+  const [guardou, setGuardou] = useState(false);
+  const [copiado, setCopiado] = useState(false);
+  const texto = `Ledvia: códigos de recuperação do segundo fator\nCada código vale uma vez. Guarde em lugar seguro (gerenciador de senhas ou papel).\n\n${codigos.join("\n")}\n`;
+  function baixar() {
+    const url = URL.createObjectURL(new Blob([texto], { type: "text/plain" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "ledvia-codigos-de-recuperacao.txt";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+  return (
+    <div className="form-acesso">
+      <p><strong>Guarde estes códigos de recuperação.</strong> Se perder o celular, cada um entra uma vez no lugar do código do aplicativo. Eles não aparecem de novo.</p>
+      <ul className="codigos-recuperacao" aria-label="Códigos de recuperação">
+        {codigos.map((c) => <li key={c} className="mono">{c}</li>)}
+      </ul>
+      <div className="acoes-linha">
+        <button type="button" className="btn btn-sec btn-sm" onClick={() => void navigator.clipboard?.writeText(texto).then(() => setCopiado(true))}>{copiado ? "Copiados" : "Copiar"}</button>
+        <button type="button" className="btn btn-sec btn-sm" onClick={baixar}>Baixar .txt</button>
+      </div>
+      <label className="check"><input type="checkbox" checked={guardou} onChange={(e) => setGuardou(e.target.checked)} /> Guardei os códigos em lugar seguro</label>
+      <button type="button" className="btn btn-pri" disabled={!guardou} onClick={aoConcluir}>Continuar</button>
+    </div>
   );
 }
 

@@ -218,6 +218,18 @@ pub struct CodigoSegundoFator {
     pub senha: Option<String>,
 }
 
+/// Código do aplicativo ou, sem o celular, um código de recuperação (gasta e avisa por e-mail).
+async fn conferir_codigo_ou_recuperacao(e: &AppEstado, uid: i64, codigo: &str, para: &str) -> Result<(), ErroApi> {
+    if !crate::recuperacao::e_de_recuperacao(codigo) {
+        return conferir_codigo(e, uid, codigo).await;
+    }
+    let restantes = crate::recuperacao::usar(&e.pool, uid, codigo)
+        .await?
+        .ok_or_else(|| ErroApi::requisicao("código de recuperação inválido ou já usado"))?;
+    crate::recuperacao::avisar(&e.pool, uid, "Código de recuperação usado", &format!("Um código de recuperação foi usado para {para}. Restam {restantes}.")).await?;
+    Ok(())
+}
+
 async fn conferir_codigo(e: &AppEstado, uid: i64, codigo: &str) -> Result<(), ErroApi> {
     let (cifrado, ultimo): (Option<String>, Option<i64>) =
         sqlx::query_as("SELECT totp_segredo, totp_ultimo_passo FROM usuarios WHERE id = ?").bind(uid).fetch_one(&e.pool).await?;
@@ -231,21 +243,69 @@ async fn conferir_codigo(e: &AppEstado, uid: i64, codigo: &str) -> Result<(), Er
     Ok(())
 }
 
-/// Ativa o segundo fator depois de conferir o primeiro código.
-pub async fn ativar_2fa(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Json(c): Json<CodigoSegundoFator>) -> Result<StatusCode, ErroApi> {
+#[derive(Serialize)]
+pub struct CodigosRecuperacao {
+    /// Mostrados uma vez só; no banco fica o hash.
+    pub codigos: Vec<String>,
+}
+
+/// Ativa o segundo fator depois de conferir o primeiro código e devolve os códigos de recuperação.
+pub async fn ativar_2fa(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Json(c): Json<CodigoSegundoFator>) -> Result<Json<CodigosRecuperacao>, ErroApi> {
     conferir_codigo(&e, u.id, &c.codigo).await?;
     sqlx::query("UPDATE usuarios SET totp_ativo = 1 WHERE id = ?").bind(u.id).execute(&e.pool).await?;
+    Ok(Json(CodigosRecuperacao { codigos: crate::recuperacao::substituir(&e.pool, u.id).await? }))
+}
+
+/// Quantos códigos de recuperação ainda valem.
+pub async fn codigos_restantes(State(e): State<AppEstado>, Extension(u): Extension<Usuario>) -> Result<Json<Value>, ErroApi> {
+    Ok(Json(json!({"restantes": crate::recuperacao::restantes(&e.pool, u.id).await?, "total": crate::recuperacao::QUANTIDADE})))
+}
+
+/// Gera códigos novos (os antigos deixam de valer). Exige a senha e um código.
+pub async fn gerar_codigos(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Json(c): Json<CodigoSegundoFator>) -> Result<Json<CodigosRecuperacao>, ErroApi> {
+    if !u.segundo_fator {
+        return Err(ErroApi::requisicao("ative o segundo fator antes"));
+    }
+    conferir_senha(&e, u.id, c.senha.as_deref()).await?;
+    conferir_codigo_ou_recuperacao(&e, u.id, &c.codigo, "gerar códigos novos").await?;
+    Ok(Json(CodigosRecuperacao { codigos: crate::recuperacao::substituir(&e.pool, u.id).await? }))
+}
+
+async fn conferir_senha(e: &AppEstado, uid: i64, senha: Option<&str>) -> Result<(), ErroApi> {
+    let hash: String = sqlx::query_scalar("SELECT senha_hash FROM usuarios WHERE id = ?").bind(uid).fetch_one(&e.pool).await?;
+    if !senha.is_some_and(|s| acesso::senha_confere(s, &hash)) {
+        return Err(ErroApi { status: StatusCode::UNAUTHORIZED, mensagem: "senha incorreta".into() });
+    }
+    Ok(())
+}
+
+/// O sócio zera o segundo fator de alguém da equipe que perdeu o celular e os códigos. A pessoa
+/// sai de todas as sessões e configura de novo no próximo login. Fica na auditoria.
+pub async fn zerar_2fa(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, axum::extract::Path(id): axum::extract::Path<i64>) -> Result<StatusCode, ErroApi> {
+    if id == u.id {
+        return Err(ErroApi::requisicao("para o seu próprio acesso, use um código de recuperação em Conta"));
+    }
+    let n = sqlx::query("UPDATE usuarios SET totp_ativo = 0, totp_segredo = NULL, totp_ultimo_passo = NULL WHERE id = ? AND escritorio_id = ?")
+        .bind(id)
+        .bind(u.escritorio_id)
+        .execute(&e.pool)
+        .await?
+        .rows_affected();
+    if n == 0 {
+        return Err(ErroApi::nao_encontrado("usuário não encontrado"));
+    }
+    crate::recuperacao::apagar(&e.pool, id).await?;
+    sqlx::query("DELETE FROM sessoes WHERE usuario_id = ?").bind(id).execute(&e.pool).await?;
+    crate::recuperacao::avisar(&e.pool, id, "Segundo fator zerado", &format!("{} zerou o segundo fator do seu acesso. No próximo login, configure o aplicativo autenticador de novo.", u.nome)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Desativa: exige a senha e um código válido.
+/// Desativa (ou troca de aparelho): exige a senha e um código do aplicativo ou de recuperação.
 pub async fn desativar_2fa(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Json(c): Json<CodigoSegundoFator>) -> Result<StatusCode, ErroApi> {
-    let hash: String = sqlx::query_scalar("SELECT senha_hash FROM usuarios WHERE id = ?").bind(u.id).fetch_one(&e.pool).await?;
-    if !c.senha.as_deref().is_some_and(|s| acesso::senha_confere(s, &hash)) {
-        return Err(ErroApi { status: StatusCode::UNAUTHORIZED, mensagem: "senha incorreta".into() });
-    }
-    conferir_codigo(&e, u.id, &c.codigo).await?;
+    conferir_senha(&e, u.id, c.senha.as_deref()).await?;
+    conferir_codigo_ou_recuperacao(&e, u.id, &c.codigo, "desativar o segundo fator").await?;
     sqlx::query("UPDATE usuarios SET totp_ativo = 0, totp_segredo = NULL, totp_ultimo_passo = NULL WHERE id = ?").bind(u.id).execute(&e.pool).await?;
+    crate::recuperacao::apagar(&e.pool, u.id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

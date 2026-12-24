@@ -256,6 +256,8 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/2fa/iniciar", post(crate::contas::iniciar_2fa))
         .route("/api/2fa/ativar", post(crate::contas::ativar_2fa))
         .route("/api/2fa/desativar", post(crate::contas::desativar_2fa))
+        .route("/api/2fa/codigos", get(crate::contas::codigos_restantes).post(crate::contas::gerar_codigos))
+        .route("/api/usuarios/{id}/2fa", delete(crate::contas::zerar_2fa))
         .route("/api/usuarios/{id}/convite", post(crate::contas::reenviar_convite))
         .route("/api/logout", post(acesso::logout))
         .route("/api/eu", get(acesso::eu))

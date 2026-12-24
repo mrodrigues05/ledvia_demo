@@ -1164,8 +1164,14 @@ export const api = {
   consultarToken: (t: string) => req<{ finalidade: "redefinir" | "convite"; nome: string; email: string }>(`/api/senha/token?token=${encodeURIComponent(t)}`),
   redefinirSenha: (t: string, senha: string) => req<{ mensagem: string }>("/api/senha/redefinir", json("POST", { token: t, senha })),
   iniciar2fa: () => req<{ segredo: string; uri: string }>("/api/2fa/iniciar", json("POST")),
-  ativar2fa: (codigo: string) => req<void>("/api/2fa/ativar", json("POST", { codigo })),
+  /** Devolve os 10 códigos de recuperação (mostrados uma vez só). */
+  ativar2fa: (codigo: string) => req<{ codigos: string[] }>("/api/2fa/ativar", json("POST", { codigo })),
+  /** `codigo`: do aplicativo ou de recuperação. */
   desativar2fa: (codigo: string, senha: string) => req<void>("/api/2fa/desativar", json("POST", { codigo, senha })),
+  codigosRecuperacao: () => req<{ restantes: number; total: number }>("/api/2fa/codigos"),
+  gerarCodigosRecuperacao: (codigo: string, senha: string) => req<{ codigos: string[] }>("/api/2fa/codigos", json("POST", { codigo, senha })),
+  /** Sócio: zera o segundo fator de alguém da equipe (perdeu celular e códigos). */
+  zerar2fa: (usuarioId: number) => req<void>(`/api/usuarios/${usuarioId}/2fa`, { method: "DELETE" }),
   reenviarConvite: (id: number) => req<void>(`/api/usuarios/${id}/convite`, json("POST")),
   configuracaoInicial: (d: { escritorio: string; nome: string; email: string; senha: string }) =>
     req<Sessao>("/api/configuracao-inicial", json("POST", d)),

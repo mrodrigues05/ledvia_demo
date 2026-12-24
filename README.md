@@ -49,7 +49,7 @@ testadas. A IA **explica e sugere**; ela não soma, não divide, não projeta.
 | Bloco | O que mudou |
 |---|---|
 | Centavos exatos | Todo valor é gravado arredondado ao centavo e toda soma de dinheiro é feita em **inteiros** (10 mil × R$ 0,10 = R$ 1.000,00 exatos) |
-| Contas | **Convite** por e-mail, **esqueci a senha**, **segundo fator** (aplicativo autenticador, obrigatório para sócio com `EXIGIR_2FA_SOCIO=1`) e **cadastro** de escritório (`CADASTRO_ABERTO=1`); e-mails por caixa de saída com webhook ou arquivo |
+| Contas | **Convite** por e-mail, **esqueci a senha**, **segundo fator** (aplicativo autenticador, obrigatório para sócio com `EXIGIR_2FA_SOCIO=1`, com 10 **códigos de recuperação** de uso único para quem perder o celular, e o sócio pode zerar o de alguém da equipe) e **cadastro** de escritório (`CADASTRO_ABERTO=1`); e-mails por caixa de saída com webhook ou arquivo |
 | Fila de fechamentos | **Gerar todos** de uma vez, **dia automático** do mês, fila na ordem de trabalho, **edição do texto** com histórico e nova conferência dos números |
 | Higiene dos dados | **Sugestão de categoria** pelo histórico e **conciliação assistida** com pontuação explicada; nada muda sem aceite |
 | Número com recibo | Cada valor da DRE abre os lançamentos que o compõem e o **registro original** da fonte; **ponte do resultado** mês a mês, fechando ao centavo; **por que mudou**: a variação em causas (vendas, valor médio, custo fora da proporção, contas) com a conta e a mensagem pronta para o cliente |
