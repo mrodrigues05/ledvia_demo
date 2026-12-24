@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use motor::livro::{Empresa, Lancamento, Livro};
 use sqlx::SqlitePool;
 
-type Linha = (i64, String, String, Option<String>, Option<String>, f64, Option<f64>, String, Option<String>, Option<String>, Option<String>, String);
+type Linha = (i64, String, String, Option<String>, Option<String>, f64, Option<f64>, String, Option<String>, Option<String>, Option<String>, String, Option<String>);
 
 pub async fn exportar(pool: &SqlitePool, cliente_id: i64) -> Result<Option<Livro>, sqlx::Error> {
     let cli: Option<(String, Option<String>, Option<String>, i64)> =
@@ -16,8 +16,9 @@ pub async fn exportar(pool: &SqlitePool, cliente_id: i64) -> Result<Option<Livro
     let Some((nome, regime, anexo, fator_r)) = cli else { return Ok(None) };
     let linhas: Vec<Linha> = sqlx::query_as(
         "SELECT l.id, l.tipo, l.data_competencia, l.data_vencimento, l.data_pagamento, l.valor, l.valor_pago, l.status,
-                l.descricao, c.nome, cp.nome, f.nome
+                l.descricao, c.nome, cp.nome, f.nome, cb.nome
          FROM lancamentos l LEFT JOIN categorias c ON c.id = l.categoria_id
+         LEFT JOIN contas_bancarias cb ON cb.id = l.conta_bancaria_id
          LEFT JOIN contrapartes cp ON cp.id = l.contraparte_id JOIN fontes f ON f.id = l.fonte_id
          WHERE l.cliente_id = ? ORDER BY l.id",
     )
@@ -31,7 +32,7 @@ pub async fn exportar(pool: &SqlitePool, cliente_id: i64) -> Result<Option<Livro
         empresa: Empresa { nome, regime_tributario: regime, anexo_simples: anexo, fator_r: fator_r == 1 },
         lancamentos: linhas
             .into_iter()
-            .map(|(id, tipo, comp, venc, pag, valor, pago, status, descricao, categoria, contraparte, fonte)| Lancamento {
+            .map(|(id, tipo, comp, venc, pag, valor, pago, status, descricao, categoria, contraparte, fonte, conta_bancaria)| Lancamento {
                 id,
                 tipo,
                 data_competencia: comp,
@@ -46,6 +47,7 @@ pub async fn exportar(pool: &SqlitePool, cliente_id: i64) -> Result<Option<Livro
                 fonte,
                 local: None,
                 bruto: None,
+                conta_bancaria,
             })
             .collect(),
         grupos,

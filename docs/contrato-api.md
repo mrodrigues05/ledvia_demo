@@ -367,6 +367,24 @@ Tudo é calculado em SQL/Rust, de forma determinística; a IA só explica (ferra
 - `PUT /api/clientes/:id/plano-contas/:categoria` `{grupo}` → conta atualizada; `{grupo: null}` volta à sugestão
   automática. A escolha manual nunca é sobrescrita por uma ingestão.
 
+**Contabilidade em partidas dobradas** (escritório; gerada em código a partir dos títulos, nada é gravado).
+Período `de`/`ate` em `AAAA-MM`; sem eles, o último mês fechado. 400 para período inválido ou conta inexistente.
+Plano: 1 Ativo (1.1.1.01.NNN bancos, 1.1.1.01.999 sem conta bancária, 1.1.2.01 Clientes), 2 Passivo e PL
+(2.1.1.01 Fornecedores, 2.1.9.01 transitória fora do resultado, 2.3.1.01 abertura, 2.3.2.01 resultados acumulados),
+3 Receitas e 4 Custos e despesas, com uma sintética por grupo da DRE e uma analítica por categoria. Resultado de anos
+anteriores vai para 2.3.2.01. **Regras a validar com um contador antes de uso fiscal.**
+- `GET /api/clientes/:id/contabil/balancete?de&ate` → `{de, ate, linhas: [{codigo, nome, classe, natureza: "D"|"C",
+  sintetica, nivel, saldo_anterior, debitos, creditos, saldo_final}], total_debitos, total_creditos, resultado, ativo,
+  passivo, patrimonio_liquido, resultado_exercicio, conferencias: [{nome, ok, detalhe}]}`. Saldos com sinal pela
+  natureza da conta (positivo = saldo do lado da natureza).
+- `GET /api/clientes/:id/contabil/razao?conta&de&ate&limite` (limite 1–5000, padrão 500) → `{conta, de, ate,
+  saldo_anterior, debitos, creditos, saldo_final, linhas: [{numero, data, historico, contrapartida, debito, credito,
+  saldo, origem}], total_linhas, linhas_completas}`. Conta sintética soma as filhas. Totais sempre do período inteiro;
+  `linhas_completas: false` quando a página encheu antes do fim (aí `total_linhas` é só o que foi lido).
+- `GET /api/clientes/:id/contabil/diario?de&ate&inicio&limite` (limite 1–1000, padrão 200) → `{de, ate, total, inicio,
+  lancamentos: [{numero, data, evento: "abertura"|"competencia"|"pagamento", historico, origem,
+  partidas: [{conta, nome, debito, credito}]}]}`. `origem` é o id do título (leva ao recibo e à fonte).
+
 ```json
 {
   "competencia": "2026-11",

@@ -618,6 +618,8 @@ mod testes {
         assert!(!p("cliente", Method::POST, "/api/clientes"));
         assert!(!p("cliente", Method::POST, "/api/demo"));
         assert!(!p("cliente", Method::GET, "/api/clientes/3/sugestoes/categorias"));
+        assert!(!p("cliente", Method::GET, "/api/clientes/3/contabil/balancete"));
+        assert!(p("analista", Method::GET, "/api/clientes/3/contabil/razao"));
         assert!(!p("cliente", Method::POST, "/api/clientes/3/conciliacao"));
         assert!(!p("cliente", Method::GET, "/api/fechamentos/fila"));
         assert!(p("analista", Method::POST, "/api/clientes/3/sugestoes/categorias/aceitar"));

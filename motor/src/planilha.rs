@@ -683,6 +683,7 @@ pub fn montar(leitura: &Leitura, classes: &HashMap<String, Classe>, primeiro_id:
                 fonte: String::new(),
                 local: Some(l.local.clone()),
                 bruto: Some(l.bruto.clone()),
+                conta_bancaria: None,
             });
             id += 1;
         }

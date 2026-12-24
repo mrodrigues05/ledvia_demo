@@ -14,6 +14,7 @@ pub mod benchmark;
 pub mod caixa;
 pub mod causas;
 pub mod classificar;
+pub mod contabil;
 pub mod explicacao;
 pub mod formulas;
 pub mod fpa;

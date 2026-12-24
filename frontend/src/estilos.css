@@ -1133,3 +1133,29 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
   .fontes-lista li > div { flex-basis: calc(100% - 46px); }
 }
 .check { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+
+/* Contabilidade: balancete, razão e diário */
+.contabil-periodo { display: flex; gap: 10px; flex-wrap: wrap; }
+.contabil-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.contabil-conferencias { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.contabil-conferencias li { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-size: 13px; }
+.contabil-rolagem { max-height: 560px; overflow: auto; }
+.contabil-tabela { font-size: 13px; }
+.contabil-tabela thead th { position: sticky; top: 0; background: var(--superficie); z-index: 1; }
+.contabil-tabela tfoot th { border-top: 1.5px solid var(--texto); }
+.contabil-tabela tr.sintetica td { font-weight: 700; }
+.contabil-tabela tr.sintetica.nivel-1 td { background: var(--fundo); }
+.contabil-tabela button.link { font-size: 13px; text-align: left; }
+.contabil-codigo { color: var(--texto-3); font-variant-numeric: tabular-nums; font-size: 12px; margin-right: 4px; }
+.contabil-data { white-space: nowrap; }
+.contabil-historico td { border-top: 1px solid var(--borda); font-weight: 550; }
+.contabil-diario tbody tr:not(.contabil-historico) td { border-top: 0; padding-top: 2px; padding-bottom: 2px; }
+.contabil-credito { padding-left: 28px !important; }
+.contabil-resumo { flex-direction: row; flex-wrap: wrap; gap: 0 28px; margin-bottom: 10px; }
+.contabil-resumo > div { flex-direction: column; gap: 2px; border-bottom: 0; }
+.contabil-resumo dd { text-align: left; font-weight: 700; }
+.paginacao { display: flex; gap: 12px; align-items: center; justify-content: center; margin-top: 12px; }
+@media (max-width: 760px) {
+  .contabil-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .contabil-periodo { width: 100%; }
+}

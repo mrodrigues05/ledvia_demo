@@ -24,6 +24,7 @@ const NAV: { para: string; rotulo: string; icone: string; soSocio?: boolean; soE
   { para: "/cenarios", rotulo: "Impostos e cenários", icone: "imposto" },
   { para: "/fontes", rotulo: "Fontes de dados", icone: "fontes" },
   { para: "/saude-dados", rotulo: "Saúde dos dados", icone: "conferido", soEscritorio: true },
+  { para: "/contabilidade", rotulo: "Contabilidade", icone: "livro", soEscritorio: true },
   { para: "/plano-contas", rotulo: "Plano de contas", icone: "plano", soEscritorio: true },
   { para: "/pendencias", rotulo: "Pendências", icone: "alerta" },
   { para: "/memoria", rotulo: "Memória", icone: "memoria", soEscritorio: true },

@@ -1,0 +1,383 @@
+import { useState } from "react";
+import { Navigate } from "react-router-dom";
+import { api, type Balancete, type LinhaBalancete } from "../api";
+import { useEstado } from "../estado";
+import { useAssincrono } from "../hooks";
+import { competenciaLonga, data, inteiro, moeda } from "../format";
+import { useAcesso } from "../components/Acesso";
+import { PrecisaCliente } from "../components/PrecisaCliente";
+import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Vazio } from "../components/ui";
+
+type Aba = "balancete" | "razao" | "diario";
+
+const CLASSE: Record<string, string> = { ativo: "Ativo", passivo: "Passivo", patrimonio: "Patrimônio líquido", resultado: "Resultado" };
+const EVENTO: Record<string, string> = { abertura: "Abertura", competencia: "Competência", pagamento: "Pagamento" };
+
+/** Saldo com a natureza da conta: "1.234,00 D" / "1.234,00 C". */
+function saldo(v: number, natureza: string): string {
+  if (Math.abs(v) < 0.005) return "—";
+  const lado = v >= 0 ? natureza : natureza === "D" ? "C" : "D";
+  return `${moeda(Math.abs(v))} ${lado}`;
+}
+
+function periodo(de: string, ate: string): string {
+  return de === ate ? competenciaLonga(de) : `${competenciaLonga(de)} a ${competenciaLonga(ate)}`;
+}
+
+/** Diário, balancete e razão em partidas dobradas, gerados em código a partir dos títulos. */
+export function Contabilidade() {
+  const { usuario } = useAcesso();
+  const { cliente, selecao } = useEstado();
+  const id = cliente?.id ?? null;
+  const [aba, setAba] = useState<Aba>("balancete");
+  // vazio = a API escolhe o último mês fechado
+  const [de, setDe] = useState("");
+  const [ate, setAte] = useState("");
+  const [conta, setConta] = useState<string | null>(null);
+
+  const bal = useAssincrono(id !== null ? () => api.balancete(id, de || undefined, ate || undefined) : null, [id, de, ate]);
+
+  if (usuario.papel === "cliente") return <Navigate to="/" replace />;
+  if (selecao === "todos") return <PrecisaCliente titulo="Contabilidade" />;
+  if (!cliente || id === null) return null;
+
+  const deEf = de || bal.dados?.de || "";
+  const ateEf = ate || bal.dados?.ate || "";
+
+  // sempre os dois lados: o período fica explícito, não depende do padrão do servidor
+  function mudarPeriodo(novoDe: string, novoAte: string) {
+    setDe(novoDe);
+    setAte(novoAte);
+  }
+
+  function abrirRazao(codigo: string) {
+    setConta(codigo);
+    setAba("razao");
+  }
+
+  return (
+    <div className="pagina">
+      <header className="pagina-cab">
+        <div>
+          <h1>Contabilidade</h1>
+          <p className="suave">
+            {cliente.nome}
+            {deEf && ` · ${periodo(deEf, ateEf)}`}
+          </p>
+        </div>
+        <div className="contabil-periodo">
+          <SeletorCompetencia rotulo="De" valor={deEf} aoMudar={(v) => mudarPeriodo(v, ateEf && v > ateEf ? v : ateEf || v)} />
+          <SeletorCompetencia rotulo="Até" valor={ateEf} aoMudar={(v) => mudarPeriodo(deEf && v < deEf ? v : deEf || v, v)} />
+        </div>
+      </header>
+
+      <p className="nota-pagina">
+        Cada título vira lançamentos em partidas dobradas: na competência, contra Clientes ou Fornecedores; no pagamento,
+        contra o banco. O plano de contas segue os grupos da DRE. Nada é digitado à mão, então balancete, DRE e títulos em
+        aberto sempre batem — e as conferências abaixo provam isso. As regras de lançamento são um ponto de partida: valide
+        com o contador responsável antes de usar para fins fiscais.
+      </p>
+
+      <div className="segmentado" role="tablist" aria-label="Relatório">
+        {(["balancete", "razao", "diario"] as const).map((a) => (
+          <button key={a} type="button" role="tab" aria-selected={aba === a} className={aba === a ? "ativo" : ""} onClick={() => setAba(a)}>
+            {a === "balancete" ? "Balancete" : a === "razao" ? "Razão" : "Diário"}
+          </button>
+        ))}
+      </div>
+
+      {bal.erro && <CaixaErro mensagem={bal.erro} aoTentar={bal.recarregar} />}
+
+      {aba === "balancete" &&
+        (bal.carregando && !bal.dados ? (
+          <Skeleton altura={320} />
+        ) : bal.dados ? (
+          <PainelBalancete b={bal.dados} aoAbrir={abrirRazao} />
+        ) : null)}
+
+      {aba === "razao" && (
+        <PainelRazao
+          cliente={id}
+          de={deEf}
+          ate={ateEf}
+          contas={(bal.dados?.linhas ?? []).filter((l) => !l.sintetica)}
+          conta={conta}
+          aoEscolher={setConta}
+        />
+      )}
+
+      {aba === "diario" && deEf && <PainelDiario cliente={id} de={deEf} ate={ateEf} aoAbrir={abrirRazao} />}
+    </div>
+  );
+}
+
+function PainelBalancete({ b, aoAbrir }: { b: Balancete; aoAbrir: (codigo: string) => void }) {
+  const [soMovimento, setSoMovimento] = useState(true);
+  const falhas = b.conferencias.filter((c) => !c.ok);
+  const linhas = b.linhas.filter(
+    (l) => !soMovimento || l.sintetica || Math.abs(l.saldo_anterior) + Math.abs(l.debitos) + Math.abs(l.creditos) + Math.abs(l.saldo_final) >= 0.005,
+  );
+  return (
+    <>
+      <div className="tiles contabil-tiles">
+        <Kpi rotulo="Ativo" valor={b.ativo} />
+        <Kpi rotulo="Passivo" valor={b.passivo} />
+        <Kpi
+          rotulo="Patrimônio líquido"
+          valor={b.patrimonio_liquido + b.resultado_exercicio}
+          linha={`inclui ${moeda(b.resultado_exercicio)} de resultado do exercício`}
+        />
+        <Kpi rotulo="Resultado do período" valor={b.resultado} />
+      </div>
+
+      <Cartao titulo={falhas.length === 0 ? "Conferências: tudo fecha" : `Conferências: ${falhas.length} para olhar`}>
+        <ul className="contabil-conferencias">
+          {b.conferencias.map((c) => (
+            <li key={c.nome}>
+              <Badge tom={c.ok ? "bom" : "atencao"}>{c.nome}</Badge>
+              <span className="suave">{c.detalhe}</span>
+            </li>
+          ))}
+        </ul>
+      </Cartao>
+
+      <Cartao
+        titulo="Balancete de verificação"
+        acao={
+          <label className="check">
+            <input type="checkbox" checked={soMovimento} onChange={(e) => setSoMovimento(e.target.checked)} />
+            Só contas com saldo ou movimento
+          </label>
+        }
+      >
+        <div className="tabela-rolagem contabil-rolagem">
+          <table className="tabela contabil-tabela">
+            <thead>
+              <tr>
+                <th>Conta</th>
+                <th className="num">Saldo anterior</th>
+                <th className="num">Débitos</th>
+                <th className="num">Créditos</th>
+                <th className="num">Saldo final</th>
+              </tr>
+            </thead>
+            <tbody>
+              {linhas.map((l) => (
+                <LinhaConta key={l.codigo} l={l} aoAbrir={aoAbrir} />
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th>Total dos lançamentos</th>
+                <th />
+                <th className="num">{moeda(b.total_debitos)}</th>
+                <th className="num">{moeda(b.total_creditos)}</th>
+                <th />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </Cartao>
+    </>
+  );
+}
+
+function Kpi({ rotulo, valor, linha }: { rotulo: string; valor: number; linha?: string }) {
+  return (
+    <div className="tile">
+      <span className="tile-rotulo">{rotulo}</span>
+      <span className={`tile-valor${valor < 0 ? " negativo" : ""}`}>{moeda(valor)}</span>
+      {linha && <span className="tile-delta">{linha}</span>}
+    </div>
+  );
+}
+
+function LinhaConta({ l, aoAbrir }: { l: LinhaBalancete; aoAbrir: (codigo: string) => void }) {
+  return (
+    <tr className={l.sintetica ? `sintetica nivel-${Math.min(l.nivel, 3)}` : ""}>
+      <td style={{ paddingLeft: 8 + (l.nivel - 1) * 14 }}>
+        <span className="contabil-codigo">{l.codigo}</span>{" "}
+        {l.sintetica ? (
+          l.nome
+        ) : (
+          <button type="button" className="link" onClick={() => aoAbrir(l.codigo)} title="Abrir o razão desta conta">
+            {l.nome}
+          </button>
+        )}
+      </td>
+      <td className="num">{saldo(l.saldo_anterior, l.natureza)}</td>
+      <td className="num">{l.debitos ? moeda(l.debitos) : "—"}</td>
+      <td className="num">{l.creditos ? moeda(l.creditos) : "—"}</td>
+      <td className="num">{saldo(l.saldo_final, l.natureza)}</td>
+    </tr>
+  );
+}
+
+function PainelRazao({
+  cliente,
+  de,
+  ate,
+  contas,
+  conta,
+  aoEscolher,
+}: {
+  cliente: number;
+  de: string;
+  ate: string;
+  contas: LinhaBalancete[];
+  conta: string | null;
+  aoEscolher: (c: string) => void;
+}) {
+  const escolhida = conta ?? contas.find((c) => c.classe === "ativo")?.codigo ?? null;
+  const r = useAssincrono(escolhida && de ? () => api.razao(cliente, escolhida, de, ate) : null, [cliente, escolhida, de, ate]);
+  const nat = r.dados?.conta.natureza ?? "D";
+  return (
+    <Cartao
+      titulo="Razão"
+      acao={
+        <select className="sel-grupo" aria-label="Conta" value={escolhida ?? ""} onChange={(e) => aoEscolher(e.target.value)}>
+          {Object.entries(CLASSE).map(([classe, rotulo]) => {
+            const doGrupo = contas.filter((c) => c.classe === classe);
+            return doGrupo.length === 0 ? null : (
+              <optgroup key={classe} label={rotulo}>
+                {doGrupo.map((c) => (
+                  <option key={c.codigo} value={c.codigo}>
+                    {c.codigo} {c.nome}
+                  </option>
+                ))}
+              </optgroup>
+            );
+          })}
+        </select>
+      }
+    >
+      {r.erro && <CaixaErro mensagem={r.erro} aoTentar={r.recarregar} />}
+      {!escolhida ? (
+        <Vazio titulo="Sem contas no período" />
+      ) : r.carregando && !r.dados ? (
+        <Skeleton altura={240} />
+      ) : r.dados ? (
+        <>
+          <dl className="contabil-resumo lista-def">
+            <div><dt>Saldo anterior</dt><dd>{saldo(r.dados.saldo_anterior, nat)}</dd></div>
+            <div><dt>Débitos</dt><dd>{moeda(r.dados.debitos)}</dd></div>
+            <div><dt>Créditos</dt><dd>{moeda(r.dados.creditos)}</dd></div>
+            <div><dt>Saldo final</dt><dd>{saldo(r.dados.saldo_final, nat)}</dd></div>
+          </dl>
+          {r.dados.linhas.length === 0 ? (
+            <Vazio titulo="Sem movimento no período" icone="conferido" />
+          ) : (
+            <div className="tabela-rolagem contabil-rolagem">
+              <table className="tabela contabil-tabela">
+                <thead>
+                  <tr>
+                    <th>Data</th>
+                    <th>Histórico</th>
+                    <th>Contrapartida</th>
+                    <th className="num">Débito</th>
+                    <th className="num">Crédito</th>
+                    <th className="num">Saldo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {r.dados.linhas.map((l, i) => (
+                    <tr key={i}>
+                      <td className="contabil-data">{data(l.data)}</td>
+                      <td>{l.historico}</td>
+                      <td className="suave">{l.contrapartida}</td>
+                      <td className="num">{l.debito ? moeda(l.debito) : ""}</td>
+                      <td className="num">{l.credito ? moeda(l.credito) : ""}</td>
+                      <td className="num">{saldo(l.saldo, nat)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {(!r.dados.linhas_completas || r.dados.total_linhas > r.dados.linhas.length) && (
+            <p className="suave">
+              Mostrando as primeiras {inteiro(r.dados.linhas.length)} linhas. Os totais acima consideram o período inteiro;
+              diminua o período para ver o resto.
+            </p>
+          )}
+        </>
+      ) : null}
+    </Cartao>
+  );
+}
+
+const POR_PAGINA = 200;
+
+function PainelDiario({ cliente, de, ate, aoAbrir }: { cliente: number; de: string; ate: string; aoAbrir: (codigo: string) => void }) {
+  const [inicio, setInicio] = useState(0);
+  const [chave, setChave] = useState(`${de}|${ate}`);
+  if (chave !== `${de}|${ate}`) {
+    setChave(`${de}|${ate}`);
+    setInicio(0);
+  }
+  const d = useAssincrono(() => api.diario(cliente, de, ate, inicio), [cliente, de, ate, inicio]);
+  return (
+    <Cartao titulo={d.dados ? `Diário · ${inteiro(d.dados.total)} lançamentos` : "Diário"}>
+      {d.erro && <CaixaErro mensagem={d.erro} aoTentar={d.recarregar} />}
+      {d.carregando && !d.dados ? (
+        <Skeleton altura={240} />
+      ) : d.dados && d.dados.lancamentos.length === 0 ? (
+        <Vazio titulo="Sem lançamentos no período" />
+      ) : d.dados ? (
+        <>
+          <div className="tabela-rolagem contabil-rolagem">
+            <table className="tabela contabil-tabela contabil-diario">
+              <thead>
+                <tr>
+                  <th className="num">Nº</th>
+                  <th>Data</th>
+                  <th>Conta</th>
+                  <th className="num">Débito</th>
+                  <th className="num">Crédito</th>
+                </tr>
+              </thead>
+              {d.dados.lancamentos.map((l) => (
+                <tbody key={l.numero}>
+                  <tr className="contabil-historico">
+                    <td className="num suave">{l.numero}</td>
+                    <td className="contabil-data">{data(l.data)}</td>
+                    <td colSpan={3}>
+                      <span className="suave">{EVENTO[l.evento] ?? l.evento} · </span>
+                      {l.historico}
+                    </td>
+                  </tr>
+                  {l.partidas.map((p, i) => (
+                    <tr key={i}>
+                      <td />
+                      <td />
+                      <td className={p.credito ? "contabil-credito" : ""}>
+                        <button type="button" className="link" onClick={() => aoAbrir(p.conta)}>
+                          <span className="contabil-codigo">{p.conta}</span> {p.nome}
+                        </button>
+                      </td>
+                      <td className="num">{p.debito ? moeda(p.debito) : ""}</td>
+                      <td className="num">{p.credito ? moeda(p.credito) : ""}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              ))}
+            </table>
+          </div>
+          {d.dados.total > POR_PAGINA && (
+            <div className="paginacao">
+              <button type="button" className="btn btn-sec btn-sm" disabled={inicio === 0} onClick={() => setInicio(Math.max(0, inicio - POR_PAGINA))}>
+                Anteriores
+              </button>
+              <span className="suave">
+                {inteiro(inicio + 1)}–{inteiro(Math.min(inicio + POR_PAGINA, d.dados.total))} de {inteiro(d.dados.total)}
+              </span>
+              <button type="button" className="btn btn-sec btn-sm" disabled={inicio + POR_PAGINA >= d.dados.total} onClick={() => setInicio(inicio + POR_PAGINA)}>
+                Próximos
+              </button>
+            </div>
+          )}
+        </>
+      ) : null}
+    </Cartao>
+  );
+}

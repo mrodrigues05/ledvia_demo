@@ -780,6 +780,88 @@ export interface TokenApi {
   ultimo_uso: string | null;
 }
 
+// ── Contabilidade em partidas dobradas (gerada em código a partir dos títulos) ──
+
+export interface ContaContabil {
+  codigo: string;
+  nome: string;
+  /** ativo | passivo | patrimonio | resultado */
+  classe: string;
+  /** "D" ou "C" */
+  natureza: string;
+  sintetica: boolean;
+  nivel: number;
+}
+
+export interface LinhaBalancete extends ContaContabil {
+  saldo_anterior: number;
+  debitos: number;
+  creditos: number;
+  saldo_final: number;
+}
+
+export interface ConferenciaContabil {
+  nome: string;
+  ok: boolean;
+  detalhe: string;
+}
+
+export interface Balancete {
+  de: string;
+  ate: string;
+  linhas: LinhaBalancete[];
+  total_debitos: number;
+  total_creditos: number;
+  resultado: number;
+  ativo: number;
+  passivo: number;
+  patrimonio_liquido: number;
+  resultado_exercicio: number;
+  conferencias: ConferenciaContabil[];
+}
+
+export interface LinhaRazao {
+  numero: number;
+  data: string;
+  historico: string;
+  contrapartida: string;
+  debito: number;
+  credito: number;
+  saldo: number;
+  origem: number | null;
+}
+
+export interface Razao {
+  conta: ContaContabil;
+  de: string;
+  ate: string;
+  saldo_anterior: number;
+  debitos: number;
+  creditos: number;
+  saldo_final: number;
+  linhas: LinhaRazao[];
+  total_linhas: number;
+  /** false: a página encheu antes do fim do período. */
+  linhas_completas: boolean;
+}
+
+export interface LancamentoDiario {
+  numero: number;
+  data: string;
+  evento: string;
+  historico: string;
+  origem: number | null;
+  partidas: { conta: string; nome: string; debito: number; credito: number }[];
+}
+
+export interface DiarioPagina {
+  de: string;
+  ate: string;
+  total: number;
+  inicio: number;
+  lancamentos: LancamentoDiario[];
+}
+
 async function req<T>(caminho: string, init?: RequestInit): Promise<T> {
   let res: Response;
   const headers = new Headers(init?.headers);
@@ -1376,6 +1458,11 @@ export const api = {
   recusarAcao: (id: number) => req<Proposta>(`/api/acoes/${id}/recusar`, { method: "POST" }),
   registroIa: (origem?: string) => req<RegistroIa>(`/api/ia/registro${origem ? `?origem=${encodeURIComponent(origem)}` : ""}`),
   planoContas: (id: number) => req<PlanoContas>(`/api/clientes/${id}/plano-contas`),
+  balancete: (id: number, de?: string, ate?: string) => req<Balancete>(`/api/clientes/${id}/contabil/balancete${consulta({ de, ate })}`),
+  razao: (id: number, conta: string, de?: string, ate?: string) =>
+    req<Razao>(`/api/clientes/${id}/contabil/razao${consulta({ conta, de, ate })}`),
+  diario: (id: number, de?: string, ate?: string, inicio = 0) =>
+    req<DiarioPagina>(`/api/clientes/${id}/contabil/diario${consulta({ de, ate, inicio: inicio ? String(inicio) : undefined })}`),
   reclassificar: (id: number, categoria: number, grupo: string | null) =>
     req<ContaGerencial>(`/api/clientes/${id}/plano-contas/${categoria}`, json("PUT", { grupo })),
   importarOrcamento: (id: number, arquivo: File) => {

@@ -42,6 +42,7 @@ testadas. A IA **explica e sugere**; ela não soma, não divide, não projeta.
 | Contábil ↔ FP&A | **Plano de contas** editável (categoria → linha da DRE), **fechamento revisado** (rascunho → revisado: congela, vira o realizado do FP&A e é o que o cliente vê), **orçamento por planilha** (CSV/XLSX) e **sazonalidade** na projeção com 24+ meses |
 | Portal e avisos | O cliente final entra com acesso próprio e vê só a empresa dele e os fechamentos revisados; revisar um fechamento põe o aviso por e-mail numa **caixa de saída** (envio pluga um `Enviador`) |
 | IA que não se repete | O fechamento lembra o mês anterior: o que persiste aparece como **recorrente** em vez de repetido; a IA recebe essa memória. **Carteira** do escritório ordena os clientes pelos sinais que pedem atenção |
+| Contabilidade em partidas dobradas | Cada título vira lançamentos de **diário** (competência contra Clientes/Fornecedores, pagamento contra o banco, juros e descontos na diferença), com **balancete de verificação**, **razão** por conta e conferências que provam que tudo fecha: débitos = créditos, ativo = passivo + PL + resultado, resultado = DRE, Clientes e Fornecedores = títulos em aberto. Gerado em código, nunca digitado, então nunca fica fora de sincronia. **As regras de lançamento precisam ser validadas por um contador antes de uso fiscal** |
 | Escala e operação | **Agregado mensal** mantido por gatilhos (até 10× mais rápido em 1 milhão de lançamentos), endpoint de **operação**, **Dockerfile** e **backup** com o servidor no ar |
 
 ### Pré-lançamento
@@ -373,6 +374,14 @@ no cliente da demo e num cliente com 200 mil lançamentos):
 canal, cerca de 16 µs por linha. Com 30 mil títulos isso dá 500 ms, enquanto o SQLite acha as
 linhas em 15 ms. Leituras grandes pedem uma linha só, com `json_group_array(json_array(...))`, e
 o Rust lê o JSON: 40 ms. Use o mesmo padrão em qualquer leitura nova de milhares de linhas.
+
+**Contabilidade** (200 mil lançamentos): balancete em 12 ms, razão em 50–90 ms (até 23 meses),
+diário de um mês em 60 ms. O balancete sai do **agregado contábil** (migração 0045, mantido por
+gatilhos: uma linha por tipo × categoria × conta bancária × mês de competência × mês de pagamento
+× situação). O razão tira saldo e totais desse agregado e lê só os títulos que mexem na conta,
+mês a mês, até encher a página. Montar a contabilidade a partir de todos os títulos levava 5 s.
+O teste `dados::contabil` confere, em todas as empresas e meses da demo, que o resultado é
+idêntico, linha a linha, ao da contabilidade montada com todos os títulos.
 
 Hoje nenhuma rota de leitura passa de 230 ms, nem no cliente de 200 mil lançamentos; na demo
 ficam todas abaixo de 75 ms, menos a carteira de oportunidades (0,22 s, porque soma o cliente

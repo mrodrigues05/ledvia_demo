@@ -40,9 +40,19 @@ pub async fn divergencias_desde(
     .await
 }
 
-/// Refaz o agregado a partir dos lançamentos (todas as empresas).
+/// Refaz os agregados (mensal e contábil) a partir dos lançamentos (todas as empresas).
 pub async fn reconstruir(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM agregado_contabil").execute(&mut *tx).await?;
+    sqlx::query(
+        "INSERT INTO agregado_contabil (cliente_id, tipo, categoria_id, conta_bancaria_id, competencia, pagamento, status, centavos, pagos, qtd)
+         SELECT cliente_id, tipo, COALESCE(categoria_id, 0), COALESCE(conta_bancaria_id, 0), substr(data_competencia, 1, 7),
+                COALESCE(substr(data_pagamento, 1, 7), ''), status,
+                SUM(CAST(ROUND(valor * 100) AS INTEGER)), SUM(CAST(ROUND(COALESCE(valor_pago, valor) * 100) AS INTEGER)), COUNT(*)
+         FROM lancamentos WHERE status <> 'cancelado' GROUP BY 1, 2, 3, 4, 5, 6, 7",
+    )
+    .execute(&mut *tx)
+    .await?;
     sqlx::query("DELETE FROM agregado_mensal").execute(&mut *tx).await?;
     sqlx::query(
         "INSERT INTO agregado_mensal (cliente_id, competencia, tipo, categoria_id, centavos, qtd)

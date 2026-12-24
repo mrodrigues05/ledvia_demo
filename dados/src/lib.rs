@@ -27,6 +27,7 @@ pub mod formulas;
 pub mod higiene;
 mod indices;
 pub mod lgpd;
+pub mod contabil;
 pub mod livro;
 pub mod memoria;
 pub mod memoria_leitura;

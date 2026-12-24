@@ -79,7 +79,16 @@ async function chamar(token, metodo, caminho, corpo) {
       const base = `/api/clientes/${id}`;
       for (const p of ["/resumo", "/fpa", "/fontes", "/saude-fontes", "/ingestoes", "/fechamentos", "/plano-contas", "/avisos",
         "/sugestoes/categorias", "/sugestoes/conciliacao", "/pedidos", "/pedidos/rascunho", "/oportunidades",
-        "/caixa-13-semanas", "/benchmark", "/whatsapp"]) await gravar(papel, token, base + p);
+        "/caixa-13-semanas", "/benchmark", "/whatsapp", "/contabil/balancete"]) await gravar(papel, token, base + p);
+      // contabilidade: balancete, diário e razão de cada conta, mês a mês e no semestre
+      if (papel === "socio") {
+        for (const [de, ate] of [...MESES.map((m) => [m, m]), [MESES[0], ULTIMO]]) {
+          const bal = await gravar(papel, token, `${base}/contabil/balancete?de=${de}&ate=${ate}`);
+          await gravar(papel, token, `${base}/contabil/diario?de=${de}&ate=${ate}`);
+          const contas = bal.s === 200 ? bal.b.linhas.filter((l) => !l.sintetica).map((l) => l.codigo) : [];
+          for (const c of contas) await gravar(papel, token, `${base}/contabil/razao?conta=${encodeURIComponent(c)}&de=${de}&ate=${ate}`);
+        }
+      }
       for (const m of MESES) {
         for (const p of [`/resumo?competencia=${m}`, `/fpa?competencia=${m}`, `/ponte?competencia=${m}`, `/simples?competencia=${m}`, `/oportunidades?competencia=${m}`,
           `/fechamentos/${m}/edicoes`, `/por-que-mudou?competencia=${m}`]) await gravar(papel, token, base + p);

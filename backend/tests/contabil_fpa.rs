@@ -352,3 +352,53 @@ async fn pedido_de_pendencia_ao_cliente() {
     let (s, _) = req(&app, "POST", &format!("/api/clientes/{cli}/pedidos/{pid}/descartar"), &socio, None).await;
     assert_eq!(s, StatusCode::CONFLICT);
 }
+
+#[tokio::test]
+async fn balancete_razao_e_diario_das_partidas_dobradas() {
+    let (app, _d, socio, cli, cliente) = preparar().await;
+    let base = format!("/api/clientes/{cli}/contabil");
+    let (s, b) = req(&app, "GET", &format!("{base}/balancete"), &socio, None).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(b["de"], b["ate"], "padrão: o último mês fechado");
+    assert_eq!(b["total_debitos"], b["total_creditos"]);
+    for nome in ["Partidas dobradas", "Resultado bate com a DRE", "Clientes = títulos a receber em aberto", "Fornecedores = títulos a pagar em aberto"] {
+        let cf = b["conferencias"].as_array().unwrap().iter().find(|c| c["nome"] == nome).unwrap_or_else(|| panic!("sem {nome}"));
+        assert_eq!(cf["ok"], true, "{cf}");
+    }
+    let banco = b["linhas"].as_array().unwrap().iter().find(|l| l["codigo"].as_str().unwrap().starts_with("1.1.1.01.0")).unwrap().clone();
+    let codigo = banco["codigo"].as_str().unwrap();
+
+    // razão da conta bancária: o saldo corrente termina no saldo final do balancete
+    let comp = b["ate"].as_str().unwrap();
+    let (s, r) = req(&app, "GET", &format!("{base}/razao?conta={codigo}&de={comp}&ate={comp}"), &socio, None).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert_eq!(r["saldo_final"], banco["saldo_final"]);
+    assert_eq!(r["saldo_anterior"], banco["saldo_anterior"]);
+    assert_eq!(r["linhas"].as_array().unwrap().last().unwrap()["saldo"], r["saldo_final"]);
+    assert_eq!(req(&app, "GET", &format!("{base}/razao?conta=9.9&de={comp}&ate={comp}"), &socio, None).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(req(&app, "GET", &format!("{base}/razao"), &socio, None).await.0, StatusCode::BAD_REQUEST);
+
+    // diário paginado, cada lançamento fechando em zero
+    let (s, dia) = req(&app, "GET", &format!("{base}/diario?limite=5"), &socio, None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(dia["lancamentos"].as_array().unwrap().len(), 5);
+    assert!(dia["total"].as_u64().unwrap() > 5);
+    for l in dia["lancamentos"].as_array().unwrap() {
+        let soma: f64 = l["partidas"].as_array().unwrap().iter().map(|p| p["debito"].as_f64().unwrap() - p["credito"].as_f64().unwrap()).sum();
+        assert!(soma.abs() < 0.001, "{l}");
+    }
+    assert_eq!(req(&app, "GET", &format!("{base}/balancete?de=2026-05&ate=2026-01"), &socio, None).await.0, StatusCode::BAD_REQUEST);
+
+    // a contabilidade segue o plano gerencial: reclassificar move a conta de grupo
+    let (_, plano) = req(&app, "GET", &format!("/api/clientes/{cli}/plano-contas"), &socio, None).await;
+    let conta = plano["contas"].as_array().unwrap().iter().find(|c| c["tipo"] == "despesa" && c["grupo"] == "despesas_operacionais").unwrap().clone();
+    let nome = conta["nome"].as_str().unwrap().to_string();
+    req(&app, "PUT", &format!("/api/clientes/{cli}/plano-contas/{}", conta["id"]), &socio, Some(json!({"grupo": "outras_despesas"}))).await;
+    let (_, b2) = req(&app, "GET", &format!("{base}/balancete?de=2026-01&ate={comp}"), &socio, None).await;
+    let linha = b2["linhas"].as_array().unwrap().iter().find(|l| l["nome"] == nome.as_str()).unwrap_or_else(|| panic!("sem {nome}: {b2}"));
+    assert!(linha["codigo"].as_str().unwrap().starts_with("4.5."), "{linha}");
+    assert!(b2["conferencias"].as_array().unwrap().iter().filter(|c| c["nome"] == "Resultado bate com a DRE").all(|c| c["ok"] == true));
+
+    // o cliente final não vê a contabilidade
+    assert_eq!(req(&app, "GET", &format!("{base}/balancete"), &cliente, None).await.0, StatusCode::FORBIDDEN);
+}

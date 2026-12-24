@@ -64,6 +64,9 @@ pub struct Lancamento {
     /// O registro exatamente como veio da fonte (cabeçalho → célula).
     #[serde(default)]
     pub bruto: Option<serde_json::Value>,
+    /// Conta bancária do pagamento (nome), para a contabilidade.
+    #[serde(default)]
+    pub conta_bancaria: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -795,6 +798,7 @@ mod testes {
             fonte: "teste".into(),
             local: None,
             bruto: None,
+            conta_bancaria: None,
         }
     }
 

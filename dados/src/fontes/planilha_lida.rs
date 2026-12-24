@@ -184,6 +184,7 @@ mod testes {
             fonte: "planilha".into(),
             local: Some(local.into()),
             bruto: Some(json!({"A": "05/11", "B": "PAG ALUGUEL", "C": "-3.000,00"})),
+            conta_bancaria: None,
         }
     }
 

@@ -219,6 +219,9 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/recibo", get(recibo))
         .route("/api/clientes/{id}/lancamentos/{lanc}/origem", get(origem_lancamento))
         .route("/api/clientes/{id}/ponte", get(ponte))
+        .route("/api/clientes/{id}/contabil/balancete", get(balancete))
+        .route("/api/clientes/{id}/contabil/razao", get(razao))
+        .route("/api/clientes/{id}/contabil/diario", get(diario))
         .route("/api/clientes/{id}/por-que-mudou", get(por_que_mudou))
         .route("/api/clientes/{id}/caixa-13-semanas", get(caixa_13_semanas))
         .route("/api/clientes/{id}/benchmark", get(benchmark))
@@ -916,6 +919,68 @@ async fn ponte(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<
         .ok_or_else(|| ErroApi::nao_encontrado("sem dados para a ponte deste mês"))
 }
 
+// ---------- contabilidade (partidas dobradas geradas dos títulos) ----------
+
+#[derive(Deserialize)]
+struct FiltroContabil {
+    de: Option<String>,
+    ate: Option<String>,
+    conta: Option<String>,
+    inicio: Option<usize>,
+    limite: Option<usize>,
+}
+
+/// Período pedido (padrão: o último mês fechado), já validado.
+async fn periodo_contabil(pool: &SqlitePool, id: i64, f: &FiltroContabil) -> Result<(String, String), ErroApi> {
+    exigir_cliente(pool, id).await?;
+    let ate = competencia_ou_padrao(pool, id, f.ate.clone()).await?;
+    let de = match f.de.clone().filter(|d| !d.trim().is_empty()) {
+        Some(d) if dados::util::parse_competencia(&d).is_none() => return Err(ErroApi::requisicao("período inválido: use AAAA-MM")),
+        Some(d) => d,
+        None => ate.clone(),
+    };
+    if ate < de {
+        return Err(ErroApi::requisicao("o fim do período vem antes do início"));
+    }
+    Ok((de, ate))
+}
+
+fn sem_lancamentos() -> ErroApi {
+    ErroApi::nao_encontrado("cliente sem lançamentos")
+}
+
+async fn balancete(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroContabil>) -> Resultado<motor::contabil::Balancete> {
+    let (de, ate) = periodo_contabil(&e.pool, id, &f).await?;
+    let base = dados::contabil::resumo(&e.pool, id).await?.ok_or_else(sem_lancamentos)?;
+    base.contabilidade.balancete(&de, &ate, &base.livro).map(Json).map_err(ErroApi::requisicao)
+}
+
+/// Razão: saldo e totais pelo resumo, linhas só dos títulos que mexem na conta.
+async fn razao(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroContabil>) -> Resultado<motor::contabil::Razao> {
+    let conta = f.conta.clone().filter(|c| !c.trim().is_empty()).ok_or_else(|| ErroApi::requisicao("informe a conta"))?;
+    let (de, ate) = periodo_contabil(&e.pool, id, &f).await?;
+    let limite = f.limite.unwrap_or(500).clamp(1, 5000);
+    let r = dados::contabil::razao(&e.pool, id, conta.trim(), &de, &ate, limite).await?.ok_or_else(sem_lancamentos)?;
+    r.map(Json).map_err(ErroApi::requisicao)
+}
+
+#[derive(Serialize)]
+struct DiarioPagina {
+    de: String,
+    ate: String,
+    total: usize,
+    inicio: usize,
+    lancamentos: Vec<motor::contabil::LancamentoDiario>,
+}
+
+async fn diario(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroContabil>) -> Resultado<DiarioPagina> {
+    let (de, ate) = periodo_contabil(&e.pool, id, &f).await?;
+    let base = dados::contabil::recorte(&e.pool, id, &de, &ate).await?.ok_or_else(sem_lancamentos)?;
+    let inicio = f.inicio.unwrap_or(0);
+    let (lancamentos, total) = base.contabilidade.diario_periodo(&de, &ate, inicio, f.limite.unwrap_or(200).clamp(1, 1000)).map_err(ErroApi::requisicao)?;
+    Ok(Json(DiarioPagina { de, ate, total, inicio, lancamentos }))
+}
+
 impl From<dados::simples::ErroSimples> for ErroApi {
     fn from(e: dados::simples::ErroSimples) -> Self {
         match e {
@@ -1147,6 +1212,7 @@ async fn operacao(
         let mut divergentes = 0;
         for id in &ids {
             divergentes += dados::agregado::divergencias(&e.pool, Some(*id)).await?.len();
+            divergentes += dados::contabil::divergencias(&e.pool, *id).await? as usize;
         }
         json!({"divergencias": divergentes, "ms": inicio.elapsed().as_millis() as u64})
     } else {
