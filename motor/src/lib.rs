@@ -12,6 +12,7 @@ pub mod calculadora;
 pub mod carteira;
 pub mod benchmark;
 pub mod caixa;
+pub mod calendario;
 pub mod causas;
 pub mod classificar;
 pub mod contabil;

@@ -367,6 +367,26 @@ Tudo é calculado em SQL/Rust, de forma determinística; a IA só explica (ferra
 - `PUT /api/clientes/:id/plano-contas/:categoria` `{grupo}` → conta atualizada; `{grupo: null}` volta à sugestão
   automática. A escolha manual nunca é sobrescrita por uma ingestão.
 
+**Checklist de fechamento** (escritório). Sem `competencia`, o mês que o escritório está fechando.
+- `GET /api/clientes/:id/checklist?competencia` → `{cliente_id, competencia, itens: [{id, titulo, descricao,
+  automatica, prazo, ordem, avulso, responsavel_id, responsavel, status: "pendente"|"feito"|"nao_se_aplica",
+  situacao: "feito"|"pendente"|"nao_se_aplica"|"ressalva", atrasado, concluido_por, concluido_em, nota,
+  verificacao: {ok, qtd, centavos, detalhe, link} | null}], progresso: {total, concluidos, atrasados,
+  centavos_em_aberto, proximo_prazo}, equipe: [{id, nome}]}`. Itens do modelo criados na primeira leitura do mês.
+  Automáticos (`automatica`: fontes, duplicidades, categorias, plano_contas, conciliacao, qualidade, contabil, pedidos,
+  fechamento_gerado, fechamento_revisado) são recalculados a cada leitura e ficam "feito" sozinhos quando passam.
+- `PATCH /api/clientes/:id/checklist/:item` `{status?, responsavel_id?, nota?}` → checklist do mês. `nao_se_aplica`
+  exige nota; `feito` num automático que falha exige nota (vira `ressalva`). Responsável: sócio ou analista do escritório.
+- `POST /api/clientes/:id/checklist` `{competencia?, titulo, prazo?}` → 201, item avulso só deste mês (prazo padrão:
+  5º dia útil). `DELETE /api/clientes/:id/checklist/:item` → 204, só avulsos.
+- `GET /api/checklist?competencia` → `{competencia, clientes: [{cliente_id, cliente, progresso, pendentes}]}`, mais
+  atrasados primeiro.
+- `GET /api/checklist/modelo` → `{itens: [{id, titulo, descricao, automatica, dia_util, ordem, ativo}], automaticas}`;
+  `PUT` (só sócio) `{itens}` salva a lista inteira, na ordem: sem `id` cria; os que faltam são apagados (manuais) ou
+  desativados (automáticos). Itens pendentes dos meses acompanham título, descrição e prazo.
+- Prazo: n-ésimo dia útil do mês seguinte (segunda a sexta, menos feriados nacionais e Sexta-feira Santa; Carnaval e
+  Corpus Christi contam como úteis; feriados estaduais e municipais ainda não entram).
+
 **Contabilidade em partidas dobradas** (escritório; gerada em código a partir dos títulos, nada é gravado).
 Período `de`/`ate` em `AAAA-MM`; sem eles, o último mês fechado. 400 para período inválido ou conta inexistente.
 Plano: 1 Ativo (1.1.1.01.NNN bancos, 1.1.1.01.999 sem conta bancária, 1.1.2.01 Clientes), 2 Passivo e PL

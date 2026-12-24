@@ -402,3 +402,61 @@ async fn balancete_razao_e_diario_das_partidas_dobradas() {
     // o cliente final não vê a contabilidade
     assert_eq!(req(&app, "GET", &format!("{base}/balancete"), &cliente, None).await.0, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn checklist_de_fechamento_com_conferencias_automaticas() {
+    let (app, _d, socio, cli, cliente) = preparar().await;
+    let base = format!("/api/clientes/{cli}/checklist");
+    let (_, b) = req(&app, "GET", &format!("/api/clientes/{cli}/contabil/balancete"), &socio, None).await;
+    let comp = b["ate"].as_str().unwrap().to_string();
+
+    let (s, ch) = req(&app, "GET", &format!("{base}?competencia={comp}"), &socio, None).await;
+    assert_eq!(s, StatusCode::OK, "{ch}");
+    let itens = ch["itens"].as_array().unwrap();
+    assert!(itens.len() >= 10);
+    let item = |ch: &Value, chave: &str| ch["itens"].as_array().unwrap().iter().find(|i| i["automatica"] == chave).unwrap().clone();
+    // sem fechamento gerado: pendente, com o link para resolver
+    let gerado = item(&ch, "fechamento_gerado");
+    assert_eq!(gerado["situacao"], "pendente");
+    assert_eq!(gerado["verificacao"]["link"], "/fechamento");
+    // a demo tem as contas fechando: o balancete passa sozinho
+    let contabil = item(&ch, "contabil");
+    assert!(contabil["verificacao"]["detalhe"].is_string(), "{contabil}");
+
+    // gerar o fechamento conclui o item automático, sem clique
+    let (s, _) = req(&app, "POST", &format!("/api/clientes/{cli}/fechamentos"), &socio, Some(json!({"competencia": comp}))).await;
+    assert!(s.is_success());
+    let (_, ch2) = req(&app, "GET", &format!("{base}?competencia={comp}"), &socio, None).await;
+    let gerado = item(&ch2, "fechamento_gerado");
+    assert_eq!(gerado["situacao"], "feito", "{gerado}");
+    assert_eq!(gerado["concluido_por"], "Ledvia (conferência automática)");
+    assert!(ch2["progresso"]["concluidos"].as_u64() > ch["progresso"]["concluidos"].as_u64());
+
+    // revisado ainda falha: aceitar com ressalva exige nota
+    let rev = item(&ch2, "fechamento_revisado")["id"].as_i64().unwrap();
+    let (s, v) = req(&app, "PATCH", &format!("{base}/{rev}"), &socio, Some(json!({"status": "feito"}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    let (s, v) = req(&app, "PATCH", &format!("{base}/{rev}"), &socio, Some(json!({"status": "feito", "nota": "revisão marcada para segunda"}))).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(item(&v, "fechamento_revisado")["situacao"], "ressalva");
+
+    // avulso e modelo
+    let (s, v) = req(&app, "POST", &base, &socio, Some(json!({"competencia": comp, "titulo": "Pedir extrato da conta nova"}))).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    let av = v["itens"].as_array().unwrap().iter().find(|i| i["titulo"] == "Pedir extrato da conta nova").unwrap()["id"].as_i64().unwrap();
+    assert_eq!(req(&app, "DELETE", &format!("{base}/{av}"), &socio, None).await.0, StatusCode::NO_CONTENT);
+    let (s, m) = req(&app, "GET", "/api/checklist/modelo", &socio, None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(m["automaticas"].as_array().unwrap().len(), 10);
+    let (s, v) = req(&app, "PUT", "/api/checklist/modelo", &socio, Some(json!({"itens": m["itens"]}))).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+
+    // carteira
+    let (s, c) = req(&app, "GET", &format!("/api/checklist?competencia={comp}"), &socio, None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(c["clientes"].as_array().unwrap().iter().any(|r| r["cliente_id"] == cli));
+    assert_eq!(req(&app, "GET", "/api/checklist?competencia=2026-13", &socio, None).await.0, StatusCode::BAD_REQUEST);
+
+    // o cliente final não vê o checklist
+    assert_eq!(req(&app, "GET", &base, &cliente, None).await.0, StatusCode::FORBIDDEN);
+}

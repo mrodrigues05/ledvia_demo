@@ -425,6 +425,8 @@ pub struct Conferencia {
     pub ok: bool,
     /// A conta, com os valores, para o contador refazer.
     pub detalhe: String,
+    /// R$ em jogo (diferença ou valor pendente); 0 quando fecha.
+    pub valor: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -546,11 +548,13 @@ impl Contabilidade {
             nome: "Partidas dobradas".into(),
             ok: tdb == tcr && self.diario.iter().all(|l| l.partidas.iter().map(|p| p.debito - p.credito).sum::<i64>() == 0),
             detalhe: format!("débitos {} = créditos {} no período; cada lançamento fecha em zero", fmt(tdb), fmt(tcr)),
+            valor: reais((tdb - tcr).abs()),
         }];
         conferencias.push(Conferencia {
             nome: "Ativo = passivo + patrimônio líquido + resultado".into(),
             ok: ativo == passivo + pl + res_exercicio,
             detalhe: format!("ativo {} = passivo {} + PL {} + resultado do exercício {}", fmt(ativo), fmt(passivo), fmt(pl), fmt(res_exercicio)),
+            valor: reais((ativo - passivo - pl - res_exercicio).abs()),
         });
 
         // resultado contábil × DRE gerencial (o livro soma pelo valor do título;
@@ -580,6 +584,7 @@ impl Contabilidade {
                 fmt(dre),
                 fmt(liquidacao)
             ),
+            valor: reais((res_periodo - dre - liquidacao).abs()),
         });
 
         // Clientes e Fornecedores × títulos em aberto no fim do período
@@ -606,11 +611,13 @@ impl Contabilidade {
             nome: "Clientes = títulos a receber em aberto".into(),
             ok: clientes == rec,
             detalhe: format!("saldo de Clientes {} = soma dos títulos a receber em aberto em {} ({})", fmt(clientes), ate, fmt(rec)),
+            valor: reais((clientes - rec).abs()),
         });
         conferencias.push(Conferencia {
             nome: "Fornecedores = títulos a pagar em aberto".into(),
             ok: fornecedores == pag,
             detalhe: format!("saldo de Fornecedores {} = soma dos títulos a pagar em aberto em {} ({})", fmt(fornecedores), ate, fmt(pag)),
+            valor: reais((fornecedores - pag).abs()),
         });
 
         // pendências para o contador (não são erro de conta, são decisões)
@@ -624,6 +631,7 @@ impl Contabilidade {
                     fmt(mov.get(TRANSITORIA).map(|(d, c)| d + c).unwrap_or(0)),
                     fmt(transitoria)
                 ),
+                valor: reais(transitoria.abs()),
             });
         }
         if mov.contains_key(CAIXA_SEM_CONTA) {
@@ -632,6 +640,7 @@ impl Contabilidade {
                 nome: "Pagamentos com conta bancária".into(),
                 ok: false,
                 detalhe: format!("{} em pagamentos e recebimentos sem conta bancária identificada (conta {CAIXA_SEM_CONTA})", fmt(db + cr)),
+                valor: reais(db + cr),
             });
         }
         for l in linhas.iter().filter(|l| l.codigo.starts_with("1.1.1.01.") && l.codigo != CAIXA_SEM_CONTA && l.saldo_final < 0.0) {
@@ -639,6 +648,7 @@ impl Contabilidade {
                 nome: format!("Saldo de {}", l.nome),
                 ok: false,
                 detalhe: format!("saldo final credor de {}: conferir com o extrato (limite, lançamento faltando ou saldo inicial)", crate::util::formatar_reais(-l.saldo_final)),
+                valor: -l.saldo_final,
             });
         }
         if self.pagos_sem_data > 0 {
@@ -646,6 +656,7 @@ impl Contabilidade {
                 nome: "Pagamentos com data".into(),
                 ok: false,
                 detalhe: format!("{} títulos quitados sem data de pagamento foram baixados na data de competência", self.pagos_sem_data),
+                valor: 0.0,
             });
         }
 

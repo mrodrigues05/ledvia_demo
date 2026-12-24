@@ -1159,3 +1159,43 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
   .contabil-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .contabil-periodo { width: 100%; }
 }
+
+/* Checklist de fechamento */
+.checklist-cab-acoes { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.checklist-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.checklist-progresso { height: 6px; background: var(--borda); border-radius: 999px; overflow: hidden; min-width: 80px; }
+.checklist-progresso > span { display: block; height: 100%; background: var(--bom, #1a7f4b); border-radius: 999px; }
+.tile:first-child .checklist-progresso { background: rgba(255, 255, 255, 0.25); margin-top: 6px; }
+.tile:first-child .checklist-progresso > span { background: var(--destaque-texto); }
+.checklist-col-progresso { display: flex; align-items: center; gap: 8px; min-width: 140px; }
+.checklist-col-progresso .checklist-progresso { flex: 1; }
+.checklist-falta { font-size: 12.5px; max-width: 340px; }
+.checklist-itens { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.checklist-item { padding: 12px 0; border-bottom: 1px solid var(--borda); display: flex; flex-direction: column; gap: 4px; }
+.checklist-item:last-child { border-bottom: 0; }
+.checklist-item.situacao-feito strong, .checklist-item.situacao-nao_se_aplica strong { color: var(--texto-2); }
+.checklist-item-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.checklist-auto { font-size: 11px; font-weight: 650; color: var(--ia); border: 1px solid currentColor; border-radius: 999px; padding: 0 7px; margin-left: 4px; }
+.checklist-desc { margin: 0; font-size: 13px; }
+.checklist-verificacao { margin: 0; font-size: 13px; }
+.checklist-verificacao.falha { color: var(--texto); }
+.checklist-verificacao.ok { color: var(--texto-2); }
+.checklist-nota { margin: 0; font-size: 13px; font-style: italic; color: var(--texto-2); }
+.checklist-item-pe { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; margin-top: 2px; }
+.checklist-item-pe .sel-grupo { max-width: 180px; }
+.checklist-atrasado { color: var(--critico, #b42318); font-weight: 650; }
+.checklist-acoes { display: inline-flex; gap: 6px; margin-left: auto; align-items: center; flex-wrap: wrap; }
+.checklist-pede-nota { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.checklist-pede-nota textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--borda); border-radius: 8px; }
+.checklist-pede-nota div { display: flex; gap: 6px; }
+.checklist-novo { display: flex; gap: 8px; margin-top: 12px; }
+.checklist-novo input { flex: 1; font: inherit; padding: 6px 10px; border: 1px solid var(--borda); border-radius: 8px; min-width: 0; }
+.checklist-modelo input[aria-label="Título"] { width: min(420px, 100%); font: inherit; padding: 4px 8px; border: 1px solid var(--borda); border-radius: 6px; }
+.checklist-dia { width: 64px; font: inherit; padding: 4px 6px; border: 1px solid var(--borda); border-radius: 6px; text-align: right; }
+.checklist-modelo tr.inativo td { opacity: 0.55; }
+.checklist-modelo-acoes { white-space: nowrap; display: flex; gap: 8px; }
+.checklist-modelo-pe { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .checklist-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .checklist-acoes { margin-left: 0; }
+}

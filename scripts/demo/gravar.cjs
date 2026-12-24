@@ -73,13 +73,15 @@ async function chamar(token, metodo, caminho, corpo) {
   async function varrer(papel, token, ids) {
     for (const p of ["/api/saude", "/api/saude-dados", "/api/eu", "/api/clientes", "/api/carteira", "/api/operacao", "/api/formulas", "/api/fontes/catalogo",
       "/api/usuarios", "/api/auditoria", "/api/escritorio/configuracao", "/api/fechamentos/fila", "/api/fechamentos/lotes", "/api/oportunidades",
-      "/api/memoria", "/api/preparos", "/api/rotinas", "/api/piloto", "/api/tokens-api"]) await gravar(papel, token, p);
+      "/api/memoria", "/api/preparos", "/api/rotinas", "/api/piloto", "/api/tokens-api", "/api/checklist", "/api/checklist/modelo"]) await gravar(papel, token, p);
+    for (const m of MESES) await gravar(papel, token, `/api/checklist?competencia=${m}`);
     for (const m of MESES) await gravar(papel, token, `/api/fechamentos/fila?competencia=${m}`);
     for (const id of ids) {
       const base = `/api/clientes/${id}`;
       for (const p of ["/resumo", "/fpa", "/fontes", "/saude-fontes", "/ingestoes", "/fechamentos", "/plano-contas", "/avisos",
         "/sugestoes/categorias", "/sugestoes/conciliacao", "/pedidos", "/pedidos/rascunho", "/oportunidades",
-        "/caixa-13-semanas", "/benchmark", "/whatsapp", "/contabil/balancete"]) await gravar(papel, token, base + p);
+        "/caixa-13-semanas", "/benchmark", "/whatsapp", "/contabil/balancete", "/checklist"]) await gravar(papel, token, base + p);
+      for (const m of MESES) await gravar(papel, token, `${base}/checklist?competencia=${m}`);
       // contabilidade: balancete, diário e razão de cada conta, mês a mês e no semestre
       if (papel === "socio") {
         for (const [de, ate] of [...MESES.map((m) => [m, m]), [MESES[0], ULTIMO]]) {

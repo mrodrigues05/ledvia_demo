@@ -209,6 +209,7 @@ fn permitido(u: &Usuario, metodo: &Method, partes: &[&str]) -> Result<(), &'stat
         ["api", "piloto"] if !u.e_socio() => Err(so_socio),
         ["api", "piloto", sub, ..] if !matches!(*sub, "ocorrencias" | "eventos") && !u.e_socio() => Err(so_socio),
         ["api", "escritorio", "configuracao"] if *metodo != Method::GET && !u.e_socio() => Err(so_socio),
+        ["api", "checklist", "modelo"] if *metodo != Method::GET && !u.e_socio() => Err(so_socio),
         ["api", "clientes", _] if *metodo == Method::DELETE && !u.e_socio() => Err(so_socio),
         _ if !u.e_cliente() => Ok(()),
         // a partir daqui: papel cliente
@@ -620,6 +621,11 @@ mod testes {
         assert!(!p("cliente", Method::GET, "/api/clientes/3/sugestoes/categorias"));
         assert!(!p("cliente", Method::GET, "/api/clientes/3/contabil/balancete"));
         assert!(p("analista", Method::GET, "/api/clientes/3/contabil/razao"));
+        assert!(!p("cliente", Method::GET, "/api/clientes/3/checklist"));
+        assert!(p("analista", Method::PATCH, "/api/clientes/3/checklist/9"));
+        assert!(p("analista", Method::GET, "/api/checklist/modelo"));
+        assert!(!p("analista", Method::PUT, "/api/checklist/modelo"));
+        assert!(p("socio", Method::PUT, "/api/checklist/modelo"));
         assert!(!p("cliente", Method::POST, "/api/clientes/3/conciliacao"));
         assert!(!p("cliente", Method::GET, "/api/fechamentos/fila"));
         assert!(p("analista", Method::POST, "/api/clientes/3/sugestoes/categorias/aceitar"));

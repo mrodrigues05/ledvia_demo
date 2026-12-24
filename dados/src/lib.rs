@@ -7,6 +7,7 @@
 //! sem credenciais, o que permite reprocessar a partir da camada bruta).
 
 pub mod carteira;
+pub mod checklist;
 pub mod caixa;
 pub mod causas;
 pub use motor::classificar;

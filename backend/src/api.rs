@@ -222,6 +222,10 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/contabil/balancete", get(balancete))
         .route("/api/clientes/{id}/contabil/razao", get(razao))
         .route("/api/clientes/{id}/contabil/diario", get(diario))
+        .route("/api/clientes/{id}/checklist", get(checklist_cliente).post(checklist_avulso))
+        .route("/api/clientes/{id}/checklist/{item}", patch(checklist_alterar).delete(checklist_remover))
+        .route("/api/checklist", get(checklist_carteira))
+        .route("/api/checklist/modelo", get(checklist_modelo).put(checklist_salvar_modelo))
         .route("/api/clientes/{id}/por-que-mudou", get(por_que_mudou))
         .route("/api/clientes/{id}/caixa-13-semanas", get(caixa_13_semanas))
         .route("/api/clientes/{id}/benchmark", get(benchmark))
@@ -536,6 +540,97 @@ async fn enviar_arquivo(
 }
 
 // ---------- duplicidade entre fontes ----------
+
+impl From<dados::checklist::ErroChecklist> for ErroApi {
+    fn from(e: dados::checklist::ErroChecklist) -> Self {
+        match e {
+            dados::checklist::ErroChecklist::Invalido(m) => ErroApi::requisicao(m),
+            dados::checklist::ErroChecklist::NaoEncontrado => ErroApi::nao_encontrado("item do checklist não encontrado"),
+            dados::checklist::ErroChecklist::Banco(b) => b.into(),
+        }
+    }
+}
+
+// ---------- checklist de fechamento ----------
+
+#[derive(Deserialize)]
+struct FiltroChecklist {
+    competencia: Option<String>,
+}
+
+/// Competência pedida, ou o mês que o escritório está fechando agora.
+fn competencia_checklist(c: Option<String>) -> Result<String, ErroApi> {
+    match c.filter(|c| !c.trim().is_empty()) {
+        Some(c) if dados::util::parse_competencia(&c).is_none() => Err(ErroApi::requisicao("competência inválida; use AAAA-MM")),
+        Some(c) => Ok(c),
+        None => Ok(ia::fila::competencia_a_fechar(Local::now().date_naive())),
+    }
+}
+
+async fn checklist_cliente(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroChecklist>) -> Resultado<dados::checklist::Checklist> {
+    exigir_cliente(&e.pool, id).await?;
+    let comp = competencia_checklist(f.competencia)?;
+    Ok(Json(dados::checklist::obter(&e.pool, id, &comp, Local::now().naive_local()).await?))
+}
+
+#[derive(Deserialize)]
+struct PedidoAvulso {
+    competencia: Option<String>,
+    titulo: String,
+    prazo: Option<String>,
+}
+
+async fn checklist_avulso(State(e): State<AppEstado>, Path(id): Path<i64>, Json(p): Json<PedidoAvulso>) -> Result<(StatusCode, Json<dados::checklist::Checklist>), ErroApi> {
+    exigir_cliente(&e.pool, id).await?;
+    let comp = competencia_checklist(p.competencia)?;
+    dados::checklist::criar_avulso(&e.pool, id, &comp, &p.titulo, p.prazo.as_deref()).await?;
+    Ok((StatusCode::CREATED, Json(dados::checklist::obter(&e.pool, id, &comp, Local::now().naive_local()).await?)))
+}
+
+/// Muda um item e devolve o checklist do mês inteiro (o progresso muda junto).
+async fn checklist_alterar(
+    State(e): State<AppEstado>,
+    Extension(u): Extension<Usuario>,
+    Path((id, item)): Path<(i64, i64)>,
+    Json(a): Json<dados::checklist::Alteracao>,
+) -> Resultado<dados::checklist::Checklist> {
+    exigir_cliente(&e.pool, id).await?;
+    let agora = Local::now().naive_local();
+    dados::checklist::alterar(&e.pool, id, item, &a, &u.nome, agora).await?;
+    let comp: String = sqlx::query_scalar("SELECT competencia FROM checklist_itens WHERE id = ?").bind(item).fetch_one(&e.pool).await?;
+    Ok(Json(dados::checklist::obter(&e.pool, id, &comp, agora).await?))
+}
+
+async fn checklist_remover(State(e): State<AppEstado>, Path((id, item)): Path<(i64, i64)>) -> Result<StatusCode, ErroApi> {
+    exigir_cliente(&e.pool, id).await?;
+    dados::checklist::remover_avulso(&e.pool, id, item).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// O mês de toda a carteira: quanto falta em cada cliente.
+async fn checklist_carteira(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Query(f): Query<FiltroChecklist>) -> Resultado<Value> {
+    let comp = competencia_checklist(f.competencia)?;
+    let visiveis = acesso::clientes_visiveis(&e.pool, &u).await?;
+    let clientes = dados::checklist::carteira(&e.pool, &visiveis, &comp, Local::now().naive_local()).await?;
+    Ok(Json(json!({"competencia": comp, "clientes": clientes})))
+}
+
+async fn checklist_modelo(State(e): State<AppEstado>, Extension(u): Extension<Usuario>) -> Resultado<Value> {
+    let itens = dados::checklist::modelo(&e.pool, u.escritorio_id).await?;
+    let automaticas: Vec<Value> = dados::checklist::AUTOMATICAS.iter().map(|(k, t, d, du)| json!({"chave": k, "titulo": t, "descricao": d, "dia_util": du})).collect();
+    Ok(Json(json!({"itens": itens, "automaticas": automaticas})))
+}
+
+#[derive(Deserialize)]
+struct PedidoModelo {
+    itens: Vec<dados::checklist::ItemModelo>,
+}
+
+async fn checklist_salvar_modelo(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Json(p): Json<PedidoModelo>) -> Resultado<Value> {
+    let itens = dados::checklist::salvar_modelo(&e.pool, u.escritorio_id, &p.itens).await?;
+    let automaticas: Vec<Value> = dados::checklist::AUTOMATICAS.iter().map(|(k, t, d, du)| json!({"chave": k, "titulo": t, "descricao": d, "dia_util": du})).collect();
+    Ok(Json(json!({"itens": itens, "automaticas": automaticas})))
+}
 
 impl From<dados::duplicidades::ErroDuplicidade> for ErroApi {
     fn from(e: dados::duplicidades::ErroDuplicidade) -> Self {

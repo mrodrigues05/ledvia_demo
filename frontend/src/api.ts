@@ -862,6 +862,75 @@ export interface DiarioPagina {
   lancamentos: LancamentoDiario[];
 }
 
+// ── Checklist de fechamento ──
+
+export interface VerificacaoChecklist {
+  ok: boolean;
+  qtd: number;
+  /** R$ em jogo, em centavos. */
+  centavos: number;
+  detalhe: string;
+  /** Rota da tela onde se resolve. */
+  link: string;
+}
+
+export type SituacaoChecklist = "feito" | "pendente" | "nao_se_aplica" | "ressalva";
+
+export interface ItemChecklist {
+  id: number;
+  titulo: string;
+  descricao: string | null;
+  automatica: string | null;
+  prazo: string;
+  ordem: number;
+  avulso: boolean;
+  responsavel_id: number | null;
+  responsavel: string | null;
+  status: "pendente" | "feito" | "nao_se_aplica";
+  situacao: SituacaoChecklist;
+  atrasado: boolean;
+  concluido_por: string | null;
+  concluido_em: string | null;
+  nota: string | null;
+  verificacao: VerificacaoChecklist | null;
+}
+
+export interface ProgressoChecklist {
+  total: number;
+  concluidos: number;
+  atrasados: number;
+  centavos_em_aberto: number;
+  proximo_prazo: string | null;
+}
+
+export interface Checklist {
+  cliente_id: number;
+  competencia: string;
+  itens: ItemChecklist[];
+  progresso: ProgressoChecklist;
+  equipe: { id: number; nome: string }[];
+}
+
+export interface ChecklistCarteira {
+  competencia: string;
+  clientes: { cliente_id: number; cliente: string; progresso: ProgressoChecklist; pendentes: string[] }[];
+}
+
+export interface ItemModeloChecklist {
+  id?: number | null;
+  titulo: string;
+  descricao: string | null;
+  automatica: string | null;
+  dia_util: number;
+  ordem: number;
+  ativo: boolean;
+}
+
+export interface ModeloChecklist {
+  itens: ItemModeloChecklist[];
+  automaticas: { chave: string; titulo: string; descricao: string; dia_util: number }[];
+}
+
 async function req<T>(caminho: string, init?: RequestInit): Promise<T> {
   let res: Response;
   const headers = new Headers(init?.headers);
@@ -1458,6 +1527,15 @@ export const api = {
   recusarAcao: (id: number) => req<Proposta>(`/api/acoes/${id}/recusar`, { method: "POST" }),
   registroIa: (origem?: string) => req<RegistroIa>(`/api/ia/registro${origem ? `?origem=${encodeURIComponent(origem)}` : ""}`),
   planoContas: (id: number) => req<PlanoContas>(`/api/clientes/${id}/plano-contas`),
+  checklist: (id: number, competencia?: string) => req<Checklist>(`/api/clientes/${id}/checklist${consulta({ competencia })}`),
+  alterarChecklist: (id: number, item: number, mudanca: { status?: string; responsavel_id?: number | null; nota?: string }) =>
+    req<Checklist>(`/api/clientes/${id}/checklist/${item}`, json("PATCH", mudanca)),
+  itemAvulso: (id: number, competencia: string, titulo: string) =>
+    req<Checklist>(`/api/clientes/${id}/checklist`, json("POST", { competencia, titulo })),
+  removerItemChecklist: (id: number, item: number) => req<void>(`/api/clientes/${id}/checklist/${item}`, { method: "DELETE" }),
+  checklistCarteira: (competencia?: string) => req<ChecklistCarteira>(`/api/checklist${consulta({ competencia })}`),
+  modeloChecklist: () => req<ModeloChecklist>("/api/checklist/modelo"),
+  salvarModeloChecklist: (itens: ItemModeloChecklist[]) => req<ModeloChecklist>("/api/checklist/modelo", json("PUT", { itens })),
   balancete: (id: number, de?: string, ate?: string) => req<Balancete>(`/api/clientes/${id}/contabil/balancete${consulta({ de, ate })}`),
   razao: (id: number, conta: string, de?: string, ate?: string) =>
     req<Razao>(`/api/clientes/${id}/contabil/razao${consulta({ conta, de, ate })}`),
