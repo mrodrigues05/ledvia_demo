@@ -5,7 +5,7 @@ members = ["motor", "dados", "backend"]
 [workspace.package]
 edition = "2024"
 version = "0.1.0"
-rust-version = "1.94.1"
+rust-version = "1.95"
 
 # Motor para o navegador: `cargo build -p motor --target wasm32-unknown-unknown --profile wasm`
 [profile.wasm]
