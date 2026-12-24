@@ -162,7 +162,7 @@ voltar, avisa de novo.
 
 ## Como rodar
 
-Pré-requisitos: Rust ≥ 1.94 e Node ≥ 20.
+Pré-requisitos: Rust ≥ 1.95 e Node ≥ 20.
 
 ```bash
 # 1. Credencial da IA (opcional: sem ela, o fechamento roda em "modo regras")
