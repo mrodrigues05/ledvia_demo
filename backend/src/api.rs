@@ -244,6 +244,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/whatsapp", get(crate::whatsapp::rota_obter).put(crate::whatsapp::rota_definir))
         .route("/api/publico/pedidos/{token}", get(crate::whatsapp::rota_publico))
         .route("/api/publico/pedidos/{token}/respostas", post(crate::whatsapp::rota_publico_responder))
+        .route("/api/publico/erros-tela", post(crate::observabilidade::rota_erro_tela).layer(DefaultBodyLimit::max(16 * 1024)))
         .route("/api/publico/whatsapp", get(crate::whatsapp::rota_verificar).post(crate::whatsapp::rota_webhook))
         .route("/api/chat", post(chat))
         .route("/api/configuracao-inicial", post(acesso::configuracao_inicial))

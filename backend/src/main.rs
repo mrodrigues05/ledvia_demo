@@ -7,16 +7,29 @@
 //! EMAIL_WEBHOOK_TOKEN ou EMAIL_DIR (envio de e-mails), CADASTRO_ABERTO=1,
 //! EXIGIR_2FA_SOCIO=1, AGENDADOR=desligado, WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID
 //! (envio pela Cloud API; também WHATSAPP_TEMPLATE, WHATSAPP_IDIOMA, WHATSAPP_API_URL) e
-//! WHATSAPP_APP_SECRET / WHATSAPP_VERIFY_TOKEN (webhook das respostas).
+//! WHATSAPP_APP_SECRET / WHATSAPP_VERIFY_TOKEN (webhook das respostas), RESEND_API_KEY /
+//! EMAIL_REMETENTE / EMAIL_RESPONDER_PARA (e-mail pelo Resend) e SENTRY_DSN / SENTRY_AMBIENTE
+//! (rastreamento de erros).
 
 use tracing_subscriber::EnvFilter;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,sqlx=warn,tower_http=info")))
+fn main() -> anyhow::Result<()> {
+    // o Sentry liga antes do runtime, para pegar pânicos desde o começo
+    let sentry = backend::observabilidade::iniciar();
+    tracing_subscriber::registry()
+        .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,sqlx=warn,tower_http=info")))
+        .with(tracing_subscriber::fmt::layer())
+        .with(sentry.as_ref().map(|_| backend::observabilidade::camada()))
         .init();
+    if sentry.is_some() {
+        tracing::info!("rastreamento de erros (Sentry) ligado");
+    }
+    tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(servir())
+}
 
+async fn servir() -> anyhow::Result<()> {
     let url = std::env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite://contabil.db?mode=rwc".into());
     let porta: u16 = std::env::var("PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8080);
 

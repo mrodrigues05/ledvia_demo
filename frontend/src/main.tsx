@@ -6,6 +6,8 @@ import { ProvedorEstado } from "./estado";
 import { LOCAL, instalarServidorLocal } from "./local/servidor";
 import { Layout } from "./components/Layout";
 import { Portao } from "./components/Acesso";
+import { Falha } from "./components/Falha";
+import { instalarRelatorioDeErros } from "./erros";
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource/ibm-plex-mono/400.css";
 import "./estilos.css";
@@ -109,4 +111,9 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+instalarRelatorioDeErros();
+createRoot(document.getElementById("root")!).render(
+  <Falha>
+    <App />
+  </Falha>,
+);

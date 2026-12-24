@@ -6,6 +6,8 @@
 //! contagem na tela de operação.
 //!
 //! Enviadores incluídos (escolha por variável de ambiente):
+//! - `RESEND_API_KEY` (+ `EMAIL_REMETENTE`, `EMAIL_RESPONDER_PARA`): Resend (plano grátis
+//!   com cerca de 3 mil e-mails por mês; o remetente precisa ser de um domínio verificado lá);
 //! - `EMAIL_WEBHOOK_URL` (+ `EMAIL_WEBHOOK_TOKEN`): POST JSON `{para, assunto, texto}`
 //!   para um serviço de e-mail transacional ou um relé próprio;
 //! - `EMAIL_DIR`: grava cada e-mail como arquivo `.eml` (desenvolvimento e piloto).
@@ -157,14 +159,74 @@ impl Enviador for EnviadorWebhook {
     }
 }
 
+/// Remetente de teste do Resend: só entrega para o e-mail dono da conta. Serve para conferir a
+/// chave antes de verificar o domínio.
+pub const REMETENTE_TESTE_RESEND: &str = "Ledvia <onboarding@resend.dev>";
+
+/// Resend (api.resend.com): POST /emails com `{from, to, subject, text}`.
+pub struct EnviadorResend {
+    pub chave: String,
+    pub remetente: String,
+    pub responder_para: Option<String>,
+    pub base_url: String,
+    pub http: reqwest::Client,
+}
+
+impl EnviadorResend {
+    pub fn novo(chave: String, remetente: Option<String>, responder_para: Option<String>) -> Self {
+        EnviadorResend {
+            chave,
+            remetente: remetente.unwrap_or_else(|| REMETENTE_TESTE_RESEND.into()),
+            responder_para,
+            base_url: "https://api.resend.com".into(),
+            http: reqwest::Client::new(),
+        }
+    }
+}
+
+impl Enviador for EnviadorResend {
+    fn canal(&self) -> &'static str {
+        "email"
+    }
+    async fn enviar(&self, destino: &str, assunto: &str, corpo: &str) -> Result<(), String> {
+        let mut msg = serde_json::json!({"from": self.remetente, "to": [destino], "subject": assunto, "text": corpo});
+        if let Some(r) = &self.responder_para {
+            msg["reply_to"] = r.as_str().into();
+        }
+        let r = self
+            .http
+            .post(format!("{}/emails", self.base_url))
+            .bearer_auth(&self.chave)
+            .json(&msg)
+            .timeout(std::time::Duration::from_secs(20))
+            .send()
+            .await
+            .map_err(|e| format!("Resend fora do ar: {e}"))?;
+        let status = r.status();
+        // o plano grátis limita as requisições por segundo: um respiro entre e-mails
+        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        if status.is_success() {
+            return Ok(());
+        }
+        // a mensagem de erro do Resend explica (domínio não verificado, chave inválida...)
+        let detalhe = r.json::<serde_json::Value>().await.ok().and_then(|v| v["message"].as_str().map(String::from)).unwrap_or_default();
+        Err(format!("Resend respondeu {status}: {detalhe}").trim_end_matches([':', ' ']).to_string())
+    }
+}
+
 /// O enviador configurado no ambiente, se houver.
 pub enum EnviadorConfigurado {
+    Resend(EnviadorResend),
     Webhook(EnviadorWebhook),
     Arquivo(EnviadorArquivo),
 }
 
 impl EnviadorConfigurado {
     pub fn do_ambiente() -> Option<Self> {
+        let var = |n: &str| std::env::var(n).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+        if let Some(chave) = var("RESEND_API_KEY") {
+            return Some(Self::Resend(EnviadorResend::novo(chave, var("EMAIL_REMETENTE"), var("EMAIL_RESPONDER_PARA"))));
+        }
         if let Ok(url) = std::env::var("EMAIL_WEBHOOK_URL")
             && !url.trim().is_empty()
         {
@@ -179,6 +241,8 @@ impl EnviadorConfigurado {
 
     pub fn descricao(&self) -> &'static str {
         match self {
+            Self::Resend(r) if r.remetente == REMETENTE_TESTE_RESEND => "Resend (remetente de teste: só entrega para o dono da conta; defina EMAIL_REMETENTE)",
+            Self::Resend(_) => "Resend",
             Self::Webhook(_) => "webhook",
             Self::Arquivo(_) => "arquivo",
         }
@@ -191,6 +255,7 @@ impl Enviador for EnviadorConfigurado {
     }
     async fn enviar(&self, destino: &str, assunto: &str, corpo: &str) -> Result<(), String> {
         match self {
+            Self::Resend(r) => r.enviar(destino, assunto, corpo).await,
             Self::Webhook(w) => w.enviar(destino, assunto, corpo).await,
             Self::Arquivo(a) => a.enviar(destino, assunto, corpo).await,
         }
@@ -228,5 +293,29 @@ mod testes {
         let w = EnviadorWebhook { url: srv.uri(), token: Some("t".into()), http: reqwest::Client::new() };
         assert_eq!(despachar(&pool, &w, 10).await.unwrap(), (0, 1));
         assert_eq!(despachar(&pool, &w, 10).await.unwrap(), (1, 0), "segue pendente e é reenviado");
+    }
+
+    #[tokio::test]
+    async fn resend_envia_e_explica_a_recusa() {
+        use wiremock::matchers::{body_partial_json, header, method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let (pool, _d) = crate::pipeline::testes::banco().await;
+        let srv = MockServer::start().await;
+        Mock::given(method("POST")).and(path("/emails")).and(header("authorization", "Bearer re_teste"))
+            .and(body_partial_json(serde_json::json!({"to": ["bia@x.com"], "from": "Ledvia <avisos@ledvia.com.br>", "reply_to": "contato@escritorio.com.br", "subject": "Convite"})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"id": "e1"}))).mount(&srv).await;
+        Mock::given(method("POST")).and(path("/emails"))
+            .respond_with(ResponseTemplate::new(403).set_body_json(serde_json::json!({"statusCode": 403, "name": "validation_error", "message": "The ledvia.com.br domain is not verified."})))
+            .mount(&srv).await;
+        let mut r = EnviadorResend::novo("re_teste".into(), Some("Ledvia <avisos@ledvia.com.br>".into()), Some("contato@escritorio.com.br".into()));
+        r.base_url = srv.uri();
+        enfileirar(&pool, None, None, "convite", "bia@x.com", "Convite", "Link").await.unwrap();
+        assert_eq!(despachar(&pool, &r, 10).await.unwrap(), (1, 0));
+        // domínio não verificado: o motivo fica gravado para a tela de operação
+        enfileirar(&pool, None, None, "convite", "outro@x.com", "Outro", "Link").await.unwrap();
+        assert_eq!(despachar(&pool, &r, 10).await.unwrap(), (0, 1));
+        let erro: String = sqlx::query_scalar("SELECT erro FROM emails_sistema WHERE destino = 'outro@x.com'").fetch_one(&pool).await.unwrap();
+        assert_eq!(erro, "Resend respondeu 403 Forbidden: The ledvia.com.br domain is not verified.");
+        assert_eq!(EnviadorResend::novo("k".into(), None, None).remetente, REMETENTE_TESTE_RESEND);
     }
 }

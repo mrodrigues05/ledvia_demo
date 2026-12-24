@@ -21,8 +21,13 @@
 - **Auditoria**: toda ação autenticada fica registrada (usuário, método, caminho, cliente, status).
 - **IA (suboperador)**: perguntas do chat e métricas do fechamento são enviadas à API da Anthropic
   para gerar texto. Os números são calculados pelo Ledvia; a IA só explica.
-- **E-mail (suboperador)**: avisos e e-mails de conta saem pelo provedor configurado em `EMAIL_WEBHOOK_URL`.
+- **E-mail (suboperador)**: avisos e e-mails de conta saem pelo Resend (`RESEND_API_KEY`) ou pelo provedor em `EMAIL_WEBHOOK_URL`.
   Links de uso único são apagados do registro depois do envio.
+- **Erros (suboperador)**: com `SENTRY_DSN`, erros técnicos vão ao Sentry sem corpo de requisição,
+  usuário ou IP; e-mail, CPF/CNPJ, telefone, token e valores em R$ são trocados por marcadores antes
+  do envio (`backend/src/observabilidade.rs`).
+- **Cópia de segurança (suboperador)**: com o Cloudflare R2, banco e arquivos originais ficam num
+  bucket privado. Ligue a criptografia do bucket e use um token com acesso só a ele.
 - **Exportar** (`GET /api/clientes/:id/exportar`): todas as tabelas do cliente em JSON, sem segredos.
 - **Excluir** (`DELETE /api/clientes/:id`): apaga o cliente e todas as camadas numa transação.
 - **Backups**: `ledvia-backup` mantém as últimas N cópias (14 por padrão). **Um dado excluído continua

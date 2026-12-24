@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useState } from "react";
 import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
+import { Falha } from "./Falha";
 import { useEstado } from "../estado";
 import { Icone } from "./Icone";
 import { BoasVindas } from "./BoasVindas";
@@ -68,9 +69,12 @@ export function Layout() {
     );
   } else {
     conteudo = (
-      <Suspense fallback={<div className="carregando-pagina" aria-busy="true" />}>
-        <Outlet />
-      </Suspense>
+      // trocar de página limpa uma falha da anterior
+      <Falha key={local.pathname}>
+        <Suspense fallback={<div className="carregando-pagina" aria-busy="true" />}>
+          <Outlet />
+        </Suspense>
+      </Falha>
     );
   }
 

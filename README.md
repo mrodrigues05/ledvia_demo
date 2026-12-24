@@ -269,6 +269,35 @@ restaura o dado. Depois grava de novo, perde o disco de novo e restaura de novo.
 que, com a URL errada, o servidor recusa subir vazio. Com `REPLICA_URL` e `REPLICA_ERRADA`, o mesmo
 ensaio roda contra um bucket S3 de teste.
 
+### Serviços externos (planos grátis)
+
+Três serviços com plano grátis cobrem e-mail, erros e backup. Cada um liga só com as variáveis
+dele; sem elas, o Ledvia funciona como antes. Os limites abaixo são os dos planos quando isto foi
+escrito: confira na hora de criar a conta.
+
+- **Resend (e-mail, cerca de 3 mil por mês).** Crie a conta, adicione o domínio e copie os
+  registros DNS (SPF e DKIM) para o Cloudflare. Gere uma chave de API e defina `RESEND_API_KEY`,
+  `EMAIL_REMETENTE="Ledvia <avisos@seudominio.com.br>"` e, se quiser, `EMAIL_RESPONDER_PARA`. Antes
+  de verificar o domínio, dá para testar só com a chave: o e-mail sai de `onboarding@resend.dev` e
+  só chega ao dono da conta. Se o Resend recusar (domínio não verificado, chave errada), o motivo
+  fica no e-mail pendente e o envio é tentado de novo, até 5 vezes. Cobre os e-mails de conta, os
+  alertas aos sócios e os avisos de pendência aos clientes.
+- **Sentry (erros, cerca de 5 mil por mês).** Crie um projeto do tipo Rust e defina `SENTRY_DSN`.
+  Vão os erros do servidor (todo 500), os pânicos e os erros da tela: a tela manda para
+  `/api/publico/erros-tela` (até 30 por minuto), e o servidor repassa. Não há SDK de terceiro no
+  navegador. Antes de sair, `backend/src/observabilidade.rs` remove o corpo da requisição, o
+  usuário e o IP, e troca e-mail, CPF/CNPJ, telefone, token e valor em R$ por marcadores. Cada
+  evento tem cerca de 2 KB. Uma tela que quebra mostra "Esta tela teve um problema" com um botão
+  para recarregar, e o resto do app continua de pé.
+- **Cloudflare R2 (backup e arquivos, cerca de 10 GB e sem cobrança de download).** Crie um
+  bucket privado e um token de API do R2 com acesso só a ele. Na imagem Docker, defina
+  `R2_CONTA` (id da conta), `R2_BUCKET`, `R2_ACCESS_KEY_ID` e `R2_SECRET_ACCESS_KEY`: o
+  `iniciar.sh` monta `LITESTREAM_REPLICA_URL`
+  (`s3://<bucket>/ledvia.db?endpoint=https://<conta>.r2.cloudflarestorage.com&region=auto`) e os
+  arquivos originais vão para `arquivos-originais/` no mesmo bucket. Testado com um S3 simulado e
+  `region=auto`: réplica, restauração e arquivos. Falta o teste contra o R2 de verdade.
+- **Cloudflare DNS.** Aponte o domínio para o servidor e coloque nele os registros do Resend.
+
 ### Variáveis de ambiente
 
 | Variável | Padrão | Descrição |
@@ -281,6 +310,10 @@ ensaio roda contra um bucket S3 de teste.
 | `CHAVE_CREDENCIAIS` | gerada em `.chave_credenciais` em dev | Chave (base64, 32 bytes) que cifra as credenciais dos ERPs. **Obrigatória em produção** |
 | `AGENDADOR` | ligado | `desligado` desativa a sincronização agendada |
 | `APP_URL` | `http://localhost:5173` | Endereço público, para os links dos e-mails |
+| `RESEND_API_KEY` | — | E-mail pelo Resend (tem precedência sobre o webhook e a pasta) |
+| `EMAIL_REMETENTE` / `EMAIL_RESPONDER_PARA` | remetente de teste do Resend / — | Remetente de um domínio verificado no Resend, ex.: `Ledvia <avisos@seudominio.com.br>`. Sem ele, só o dono da conta Resend recebe |
+| `SENTRY_DSN` / `SENTRY_AMBIENTE` | — / `producao` | Rastreamento de erros do servidor e da tela (sem dados pessoais) |
+| `R2_CONTA` / `R2_BUCKET` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` | — | Atalho do Cloudflare R2 na imagem Docker: monta a réplica do banco e o destino dos arquivos |
 | `EMAIL_WEBHOOK_URL` / `EMAIL_WEBHOOK_TOKEN` | — | Envio de e-mail por webhook (`POST {para, assunto, texto}`), para ligar ao provedor escolhido |
 | `EMAIL_DIR` | — | Alternativa de desenvolvimento: grava cada e-mail como `.eml` |
 | `WHATSAPP_TOKEN` / `WHATSAPP_PHONE_NUMBER_ID` | — | Cloud API do WhatsApp Business: com as duas, pedidos e lembretes saem sozinhos pelo WhatsApp. Sem elas, o botão abre o WhatsApp com a mensagem e o link prontos |
@@ -372,8 +405,8 @@ e confere que as consultas que justificam cada índice continuam usando-o.
 - SQLite; os valores são gravados ao centavo e somados em inteiros. Com mais de um servidor
   de aplicação, o banco precisa ir para o Postgres: gatilhos, inventário e plano em
   `docs/POSTGRES.md`. A fila de importação já é segura com vários servidores.
-- E-mail sai por webhook ou arquivo: falta escolher o provedor (SES, Postmark, Resend...) e
-  apontar `EMAIL_WEBHOOK_URL`. WhatsApp: sem conta da API, o escritório envia pelo atalho
+- E-mail pelo Resend: testado contra uma API simulada; falta a conta, o domínio verificado e um
+  envio real. Sentry e Cloudflare R2: idem, testados com serviços simulados. WhatsApp: sem conta da API, o escritório envia pelo atalho
   (mensagem e link prontos). Com a API, envio, lembretes e respostas pelo webhook foram
   testados contra uma Graph API simulada; falta testar com a conta real da Meta e aprovar
   o modelo `ledvia_pedido`.

@@ -17,7 +17,9 @@ gerar explicações e responder perguntas do Escritório e de seus clientes.
 | Suboperador | Finalidade | Dados enviados |
 |---|---|---|
 | Anthropic (API de IA) | redigir explicações e respostas | métricas do mês, perguntas e resultados de consultas da empresa em questão |
-| [Provedor de e-mail] | enviar avisos e e-mails de conta | e-mail do destinatário, assunto e texto |
+| Resend (e-mail) | enviar avisos e e-mails de conta | e-mail do destinatário, assunto e texto |
+| Sentry (rastreamento de erros) | corrigir falhas do sistema | mensagem técnica do erro e a tela em que ocorreu, sem dados pessoais (e-mail, CPF/CNPJ, telefone e valores são removidos antes do envio) |
+| Cloudflare (R2 e DNS) | cópia de segurança do banco e dos arquivos originais | todos, no bucket privado da cópia de segurança |
 | [Hospedagem] | infraestrutura | todos (cifrados em trânsito; credenciais de ERP cifradas em repouso) |
 
 O Ledvia avisará o Escritório com [30] dias de antecedência sobre novo suboperador.

@@ -2,6 +2,7 @@
 
 pub mod acesso;
 pub mod acoes;
+pub mod observabilidade;
 pub mod avaliacao_leitura;
 pub mod api;
 pub mod contas;
@@ -132,14 +133,14 @@ pub fn iniciar_agendador(estado: AppEstado) {
 }
 
 /// Caixa de saída: a cada minuto envia e-mails pendentes (avisos ao cliente e
-/// e-mails de conta e operação) com o enviador configurado (`EMAIL_WEBHOOK_URL`
-/// ou `EMAIL_DIR`) e limpa sessões e tokens vencidos. Sem enviador, os e-mails
+/// e-mails de conta e operação) com o enviador configurado (`RESEND_API_KEY`,
+/// `EMAIL_WEBHOOK_URL` ou `EMAIL_DIR`) e limpa sessões e tokens vencidos. Sem enviador, os e-mails
 /// ficam pendentes e aparecem na tela de operação.
 pub fn iniciar_caixa_de_saida(estado: AppEstado) {
     let enviador = dados::emails::EnviadorConfigurado::do_ambiente();
     match &enviador {
         Some(e) => tracing::info!(enviador = e.descricao(), "envio de e-mails ligado"),
-        None => tracing::warn!("sem enviador de e-mail (EMAIL_WEBHOOK_URL ou EMAIL_DIR): e-mails ficam pendentes"),
+        None => tracing::warn!("sem enviador de e-mail (RESEND_API_KEY, EMAIL_WEBHOOK_URL ou EMAIL_DIR): e-mails ficam pendentes"),
     }
     let whatsapp = dados::whatsapp::EnviadorWhatsapp::do_ambiente();
     if whatsapp.is_some() {

@@ -12,6 +12,20 @@ if [ -z "${LEDVIA_DB:-}" ]; then
   esac
 fi
 export LEDVIA_DB
+# Cloudflare R2 (plano grátis): com R2_CONTA (id da conta), R2_BUCKET e a chave da API do R2
+# (R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY), monta a réplica sozinho. Os arquivos originais vão
+# para o mesmo bucket (arquivos-originais/), com as mesmas credenciais.
+if [ -z "${LITESTREAM_REPLICA_URL:-}" ] && [ -n "${R2_CONTA:-}" ] && [ -n "${R2_BUCKET:-}" ]; then
+  if [ -z "${R2_ACCESS_KEY_ID:-}" ] || [ -z "${R2_SECRET_ACCESS_KEY:-}" ]; then
+    echo "ERRO: R2_CONTA e R2_BUCKET definidos, mas faltam R2_ACCESS_KEY_ID e R2_SECRET_ACCESS_KEY" >&2
+    exit 1
+  fi
+  LITESTREAM_REPLICA_URL="s3://$R2_BUCKET/ledvia.db?endpoint=https://$R2_CONTA.r2.cloudflarestorage.com&region=auto"
+  LITESTREAM_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
+  LITESTREAM_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+  export LITESTREAM_REPLICA_URL LITESTREAM_ACCESS_KEY_ID LITESTREAM_SECRET_ACCESS_KEY
+  echo "réplica no Cloudflare R2: bucket $R2_BUCKET"
+fi
 CONFIG="${LITESTREAM_CONFIG:-/etc/litestream.yml}"
 APP="${LEDVIA_BIN:-ledvia}"
 if [ -z "${LITESTREAM_REPLICA_URL:-}" ]; then

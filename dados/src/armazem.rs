@@ -195,6 +195,18 @@ impl Armazem {
 
 #[cfg(test)]
 mod testes {
+
+    #[test]
+    fn cloudflare_r2_pela_url_da_replica() {
+        let replica = "s3://ledvia-backup/ledvia.db?endpoint=https://abc123.r2.cloudflarestorage.com&region=auto";
+        let arquivos = junto_da_replica(replica).unwrap();
+        assert_eq!(arquivos, "s3://ledvia-backup/arquivos-originais?endpoint=https://abc123.r2.cloudflarestorage.com&region=auto");
+        // monta sem rede (região "auto" e endpoint do R2 aceitos pelo cliente S3)
+        let a = Armazem::de_url(&arquivos).unwrap();
+        assert!(a.fora_do_servidor);
+        assert_eq!(a.destino, "s3://ledvia-backup");
+    }
+
     use super::*;
 
     #[tokio::test]
