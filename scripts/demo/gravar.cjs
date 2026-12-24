@@ -71,7 +71,7 @@ async function chamar(token, metodo, caminho, corpo) {
     return g;
   }
   async function varrer(papel, token, ids) {
-    for (const p of ["/api/saude", "/api/eu", "/api/clientes", "/api/carteira", "/api/operacao", "/api/formulas", "/api/fontes/catalogo",
+    for (const p of ["/api/saude", "/api/saude-dados", "/api/eu", "/api/clientes", "/api/carteira", "/api/operacao", "/api/formulas", "/api/fontes/catalogo",
       "/api/usuarios", "/api/auditoria", "/api/escritorio/configuracao", "/api/fechamentos/fila", "/api/fechamentos/lotes", "/api/oportunidades",
       "/api/memoria", "/api/preparos", "/api/rotinas", "/api/piloto", "/api/tokens-api"]) await gravar(papel, token, p);
     for (const m of MESES) await gravar(papel, token, `/api/fechamentos/fila?competencia=${m}`);
