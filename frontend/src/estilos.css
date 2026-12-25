@@ -873,7 +873,7 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .piloto-veredito.piloto-atencao { border-left-color: var(--atencao, #b7791f); }
 .piloto-veredito.piloto-critico { border-left-color: var(--critico, #c0392b); }
 .piloto-veredito.piloto-info { border-left-color: var(--info, #3b6fb6); }
-.piloto-criterios { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+.piloto-criterios { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
 @media (max-width: 1400px) { .piloto-criterios { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .piloto-criterio { background: var(--superficie); border-radius: var(--raio); padding: 16px 18px; box-shadow: var(--sombra); display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; }
 .piloto-criterio-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
@@ -881,6 +881,14 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .piloto-lista li { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--borda); font-size: 13px; }
 .piloto-lista li:last-child { border-bottom: 0; }
 .piloto-largo { grid-column: 1 / -1; }
+.piloto-interno { margin: -6px 0 16px; font-size: 12.5px; }
+.piloto-capacidade { margin-bottom: 16px; }
+.piloto-cap-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .piloto-cap-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .piloto-cap-tiles { grid-template-columns: minmax(0, 1fr); } }
+.piloto-cap-conta { margin-top: 10px; font-size: 13px; }
+.piloto-cap-conta summary { cursor: pointer; font-weight: 650; color: var(--primaria, #3b2bf0); min-height: 32px; display: inline-flex; align-items: center; }
+.piloto-cap-conta ol { margin: 6px 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; }
 .piloto-largo textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--borda); border-radius: var(--raio-sm); background: var(--superficie); color: var(--texto); }
 .alerta-retorno { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
 .grade-form > button { align-self: end; justify-self: start; }

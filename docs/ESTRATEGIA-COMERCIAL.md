@@ -159,8 +159,9 @@ custo.
 
 1. ~~Expor a decisão da reforma no WASM e ler XML de NF-e no navegador (calculadora pública).~~
    Feito: `site/decisao-de-marco/` (montar com `scripts/site/montar-decisao.sh`).
-2. Na página Piloto, converter os minutos poupados em **fechamentos a mais por mês com a mesma
-   equipe**, calculado em código.
+2. ~~Na página Piloto, converter os minutos poupados em **fechamentos a mais por mês com a mesma
+   equipe**, calculado em código.~~ Feito: bloco no topo da página Piloto, com a conta, o
+   cenário conservador (p75) e os honorários que cabem (`backend/src/piloto.rs`, `capacidade`).
 3. Exportar o diagnóstico da carteira (decisão de março + oportunidades) em uma página para o
    escritório levar ao cliente.
 

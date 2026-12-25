@@ -8,7 +8,9 @@
 //! Honestidade das medidas:
 //! - "horas até a revisão" é tempo corrido entre gerar e revisar, não esforço;
 //! - a queda de tempo só é calculada com o mês zero E minutos declarados;
-//! - sem dados suficientes, o critério fica "sem_dados", nunca "atingiu".
+//! - sem dados suficientes, o critério fica "sem_dados", nunca "atingiu";
+//! - o custo da IA é critério interno (problema nosso): aparece, mas não entra no veredito;
+//! - "fechamentos a mais" é capacidade (o que cabe no mesmo tempo), não receita garantida.
 
 use axum::Extension;
 use axum::Json;
@@ -40,25 +42,42 @@ pub struct Configuracao {
     pub meta_sem_edicao: f64,
     pub meta_aprovacao: f64,
     pub meta_custo: f64,
+    /// Fechamentos que a equipe faz por mês hoje, na carteira inteira (para a capacidade).
+    #[serde(default)]
+    pub fechamentos_mes: Option<i64>,
+    /// Honorário mensal médio que o escritório cobra por cliente, em centavos.
+    #[serde(default)]
+    pub honorario_centavos: Option<i64>,
 }
 
 impl Default for Configuracao {
     fn default() -> Self {
-        Self { inicio: None, mensalidade_centavos: None, cotacao_dolar: 5.5, meta_queda_tempo: 0.40, meta_sem_edicao: 0.60, meta_aprovacao: 0.50, meta_custo: 0.10 }
+        Self {
+            inicio: None,
+            mensalidade_centavos: None,
+            cotacao_dolar: 5.5,
+            meta_queda_tempo: 0.40,
+            meta_sem_edicao: 0.60,
+            meta_aprovacao: 0.50,
+            meta_custo: 0.10,
+            fechamentos_mes: None,
+            honorario_centavos: None,
+        }
     }
 }
 
 pub async fn configuracao(pool: &SqlitePool, escritorio: i64) -> Result<Configuracao, sqlx::Error> {
     let linha: Option<LinhaConfig> = sqlx::query_as(
-        "SELECT inicio, mensalidade_centavos, cotacao_dolar, meta_queda_tempo, meta_sem_edicao, meta_aprovacao, meta_custo
+        "SELECT inicio, mensalidade_centavos, cotacao_dolar, meta_queda_tempo, meta_sem_edicao, meta_aprovacao, meta_custo,
+                fechamentos_mes, honorario_centavos
          FROM piloto_configuracao WHERE escritorio_id = ?",
     )
     .bind(escritorio)
     .fetch_optional(pool)
     .await?;
     Ok(match linha {
-        Some((inicio, mensalidade_centavos, cotacao_dolar, meta_queda_tempo, meta_sem_edicao, meta_aprovacao, meta_custo)) => {
-            Configuracao { inicio, mensalidade_centavos, cotacao_dolar, meta_queda_tempo, meta_sem_edicao, meta_aprovacao, meta_custo }
+        Some((inicio, mensalidade_centavos, cotacao_dolar, meta_queda_tempo, meta_sem_edicao, meta_aprovacao, meta_custo, fechamentos_mes, honorario_centavos)) => {
+            Configuracao { inicio, mensalidade_centavos, cotacao_dolar, meta_queda_tempo, meta_sem_edicao, meta_aprovacao, meta_custo, fechamentos_mes, honorario_centavos }
         }
         None => Configuracao::default(),
     })
@@ -70,6 +89,12 @@ fn validar_configuracao(c: &Configuracao) -> Result<(), ErroApi> {
     }
     if c.mensalidade_centavos.is_some_and(|m| m <= 0) {
         return Err(ErroApi::requisicao("a mensalidade por CNPJ deve ser maior que zero"));
+    }
+    if c.fechamentos_mes.is_some_and(|f| !(1..=100_000).contains(&f)) {
+        return Err(ErroApi::requisicao("fechamentos por mês entre 1 e 100.000"));
+    }
+    if c.honorario_centavos.is_some_and(|h| h <= 0) {
+        return Err(ErroApi::requisicao("o honorário médio deve ser maior que zero"));
     }
     if !(0.5..=50.0).contains(&c.cotacao_dolar) {
         return Err(ErroApi::requisicao("cotação do dólar fora do intervalo esperado"));
@@ -124,6 +149,22 @@ fn arred(v: f64, casas: i32) -> f64 {
     (v * f).round() / f
 }
 
+/// Número no formato brasileiro, com até `casas` decimais e sem ",0" sobrando: 1.234,5.
+pub fn numero_br(v: f64, casas: usize) -> String {
+    let t = format!("{:.*}", casas, v.abs());
+    let (int, dec) = t.split_once('.').unwrap_or((&t, ""));
+    let dec = dec.trim_end_matches('0');
+    let mut milhar = String::new();
+    for (i, ch) in int.chars().enumerate() {
+        if i > 0 && (int.len() - i).is_multiple_of(3) {
+            milhar.push('.');
+        }
+        milhar.push(ch);
+    }
+    let sinal = if v < 0.0 && t.chars().any(|c| c.is_ascii_digit() && c != '0') { "-" } else { "" };
+    if dec.is_empty() { format!("{sinal}{milhar}") } else { format!("{sinal}{milhar},{dec}") }
+}
+
 // ---------------------------------------------------------------- critérios
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -135,6 +176,8 @@ pub struct Criterio {
     /// "atingiu" | "nao_atingiu" | "sem_dados" | "parar"
     pub situacao: &'static str,
     pub detalhe: String,
+    /// Critério nosso (custo da IA): aparece na página, mas fica fora do veredito do escritório.
+    pub interno: bool,
 }
 
 /// Entradas já contadas, das quais saem os critérios (função pura, testável).
@@ -171,7 +214,15 @@ pub fn criterios(c: &Contagens, cfg: &Configuracao) -> Vec<Criterio> {
         }
         (Some(_), None) => (None, "sem_dados", String::new()),
     };
-    out.push(Criterio { id: "queda_tempo", nome: "Queda no tempo de revisão", meta: format!("≥ {}", pct(cfg.meta_queda_tempo)), valor, situacao: sit, detalhe });
+    out.push(Criterio {
+        id: "queda_tempo",
+        nome: "Queda no tempo de revisão",
+        meta: format!("≥ {}", pct(cfg.meta_queda_tempo)),
+        valor,
+        situacao: sit,
+        detalhe,
+        interno: false,
+    });
 
     // 2. revisados sem edição
     let (valor, sit) = if (c.revisados as usize) < MINIMO_AMOSTRAS {
@@ -187,6 +238,7 @@ pub fn criterios(c: &Contagens, cfg: &Configuracao) -> Vec<Criterio> {
         valor,
         situacao: sit,
         detalhe: format!("{} de {} revisados", c.sem_edicao, c.revisados),
+        interno: false,
     });
 
     // 3. propostas aprovadas
@@ -204,11 +256,12 @@ pub fn criterios(c: &Contagens, cfg: &Configuracao) -> Vec<Criterio> {
         valor,
         situacao: sit,
         detalhe: format!("{} aprovadas de {decididas} decididas", c.aprovadas),
+        interno: false,
     });
 
     // 4. custo da IA por CNPJ frente à mensalidade
     let (valor, sit, detalhe) = match (c.custo_cnpj_mes_reais, cfg.mensalidade_centavos) {
-        (_, None) => (None, "sem_dados", "informe a mensalidade média por CNPJ".to_string()),
+        (_, None) => (None, "sem_dados", "informe o preço previsto da Ledvia por CNPJ".to_string()),
         _ if c.chamadas_ia == 0 => (None, "sem_dados", "nenhuma chamada à IA no período".to_string()),
         (None, _) => (None, "sem_dados", "custo da IA indisponível para algum modelo usado".to_string()),
         (Some(custo), Some(m)) => {
@@ -217,7 +270,15 @@ pub fn criterios(c: &Contagens, cfg: &Configuracao) -> Vec<Criterio> {
             (Some(v), situacao(v < cfg.meta_custo), format!("{} por CNPJ/mês contra mensalidade de {}", reais(custo), reais(mensalidade)))
         }
     };
-    out.push(Criterio { id: "custo", nome: "Custo da IA por CNPJ", meta: format!("< {} da mensalidade", pct(cfg.meta_custo)), valor, situacao: sit, detalhe });
+    out.push(Criterio {
+        id: "custo",
+        nome: "Custo da IA por CNPJ",
+        meta: format!("< {} do preço da Ledvia", pct(cfg.meta_custo)),
+        valor,
+        situacao: sit,
+        detalhe,
+        interno: true,
+    });
 
     // 5. critério de parada
     out.push(Criterio {
@@ -227,12 +288,14 @@ pub fn criterios(c: &Contagens, cfg: &Configuracao) -> Vec<Criterio> {
         valor: Some(c.numeros_errados as f64),
         situacao: if c.numeros_errados > 0 { "parar" } else { "atingiu" },
         detalhe: if c.numeros_errados > 0 { "pare o piloto e investigue antes de seguir".into() } else { "nenhuma ocorrência registrada".into() },
+        interno: false,
     });
     out
 }
 
-/// "parar" | "continuar" | "ajustar" | "medindo"
+/// "parar" | "continuar" | "ajustar" | "medindo". Só os critérios do escritório contam.
 pub fn veredito(cs: &[Criterio]) -> &'static str {
+    let cs: Vec<&Criterio> = cs.iter().filter(|c| !c.interno).collect();
     if cs.iter().any(|c| c.situacao == "parar") {
         "parar"
     } else if cs.iter().any(|c| c.situacao == "sem_dados") {
@@ -242,6 +305,139 @@ pub fn veredito(cs: &[Criterio]) -> &'static str {
     } else {
         "ajustar"
     }
+}
+
+// ---------------------------------------------------------------- capacidade
+
+/// Quantos fechamentos a mais cabem por mês com a mesma equipe, e quanto isso vale.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Capacidade {
+    /// "calculada" | "sem_dados" | "sem_ganho"
+    pub situacao: &'static str,
+    pub detalhe: String,
+    pub fechamentos_mes: i64,
+    /// "carteira" (informado nos parâmetros) | "piloto" (clientes na Ledvia)
+    pub origem_fechamentos: &'static str,
+    pub minutos_mes_zero: Option<f64>,
+    pub minutos_com_ledvia: Option<f64>,
+    pub minutos_conservador: Option<f64>,
+    pub horas_equipe_mes: Option<f64>,
+    pub horas_livres_mes: Option<f64>,
+    pub a_mais: Option<i64>,
+    pub a_mais_conservador: Option<i64>,
+    pub honorario: Option<f64>,
+    pub receita_mes: Option<f64>,
+    pub receita_mes_conservadora: Option<f64>,
+    pub passos: Vec<String>,
+}
+
+/// As horas que a equipe gasta hoje (fechamentos × minutos do mês zero), divididas
+/// pelo tempo de um fechamento com a Ledvia: o que passa de hoje é o que cabe a mais.
+/// Usa a mediana dos minutos declarados e, para o cenário conservador, o p75. Mesma
+/// régua do critério de tempo: sem mês zero e 5 revisões com minutos, não calcula.
+pub fn capacidade(c: &Contagens, fechamentos_mes: i64, origem: &'static str, honorario: Option<f64>) -> Capacidade {
+    let mut cap = Capacidade {
+        situacao: "sem_dados",
+        detalhe: String::new(),
+        fechamentos_mes,
+        origem_fechamentos: origem,
+        minutos_mes_zero: c.base_minutos,
+        minutos_com_ledvia: mediana(&c.minutos_declarados).map(|m| arred(m, 1)),
+        minutos_conservador: percentil(&c.minutos_declarados, 0.75).map(|m| arred(m, 1)),
+        horas_equipe_mes: None,
+        horas_livres_mes: None,
+        a_mais: None,
+        a_mais_conservador: None,
+        honorario,
+        receita_mes: None,
+        receita_mes_conservadora: None,
+        passos: Vec::new(),
+    };
+    let n = c.minutos_declarados.len();
+    let (Some(base), Some(m), Some(p75)) = (c.base_minutos, cap.minutos_com_ledvia, cap.minutos_conservador) else {
+        cap.detalhe = if c.base_minutos.is_none() {
+            "registre o mês zero (minutos por fechamento sem a Ledvia)".into()
+        } else {
+            format!("{n} de {MINIMO_AMOSTRAS} revisões com minutos declarados")
+        };
+        return cap;
+    };
+    if n < MINIMO_AMOSTRAS {
+        cap.detalhe = format!("{n} de {MINIMO_AMOSTRAS} revisões com minutos declarados");
+        return cap;
+    }
+    if fechamentos_mes <= 0 {
+        cap.detalhe = "nenhum cliente na Ledvia: informe nos parâmetros quantos fechamentos a equipe faz por mês".into();
+        return cap;
+    }
+    let f = fechamentos_mes as f64;
+    let minutos_hoje = f * base;
+    let horas = arred(minutos_hoje / 60.0, 1);
+    cap.horas_equipe_mes = Some(horas);
+    let m_txt = numero_br(m, 1);
+    let b_txt = numero_br(base, 1);
+    cap.passos.push(format!(
+        "Hoje: {} fechamentos por mês × {b_txt} min (mês zero) = {} min, ou {} h de equipe por mês.",
+        numero_br(f, 0),
+        numero_br(minutos_hoje, 0),
+        numero_br(horas, 1)
+    ));
+    cap.passos.push(format!("Com a Ledvia: {m_txt} min por fechamento (mediana de {n} revisões com minutos declarados)."));
+    if m >= base {
+        cap.situacao = "sem_ganho";
+        cap.a_mais = Some(0);
+        cap.a_mais_conservador = Some(0);
+        cap.horas_livres_mes = Some(0.0);
+        cap.detalhe = format!("a revisão com a Ledvia ({m_txt} min) não está mais rápida que o mês zero ({b_txt} min)");
+        cap.passos.push("Não cabe nenhum fechamento a mais: o tempo por fechamento não caiu.".into());
+        return cap;
+    }
+    // folga mínima para a divisão exata não perder uma unidade no arredondamento para baixo
+    let cabem = |minutos: f64| (minutos_hoje / minutos + 1e-9).floor() as i64;
+    let (cabem_m, cabem_p) = (cabem(m), cabem(p75));
+    let a_mais = (cabem_m - fechamentos_mes).max(0);
+    let a_mais_p = (cabem_p - fechamentos_mes).max(0);
+    cap.situacao = "calculada";
+    cap.a_mais = Some(a_mais);
+    cap.a_mais_conservador = Some(a_mais_p);
+    cap.horas_livres_mes = Some(arred(f * (base - m) / 60.0, 1));
+    cap.passos.push(format!(
+        "No mesmo tempo cabem {} min ÷ {m_txt} min = {} fechamentos (arredondado para baixo): {} a mais por mês.",
+        numero_br(minutos_hoje, 0),
+        numero_br(cabem_m as f64, 0),
+        numero_br(a_mais as f64, 0)
+    ));
+    cap.passos.push(format!(
+        "Conservador, com o p75 dos minutos ({} min: 3 em cada 4 revisões levaram até isso): {} fechamentos, {} a mais.",
+        numero_br(p75, 1),
+        numero_br(cabem_p as f64, 0),
+        numero_br(a_mais_p as f64, 0)
+    ));
+    if let Some(h) = honorario {
+        let (r, rp) = (arred(a_mais as f64 * h, 2), arred(a_mais_p as f64 * h, 2));
+        cap.receita_mes = Some(r);
+        cap.receita_mes_conservadora = Some(rp);
+        cap.passos.push(format!(
+            "Com honorário médio de {} por cliente: {} × {} = {} por mês em honorários que cabem na mesma equipe (conservador: {}).",
+            reais(h),
+            numero_br(a_mais as f64, 0),
+            reais(h),
+            reais(r),
+            reais(rp)
+        ));
+    }
+    cap.passos.push(if origem == "carteira" {
+        format!(
+            "Projeção para a carteira inteira ({} fechamentos por mês, informado nos parâmetros), supondo que o ganho medido nos clientes do piloto se repete nos demais.",
+            numero_br(f, 0)
+        )
+    } else {
+        format!(
+            "Base: os {} clientes que estão na Ledvia. Informe nos parâmetros quantos fechamentos a equipe faz por mês para ver a carteira inteira.",
+            numero_br(f, 0)
+        )
+    });
+    cap
 }
 
 // ---------------------------------------------------------------- painel
@@ -290,7 +486,7 @@ pub struct LinhaCliente {
     pub custo_ia_reais: Option<f64>,
 }
 
-type LinhaConfig = (Option<String>, Option<i64>, f64, f64, f64, f64, f64);
+type LinhaConfig = (Option<String>, Option<i64>, f64, f64, f64, f64, f64, Option<i64>, Option<i64>);
 type LinhaBase = (i64, Option<i64>, Option<String>, i64, Option<String>, Option<String>, String);
 type LinhaOcorrencia = (i64, Option<i64>, Option<String>, Option<String>, String, String, Option<String>, String);
 type LinhaFechamento = (i64, String, String, Option<String>, Option<i64>, i64);
@@ -541,6 +737,11 @@ pub async fn painel(pool: &SqlitePool, escritorio: i64, ids: &[i64], de: NaiveDa
     };
     let cs = criterios(&contagens, &cfg);
     let ver = veredito(&cs);
+    let (fechamentos_mes, origem_fechamentos) = match cfg.fechamentos_mes {
+        Some(f) => (f, "carteira"),
+        None => (ids.len() as i64, "piloto"),
+    };
+    let cap = capacidade(&contagens, fechamentos_mes, origem_fechamentos, cfg.honorario_centavos.map(|h| h as f64 / 100.0));
     let arr2 = |v: Option<f64>| v.map(|v| arred(v, 2));
     let mapa = |v: Vec<(String, i64)>| v.into_iter().collect::<std::collections::BTreeMap<_, _>>();
 
@@ -549,6 +750,7 @@ pub async fn painel(pool: &SqlitePool, escritorio: i64, ids: &[i64], de: NaiveDa
         "configuracao": cfg,
         "veredito": ver,
         "criterios": cs,
+        "capacidade": cap,
         "minimo_amostras": MINIMO_AMOSTRAS,
         "fechamentos": {
             "gerados": gerados,
@@ -608,11 +810,13 @@ pub async fn rota_painel(State(e): State<AppEstado>, Extension(u): Extension<Usu
 pub async fn rota_configurar(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Json(c): Json<Configuracao>) -> Result<Json<Configuracao>, ErroApi> {
     validar_configuracao(&c)?;
     sqlx::query(
-        "INSERT INTO piloto_configuracao (escritorio_id, inicio, mensalidade_centavos, cotacao_dolar, meta_queda_tempo, meta_sem_edicao, meta_aprovacao, meta_custo)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        "INSERT INTO piloto_configuracao (escritorio_id, inicio, mensalidade_centavos, cotacao_dolar, meta_queda_tempo, meta_sem_edicao, meta_aprovacao, meta_custo,
+                                          fechamentos_mes, honorario_centavos)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (escritorio_id) DO UPDATE SET inicio = excluded.inicio, mensalidade_centavos = excluded.mensalidade_centavos,
            cotacao_dolar = excluded.cotacao_dolar, meta_queda_tempo = excluded.meta_queda_tempo, meta_sem_edicao = excluded.meta_sem_edicao,
-           meta_aprovacao = excluded.meta_aprovacao, meta_custo = excluded.meta_custo, atualizado_em = datetime('now')",
+           meta_aprovacao = excluded.meta_aprovacao, meta_custo = excluded.meta_custo, fechamentos_mes = excluded.fechamentos_mes,
+           honorario_centavos = excluded.honorario_centavos, atualizado_em = datetime('now')",
     )
     .bind(u.escritorio_id)
     .bind(&c.inicio)
@@ -622,6 +826,8 @@ pub async fn rota_configurar(State(e): State<AppEstado>, Extension(u): Extension
     .bind(c.meta_sem_edicao)
     .bind(c.meta_aprovacao)
     .bind(c.meta_custo)
+    .bind(c.fechamentos_mes)
+    .bind(c.honorario_centavos)
     .execute(&e.pool)
     .await?;
     Ok(Json(configuracao(&e.pool, u.escritorio_id).await?))
@@ -842,11 +1048,69 @@ mod testes {
 
     #[test]
     fn abaixo_da_meta_pede_ajuste() {
-        let cfg = Configuracao { mensalidade_centavos: Some(10_000), ..Default::default() };
-        // custo R$ 20 contra mensalidade R$ 100 = 20% (meta < 10%)
-        let cs = criterios(&cheio(), &cfg);
-        assert_eq!(cs[3].situacao, "nao_atingiu");
+        let cfg = Configuracao { mensalidade_centavos: Some(50_000), ..Default::default() };
+        // 4 de 10 revisados sem edição (meta 60%)
+        let cs = criterios(&Contagens { sem_edicao: 4, ..cheio() }, &cfg);
+        assert_eq!(cs[1].situacao, "nao_atingiu");
         assert_eq!(veredito(&cs), "ajustar");
+    }
+
+    #[test]
+    fn custo_da_ia_e_interno_e_nao_muda_o_veredito() {
+        let cfg = Configuracao { mensalidade_centavos: Some(10_000), ..Default::default() };
+        // custo R$ 20 contra mensalidade R$ 100 = 20% (meta < 10%): aparece, mas o escritório segue
+        let cs = criterios(&cheio(), &cfg);
+        assert_eq!(cs[3].id, "custo");
+        assert!(cs[3].interno);
+        assert_eq!(cs[3].situacao, "nao_atingiu");
+        assert_eq!(cs.iter().filter(|c| c.interno).count(), 1);
+        assert_eq!(veredito(&cs), "continuar");
+        // sem mensalidade informada o custo fica sem dados e também não segura o veredito
+        assert_eq!(veredito(&criterios(&cheio(), &Configuracao::default())), "continuar");
+    }
+
+    #[test]
+    fn capacidade_converte_minutos_em_fechamentos_e_honorarios() {
+        // mês zero 100 min; declarados 40, 45, 50, 55, 60 → mediana 50, p75 55
+        let cap = capacidade(&cheio(), 40, "carteira", Some(800.0));
+        assert_eq!(cap.situacao, "calculada", "{cap:#?}");
+        assert_eq!(cap.minutos_com_ledvia, Some(50.0));
+        assert_eq!(cap.minutos_conservador, Some(55.0));
+        assert_eq!(cap.horas_equipe_mes, Some(66.7)); // 40 × 100 min = 4.000 min
+        assert_eq!(cap.a_mais, Some(40)); // 4.000 ÷ 50 = 80 → 40 a mais
+        assert_eq!(cap.a_mais_conservador, Some(32)); // 4.000 ÷ 55 = 72,7 → 72 → 32 a mais
+        assert_eq!(cap.horas_livres_mes, Some(33.3)); // 40 × 50 min
+        assert_eq!(cap.receita_mes, Some(32_000.0));
+        assert_eq!(cap.receita_mes_conservadora, Some(25_600.0));
+        assert!(cap.passos[2].contains("4.000 min ÷ 50 min = 80 fechamentos"), "{:?}", cap.passos);
+        assert!(cap.passos[4].contains("40 × R$ 800,00 = R$ 32.000,00"), "{:?}", cap.passos);
+        assert!(cap.passos.last().unwrap().contains("carteira inteira"));
+        // sem honorário: fechamentos e horas, sem R$
+        let sem_h = capacidade(&cheio(), 8, "piloto", None);
+        assert_eq!((sem_h.a_mais, sem_h.receita_mes), (Some(8), None));
+        assert!(sem_h.passos.last().unwrap().contains("os 8 clientes que estão na Ledvia"));
+    }
+
+    #[test]
+    fn capacidade_sem_amostra_ou_sem_ganho_nao_inventa() {
+        let sem_base = capacidade(&Contagens { base_minutos: None, ..cheio() }, 40, "carteira", Some(800.0));
+        assert_eq!((sem_base.situacao, sem_base.a_mais, sem_base.receita_mes), ("sem_dados", None, None));
+        let poucas = capacidade(&Contagens { minutos_declarados: vec![50.0, 50.0], ..cheio() }, 40, "carteira", None);
+        assert_eq!(poucas.situacao, "sem_dados");
+        assert_eq!(poucas.detalhe, "2 de 5 revisões com minutos declarados");
+        let lenta = capacidade(&Contagens { base_minutos: Some(45.0), ..cheio() }, 40, "carteira", Some(800.0));
+        assert_eq!((lenta.situacao, lenta.a_mais, lenta.receita_mes), ("sem_ganho", Some(0), None));
+        let vazio = capacidade(&cheio(), 0, "piloto", None);
+        assert_eq!(vazio.situacao, "sem_dados");
+    }
+
+    #[test]
+    fn numero_br_sem_zeros_sobrando() {
+        assert_eq!(numero_br(4000.0, 0), "4.000");
+        assert_eq!(numero_br(66.666, 1), "66,7");
+        assert_eq!(numero_br(50.0, 1), "50");
+        assert_eq!(numero_br(1234567.25, 2), "1.234.567,25");
+        assert_eq!(numero_br(-0.01, 1), "0");
     }
 
     #[test]

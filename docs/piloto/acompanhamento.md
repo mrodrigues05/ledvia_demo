@@ -46,7 +46,11 @@ Marque 45 minutos com o sócio. Leve:
 
 1. **Página Piloto** do período, com o veredito calculado: continuar, ajustar, parar ou
    medindo (falta amostra). Exporte o CSV por cliente (botão "Exportar CSV").
-2. **Horas poupadas:** mediana de minutos por revisão contra o mês zero, por cliente.
+2. **Fechamentos a mais com a mesma equipe:** o bloco do topo da página Piloto, com a conta
+   ("Ver a conta"). Antes do dia 30, preencha em Parâmetros os fechamentos por mês da carteira
+   inteira e o honorário médio por cliente que o escritório cobra: a página converte os minutos
+   poupados em fechamentos e em R$ por mês, com um cenário conservador (p75). A mediana de
+   minutos por cliente fica no CSV.
 3. **Dinheiro encontrado:** Piloto → Oportunidades levadas ao cliente e Carteira → Valor
    entregue, em R$.
 4. **Decisão de março de 2027** (Oportunidades): a lista dos clientes do Simples do escritório,
@@ -59,12 +63,21 @@ E faça as duas perguntas que decidem o produto:
   preço dito).
 - "Quanto pagariam por cliente fechado?"
 
-Para a conversa de preço, a conta com os números do piloto:
+Para a conversa de preço, a conta com os números do piloto (a página Piloto faz a parte de
+capacidade sozinha):
 
 ```
-horas poupadas por cliente no mês = (minutos no mês zero − mediana dos minutos medidos) ÷ 60
-valor por cliente no mês = horas poupadas × custo da hora da equipe (dito pelo escritório)
+horas da equipe hoje       = fechamentos por mês × minutos no mês zero ÷ 60
+fechamentos que cabem      = fechamentos por mês × minutos no mês zero ÷ mediana dos minutos medidos
+                             (arredondado para baixo; conservador: com o p75 no lugar da mediana)
+fechamentos a mais         = fechamentos que cabem − fechamentos por mês
+honorários que cabem       = fechamentos a mais × honorário médio por cliente
+horas poupadas por cliente = (minutos no mês zero − mediana dos minutos medidos) ÷ 60
+valor por cliente no mês   = horas poupadas × custo da hora da equipe (dito pelo escritório)
 ```
+
+"Fechamentos a mais" é capacidade: vira receita quando o escritório preenche o tempo com
+clientes novos. Diga assim na conversa, sem prometer o valor.
 
 O preço proposto fica abaixo desse valor e abaixo do adicional por cliente das plataformas que
 o escritório já paga.

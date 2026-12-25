@@ -21,16 +21,18 @@ critérios e veredito); este kit é o lado das pessoas.
 3. Enviar a proposta, o termo e o DPA no mesmo dia.
 4. Dia 0 e semana 1 com a lista de entrada; o contador recebe as regras para validar.
 5. Conversa semanal e tabela de divergências até o dia 30.
-6. Dia 30: veredito da página Piloto, horas poupadas, R$ encontrados e a conversa de preço.
+6. Dia 30: veredito da página Piloto, fechamentos a mais com a mesma equipe (em R$ de
+   honorários), R$ encontrados e a conversa de preço.
 
 ## Decisões que ainda são do fundador
 
 - **Custo do piloto:** a proposta diz "sem custo". Mude se for cobrar.
 - **Preço depois do piloto:** "por cliente fechado", calculado no dia 30 com as horas medidas;
   o valor não está escrito em lugar nenhum de propósito.
-- **Mensalidade prevista por CNPJ** (Piloto → Parâmetros): entra só no critério de custo da IA,
-  que é interno: a página Piloto mede, mas a proposta e o termo deixam esse critério fora da
-  régua do escritório (o custo é problema nosso).
+- **Preço previsto da Ledvia por CNPJ** (Piloto → Parâmetros): entra só no critério de custo da
+  IA, que é interno: a página Piloto mostra numa linha à parte e o deixa fora do veredito, como
+  a proposta e o termo (o custo é problema nosso). Não confundir com o honorário médio por
+  cliente, que é o que o escritório cobra e só serve para converter capacidade em R$.
 - **Metas dos critérios:** as da proposta são as padrão da página Piloto (40%, 60%, 50%) e
   podem mudar em Piloto → Parâmetros antes do dia 0, nunca durante.
 - **Quem faz e contato:** a proposta termina em "responder a quem enviou". Um bloco com o nome,

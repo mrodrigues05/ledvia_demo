@@ -634,6 +634,29 @@ export interface ConfiguracaoPiloto {
   meta_sem_edicao: number;
   meta_aprovacao: number;
   meta_custo: number;
+  /** Fechamentos que a equipe faz por mês hoje, na carteira inteira. */
+  fechamentos_mes: number | null;
+  /** Honorário mensal médio que o escritório cobra por cliente, em centavos. */
+  honorario_centavos: number | null;
+}
+
+/** Fechamentos a mais com a mesma equipe: calculado pelo servidor, com a conta. */
+export interface CapacidadePiloto {
+  situacao: "calculada" | "sem_dados" | "sem_ganho";
+  detalhe: string;
+  fechamentos_mes: number;
+  origem_fechamentos: "carteira" | "piloto";
+  minutos_mes_zero: number | null;
+  minutos_com_ledvia: number | null;
+  minutos_conservador: number | null;
+  horas_equipe_mes: number | null;
+  horas_livres_mes: number | null;
+  a_mais: number | null;
+  a_mais_conservador: number | null;
+  honorario: number | null;
+  receita_mes: number | null;
+  receita_mes_conservadora: number | null;
+  passos: string[];
 }
 
 export interface CriterioPiloto {
@@ -643,6 +666,8 @@ export interface CriterioPiloto {
   valor: number | null;
   situacao: "atingiu" | "nao_atingiu" | "sem_dados" | "parar";
   detalhe: string;
+  /** Critério nosso (custo da IA): aparece, mas fica fora do veredito do escritório. */
+  interno: boolean;
 }
 
 export interface LinhaTaxa {
@@ -753,6 +778,7 @@ export interface PainelPiloto {
   configuracao: ConfiguracaoPiloto;
   veredito: "parar" | "continuar" | "ajustar" | "medindo";
   criterios: CriterioPiloto[];
+  capacidade: CapacidadePiloto;
   minimo_amostras: number;
   fechamentos: {
     gerados: number;

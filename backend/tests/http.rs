@@ -744,6 +744,51 @@ async fn piloto_mede_o_gate_em_codigo() {
         assert_eq!(queda["situacao"], "sem_dados", "{queda}");
     }
     assert_eq!(p["criterios"][3]["situacao"], "sem_dados", "sem chamadas à IA, custo não conta: {p}");
+    assert_eq!(p["criterios"][3]["interno"], true, "o custo da IA é critério nosso, fora do veredito");
+
+    // capacidade: com menos de 5 revisões não calcula; completa com meses anteriores (a demo tem 4 clientes)
+    if n < 5 {
+        assert_eq!(p["capacidade"]["situacao"], "sem_dados", "{}", p["capacidade"]);
+    }
+    let anteriores: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT substr(data_competencia, 1, 7) FROM lancamentos WHERE substr(data_competencia, 1, 7) < ? ORDER BY 1 DESC LIMIT 5",
+    )
+    .bind(&competencia)
+    .fetch_all(&est.pool)
+    .await
+    .unwrap();
+    for comp in anteriores.iter().take(5usize.saturating_sub(clientes.len())) {
+        let (s, f) = json_de(&app, "POST", &format!("/api/clientes/{}/fechamentos", clientes[1]), Some(json!({"competencia": comp}))).await;
+        assert!(s.is_success(), "{f}");
+        let (s, r) = json_de(&app, "POST", &format!("/api/clientes/{}/fechamentos/{comp}/revisao", clientes[1]), Some(json!({"minutos": 60}))).await;
+        assert_eq!(s, StatusCode::OK, "{r}");
+    }
+    // 120 min no mês zero e 60 com a Ledvia: no mesmo tempo cabe o dobro de fechamentos
+    let (_, p) = json_de(&app, "GET", "/api/piloto", None).await;
+    let cap = &p["capacidade"];
+    assert_eq!(cap["situacao"], "calculada", "{cap}");
+    assert_eq!(cap["origem_fechamentos"], "piloto");
+    assert_eq!(cap["a_mais"], n, "{cap}");
+    assert_eq!(cap["receita_mes"], Value::Null, "sem honorário, sem R$");
+    let config = |extra: Value| {
+        let mut c = json!({"inicio": null, "mensalidade_centavos": 80000, "cotacao_dolar": 5.0, "meta_queda_tempo": 0.4, "meta_sem_edicao": 0.6,
+            "meta_aprovacao": 0.5, "meta_custo": 0.1});
+        c.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        c
+    };
+    let (s, _) = json_de(&app, "PUT", "/api/piloto/configuracao", Some(config(json!({"fechamentos_mes": 0})))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = json_de(&app, "PUT", "/api/piloto/configuracao", Some(config(json!({"honorario_centavos": 0})))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, c) = json_de(&app, "PUT", "/api/piloto/configuracao", Some(config(json!({"fechamentos_mes": 50, "honorario_centavos": 80000})))).await;
+    assert_eq!(s, StatusCode::OK, "{c}");
+    assert_eq!((c["fechamentos_mes"].as_i64(), c["honorario_centavos"].as_i64()), (Some(50), Some(80000)));
+    let (_, p) = json_de(&app, "GET", "/api/piloto", None).await;
+    let cap = &p["capacidade"];
+    // 50 × 120 min = 6.000 min ÷ 60 min = 100 → 50 a mais × R$ 800
+    assert_eq!((cap["origem_fechamentos"].as_str(), cap["a_mais"].as_i64()), (Some("carteira"), Some(50)), "{cap}");
+    assert_eq!(cap["receita_mes"], 40000.0, "{cap}");
+    assert!(cap["passos"].as_array().unwrap().iter().any(|p| p.as_str().unwrap().contains("50 × R$ 800,00 = R$ 40.000,00")), "{cap}");
 
     // reabrir apaga os minutos declarados
     json_de(&app, "DELETE", &format!("/api/clientes/{}/fechamentos/{competencia}/revisao", clientes[0]), None).await;
