@@ -22,7 +22,8 @@ número a número.
 1. **Conta do escritório:** cadastro, segundo fator do sócio e convite da equipe (quem prepara
    e quem revisa; o papel de trabalho exige pessoas diferentes).
 2. **Piloto → Parâmetros do piloto** (só o sócio vê): data de início e mensalidade média por CNPJ, que é o
-   preço que pretendemos cobrar. Serve para o critério "custo da IA por CNPJ".
+   preço que pretendemos cobrar. Serve para o critério interno "custo da IA por CNPJ" (fora da
+   régua mostrada ao escritório).
 3. **Mês zero:** em Piloto → Mês zero, um registro por cliente com os minutos que um
    fechamento leva hoje, sem a Ledvia (o número dito na primeira conversa; se o escritório
    tiver controle de horas, melhor). Sem o mês zero, o critério de tempo fica "sem dados".

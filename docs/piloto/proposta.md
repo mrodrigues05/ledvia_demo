@@ -1,11 +1,30 @@
-# Piloto Ledvia: 30 dias fechando o mês com o seu escritório
+# Piloto Ledvia: mais fechamentos com a mesma equipe, medidos em 30 dias
 
 > Texto-fonte da proposta. A versão para enviar é o PDF `docs/Ledvia-proposta-piloto.pdf`
 > (gerado de `docs/piloto/proposta.html` com `node docs/piloto/gerar.js`), com o mesmo conteúdo.
 
-**Em 30 dias, a Ledvia prepara o fechamento de 5 a 10 clientes seus, a sua equipe revisa e
-aprova, e no dia 30 vocês sabem, medido em código, quanto tempo economizaram e quanto dinheiro
-encontraram para os clientes. Sem custo durante o piloto.**
+**A Ledvia prepara o fechamento de 5 a 10 clientes seus com cada número calculado em código e
+a conta ao lado. A sua equipe revisa e aprova. No dia 30, vocês sabem quanto tempo pouparam e
+quanto dinheiro encontraram para os clientes. Sem custo durante o piloto.**
+
+## Cada número com a conta ao lado
+
+Exemplo da decisão de março de 2027 com duas empresas fictícias da demonstração:
+
+| Empresa | Indicação | Valor no semestre (julho a dezembro de 2027) |
+|---|---|---|
+| Padaria Pão Dourado (Simples, Anexo I, 41% das vendas a empresas) | Ficar no DAS | R$ 22.056,40 a mais de imposto se recolher por fora; o crédito extra aos compradores não compensa |
+| Traço Fino Projetos (Simples, Anexo V, 84% das vendas a empresas) | Conversar sobre o preço | R$ 26.829,90 de crédito a mais para os clientes empresa, contra R$ 23.311,23 a mais de imposto |
+
+A conta da padaria:
+1. Vendas de 12 meses: R$ 347.661,91 a empresas, R$ 496.531,18 sem crédito (consumidor, CPF) e
+   R$ 46.106,57 sem identificação.
+2. Parte das vendas a empresas: entre 39,1% e 44,2%; estimada em 41,2%.
+3. No DAS, R$ 91.814,82 por ano; por fora, R$ 135.927,62. Diferença: R$ 44.112,80 por ano,
+   R$ 22.056,40 no semestre.
+
+Alíquotas de 2027: CBS 10,4% e IBS 0,1%. Como toda regra tributária da Ledvia, esta é validada
+pelo contador do escritório na primeira semana.
 
 ## O que pedimos
 
@@ -26,8 +45,8 @@ encontraram para os clientes. Sem custo durante o piloto.**
 | Dia 30 | Resultado medido e decisão conjunta: continuar, ajustar ou parar |
 
 Exemplo: começando em 11/01/2027, conferimos dezembro de 2026 (último mês de PIS/Cofins),
-fechamos janeiro (5º dia útil: 05/02) e decidimos em 10/02, antes da janela do Simples de
-01 a 31/03/2027.
+fechamos janeiro (5º dia útil: 05/02) e decidimos em 10/02. Quando a janela do Simples abrir
+(01 a 31/03/2027), a decisão de cada cliente já está pronta.
 
 ## O que vocês recebem
 
@@ -49,14 +68,14 @@ fechamos janeiro (5º dia útil: 05/02) e decidimos em 10/02, antes da janela do
 ## Como decidimos, juntos, no dia 30
 
 A página Piloto calcula os critérios a partir do que o sistema registra. Com menos de 5 casos,
-o critério fica "sem dados", nunca "atingiu".
+o critério fica "sem dados", nunca "atingiu". O custo da IA é problema nosso e fica fora da
+régua.
 
 | Critério | Meta |
 |---|---|
 | Queda no tempo de revisão, contra o mês zero | pelo menos 40% |
 | Fechamentos revisados sem editar o texto | pelo menos 60% |
 | Propostas do agente aprovadas pela equipe | pelo menos metade |
-| Custo da IA por CNPJ | menos de 10% da mensalidade |
 | Número errado que chegou a um cliente | nenhum: um só para o piloto |
 
 ## O que a Ledvia não faz
@@ -81,3 +100,6 @@ o critério fica "sem dados", nunca "atingiu".
   piloto.
 - **Ajustar:** mais 30 dias com as correções combinadas, mesma régua.
 - **Parar:** vocês exportam tudo e nós apagamos os dados.
+
+**Próximo passo:** escolher a data do dia 0 e os 5 a 10 clientes. É só responder a quem enviou
+esta proposta.

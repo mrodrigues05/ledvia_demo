@@ -28,9 +28,13 @@ critérios e veredito); este kit é o lado das pessoas.
 - **Custo do piloto:** a proposta diz "sem custo". Mude se for cobrar.
 - **Preço depois do piloto:** "por cliente fechado", calculado no dia 30 com as horas medidas;
   o valor não está escrito em lugar nenhum de propósito.
-- **Mensalidade prevista por CNPJ** (Piloto → Parâmetros): entra só no critério de custo da IA.
-- **Metas dos critérios:** as da proposta são as padrão da página Piloto (40%, 60%, 50%, 10%) e
+- **Mensalidade prevista por CNPJ** (Piloto → Parâmetros): entra só no critério de custo da IA,
+  que é interno: a página Piloto mede, mas a proposta e o termo deixam esse critério fora da
+  régua do escritório (o custo é problema nosso).
+- **Metas dos critérios:** as da proposta são as padrão da página Piloto (40%, 60%, 50%) e
   podem mudar em Piloto → Parâmetros antes do dia 0, nunca durante.
+- **Quem faz e contato:** a proposta termina em "responder a quem enviou". Um bloco com o nome,
+  a foto e a trajetória do fundador fortalece a peça (ver `docs/ESTRATEGIA-COMERCIAL.md`).
 
 Para gerar o PDF de novo depois de mudar a proposta: `node docs/piloto/gerar.js` (precisa do
 Playwright, de `frontend/node_modules` e de `pypdf`).

@@ -8,7 +8,7 @@ passo visível, com o SQL usado), gera o **fechamento mensal explicado** de cada
 
 Como funciona, em PDF: [`docs/Ledvia-como-funciona.pdf`](docs/Ledvia-como-funciona.pdf)
 
-Estratégia de produto: [`docs/ESTRATEGIA.md`](docs/ESTRATEGIA.md) · Pesquisa de mercado e velocidade: [`docs/PESQUISA-MERCADO.md`](docs/PESQUISA-MERCADO.md) · Contrato da API: [`docs/contrato-api.md`](docs/contrato-api.md) · Marca e design system: [`docs/MARCA.md`](docs/MARCA.md)
+Estratégia de produto: [`docs/ESTRATEGIA.md`](docs/ESTRATEGIA.md) · Pesquisa de mercado e velocidade: [`docs/PESQUISA-MERCADO.md`](docs/PESQUISA-MERCADO.md) · Estratégia comercial e página pública: [`docs/ESTRATEGIA-COMERCIAL.md`](docs/ESTRATEGIA-COMERCIAL.md) · Contrato da API: [`docs/contrato-api.md`](docs/contrato-api.md) · Marca e design system: [`docs/MARCA.md`](docs/MARCA.md)
 
 ## A regra mais importante: a IA não faz contas
 

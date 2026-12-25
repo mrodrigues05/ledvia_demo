@@ -54,8 +54,9 @@ Use os dados fictícios da demo e siga a ordem do trabalho do escritório. Em ca
   juntos, 30 minutos por semana e anotar os minutos de cada revisão (um campo na tela).
 - **Régua de 30 dias** (já calculada na página Piloto): queda de pelo menos 40% no tempo de
   revisão, 60% dos fechamentos revisados sem editar o texto, metade das propostas do agente
-  aprovadas, custo da IA abaixo de 10% da mensalidade e **nenhum número errado chegando a um
-  cliente**. Com menos de 5 casos, o critério fica "sem dados", nunca "atingiu".
+  aprovadas e **nenhum número errado chegando a um cliente**. Com menos de 5 casos, o critério
+  fica "sem dados", nunca "atingiu". O custo da IA é nosso e fica fora da régua do escritório
+  (medimos à parte, na mesma página).
 - **Custo:** nenhum durante o piloto. No dia 30, propomos um preço por cliente fechado, a
   partir das horas medidas.
 - **Feche ali:** escolham juntos os clientes (ver [entrada](entrada.md)), a data de início e o

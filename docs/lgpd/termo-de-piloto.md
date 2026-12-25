@@ -30,8 +30,8 @@ contrato novo assinado.
 
 **5. Critérios de avaliação.** Calculados pelo sistema na página Piloto, sem estimativa por IA:
 queda no tempo de revisão contra o mês zero (meta [40%]), fechamentos revisados sem editar o
-texto ([60%]), propostas do agente aprovadas ([50%]), custo da IA por CNPJ abaixo de [10%] da
-mensalidade prevista e nenhum número errado chegando a uma empresa cliente. Um número errado
+texto ([60%]), propostas do agente aprovadas ([50%]) e nenhum número errado chegando a uma
+empresa cliente. Um número errado
 entregue a uma empresa cliente suspende o piloto até a causa ser corrigida.
 
 **6. Responsabilidade técnica.** A escrituração oficial, a apuração de tributos e as

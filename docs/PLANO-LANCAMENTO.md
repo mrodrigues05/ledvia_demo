@@ -22,6 +22,8 @@ Conta Azul ou Bling (assim a coleta é automática desde o primeiro dia).
 **Kit do piloto** em [`docs/piloto/`](piloto/README.md): proposta (PDF e página), roteiro da
 primeira conversa, entrada da semana 1, regras para o contador validar, acompanhamento semanal
 e decisão do dia 30. Termo do piloto em [`docs/lgpd/termo-de-piloto.md`](lgpd/termo-de-piloto.md).
+Como atrair os escritórios (diagnóstico da carteira, calendário da reforma, preço por
+cliente fechado): [`docs/ESTRATEGIA-COMERCIAL.md`](ESTRATEGIA-COMERCIAL.md).
 
 **Roteiro com cada escritório**
 1. Cadastro e segundo fator do sócio; convite da equipe.

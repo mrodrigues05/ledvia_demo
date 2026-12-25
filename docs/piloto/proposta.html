@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proposta de piloto Ledvia</title>
-<meta name="claude:search" content="Proposta de piloto de 30 dias de um software que prepara o fechamento mensal de clientes de escritórios de contabilidade. Mostra o que o escritório precisa fornecer, a linha do tempo do dia 0 ao dia 30, o que recebe, os critérios medidos para decidir e o que acontece depois. Página de uma empresa, em azul ultramarino e branco, para ler e imprimir, como um folheto de proposta comercial.">
+<meta name="claude:search" content="Proposta de piloto de 30 dias de um software que prepara o fechamento mensal de clientes de escritórios de contabilidade. Mostra o que o escritório precisa fornecer, a linha do tempo do dia 0 ao dia 30, um exemplo em reais com a conta ao lado, o que recebe, os critérios medidos para decidir, o que acontece depois e o próximo passo. Página de uma empresa, em azul ultramarino e branco, para ler e imprimir, como um folheto de proposta comercial.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -20,7 +20,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Plus Jakarta
 .band{padding-block:clamp(28px,4vw,64px);padding-inline:max(5vw,16px)}
 .in{max-width:1120px;margin:0 auto}
 h1,h2,h3{letter-spacing:-0.02em;line-height:1.1;margin:0}
-h1{font-size:clamp(32px,5vw,52px);font-weight:800;line-height:1.05;max-width:16ch}
+h1{font-size:clamp(32px,5vw,52px);font-weight:800;line-height:1.05;max-width:24ch;text-wrap:balance}
 h2{font-size:clamp(24px,3vw,32px);font-weight:800;margin-bottom:18px;max-width:28ch}
 h3{font-size:17px;font-weight:700;margin-bottom:4px}
 p{margin:0 0 10px;max-width:68ch}
@@ -39,6 +39,21 @@ ul{margin:0;padding-left:20px}li{margin-bottom:6px}
 .trilha b{display:block;font-size:18px;font-weight:800;margin-bottom:4px}
 .trilha span{display:block;font-size:14px;line-height:1.45;color:#ECEAFE}
 .exemplo{margin-top:22px;font-size:14px;color:#D9D5FF}
+.sub{color:var(--ink2);margin:-8px 0 18px}
+.recibo{border:1px solid var(--line);border-radius:14px;overflow:hidden;max-width:980px;background:var(--bg)}
+.linha{display:grid;grid-template-columns:minmax(0,1.1fr) auto minmax(0,1.4fr);gap:18px;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)}
+.linha h3{margin:0}
+.tag{display:block;font-size:13.5px;line-height:1.4;color:var(--ink2);margin-top:2px}
+.ind{font-size:13.5px;font-weight:700;padding:5px 12px;border-radius:999px;background:var(--u2);color:var(--uink);white-space:nowrap}
+.ind.avaliar{background:var(--u);color:#fff}
+.valor{font-weight:800;font-size:19px;font-variant-numeric:tabular-nums;text-align:right}
+.valor small{display:block;font-weight:500;font-size:13.5px;color:var(--ink2);line-height:1.4}
+.conta{padding:14px 20px 16px;background:var(--alt);font-size:14.5px}
+.conta b{display:block;margin-bottom:6px;color:var(--uink)}
+.conta ol{margin:0;padding-left:20px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.conta li{margin-bottom:3px}
+.proximo{margin-top:28px;font-size:17px;color:#fff;max-width:none}
+.proximo b{color:#A89EFF}
 .pedidos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3vw,40px)}
 .fig{font-size:clamp(40px,5vw,56px);font-weight:800;letter-spacing:-0.03em;color:var(--uink);line-height:1;margin-bottom:6px}
 .pedidos h3{margin-bottom:8px}
@@ -70,17 +85,19 @@ ul{margin:0;padding-left:20px}li{margin-bottom:6px}
   .trilha li::before{top:3px}
   .pedidos,.grade,.duas,.saidas{grid-template-columns:minmax(0,1fr)}
   .crit{grid-template-columns:minmax(0,1fr) 9ch}
+  .linha{grid-template-columns:minmax(0,1fr) auto;gap:8px 12px}
+  .linha .valor{grid-column:1/-1;text-align:left}
   .crit .barra{grid-column:1/-1;grid-row:2}
 }
 @page{size:A4;margin:0}
 @media print{
   body{font-size:11.5px;line-height:1.45}
-  .band{padding:8mm 14mm}
-  .hero{padding-top:11mm;padding-bottom:9mm}
-  .marca{margin-bottom:7mm}
-  h1{font-size:32px}h2{font-size:19px;margin-bottom:8px}h3{font-size:13px;margin-bottom:2px}
+  .band{padding:6.5mm 14mm}
+  .hero{padding-top:10mm;padding-bottom:7mm}
+  .marca{margin-bottom:5mm}
+  h1{font-size:31px;max-width:28ch}h2{font-size:19px;margin-bottom:8px}h3{font-size:13px;margin-bottom:2px}
   .lead{font-size:13.5px;margin-top:10px}
-  .trilha{margin-top:8mm}
+  .trilha{margin-top:6mm}
   .trilha b{font-size:14px}
   .trilha span,.pedidos p,.grade p,.duas ul,.saidas p,.nota,.exemplo{font-size:11px}
   .exemplo{margin-top:12px}
@@ -89,7 +106,12 @@ ul{margin:0;padding-left:20px}li{margin-bottom:6px}
   .regua{gap:8px}.crit .nome{font-size:12px}.barra{height:10px}
   .duas{gap:26px}.duas h2{font-size:17px}
   li{margin-bottom:3px}
-  .rodape{margin-top:14px;font-size:10px}
+  .rodape{margin-top:10px;font-size:10px}
+  .sub{margin:-4px 0 8px;font-size:11.5px}
+  .linha{padding:7px 12px;gap:12px}.tag,.ind,.valor small{font-size:10.5px}.ind{padding:3px 9px}
+  .valor{font-size:14px}
+  .conta{padding:7px 12px 8px;font-size:10.5px}.conta b{margin-bottom:3px}
+  .proximo{margin-top:12px;font-size:12.5px}
   section,footer{break-inside:avoid}
 }
 </style>
@@ -102,8 +124,8 @@ ul{margin:0;padding-left:20px}li{margin-bottom:6px}
       <svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#FFFFFF"/><path d="M11.5 8.5V22.5H24" fill="none" stroke="#3B2BF5" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.5 27H24" stroke="#3B2BF5" stroke-width="1.8" stroke-linecap="round"/><circle cx="23" cy="10.5" r="2.7" fill="#3B2BF5"/></svg>
       Ledvia <span>proposta de piloto</span>
     </div>
-    <h1>30 dias fechando o mês com o seu escritório</h1>
-    <p class="lead">A Ledvia prepara o fechamento de <b>5 a 10 clientes seus</b>, a sua equipe revisa e aprova, e no dia 30 vocês sabem, <b>medido em código</b>, quanto tempo economizaram e quanto dinheiro encontraram para os clientes. <b>Sem custo durante o piloto.</b></p>
+    <h1>Mais fechamentos com a mesma equipe, medidos em 30 dias</h1>
+    <p class="lead">A Ledvia prepara o fechamento de <b>5 a 10 clientes seus</b> com cada número calculado em código e a conta ao lado. A sua equipe revisa e aprova. No dia 30, vocês sabem <b>quanto tempo pouparam</b> e <b>quanto dinheiro encontraram</b> para os clientes. <b>Sem custo durante o piloto.</b></p>
     <ol class="trilha">
       <li><b>Dia 0</b><span>1 hora com o sócio: equipe, clientes escolhidos e o tempo de hoje por fechamento</span></li>
       <li><b>Semana 1</b><span>Dados importados e um mês que vocês já fecharam conferido número a número</span></li>
@@ -111,11 +133,39 @@ ul{margin:0;padding-left:20px}li{margin-bottom:6px}
       <li><b>Semana 4</b><span>Oportunidades em R$ levadas aos clientes e a decisão de março de 2027</span></li>
       <li><b>Dia 30</b><span>Resultado medido e decisão conjunta: continuar, ajustar ou parar</span></li>
     </ol>
-    <p class="exemplo">Exemplo: começando em 11/01/2027, conferimos dezembro de 2026 (último mês de PIS/Cofins), fechamos janeiro (5º dia útil: 05/02) e decidimos em 10/02, antes da janela do Simples de 01 a 31/03/2027.</p>
+    <p class="exemplo">Exemplo: começando em 11/01/2027, conferimos dezembro de 2026 (último mês de PIS/Cofins), fechamos janeiro (5º dia útil: 05/02) e decidimos em 10/02. Quando a janela do Simples abrir (01 a 31/03/2027), a decisão de cada cliente já está pronta.</p>
   </div>
 </header>
 
 <section class="band">
+  <div class="in">
+    <h2>Cada número com a conta ao lado</h2>
+    <p class="sub">Exemplo da decisão de março de 2027 com duas empresas fictícias da demonstração.</p>
+    <div class="recibo">
+      <div class="linha">
+        <div><h3>Padaria Pão Dourado</h3><span class="tag">Simples, Anexo I · 41% das vendas a empresas</span></div>
+        <span class="ind">Ficar no DAS</span>
+        <div class="valor">R$&nbsp;22.056,40<small>a mais de imposto de julho a dezembro se recolher por fora; o crédito extra aos compradores não compensa</small></div>
+      </div>
+      <div class="linha">
+        <div><h3>Traço Fino Projetos</h3><span class="tag">Simples, Anexo V · 84% das vendas a empresas</span></div>
+        <span class="ind avaliar">Conversar sobre o preço</span>
+        <div class="valor">R$&nbsp;26.829,90<small>de crédito a mais para os clientes empresa, contra R$&nbsp;23.311,23 a mais de imposto no semestre</small></div>
+      </div>
+      <div class="conta">
+        <b>Ver a conta da padaria</b>
+        <ol>
+          <li>Vendas de 12 meses: R$&nbsp;347.661,91 a empresas, R$&nbsp;496.531,18 sem crédito (consumidor, CPF) e R$&nbsp;46.106,57 sem identificação.</li>
+          <li>Parte das vendas a empresas: entre 39,1% e 44,2%; estimada em 41,2%.</li>
+          <li>No DAS, R$&nbsp;91.814,82 por ano; por fora, R$&nbsp;135.927,62. Diferença: R$&nbsp;44.112,80 por ano, R$&nbsp;22.056,40 no semestre.</li>
+        </ol>
+      </div>
+    </div>
+    <p class="nota">Alíquotas de 2027: CBS 10,4% e IBS 0,1%. Como toda regra tributária da Ledvia, esta é validada pelo contador do escritório na primeira semana.</p>
+  </div>
+</section>
+
+<section class="band alt">
   <div class="in">
     <h2>O que pedimos ao escritório</h2>
     <div class="pedidos">
@@ -126,7 +176,7 @@ ul{margin:0;padding-left:20px}li{margin-bottom:6px}
   </div>
 </section>
 
-<section class="band alt">
+<section class="band">
   <div class="in">
     <h2>O que vocês recebem, cliente a cliente</h2>
     <div class="grade">
@@ -142,15 +192,15 @@ ul{margin:0;padding-left:20px}li{margin-bottom:6px}
   </div>
 </section>
 
-<section class="band">
+<section class="band alt">
   <div class="in">
     <h2>Como decidimos, juntos, no dia 30</h2>
     <div class="regua" id="regua"></div>
-    <p class="nota">A página Piloto calcula os critérios a partir do que o sistema registra. Com menos de 5 casos, o critério fica "sem dados", nunca "atingiu".</p>
+    <p class="nota">A página Piloto calcula os critérios a partir do que o sistema registra. Com menos de 5 casos, o critério fica "sem dados", nunca "atingiu". O custo da IA é problema nosso e fica fora da régua.</p>
   </div>
 </section>
 
-<section class="band alt">
+<section class="band">
   <div class="in duas">
     <div>
       <h2>O que a Ledvia não faz</h2>
@@ -180,7 +230,8 @@ ul{margin:0;padding-left:20px}li{margin-bottom:6px}
       <div><h3>Ajustar</h3><p>Mais 30 dias com as correções combinadas e a mesma régua.</p></div>
       <div><h3>Parar</h3><p>Vocês exportam tudo e nós apagamos os dados.</p></div>
     </div>
-    <p class="rodape">Ledvia · proposta de piloto · as datas são um exemplo de calendário</p>
+    <p class="proximo"><b>Próximo passo:</b> escolher a data do dia 0 e os 5 a 10 clientes. É só responder a quem enviou esta proposta.</p>
+    <p class="rodape">Ledvia · proposta de piloto · as datas são um exemplo de calendário · empresas do exemplo são fictícias</p>
   </div>
 </footer>
 
@@ -190,7 +241,6 @@ ul{margin:0;padding-left:20px}li{margin-bottom:6px}
     { nome: "Queda no tempo de revisão, contra o mês zero", meta: "≥ 40%", pct: 40 },
     { nome: "Fechamentos revisados sem editar o texto", meta: "≥ 60%", pct: 60 },
     { nome: "Propostas do agente aprovadas pela equipe", meta: "≥ 50%", pct: 50 },
-    { nome: "Custo da IA por CNPJ, sobre a mensalidade", meta: "< 10%", pct: 10 },
     { nome: "Número errado que chegou a um cliente: um só para o piloto", meta: "nenhum", pct: 0, parar: true },
   ];
   document.getElementById("regua").innerHTML = criterios.map(c =>
