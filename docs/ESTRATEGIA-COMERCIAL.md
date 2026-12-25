@@ -78,7 +78,8 @@ piloto, e quem pediu já mostrou dados: o lead mais qualificado possível.
 **No produto:** a página Diagnóstico do cliente monta, para cada cliente, a decisão da janela e as
 oportunidades em R$ com a conta, no nome do escritório. Imprime em A4, salva em PDF e copia em
 texto. O rodapé leva uma linha pequena, "Contas feitas com a Ledvia: a conta aparece": cada
-diagnóstico entregue mostra a marca a um cliente de escritório (decisão do fundador manter ou tirar).
+diagnóstico entregue mostra a marca a um cliente de escritório. Decidido: a linha fica, como canal
+de aquisição (cada cliente de escritório que recebe o diagnóstico vê de onde vem a conta).
 
 **Versão no navegador (o argumento de LGPD mais forte do mercado):** a conta roda no motor em
 WebAssembly e os dados não saem do computador do contador. Pronta em `site/decisao-de-marco/`:
