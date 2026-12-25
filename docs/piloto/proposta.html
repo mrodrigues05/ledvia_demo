@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposta de piloto Ledvia</title>
+<meta name="claude:search" content="Proposta de piloto de 30 dias de um software que prepara o fechamento mensal de clientes de escritórios de contabilidade. Mostra o que o escritório precisa fornecer, a linha do tempo do dia 0 ao dia 30, o que recebe, os critérios medidos para decidir e o que acontece depois. Página de uma empresa, em azul ultramarino e branco, para ler e imprimir, como um folheto de proposta comercial.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --u:#3B2BF5;--u2:light-dark(#ECEAFE,#24206b);--uink:light-dark(#2A1CC9,#A89EFF);
+  --bg:light-dark(#FFFFFF,#0f0e1f);--alt:light-dark(#F7F7F4,#16142B);--ink:light-dark(#16142B,#F2F1FA);
+  --ink2:light-dark(#5B5970,#B9B7CC);--line:light-dark(#E6E5EE,#2c2a45);--bad:light-dark(#C42B3A,#ff8a95)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-inline:max(5vw,16px)}
+.in{max-width:1120px;margin:0 auto}
+h1,h2,h3{letter-spacing:-0.02em;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,5vw,52px);font-weight:800;line-height:1.05;max-width:16ch}
+h2{font-size:clamp(24px,3vw,32px);font-weight:800;margin-bottom:18px;max-width:28ch}
+h3{font-size:17px;font-weight:700;margin-bottom:4px}
+p{margin:0 0 10px;max-width:68ch}
+ul{margin:0;padding-left:20px}li{margin-bottom:6px}
+.hero{background:var(--u);color:#fff}
+.marca{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;margin-bottom:clamp(24px,4vw,44px)}
+.marca svg{width:34px;height:34px}
+.marca span{font-weight:500;font-size:15px;opacity:.85;margin-left:6px}
+.lead{font-size:clamp(17px,1.8vw,20px);line-height:1.5;margin:18px 0 0;max-width:60ch;color:#ECEAFE}
+.lead b{color:#fff}
+.trilha{list-style:none;padding:0;margin:clamp(28px,4vw,48px) 0 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;position:relative}
+.trilha::before{content:"";position:absolute;left:0;right:0;top:15px;height:3px;background:rgba(255,255,255,.35)}
+.trilha li{position:relative;margin:0;padding-top:42px}
+.trilha li::before{content:"";position:absolute;top:6px;left:0;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 0 0 5px var(--u)}
+.trilha li:last-child::before{background:#16142B;box-shadow:0 0 0 5px var(--u),0 0 0 8px #fff}
+.trilha b{display:block;font-size:18px;font-weight:800;margin-bottom:4px}
+.trilha span{display:block;font-size:14px;line-height:1.45;color:#ECEAFE}
+.exemplo{margin-top:22px;font-size:14px;color:#D9D5FF}
+.pedidos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3vw,40px)}
+.fig{font-size:clamp(40px,5vw,56px);font-weight:800;letter-spacing:-0.03em;color:var(--uink);line-height:1;margin-bottom:6px}
+.pedidos h3{margin-bottom:8px}
+.pedidos p{color:var(--ink2);font-size:15.5px}
+.alt{background:var(--alt)}
+.grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 40px}
+.grade p{color:var(--ink2);font-size:15.5px;margin:0}
+.regua{display:grid;gap:14px;max-width:860px}
+.crit{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 9ch;gap:16px;align-items:center}
+.crit .nome{font-weight:600;font-size:15.5px}
+.barra{height:14px;border-radius:7px;background:var(--line);overflow:hidden}
+.barra i{display:block;height:100%;background:var(--u);border-radius:7px}
+.crit .meta{font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+.crit.parar .barra{background:transparent;border:2px dashed var(--bad)}
+.crit.parar .meta{color:var(--bad)}
+.nota{color:var(--ink2);font-size:14.5px;margin-top:16px}
+.duas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,4vw,56px)}
+.duas ul{color:var(--ink2);font-size:15.5px}
+.fim{background:light-dark(#16142B,#24206b);color:#F2F1FA}
+.fim h2{color:#fff}
+.saidas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.saidas div{border-top:3px solid #A89EFF;padding-top:14px}
+.saidas p{color:#C9C6DD;font-size:15.5px;margin:0}
+.rodape{margin-top:36px;font-size:13px;color:#9A97B3}
+@media(max-width:760px){
+  .trilha{grid-template-columns:minmax(0,1fr);gap:4px}
+  .trilha::before{left:9px;right:auto;top:8px;bottom:8px;width:3px;height:auto}
+  .trilha li{padding:0 0 14px 40px}
+  .trilha li::before{top:3px}
+  .pedidos,.grade,.duas,.saidas{grid-template-columns:minmax(0,1fr)}
+  .crit{grid-template-columns:minmax(0,1fr) 9ch}
+  .crit .barra{grid-column:1/-1;grid-row:2}
+}
+@page{size:A4;margin:0}
+@media print{
+  body{font-size:11.5px;line-height:1.45}
+  .band{padding:8mm 14mm}
+  .hero{padding-top:11mm;padding-bottom:9mm}
+  .marca{margin-bottom:7mm}
+  h1{font-size:32px}h2{font-size:19px;margin-bottom:8px}h3{font-size:13px;margin-bottom:2px}
+  .lead{font-size:13.5px;margin-top:10px}
+  .trilha{margin-top:8mm}
+  .trilha b{font-size:14px}
+  .trilha span,.pedidos p,.grade p,.duas ul,.saidas p,.nota,.exemplo{font-size:11px}
+  .exemplo{margin-top:12px}
+  .fig{font-size:34px}
+  .grade{gap:9px 26px}
+  .regua{gap:8px}.crit .nome{font-size:12px}.barra{height:10px}
+  .duas{gap:26px}.duas h2{font-size:17px}
+  li{margin-bottom:3px}
+  .rodape{margin-top:14px;font-size:10px}
+  section,footer{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+
+<header class="band hero">
+  <div class="in">
+    <div class="marca">
+      <svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#FFFFFF"/><path d="M11.5 8.5V22.5H24" fill="none" stroke="#3B2BF5" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.5 27H24" stroke="#3B2BF5" stroke-width="1.8" stroke-linecap="round"/><circle cx="23" cy="10.5" r="2.7" fill="#3B2BF5"/></svg>
+      Ledvia <span>proposta de piloto</span>
+    </div>
+    <h1>30 dias fechando o mês com o seu escritório</h1>
+    <p class="lead">A Ledvia prepara o fechamento de <b>5 a 10 clientes seus</b>, a sua equipe revisa e aprova, e no dia 30 vocês sabem, <b>medido em código</b>, quanto tempo economizaram e quanto dinheiro encontraram para os clientes. <b>Sem custo durante o piloto.</b></p>
+    <ol class="trilha">
+      <li><b>Dia 0</b><span>1 hora com o sócio: equipe, clientes escolhidos e o tempo de hoje por fechamento</span></li>
+      <li><b>Semana 1</b><span>Dados importados e um mês que vocês já fecharam conferido número a número</span></li>
+      <li><b>Semanas 2 e 3</b><span>Fechamento do mês pela Ledvia; a equipe revisa e aprova</span></li>
+      <li><b>Semana 4</b><span>Oportunidades em R$ levadas aos clientes e a decisão de março de 2027</span></li>
+      <li><b>Dia 30</b><span>Resultado medido e decisão conjunta: continuar, ajustar ou parar</span></li>
+    </ol>
+    <p class="exemplo">Exemplo: começando em 11/01/2027, conferimos dezembro de 2026 (último mês de PIS/Cofins), fechamos janeiro (5º dia útil: 05/02) e decidimos em 10/02, antes da janela do Simples de 01 a 31/03/2027.</p>
+  </div>
+</header>
+
+<section class="band">
+  <div class="in">
+    <h2>O que pedimos ao escritório</h2>
+    <div class="pedidos">
+      <div><div class="fig">5 a 10</div><h3>clientes com dados</h3><p>Extrato OFX de todas as contas e o movimento do ERP (Omie, Conta Azul ou Bling) ou planilhas. Para os clientes do Simples, 12 meses de faturamento.</p></div>
+      <div><div class="fig">1 mês</div><h3>já fechado por vocês</h3><p>Para conferirmos juntos, com o balancete de vocês, antes de qualquer fechamento novo.</p></div>
+      <div><div class="fig">30 min</div><h3>por semana</h3><p>Uma conversa semanal e, ao revisar cada fechamento, anotar quantos minutos levou: é assim que medimos o tempo poupado.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band alt">
+  <div class="in">
+    <h2>O que vocês recebem, cliente a cliente</h2>
+    <div class="grade">
+      <div><h3>Checklist de fechamento</h3><p>O que falta para fechar cada cliente, com prazo em dia útil e o valor em jogo. Onze conferências são automáticas.</p></div>
+      <div><h3>Papéis de trabalho</h3><p>A conciliação de cada conta patrimonial; a do banco sai sozinha. Preparado por um, revisado por outro.</p></div>
+      <div><h3>Ajustes propostos pelo agente</h3><p>Tarifa ou IOF sem lançamento, título sem conta, provisão de despesa que não veio. Nada entra sem aprovação, e tudo pode ser desfeito.</p></div>
+      <div><h3>Fechamento com texto ao cliente</h3><p>Os números vêm do cálculo; a IA só escreve, e um verificador barra qualquer número que não bata. O contador revisa antes de liberar.</p></div>
+      <div><h3>Oportunidades em R$</h3><p>Fator R, despesas acima do padrão, recebíveis vencidos e falta de caixa nas próximas 13 semanas, cada uma com a conta e a mensagem pronta.</p></div>
+      <div><h3>Decisão de março de 2027</h3><p>Para cada cliente do Simples, ficar com IBS/CBS no DAS ou recolher por fora, com o valor no semestre.</p></div>
+      <div><h3>Pedidos ao cliente</h3><p>Documento ou explicação pedidos por link (e WhatsApp), com a resposta entrando conferida.</p></div>
+      <div><h3>A conta sempre à vista</h3><p>Todo valor tem "Ver a conta": a fórmula, os números usados e as premissas, para refazer na calculadora.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="in">
+    <h2>Como decidimos, juntos, no dia 30</h2>
+    <div class="regua" id="regua"></div>
+    <p class="nota">A página Piloto calcula os critérios a partir do que o sistema registra. Com menos de 5 casos, o critério fica "sem dados", nunca "atingiu".</p>
+  </div>
+</section>
+
+<section class="band alt">
+  <div class="in duas">
+    <div>
+      <h2>O que a Ledvia não faz</h2>
+      <ul>
+        <li>Não substitui o sistema contábil nem transmite obrigações (PGDAS-D, SPED, eSocial).</li>
+        <li>O DAS que mostramos é uma estimativa para planejar; o oficial é o do PGDAS-D.</li>
+        <li>As regras contábeis e tributárias são as de um escritório típico até o contador de vocês validá-las, na primeira semana.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Segurança e dados</h2>
+      <ul>
+        <li>As contas são feitas no servidor da Ledvia. A IA (API da Anthropic) recebe as métricas do mês e as perguntas, só para escrever o texto.</li>
+        <li>Cada escritório só enxerga os próprios clientes; o cliente final, só a própria empresa.</li>
+        <li>Senhas com argon2id, segundo fator no login, credenciais de ERP cifradas, auditoria de toda ação e cópia de segurança diária fora do servidor.</li>
+        <li>Termo do piloto e Acordo de Tratamento de Dados (LGPD) assinados antes de qualquer dado real.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<footer class="band fim">
+  <div class="in">
+    <h2>Depois do dia 30</h2>
+    <div class="saidas">
+      <div><h3>Continuar</h3><p>Propomos um preço por cliente fechado, calculado a partir das horas medidas no piloto.</p></div>
+      <div><h3>Ajustar</h3><p>Mais 30 dias com as correções combinadas e a mesma régua.</p></div>
+      <div><h3>Parar</h3><p>Vocês exportam tudo e nós apagamos os dados.</p></div>
+    </div>
+    <p class="rodape">Ledvia · proposta de piloto · as datas são um exemplo de calendário</p>
+  </div>
+</footer>
+
+<script>
+{
+  const criterios = [
+    { nome: "Queda no tempo de revisão, contra o mês zero", meta: "≥ 40%", pct: 40 },
+    { nome: "Fechamentos revisados sem editar o texto", meta: "≥ 60%", pct: 60 },
+    { nome: "Propostas do agente aprovadas pela equipe", meta: "≥ 50%", pct: 50 },
+    { nome: "Custo da IA por CNPJ, sobre a mensalidade", meta: "< 10%", pct: 10 },
+    { nome: "Número errado que chegou a um cliente: um só para o piloto", meta: "nenhum", pct: 0, parar: true },
+  ];
+  document.getElementById("regua").innerHTML = criterios.map(c =>
+    `<div class="crit${c.parar ? " parar" : ""}"><span class="nome">${c.nome}</span><span class="barra"><i style="width:${c.pct}%"></i></span><span class="meta">${c.meta}</span></div>`
+  ).join("");
+}
+</script>
+</body>
+</html>

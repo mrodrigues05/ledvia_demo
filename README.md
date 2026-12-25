@@ -435,7 +435,9 @@ e confere que as consultas que justificam cada índice continuam usando-o.
   conferir com um contador se as categorias dos clientes estão no grupo certo antes de comparar.
   A rede entre escritórios precisa de cláusula própria no DPA antes de ser ligada.
 - O DAS é estimativa gerencial (sem sublimite de ICMS/ISS, segregação de receitas ou retenções).
-- Termos de uso, DPA e política de retenção em `docs/lgpd/` são **minutas** para revisão jurídica.
+- Termos de uso, DPA, política de retenção e termo do piloto em `docs/lgpd/` são **minutas** para revisão jurídica.
+- O kit do piloto (`docs/piloto/`) parte de um escritório típico: as regras de cálculo listadas em
+  `docs/piloto/regras-para-validar.md` valem só depois de o contador do escritório conferir.
 - A imagem Docker foi construída e testada aqui com base Ubuntu 24.04 no lugar da Debian, porque
   a rede deste ambiente não alcança os pacotes do Debian. A imagem oficial (Debian) ainda precisa
   de um `docker build` onde o `deb.debian.org` responda.

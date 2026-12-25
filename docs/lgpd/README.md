@@ -9,6 +9,7 @@
 | Termos de uso | escritório que contrata o Ledvia | [`termos-de-uso.md`](termos-de-uso.md) |
 | Acordo de tratamento de dados (DPA) | escritório (e, por ele, as empresas clientes) | [`dpa.md`](dpa.md) |
 | Política de retenção e exclusão | interna + anexo do DPA | [`retencao.md`](retencao.md) |
+| Termo de participação no piloto | escritório do piloto (30 dias, sem custo) | [`termo-de-piloto.md`](termo-de-piloto.md) |
 
 ## Fatos técnicos (o que o código faz hoje)
 

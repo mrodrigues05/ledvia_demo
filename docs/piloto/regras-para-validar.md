@@ -1,0 +1,70 @@
+# Regras para o contador validar
+
+**Para quem:** o contador responsável do escritório do piloto. **Quando:** na primeira ou na
+segunda semana, antes de qualquer fechamento ir a um cliente.
+
+A Ledvia faz todas as contas em código; a IA só escreve o texto. As regras abaixo são as que o
+código aplica hoje, escritas a partir de um escritório típico. Nenhuma vale como escrituração
+oficial antes desta conferência. Para cada uma, marque **OK** ou escreva **como o escritório
+faz**. Toda regra ajustada vira um teste automático antes de mudar no código.
+
+O número entre parênteses diz onde a regra está no código, para quem for corrigir.
+
+## Base contábil (partidas dobradas geradas dos títulos)
+
+| # | Regra de hoje | Confere? Como fazemos aqui |
+|---|---|---|
+| 1 | Receita na competência: **D Clientes / C conta de resultado**; no recebimento: **D Banco / C Clientes**. Despesa: **D resultado / C Fornecedores** e, no pagamento, **D Fornecedores / C Banco**. (`motor/src/contabil.rs`) | |
+| 2 | Recebido ou pago **a mais** que o título: a diferença vai para Juros e acréscimos recebidos / Juros e multas pagos. **A menos**: Descontos concedidos / Descontos obtidos. | |
+| 3 | Lançamento sem categoria entra em **Receitas a classificar** ou **Despesas a classificar** e trava o item "Balancete fecha" do checklist. | |
+| 4 | Categoria fora da DRE (transferência, aporte, empréstimo, resgate, aplicação) vai para uma **conta transitória do passivo** até o contador dizer a conta certa. | |
+| 5 | Saldo inicial de cada conta bancária: **D Banco / C Saldos de abertura**. | |
+| 6 | Exercício = ano civil. As contas de resultado zeram em janeiro e o resultado dos anos anteriores fica em **Lucros ou prejuízos acumulados**. | |
+| 7 | Cada categoria do cliente vira uma conta analítica dentro do grupo da DRE dela. O grupo é sugerido por palavras do nome (ex.: "tarifa", "juros", "IOF" → despesas financeiras; "CMV", "insumo", "compra" → custos; "Simples", "DAS", "ISS", "ICMS" → deduções) e **a classificação manual do contador sempre prevalece**. (`motor/src/classificar.rs`) | |
+
+## Extrato e conciliação
+
+| # | Regra de hoje | Confere? Como fazemos aqui |
+|---|---|---|
+| 8 | Sugestão de par extrato × lançamento por pontos (0 a 100): valor exato **50** (diferença até 1%: 30; até 5%: 10); data a até 3 dias **30** (até 10 dias: 20; até 30: 5); nome da contraparte na descrição do extrato **20**. Só aparece a partir de **50 pontos**, e a equipe confirma. (`dados/src/higiene.rs`) | |
+| 9 | **Transferência entre contas:** crédito numa conta e débito do mesmo valor noutra, a até 3 dias, não é receita nem despesa; o agente avisa e não propõe ajuste. (`dados/src/ajustes.rs`) | |
+| 10 | Palavras do extrato → categoria, quando o cliente não tem histórico parecido: "tarifa", "pacote serv", "cesta", "manutenção conta", "anuidade" → **Tarifas bancárias**; "IOF" → **IOF**; "juros", "encargo", "mora" → **Juros e encargos**; "rendimento", "remuneração", "rentab" → **Rendimentos de aplicações**. Sem categoria possível, o agente não propõe. | |
+| 11 | **Duplicidade entre fontes:** mesmo tipo, mesmo valor em centavos e datas a até **3 dias**, vindos de fontes diferentes (ex.: ERP e planilha) = par suspeito. Nada sai da DRE sozinho: o contador decide qual lado vale. (`dados/src/duplicidades.rs`) | |
+| 12 | A conta bancária do extrato OFX vira a mesma conta do ERP quando **pelo menos 3** movimentos conciliados e **80% ou mais** deles caem nela; os ajustes vão para a conta do livro. (`dados/src/contabil.rs`) | |
+
+## Ajustes do fechamento (o agente propõe, a equipe aprova)
+
+| # | Regra de hoje | Confere? Como fazemos aqui |
+|---|---|---|
+| 13 | **Provisão:** despesa da mesma contraparte nos **3 meses anteriores** que não veio no mês é provisionada pela **mediana dos 3 meses**. Quando a despesa real chega, o agente propõe estornar a provisão. | |
+| 14 | Movimento do extrato sem lançamento (tarifa, IOF, rendimento) vira lançamento **quitado e já conciliado**, com a categoria do histórico do próprio cliente (descrições parecidas) ou da regra 10. | |
+| 15 | Nenhum ajuste entra sem aprovação; todo ajuste aprovado guarda quem aprovou e pode ser desfeito. Mês com fechamento revisado não recebe ajuste: é preciso reabrir. | |
+
+## Checklist, prazos e papéis de trabalho
+
+| # | Regra de hoje | Confere? Como fazemos aqui |
+|---|---|---|
+| 16 | **Dia útil:** segunda a sexta, menos feriados nacionais (e Sexta-feira Santa). Carnaval e Corpus Christi contam como dia útil; feriados estaduais e municipais não entram. (`motor/src/calendario.rs`) | |
+| 17 | Prazos das conferências automáticas, em dia útil do mês seguinte: fontes em dia **1º**; duplicidades e categorias **2º**; plano de contas, conciliação e qualidade dos dados **3º**; balancete, papéis e pendências com o cliente **4º**; fechamento gerado e revisado **5º**. Itens manuais do modelo: folha e encargos **3º**, guias de impostos **4º**, provisões (férias, 13º, depreciação) **4º**. O sócio edita o modelo. (`dados/src/checklist.rs`) | |
+| 18 | **Papel de trabalho:** saldo contábil = saldo do documento + itens de conciliação + diferença não explicada. Documento automático para bancos (extrato) e para Clientes e Fornecedores (títulos em aberto); nas demais contas a equipe informa. **Preparado e revisado por pessoas diferentes**; se um número muda depois da assinatura, o papel volta a pedir assinatura. (`dados/src/papeis.rs`) | |
+
+## Impostos e oportunidades (estimativas para planejar, não apuração)
+
+| # | Regra de hoje | Confere? Como fazemos aqui |
+|---|---|---|
+| 19 | **DAS estimado:** tabelas da LC 123/2006 com a LC 155/2016; alíquota efetiva = (RBT12 × nominal − parcela a deduzir) ÷ RBT12. **Fator R** ≥ 28% leva as atividades do Anexo V para o III. **Não trata** segregação de receitas (ST, monofásicos, exportação, ISS retido), sublimite estadual de R$ 3,6 milhões nem mais de um anexo. O valor oficial é o do PGDAS-D. (`motor/src/simples.rs`) | |
+| 20 | **Oportunidade de fator R:** quanto o DAS cai no Anexo III menos o INSS de **11%** do pró-labore extra (sem teto, conservador) e **sem** o IRPF do sócio. Folga abaixo de 30% vira risco. Só aparece acima de **R$ 1.000 por ano**. (`motor/src/oportunidades.rs`) | |
+| 21 | **Despesa acima do padrão:** alta de **20% ou mais** em 2 ou 3 dos últimos 3 meses contra a mediana dos 9 anteriores, com excesso anual de pelo menos **R$ 2.000**. Gasto pontual: um mês só, a partir de **R$ 1.000**. Recebíveis vencidos: a partir de **R$ 500**. | |
+| 22 | **Reforma (Simples):** a fatia de CBS + IBS dentro do DAS é a fatia de Cofins + PIS/Pasep da partilha atual; em 2027, CBS de 10,4% e IBS de 0,1% por fora, com crédito ao cliente empresa limitado ao pago no DAS quando fica dentro. (`motor/src/reforma.rs`) | |
+| 23 | **Decisão de março de 2027:** comprador com CNPJ ou forma jurídica no nome (Ltda, ME, EPP, S.A., Eireli, SLU) toma crédito; CPF, consumidor final e **condomínio** não (o condomínio pode optar por ser contribuinte: conferir); o resto entra como faixa. O semestre é metade da conta de 12 meses. Janelas: março (1º a 31) para julho a dezembro; setembro para janeiro a junho. | |
+
+Itens 19 a 23 também precisam de um especialista tributário antes de virar recomendação ao
+cliente. O prazo de guarda dos dados (5 anos) é com o advogado, no termo do piloto.
+
+## Depois da conferência
+
+1. Cada regra marcada como diferente vira uma linha na tabela de divergências do
+   [acompanhamento](acompanhamento.md), com o exemplo do escritório.
+2. Antes de mudar o código, a regra do escritório entra como teste automático.
+3. Regras que variam de escritório para escritório (prazos, contas transitórias, feriados
+   locais) passam a ser configuração, não código.

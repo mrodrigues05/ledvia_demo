@@ -1,0 +1,36 @@
+# Kit do piloto
+
+Tudo o que é preciso para levar um escritório de contabilidade do primeiro contato até a
+decisão do dia 30. O produto já mede o piloto em código (página **Piloto**: mês zero,
+critérios e veredito); este kit é o lado das pessoas.
+
+| Peça | Para quem | Quando |
+|---|---|---|
+| [Proposta](proposta.md), em PDF (`docs/Ledvia-proposta-piloto.pdf`) e em [página](https://claude.ai/artifact/9iyYmrG41k7WwsX6DzGxce) para enviar por link (privada até ser compartilhada) | o escritório | depois da primeira conversa |
+| [Roteiro da primeira conversa](roteiro-conversa.md) | o fundador | na primeira conversa (45 min) |
+| [Termo do piloto](../lgpd/termo-de-piloto.md) e [DPA](../lgpd/dpa.md) (minutas) | o escritório, depois do advogado | antes de qualquer dado real |
+| [Entrada no piloto](entrada.md) | o fundador e o sócio | dia 0 e semana 1 |
+| [Regras para o contador validar](regras-para-validar.md) | o contador responsável do escritório | semanas 1 e 2 |
+| [Acompanhamento](acompanhamento.md) | o fundador e o sócio | toda semana e no dia 30 |
+
+## Ordem
+
+1. Itens da seção 1 do [plano de lançamento](../PLANO-LANCAMENTO.md) prontos: servidor,
+   e-mail, chave da IA e minutas revisadas pelo advogado.
+2. Primeira conversa com o roteiro, usando a demo. Sair com clientes, data e mês zero.
+3. Enviar a proposta, o termo e o DPA no mesmo dia.
+4. Dia 0 e semana 1 com a lista de entrada; o contador recebe as regras para validar.
+5. Conversa semanal e tabela de divergências até o dia 30.
+6. Dia 30: veredito da página Piloto, horas poupadas, R$ encontrados e a conversa de preço.
+
+## Decisões que ainda são do fundador
+
+- **Custo do piloto:** a proposta diz "sem custo". Mude se for cobrar.
+- **Preço depois do piloto:** "por cliente fechado", calculado no dia 30 com as horas medidas;
+  o valor não está escrito em lugar nenhum de propósito.
+- **Mensalidade prevista por CNPJ** (Piloto → Parâmetros): entra só no critério de custo da IA.
+- **Metas dos critérios:** as da proposta são as padrão da página Piloto (40%, 60%, 50%, 10%) e
+  podem mudar em Piloto → Parâmetros antes do dia 0, nunca durante.
+
+Para gerar o PDF de novo depois de mudar a proposta: `node docs/piloto/gerar.js` (precisa do
+Playwright, de `frontend/node_modules` e de `pypdf`).

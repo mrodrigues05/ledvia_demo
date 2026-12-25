@@ -19,6 +19,10 @@ O código para o piloto está pronto (ver README, "Pré-lançamento"). O que fal
 **Perfil**: escritórios de 3 a 15 pessoas, com clientes do Simples e Presumido que já usam Omie,
 Conta Azul ou Bling (assim a coleta é automática desde o primeiro dia).
 
+**Kit do piloto** em [`docs/piloto/`](piloto/README.md): proposta (PDF e página), roteiro da
+primeira conversa, entrada da semana 1, regras para o contador validar, acompanhamento semanal
+e decisão do dia 30. Termo do piloto em [`docs/lgpd/termo-de-piloto.md`](lgpd/termo-de-piloto.md).
+
 **Roteiro com cada escritório**
 1. Cadastro e segundo fator do sócio; convite da equipe.
 2. Conectar 5 a 10 clientes (ERP + extrato OFX). Conferir com o escritório o primeiro fechamento
@@ -32,7 +36,7 @@ Conta Azul ou Bling (assim a coleta é automática desde o primeiro dia).
 |---|---|
 | Números divergentes do fechamento do escritório | 0 após os ajustes do 1º mês |
 | Fechamentos aprovados sem editar o texto | ≥ 60% no 2º ciclo |
-| Horas por fechamento (perguntar ao escritório; ajustar `MINUTOS_POUPADOS_POR_FECHAMENTO`) | redução ≥ 50% |
+| Horas por fechamento (mês zero na página Piloto contra os minutos declarados na revisão; ajustar `MINUTOS_POUPADOS_POR_FECHAMENTO` com o resultado) | redução ≥ 40% (meta padrão da página Piloto) |
 | Correções do verificador / fechamentos com IA | < 10% |
 | Custo de IA por fechamento | conhecido e < 5% do preço por empresa |
 | Fontes com erro por mais de 24 h | 0 (o sócio recebe alerta) |
