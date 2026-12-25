@@ -10,7 +10,9 @@
 //! - a queda de tempo só é calculada com o mês zero E minutos declarados;
 //! - sem dados suficientes, o critério fica "sem_dados", nunca "atingiu";
 //! - o custo da IA é critério interno (problema nosso): aparece, mas não entra no veredito;
-//! - "fechamentos a mais" é capacidade (o que cabe no mesmo tempo), não receita garantida.
+//! - "fechamentos a mais" é capacidade (o que cabe no mesmo tempo), não receita garantida;
+//! - o preço por cliente fechado tem um teto calculado (o valor do tempo poupado no cenário
+//!   conservador e o que o escritório já paga às plataformas); o valor do preço é decisão nossa.
 
 use axum::Extension;
 use axum::Json;
@@ -36,6 +38,7 @@ pub const TIPOS_OCORRENCIA: [&str; 3] = ["numero_errado_ao_cliente", "erro_pego_
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Configuracao {
     pub inicio: Option<String>,
+    /// Preço da Ledvia por cliente fechado no mês, em centavos (o nome ficou da versão por CNPJ).
     pub mensalidade_centavos: Option<i64>,
     pub cotacao_dolar: f64,
     pub meta_queda_tempo: f64,
@@ -48,6 +51,12 @@ pub struct Configuracao {
     /// Honorário mensal médio que o escritório cobra por cliente, em centavos.
     #[serde(default)]
     pub honorario_centavos: Option<i64>,
+    /// Custo da hora da equipe, dito pelo escritório, em centavos (para o valor do tempo poupado).
+    #[serde(default)]
+    pub custo_hora_centavos: Option<i64>,
+    /// O que o escritório já paga por cliente às plataformas, em centavos (referência do teto do preço).
+    #[serde(default)]
+    pub adicional_plataforma_centavos: Option<i64>,
 }
 
 impl Default for Configuracao {
@@ -62,6 +71,8 @@ impl Default for Configuracao {
             meta_custo: 0.10,
             fechamentos_mes: None,
             honorario_centavos: None,
+            custo_hora_centavos: None,
+            adicional_plataforma_centavos: None,
         }
     }
 }
@@ -69,16 +80,38 @@ impl Default for Configuracao {
 pub async fn configuracao(pool: &SqlitePool, escritorio: i64) -> Result<Configuracao, sqlx::Error> {
     let linha: Option<LinhaConfig> = sqlx::query_as(
         "SELECT inicio, mensalidade_centavos, cotacao_dolar, meta_queda_tempo, meta_sem_edicao, meta_aprovacao, meta_custo,
-                fechamentos_mes, honorario_centavos
+                fechamentos_mes, honorario_centavos, custo_hora_centavos, adicional_plataforma_centavos
          FROM piloto_configuracao WHERE escritorio_id = ?",
     )
     .bind(escritorio)
     .fetch_optional(pool)
     .await?;
     Ok(match linha {
-        Some((inicio, mensalidade_centavos, cotacao_dolar, meta_queda_tempo, meta_sem_edicao, meta_aprovacao, meta_custo, fechamentos_mes, honorario_centavos)) => {
-            Configuracao { inicio, mensalidade_centavos, cotacao_dolar, meta_queda_tempo, meta_sem_edicao, meta_aprovacao, meta_custo, fechamentos_mes, honorario_centavos }
-        }
+        Some((
+            inicio,
+            mensalidade_centavos,
+            cotacao_dolar,
+            meta_queda_tempo,
+            meta_sem_edicao,
+            meta_aprovacao,
+            meta_custo,
+            fechamentos_mes,
+            honorario_centavos,
+            custo_hora_centavos,
+            adicional_plataforma_centavos,
+        )) => Configuracao {
+            inicio,
+            mensalidade_centavos,
+            cotacao_dolar,
+            meta_queda_tempo,
+            meta_sem_edicao,
+            meta_aprovacao,
+            meta_custo,
+            fechamentos_mes,
+            honorario_centavos,
+            custo_hora_centavos,
+            adicional_plataforma_centavos,
+        },
         None => Configuracao::default(),
     })
 }
@@ -88,7 +121,13 @@ fn validar_configuracao(c: &Configuracao) -> Result<(), ErroApi> {
         NaiveDate::parse_from_str(i, "%Y-%m-%d").map_err(|_| ErroApi::requisicao("início do piloto deve ser AAAA-MM-DD"))?;
     }
     if c.mensalidade_centavos.is_some_and(|m| m <= 0) {
-        return Err(ErroApi::requisicao("a mensalidade por CNPJ deve ser maior que zero"));
+        return Err(ErroApi::requisicao("o preço por cliente fechado deve ser maior que zero"));
+    }
+    if c.custo_hora_centavos.is_some_and(|h| h <= 0) {
+        return Err(ErroApi::requisicao("o custo da hora da equipe deve ser maior que zero"));
+    }
+    if c.adicional_plataforma_centavos.is_some_and(|a| a <= 0) {
+        return Err(ErroApi::requisicao("o adicional por cliente das plataformas deve ser maior que zero"));
     }
     if c.fechamentos_mes.is_some_and(|f| !(1..=100_000).contains(&f)) {
         return Err(ErroApi::requisicao("fechamentos por mês entre 1 e 100.000"));
@@ -261,13 +300,13 @@ pub fn criterios(c: &Contagens, cfg: &Configuracao) -> Vec<Criterio> {
 
     // 4. custo da IA por CNPJ frente à mensalidade
     let (valor, sit, detalhe) = match (c.custo_cnpj_mes_reais, cfg.mensalidade_centavos) {
-        (_, None) => (None, "sem_dados", "informe o preço previsto da Ledvia por CNPJ".to_string()),
+        (_, None) => (None, "sem_dados", "informe o preço da Ledvia por cliente fechado".to_string()),
         _ if c.chamadas_ia == 0 => (None, "sem_dados", "nenhuma chamada à IA no período".to_string()),
         (None, _) => (None, "sem_dados", "custo da IA indisponível para algum modelo usado".to_string()),
         (Some(custo), Some(m)) => {
             let mensalidade = m as f64 / 100.0;
             let v = custo / mensalidade;
-            (Some(v), situacao(v < cfg.meta_custo), format!("{} por CNPJ/mês contra mensalidade de {}", reais(custo), reais(mensalidade)))
+            (Some(v), situacao(v < cfg.meta_custo), format!("{} por CNPJ/mês contra o preço de {} por cliente fechado", reais(custo), reais(mensalidade)))
         }
     };
     out.push(Criterio {
@@ -440,6 +479,178 @@ pub fn capacidade(c: &Contagens, fechamentos_mes: i64, origem: &'static str, hon
     cap
 }
 
+// ---------------------------------------------------------------- preço por cliente fechado
+
+/// A conta do preço para a conversa do dia 30: quanto vale o tempo que a Ledvia poupa em cada
+/// cliente fechado, o teto do preço (o valor no cenário conservador e o que o escritório já paga
+/// por cliente às plataformas) e, com o preço combinado, o que fica com o escritório.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Preco {
+    /// "calculado" | "sem_dados" | "sem_ganho"
+    pub situacao: &'static str,
+    pub detalhe: String,
+    /// Horas poupadas por cliente fechado (mediana) e no cenário conservador (p75).
+    pub horas_poupadas: Option<f64>,
+    pub horas_poupadas_conservador: Option<f64>,
+    pub custo_hora: Option<f64>,
+    /// R$ que o tempo poupado vale por cliente fechado no mês.
+    pub valor_cliente: Option<f64>,
+    pub valor_conservador: Option<f64>,
+    pub adicional_plataforma: Option<f64>,
+    /// O menor entre o valor conservador e o adicional das plataformas.
+    pub teto: Option<f64>,
+    /// O preço combinado por cliente fechado (Parâmetros).
+    pub preco: Option<f64>,
+    /// "dentro" | "acima_do_conservador" | "acima_da_plataforma" | "acima_do_valor"
+    pub avaliacao: Option<&'static str>,
+    /// Valor − preço, por cliente fechado.
+    pub sobra_cliente: Option<f64>,
+    /// Preço ÷ valor: a parte do valor poupado que vira preço.
+    pub parcela: Option<f64>,
+    /// Clientes fechados (fechamentos revisados) no período, e o total com o preço combinado.
+    pub fechados: i64,
+    pub total_periodo: Option<f64>,
+    pub valor_periodo: Option<f64>,
+    pub passos: Vec<String>,
+}
+
+pub fn preco(c: &Contagens, cfg: &Configuracao) -> Preco {
+    let custo_hora = cfg.custo_hora_centavos.map(|h| h as f64 / 100.0);
+    let adicional = cfg.adicional_plataforma_centavos.map(|a| a as f64 / 100.0);
+    let preco_combinado = cfg.mensalidade_centavos.map(|m| m as f64 / 100.0);
+    let mut p = Preco {
+        situacao: "sem_dados",
+        detalhe: String::new(),
+        horas_poupadas: None,
+        horas_poupadas_conservador: None,
+        custo_hora,
+        valor_cliente: None,
+        valor_conservador: None,
+        adicional_plataforma: adicional,
+        teto: None,
+        preco: preco_combinado,
+        avaliacao: None,
+        sobra_cliente: None,
+        parcela: None,
+        fechados: c.revisados,
+        total_periodo: preco_combinado.map(|v| arred(v * c.revisados as f64, 2)),
+        valor_periodo: None,
+        passos: Vec::new(),
+    };
+    let n = c.minutos_declarados.len();
+    let (Some(base), Some(m), Some(p75)) = (c.base_minutos, mediana(&c.minutos_declarados), percentil(&c.minutos_declarados, 0.75)) else {
+        p.detalhe = if c.base_minutos.is_none() {
+            "registre o mês zero (minutos por fechamento sem a Ledvia)".into()
+        } else {
+            format!("{n} de {MINIMO_AMOSTRAS} revisões com minutos declarados")
+        };
+        return p;
+    };
+    if n < MINIMO_AMOSTRAS {
+        p.detalhe = format!("{n} de {MINIMO_AMOSTRAS} revisões com minutos declarados");
+        return p;
+    }
+    let (m, p75) = (arred(m, 1), arred(p75, 1));
+    let (b_txt, m_txt, p_txt) = (numero_br(base, 1), numero_br(m, 1), numero_br(p75, 1));
+    if m >= base {
+        p.situacao = "sem_ganho";
+        p.horas_poupadas = Some(0.0);
+        p.horas_poupadas_conservador = Some(0.0);
+        p.detalhe = format!("a revisão com a Ledvia ({m_txt} min) não está mais rápida que o mês zero ({b_txt} min): não há tempo poupado a cobrar");
+        return p;
+    }
+    let (poupados, poupados_c) = (base - m, (base - p75).max(0.0));
+    p.horas_poupadas = Some(arred(poupados / 60.0, 2));
+    p.horas_poupadas_conservador = Some(arred(poupados_c / 60.0, 2));
+    p.passos.push(format!(
+        "Tempo poupado por cliente fechado: {b_txt} min (mês zero) − {m_txt} min (mediana de {n} revisões) = {} min.",
+        numero_br(poupados, 1)
+    ));
+    let Some(h) = custo_hora else {
+        p.detalhe = "informe nos parâmetros o custo da hora da equipe para converter o tempo poupado em R$".into();
+        return p;
+    };
+    // dos minutos direto, sem arredondar as horas antes
+    let valor = arred(poupados / 60.0 * h, 2);
+    let valor_c = arred(poupados_c / 60.0 * h, 2);
+    p.situacao = "calculado";
+    p.valor_cliente = Some(valor);
+    p.valor_conservador = Some(valor_c);
+    p.valor_periodo = Some(arred(valor * c.revisados as f64, 2));
+    p.passos.push(format!(
+        "Valor desse tempo: {} min ÷ 60 × {} (custo da hora da equipe, dito pelo escritório) = {} por cliente fechado no mês.",
+        numero_br(poupados, 1),
+        reais(h),
+        reais(valor)
+    ));
+    p.passos.push(format!(
+        "Conservador, com o p75 dos minutos ({p_txt} min: 3 em cada 4 revisões levaram até isso): {b_txt} − {p_txt} = {} min ÷ 60 × {} = {}.",
+        numero_br(poupados_c, 1),
+        reais(h),
+        reais(valor_c)
+    ));
+    let teto = match adicional {
+        Some(a) => {
+            let t = valor_c.min(a);
+            p.passos.push(format!(
+                "Teto do preço: o menor entre o valor conservador ({}) e o que o escritório já paga por cliente às plataformas ({}) = {}.",
+                reais(valor_c),
+                reais(a),
+                reais(t)
+            ));
+            t
+        }
+        None => {
+            p.passos.push(format!(
+                "Teto do preço: o valor conservador, {}. Informe nos parâmetros o que o escritório já paga por cliente às plataformas para comparar.",
+                reais(valor_c)
+            ));
+            valor_c
+        }
+    };
+    p.teto = Some(teto);
+    let Some(preco) = preco_combinado else {
+        p.detalhe = "informe nos parâmetros o preço por cliente fechado para ver o que fica com o escritório".into();
+        return p;
+    };
+    let sobra = arred(valor - preco, 2);
+    p.sobra_cliente = Some(sobra);
+    p.parcela = Some(preco / valor);
+    p.avaliacao = Some(if preco > valor {
+        "acima_do_valor"
+    } else if adicional.is_some_and(|a| preco > a) {
+        "acima_da_plataforma"
+    } else if preco > valor_c {
+        "acima_do_conservador"
+    } else {
+        "dentro"
+    });
+    p.passos.push(if sobra >= 0.0 {
+        format!(
+            "Com o preço de {} por cliente fechado: {} − {} = {} ficam com o escritório por cliente ({} do valor poupado vira preço).",
+            reais(preco),
+            reais(valor),
+            reais(preco),
+            reais(sobra),
+            pct_br(preco / valor)
+        )
+    } else {
+        format!("O preço de {} passa do valor poupado ({}): o escritório pagaria {} a mais do que poupa por cliente.", reais(preco), reais(valor), reais(-sobra))
+    });
+    p.passos.push(format!(
+        "No período: {} clientes fechados × {} = {} de preço, contra {} de tempo poupado.",
+        numero_br(c.revisados as f64, 0),
+        reais(preco),
+        reais(p.total_periodo.unwrap_or(0.0)),
+        reais(p.valor_periodo.unwrap_or(0.0))
+    ));
+    p
+}
+
+fn pct_br(v: f64) -> String {
+    format!("{}%", numero_br(v * 100.0, 1))
+}
+
 // ---------------------------------------------------------------- painel
 
 #[derive(Deserialize, Default)]
@@ -486,7 +697,7 @@ pub struct LinhaCliente {
     pub custo_ia_reais: Option<f64>,
 }
 
-type LinhaConfig = (Option<String>, Option<i64>, f64, f64, f64, f64, f64, Option<i64>, Option<i64>);
+type LinhaConfig = (Option<String>, Option<i64>, f64, f64, f64, f64, f64, Option<i64>, Option<i64>, Option<i64>, Option<i64>);
 type LinhaBase = (i64, Option<i64>, Option<String>, i64, Option<String>, Option<String>, String);
 type LinhaOcorrencia = (i64, Option<i64>, Option<String>, Option<String>, String, String, Option<String>, String);
 type LinhaFechamento = (i64, String, String, Option<String>, Option<i64>, i64);
@@ -742,6 +953,8 @@ pub async fn painel(pool: &SqlitePool, escritorio: i64, ids: &[i64], de: NaiveDa
         None => (ids.len() as i64, "piloto"),
     };
     let cap = capacidade(&contagens, fechamentos_mes, origem_fechamentos, cfg.honorario_centavos.map(|h| h as f64 / 100.0));
+    let preco_cliente = preco(&contagens, &cfg);
+    let extrato = extrato(pool, ids, &de_s, &ate_s, cfg.mensalidade_centavos).await?;
     let arr2 = |v: Option<f64>| v.map(|v| arred(v, 2));
     let mapa = |v: Vec<(String, i64)>| v.into_iter().collect::<std::collections::BTreeMap<_, _>>();
 
@@ -751,6 +964,8 @@ pub async fn painel(pool: &SqlitePool, escritorio: i64, ids: &[i64], de: NaiveDa
         "veredito": ver,
         "criterios": cs,
         "capacidade": cap,
+        "preco": preco_cliente,
+        "extrato": extrato,
         "minimo_amostras": MINIMO_AMOSTRAS,
         "fechamentos": {
             "gerados": gerados,
@@ -798,6 +1013,77 @@ pub async fn painel(pool: &SqlitePool, escritorio: i64, ids: &[i64], de: NaiveDa
     Ok((corpo, linhas))
 }
 
+/// Os clientes que entram na cobrança por cliente fechado: por competência, os fechamentos
+/// revisados no período (o número oficial), e os clientes que ficam de fora, com o motivo.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct CompetenciaExtrato {
+    pub competencia: String,
+    pub fechados: Vec<Value>,
+    pub fora: Vec<Value>,
+    /// Fechados × preço por cliente fechado, quando há preço nos parâmetros.
+    pub total: Option<f64>,
+}
+
+pub async fn extrato(pool: &SqlitePool, ids: &[i64], de: &str, ate: &str, preco_centavos: Option<i64>) -> Result<Vec<CompetenciaExtrato>, sqlx::Error> {
+    let lista = serde_json::to_string(ids).unwrap_or_else(|_| "[]".into());
+    let revisados: Vec<(String, i64, String, Option<String>, String)> = sqlx::query_as(
+        "SELECT f.competencia, f.cliente_id, c.nome, f.revisado_por, f.revisado_em FROM fechamentos f JOIN clientes c ON c.id = f.cliente_id
+         WHERE f.cliente_id IN (SELECT value FROM json_each(?)) AND f.status = 'revisado' AND date(f.revisado_em) BETWEEN ? AND ?
+         ORDER BY f.competencia DESC, c.nome",
+    )
+    .bind(&lista)
+    .bind(de)
+    .bind(ate)
+    .fetch_all(pool)
+    .await?;
+    let competencias: Vec<String> = {
+        let mut v: Vec<String> = revisados.iter().map(|r| r.0.clone()).collect();
+        v.dedup();
+        v
+    };
+    if competencias.is_empty() {
+        return Ok(vec![]);
+    }
+    let nomes: Vec<(i64, String)> = sqlx::query_as("SELECT id, nome FROM clientes WHERE id IN (SELECT value FROM json_each(?)) ORDER BY nome")
+        .bind(&lista)
+        .fetch_all(pool)
+        .await?;
+    // situação dos fechamentos de cada cliente nessas competências, para dizer por que ficou de fora
+    let todos: Vec<(String, i64, String)> = sqlx::query_as(
+        "SELECT competencia, cliente_id, status FROM fechamentos
+         WHERE cliente_id IN (SELECT value FROM json_each(?)) AND competencia IN (SELECT value FROM json_each(?))",
+    )
+    .bind(&lista)
+    .bind(serde_json::to_string(&competencias).unwrap_or_else(|_| "[]".into()))
+    .fetch_all(pool)
+    .await?;
+    Ok(competencias
+        .into_iter()
+        .map(|comp| {
+            let fechados: Vec<Value> = revisados
+                .iter()
+                .filter(|r| r.0 == comp)
+                .map(|r| json!({"cliente_id": r.1, "cliente": r.2, "revisado_por": r.3, "revisado_em": r.4}))
+                .collect();
+            let dentro: Vec<i64> = revisados.iter().filter(|r| r.0 == comp).map(|r| r.1).collect();
+            let fora = nomes
+                .iter()
+                .filter(|(id, _)| !dentro.contains(id))
+                .map(|(id, nome)| {
+                    let motivo = match todos.iter().find(|t| t.0 == comp && t.1 == *id).map(|t| t.2.as_str()) {
+                        Some("revisado") => "revisado fora do período",
+                        Some(_) => "fechamento gerado, sem revisão",
+                        None => "sem fechamento da competência",
+                    };
+                    json!({"cliente_id": id, "cliente": nome, "motivo": motivo})
+                })
+                .collect();
+            let total = preco_centavos.map(|p| (p * fechados.len() as i64) as f64 / 100.0);
+            CompetenciaExtrato { competencia: comp, fechados, fora, total }
+        })
+        .collect())
+}
+
 // ---------------------------------------------------------------- rotas
 
 pub async fn rota_painel(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Query(p): Query<Periodo>) -> Result<Json<Value>, ErroApi> {
@@ -811,12 +1097,13 @@ pub async fn rota_configurar(State(e): State<AppEstado>, Extension(u): Extension
     validar_configuracao(&c)?;
     sqlx::query(
         "INSERT INTO piloto_configuracao (escritorio_id, inicio, mensalidade_centavos, cotacao_dolar, meta_queda_tempo, meta_sem_edicao, meta_aprovacao, meta_custo,
-                                          fechamentos_mes, honorario_centavos)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                          fechamentos_mes, honorario_centavos, custo_hora_centavos, adicional_plataforma_centavos)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (escritorio_id) DO UPDATE SET inicio = excluded.inicio, mensalidade_centavos = excluded.mensalidade_centavos,
            cotacao_dolar = excluded.cotacao_dolar, meta_queda_tempo = excluded.meta_queda_tempo, meta_sem_edicao = excluded.meta_sem_edicao,
            meta_aprovacao = excluded.meta_aprovacao, meta_custo = excluded.meta_custo, fechamentos_mes = excluded.fechamentos_mes,
-           honorario_centavos = excluded.honorario_centavos, atualizado_em = datetime('now')",
+           honorario_centavos = excluded.honorario_centavos, custo_hora_centavos = excluded.custo_hora_centavos,
+           adicional_plataforma_centavos = excluded.adicional_plataforma_centavos, atualizado_em = datetime('now')",
     )
     .bind(u.escritorio_id)
     .bind(&c.inicio)
@@ -828,6 +1115,8 @@ pub async fn rota_configurar(State(e): State<AppEstado>, Extension(u): Extension
     .bind(c.meta_custo)
     .bind(c.fechamentos_mes)
     .bind(c.honorario_centavos)
+    .bind(c.custo_hora_centavos)
+    .bind(c.adicional_plataforma_centavos)
     .execute(&e.pool)
     .await?;
     Ok(Json(configuracao(&e.pool, u.escritorio_id).await?))
@@ -1102,6 +1391,55 @@ mod testes {
         assert_eq!((lenta.situacao, lenta.a_mais, lenta.receita_mes), ("sem_ganho", Some(0), None));
         let vazio = capacidade(&cheio(), 0, "piloto", None);
         assert_eq!(vazio.situacao, "sem_dados");
+    }
+
+    #[test]
+    fn preco_pelo_tempo_poupado_com_teto_e_sobra() {
+        // mês zero de 120 min; com a Ledvia, mediana de 60 e p75 de 70
+        let c = Contagens { base_minutos: Some(120.0), minutos_declarados: vec![50.0, 55.0, 60.0, 70.0, 75.0], ..cheio() };
+        let p75 = percentil(&c.minutos_declarados, 0.75).unwrap();
+        assert_eq!(p75, 70.0);
+        let cfg = |custo: Option<i64>, adicional: Option<i64>, preco: Option<i64>| Configuracao {
+            custo_hora_centavos: custo,
+            adicional_plataforma_centavos: adicional,
+            mensalidade_centavos: preco,
+            ..Configuracao::default()
+        };
+        // sem custo da hora: só as horas
+        let p = preco(&c, &cfg(None, None, None));
+        assert_eq!((p.situacao, p.horas_poupadas, p.valor_cliente), ("sem_dados", Some(1.0), None));
+        assert!(p.detalhe.contains("custo da hora"));
+        // 1 h poupada × R$ 90 = R$ 90 por cliente fechado
+        let p = preco(&c, &cfg(Some(9000), None, None));
+        assert_eq!((p.situacao, p.valor_cliente), ("calculado", Some(90.0)));
+        // conservador: (120 − 70) min = 50 min ÷ 60 × R$ 90 = R$ 75
+        assert_eq!((p.valor_conservador, p.teto), (Some(75.0), Some(75.0)), "{p:?}");
+        assert!(p.passos.iter().any(|t| t.contains("120 − 70 = 50 min ÷ 60 × R$ 90,00 = R$ 75,00")), "{:?}", p.passos);
+        // a plataforma cobra menos que o conservador: o teto é ela
+        let p = preco(&c, &cfg(Some(9000), Some(2500), Some(2000)));
+        assert_eq!(p.teto, Some(25.0));
+        assert_eq!((p.avaliacao, p.sobra_cliente), (Some("dentro"), Some(70.0)));
+        assert!(p.passos.iter().any(|t| t.contains("R$ 90,00 − R$ 20,00 = R$ 70,00 ficam com o escritório")), "{:?}", p.passos);
+        assert_eq!(p.fechados, c.revisados);
+        assert_eq!(p.total_periodo, Some(20.0 * c.revisados as f64));
+        // acima de cada referência, na ordem do mais grave
+        assert_eq!(preco(&c, &cfg(Some(9000), Some(2500), Some(3000))).avaliacao, Some("acima_da_plataforma"));
+        assert_eq!(preco(&c, &cfg(Some(9000), None, Some(8900))).avaliacao, Some("acima_do_conservador"));
+        let caro = preco(&c, &cfg(Some(9000), Some(20000), Some(10000)));
+        assert_eq!((caro.avaliacao, caro.sobra_cliente), (Some("acima_do_valor"), Some(-10.0)));
+        assert!(caro.passos.iter().any(|t| t.contains("passa do valor poupado")));
+    }
+
+    #[test]
+    fn preco_sem_amostra_ou_sem_ganho_nao_inventa() {
+        let cfg = Configuracao { custo_hora_centavos: Some(9000), mensalidade_centavos: Some(2000), ..Configuracao::default() };
+        let sem_base = preco(&Contagens { base_minutos: None, ..cheio() }, &cfg);
+        assert_eq!((sem_base.situacao, sem_base.valor_cliente), ("sem_dados", None));
+        let poucas = preco(&Contagens { minutos_declarados: vec![50.0, 50.0], ..cheio() }, &cfg);
+        assert_eq!(poucas.situacao, "sem_dados");
+        let lenta = preco(&Contagens { base_minutos: Some(45.0), ..cheio() }, &cfg);
+        assert_eq!((lenta.situacao, lenta.teto, lenta.sobra_cliente), ("sem_ganho", None, None));
+        assert!(lenta.detalhe.contains("não há tempo poupado"));
     }
 
     #[test]

@@ -23,8 +23,10 @@ número a número.
    e quem revisa; o papel de trabalho exige pessoas diferentes).
 2. **Piloto → Parâmetros do piloto** (só o sócio vê): data de início; fechamentos que a equipe
    faz por mês na carteira inteira e honorário médio por cliente (para a página converter os
-   minutos poupados em fechamentos a mais e em R$); e o preço previsto da Ledvia por CNPJ, que
-   serve só ao critério interno "custo da IA por CNPJ" (fora do veredito do escritório).
+   minutos poupados em fechamentos a mais e em R$); o custo da hora da equipe e o que o
+   escritório já paga por cliente às plataformas (para o teto do preço por cliente fechado). O
+   preço da Ledvia por cliente fechado entra no dia 30, depois da conversa; ele também serve ao
+   critério interno "custo da IA por CNPJ" (fora do veredito do escritório).
 3. **Mês zero:** em Piloto → Mês zero, um registro por cliente com os minutos que um
    fechamento leva hoje, sem a Ledvia (o número dito na primeira conversa; se o escritório
    tiver controle de horas, melhor). Sem o mês zero, o critério de tempo fica "sem dados".

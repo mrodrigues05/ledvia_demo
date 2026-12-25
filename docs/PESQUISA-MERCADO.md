@@ -48,8 +48,10 @@ regras conferidas por contador.
 3. ~~**Fechamento de dezembro de 2026 como transição:** item no checklist para Lucro Presumido
    e Real (último mês de PIS/Cofins, créditos acumulados, retenções de 2027).~~ Feito: o checklist
    de dezembro ganha os itens da transição com o valor de cada um (`motor/src/transicao.rs`).
-4. **Preço por cliente fechado**, abaixo do adicional por cliente das plataformas e com o
-   Piloto mostrando as horas poupadas. A Digits já cobra por resultado.
+4. ~~**Preço por cliente fechado**, abaixo do adicional por cliente das plataformas e com o
+   Piloto mostrando as horas poupadas. A Digits já cobra por resultado.~~ Feito na página Piloto:
+   valor por cliente fechado, teto, sobra do escritório e extrato dos clientes fechados. O número
+   público continua decisão do fundador.
 5. Depois: integração com o Domínio e outros sistemas contábeis (exportar os lançamentos
    aprovados), para a Ledvia somar ao sistema do escritório em vez de competir com ele.
 

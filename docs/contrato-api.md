@@ -340,11 +340,21 @@ Tudo contado em código; nada é estimado pela IA. Sem amostra suficiente (5 cas
   fechamentos {gerados, revisados, sem_edicao, minutos_declarados {n, mediana, p75}, horas_ate_revisao {n, mediana, p75}},
   linha_de_base {minutos_por_fechamento, registros}, propostas {total, aprovadas, recusadas, falharam, pendentes,
   taxa_aprovacao, horas_ate_decisao_mediana, por_tipo, por_origem}, ia {chamadas, erros, correcoes_do_verificador,
-  custo_usd, custo_reais, custo_por_cnpj_mes_reais, cnpjs, por_origem}, leitura, eventos, ocorrencias, clientes: [...]}`.
+  custo_usd, custo_reais, custo_por_cnpj_mes_reais, cnpjs, por_origem}, leitura, eventos, ocorrencias, clientes: [...],
+  capacidade, preco {situacao (calculado | sem_dados | sem_ganho), detalhe, horas_poupadas, horas_poupadas_conservador,
+  custo_hora, valor_cliente, valor_conservador, adicional_plataforma, teto, preco, avaliacao (dentro |
+  acima_do_conservador | acima_da_plataforma | acima_do_valor), sobra_cliente, parcela, fechados, total_periodo,
+  valor_periodo, passos[]}, extrato: [{competencia, fechados: [{cliente_id, cliente, revisado_por, revisado_em}],
+  fora: [{cliente_id, cliente, motivo}], total}]}`.
   Queda de tempo = 1 − mediana dos minutos declarados ÷ mediana do mês zero. Custo por CNPJ/mês = custo da IA no período
   × cotação ÷ clientes da carteira ÷ (dias ÷ 30). "Horas até a revisão" é tempo corrido, não esforço.
+  **Preço por cliente fechado:** valor = (mês zero − mediana dos minutos) ÷ 60 × custo da hora; teto = o menor entre o
+  valor com o p75 dos minutos e o adicional por cliente das plataformas; sobra = valor − preço. Cliente fechado = fechamento
+  da competência revisado no período (o `extrato` lista quem entra e quem fica de fora, com o motivo).
 - `PUT /api/piloto/configuracao` (sócio) `{inicio?, mensalidade_centavos?, cotacao_dolar, meta_queda_tempo,
-  meta_sem_edicao, meta_aprovacao, meta_custo}` (metas como fração 0..1; padrões 0,40 / 0,60 / 0,50 / 0,10).
+  meta_sem_edicao, meta_aprovacao, meta_custo, fechamentos_mes?, honorario_centavos?, custo_hora_centavos?,
+  adicional_plataforma_centavos?}` (metas como fração 0..1; padrões 0,40 / 0,60 / 0,50 / 0,10). `mensalidade_centavos`
+  é o preço da Ledvia por cliente fechado.
 - `POST /api/piloto/linha-de-base` (sócio) `{minutos_por_fechamento, cliente_id?, competencia?, observacao?}` → 201;
   `DELETE /api/piloto/linha-de-base/:id`.
 - `POST /api/piloto/ocorrencias` (toda a equipe) `{tipo: numero_errado_ao_cliente | erro_pego_na_revisao | outro,

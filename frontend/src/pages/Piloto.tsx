@@ -1,12 +1,24 @@
 // Piloto: os números que decidem continuar, ajustar ou parar. Tudo contado pelo
 // servidor a partir do que já está registrado; o mês zero, os parâmetros e as
 // ocorrências são as únicas entradas manuais. A capacidade (fechamentos a mais com a
-// mesma equipe) também vem calculada do servidor, com a conta.
+// mesma equipe) e o preço por cliente fechado (teto e sobra) também vêm calculados do
+// servidor, com a conta.
 import { useState, type FormEvent } from "react";
-import { api, textoErro, type CapacidadePiloto, type ConfiguracaoPiloto, type CriterioPiloto, type LinhaTaxa, type PainelPiloto, type TipoOcorrencia } from "../api";
+import {
+  api,
+  textoErro,
+  type CapacidadePiloto,
+  type ConfiguracaoPiloto,
+  type CriterioPiloto,
+  type ExtratoPiloto,
+  type LinhaTaxa,
+  type PainelPiloto,
+  type PrecoPiloto,
+  type TipoOcorrencia,
+} from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
-import { data, dataHora, inteiro, moeda, numero, pct } from "../format";
+import { competenciaLonga, data, dataHora, inteiro, moeda, numero, pct } from "../format";
 import { ROTULO_ORIGEM } from "../components/agentes/RegistroIa";
 import { Badge, CaixaErro, Cartao, Skeleton, Spinner, type Tom } from "../components/ui";
 import { Icone } from "../components/Icone";
@@ -102,6 +114,7 @@ export function Piloto() {
         <>
           <Veredito d={d} />
           <Capacidade c={d.capacidade} minimo={d.minimo_amostras} />
+          <Preco p={d.preco} minimo={d.minimo_amostras} />
           <div className="piloto-criterios">
             {d.criterios.filter((c) => !c.interno).map((c) => (
               <div key={c.id} className={`piloto-criterio piloto-${SITUACAO[c.situacao].tom}`}>
@@ -127,6 +140,7 @@ export function Piloto() {
               <Medidas d={d} />
               <Propostas d={d} />
               <OportunidadesPiloto d={d} />
+              <Extrato e={d.extrato} preco={d.preco.preco} />
               <Clientes d={d} />
             </div>
             <div className="pilha">
@@ -204,6 +218,114 @@ function Capacidade({ c, minimo }: { c: CapacidadePiloto; minimo: number }) {
         <p className="suave">É capacidade: o tempo que sobra no mesmo mês, com a mesma equipe. Vira receita quando o escritório o preenche com clientes novos.</p>
       </details>
     </section>
+  );
+}
+
+const AVALIACAO: Record<NonNullable<PrecoPiloto["avaliacao"]>, { tom: Tom; texto: string }> = {
+  dentro: { tom: "bom", texto: "Abaixo do teto: o escritório paga menos do que poupa, mesmo no cenário conservador." },
+  acima_do_conservador: { tom: "atencao", texto: "Acima do valor no cenário conservador: em 1 de cada 4 revisões o escritório poupa menos do que paga." },
+  acima_da_plataforma: { tom: "atencao", texto: "Acima do que o escritório já paga por cliente às plataformas." },
+  acima_do_valor: { tom: "critico", texto: "Acima do valor do tempo poupado: o escritório pagaria mais do que poupa." },
+};
+
+/** 1,25 → "1 h 15 min"; 0,5 → "30 min". */
+function horasMin(h: number | null): string {
+  if (h === null) return "—";
+  const total = Math.round(h * 60);
+  const [hh, mm] = [Math.floor(total / 60), total % 60];
+  return hh === 0 ? `${mm} min` : mm === 0 ? `${hh} h` : `${hh} h ${mm} min`;
+}
+
+function Preco({ p, minimo }: { p: PrecoPiloto; minimo: number }) {
+  if (p.situacao !== "calculado") {
+    const horas = p.horas_poupadas ? ` Já medido: ${horasMin(p.horas_poupadas)} poupadas por cliente fechado.` : "";
+    return (
+      <Cartao titulo="Preço por cliente fechado">
+        <p className="suave">
+          {p.situacao === "sem_ganho"
+            ? `Sem tempo poupado ainda: ${p.detalhe}.`
+            : `Aparece com o mês zero, ${minimo} revisões com minutos declarados e o custo da hora da equipe: o valor do tempo que a Ledvia poupa em cada cliente fechado e o teto do preço.${horas} Falta: ${p.detalhe}.`}
+        </p>
+      </Cartao>
+    );
+  }
+  const av = p.avaliacao ? AVALIACAO[p.avaliacao] : null;
+  return (
+    <section className="piloto-capacidade" aria-label="Preço por cliente fechado">
+      <h2 className="piloto-secao">Preço por cliente fechado</h2>
+      <div className="tiles piloto-preco-tiles">
+        <div className="tile">
+          <span className="tile-rotulo">Tempo poupado vale, por cliente fechado</span>
+          <span className="tile-valor">{moeda(p.valor_cliente)}</span>
+          <span className="tile-delta">{horasMin(p.horas_poupadas)} × {moeda(p.custo_hora)} por hora</span>
+        </div>
+        <div className="tile">
+          <span className="tile-rotulo">Teto do preço</span>
+          <span className="tile-valor">{moeda(p.teto)}</span>
+          <span className="tile-delta">
+            {p.adicional_plataforma === null ? "o valor no cenário conservador (p75)" : `menor entre ${moeda(p.valor_conservador)} (p75) e ${moeda(p.adicional_plataforma)} das plataformas`}
+          </span>
+        </div>
+        <div className="tile">
+          <span className="tile-rotulo">Fica com o escritório, por cliente</span>
+          <span className="tile-valor">{p.sobra_cliente === null ? "—" : moeda(p.sobra_cliente)}</span>
+          <span className="tile-delta">{p.preco === null ? "informe o preço nos parâmetros" : `com o preço de ${moeda(p.preco)} (${pct(p.parcela ?? 0)} do valor)`}</span>
+        </div>
+      </div>
+      {av && (
+        <p className={`piloto-preco-aviso piloto-${av.tom}`}>
+          <Badge tom={av.tom}>{av.tom === "bom" ? "Dentro" : "Acima"}</Badge> {av.texto}
+        </p>
+      )}
+      <details className="piloto-cap-conta">
+        <summary>Ver a conta</summary>
+        <ol>
+          {p.passos.map((t) => <li key={t}>{t}</li>)}
+        </ol>
+        <p className="suave">O valor é o custo do tempo da equipe que a Ledvia poupa; o escritório só paga pelo cliente cujo fechamento foi revisado na Ledvia no mês.</p>
+      </details>
+    </section>
+  );
+}
+
+function Extrato({ e, preco }: { e: ExtratoPiloto[]; preco: number | null }) {
+  return (
+    <Cartao titulo="Clientes fechados no período">
+      <p className="suave">Só entra o cliente cujo fechamento da competência foi revisado na Ledvia: é a lista que a cobrança por cliente fechado usa. No piloto, não há cobrança.</p>
+      {e.length === 0 && <p className="suave">Nenhum fechamento revisado no período.</p>}
+      {e.map((c) => (
+        <div key={c.competencia} className="piloto-extrato">
+          <div className="piloto-extrato-cab">
+            <strong>{competenciaLonga(c.competencia)}</strong>
+            <span>
+              {inteiro(c.fechados.length)} {c.fechados.length === 1 ? "cliente fechado" : "clientes fechados"}
+              {c.total !== null && preco !== null && ` × ${moeda(preco)} = ${moeda(c.total)}`}
+            </span>
+          </div>
+          <ul className="piloto-lista">
+            {c.fechados.map((f) => (
+              <li key={f.cliente_id}>
+                <span>{f.cliente}</span>
+                <span className="suave">revisado {f.revisado_por ? `por ${f.revisado_por} ` : ""}em {dataHora(f.revisado_em)}</span>
+              </li>
+            ))}
+          </ul>
+          {c.fora.length > 0 && (
+            <details className="piloto-extrato-fora">
+              <summary>Não entram ({inteiro(c.fora.length)})</summary>
+              <ul className="piloto-lista">
+                {c.fora.map((f) => (
+                  <li key={f.cliente_id}>
+                    <span>{f.cliente}</span>
+                    <span className="suave">{f.motivo}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      ))}
+    </Cartao>
   );
 }
 
@@ -493,6 +615,8 @@ function Parametros({ c, aoMudar }: { c: ConfiguracaoPiloto; aoMudar: () => void
     custo: String(Math.round(c.meta_custo * 100)),
     fechamentos: c.fechamentos_mes === null ? "" : String(c.fechamentos_mes),
     honorario: c.honorario_centavos === null ? "" : String(c.honorario_centavos / 100),
+    custoHora: c.custo_hora_centavos === null ? "" : String(c.custo_hora_centavos / 100),
+    adicional: c.adicional_plataforma_centavos === null ? "" : String(c.adicional_plataforma_centavos / 100),
   });
   const { ocupado, erro, enviar } = useEnvio(aoMudar);
   const campo = (k: keyof typeof f) => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) });
@@ -512,6 +636,8 @@ function Parametros({ c, aoMudar }: { c: ConfiguracaoPiloto; aoMudar: () => void
         meta_custo: Number(f.custo) / 100,
         fechamentos_mes: f.fechamentos.trim() ? Math.round(Number(f.fechamentos)) : null,
         honorario_centavos: centavos(f.honorario),
+        custo_hora_centavos: centavos(f.custoHora),
+        adicional_plataforma_centavos: centavos(f.adicional),
       }),
     );
   }
@@ -525,7 +651,9 @@ function Parametros({ c, aoMudar }: { c: ConfiguracaoPiloto; aoMudar: () => void
         <label className="campo"><span>Queda no tempo (meta, %)</span><input type="number" min={0} max={100} required {...campo("queda")} /></label>
         <label className="campo"><span>Sem edição (meta, %)</span><input type="number" min={0} max={100} required {...campo("sem")} /></label>
         <label className="campo"><span>Aprovação de propostas (meta, %)</span><input type="number" min={0} max={100} required {...campo("aprov")} /></label>
-        <label className="campo"><span>Preço previsto da Ledvia por CNPJ (R$, interno)</span><input inputMode="decimal" {...campo("mensalidade")} placeholder="Ex.: 80" /></label>
+        <label className="campo"><span>Custo da hora da equipe (R$)</span><input inputMode="decimal" {...campo("custoHora")} placeholder="Ex.: 90" /></label>
+        <label className="campo"><span>Já pagam às plataformas, por cliente (R$ por mês)</span><input inputMode="decimal" {...campo("adicional")} placeholder="Ex.: 130" /></label>
+        <label className="campo"><span>Preço da Ledvia por cliente fechado (R$)</span><input inputMode="decimal" {...campo("mensalidade")} placeholder="Ex.: 40" /></label>
         <label className="campo"><span>Custo da IA (teto, % do preço da Ledvia)</span><input type="number" min={0} max={100} required {...campo("custo")} /></label>
         <label className="campo"><span>Cotação do dólar (R$)</span><input inputMode="decimal" required {...campo("cotacao")} /></label>
         <button type="submit" className="btn btn-pri btn-sm" disabled={ocupado}>{ocupado ? <Spinner rotulo="Salvando…" /> : "Salvar"}</button>

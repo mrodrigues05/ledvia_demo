@@ -64,8 +64,9 @@ E faça as duas perguntas que decidem o produto:
   preço dito).
 - "Quanto pagariam por cliente fechado?"
 
-Para a conversa de preço, a conta com os números do piloto (a página Piloto faz a parte de
-capacidade sozinha):
+Para a conversa de preço, a conta com os números do piloto. A página Piloto faz tudo sozinha:
+a capacidade e, no bloco **Preço por cliente fechado**, o valor por cliente, o teto e o que fica
+com o escritório, com o extrato dos clientes que entrariam na cobrança:
 
 ```
 horas da equipe hoje       = fechamentos por mês × minutos no mês zero ÷ 60
@@ -75,6 +76,9 @@ fechamentos a mais         = fechamentos que cabem − fechamentos por mês
 honorários que cabem       = fechamentos a mais × honorário médio por cliente
 horas poupadas por cliente = (minutos no mês zero − mediana dos minutos medidos) ÷ 60
 valor por cliente no mês   = horas poupadas × custo da hora da equipe (dito pelo escritório)
+teto do preço              = o menor entre o valor com o p75 dos minutos e o adicional por cliente
+                             que o escritório já paga às plataformas
+fica com o escritório      = valor por cliente − preço por cliente fechado
 ```
 
 "Fechamentos a mais" é capacidade: vira receita quando o escritório preenche o tempo com

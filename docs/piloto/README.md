@@ -28,11 +28,15 @@ critérios e veredito); este kit é o lado das pessoas.
 
 - **Custo do piloto:** a proposta diz "sem custo". Mude se for cobrar.
 - **Preço depois do piloto:** "por cliente fechado", calculado no dia 30 com as horas medidas;
-  o valor não está escrito em lugar nenhum de propósito.
-- **Preço previsto da Ledvia por CNPJ** (Piloto → Parâmetros): entra só no critério de custo da
-  IA, que é interno: a página Piloto mostra numa linha à parte e o deixa fora do veredito, como
-  a proposta e o termo (o custo é problema nosso). Não confundir com o honorário médio por
-  cliente, que é o que o escritório cobra e só serve para converter capacidade em R$.
+  o valor não está escrito em lugar nenhum de propósito. A página Piloto faz a conta: o valor
+  do tempo poupado por cliente fechado (com o custo da hora dito pelo escritório), o **teto**
+  (o menor entre esse valor no cenário conservador e o que o escritório já paga por cliente às
+  plataformas) e, com o preço que você escolher, quanto fica com o escritório. O extrato
+  "Clientes fechados no período" é a lista que a cobrança usaria.
+- **Preço da Ledvia por cliente fechado** (Piloto → Parâmetros): entra no dia 30. Também alimenta
+  o critério interno de custo da IA, mostrado à parte e fora do veredito (o custo é problema
+  nosso). Não confundir com o honorário médio por cliente, que é o que o escritório cobra e só
+  serve para converter capacidade em R$.
 - **Metas dos critérios:** as da proposta são as padrão da página Piloto (40%, 60%, 50%) e
   podem mudar em Piloto → Parâmetros antes do dia 0, nunca durante.
 - **Quem faz e contato:** a proposta termina em "responder a quem enviou". Um bloco com o nome,

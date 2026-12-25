@@ -628,6 +628,7 @@ export interface PlanoContas {
 
 export interface ConfiguracaoPiloto {
   inicio: string | null;
+  /** Preço da Ledvia por cliente fechado no mês, em centavos. */
   mensalidade_centavos: number | null;
   cotacao_dolar: number;
   meta_queda_tempo: number;
@@ -638,6 +639,39 @@ export interface ConfiguracaoPiloto {
   fechamentos_mes: number | null;
   /** Honorário mensal médio que o escritório cobra por cliente, em centavos. */
   honorario_centavos: number | null;
+  /** Custo da hora da equipe, dito pelo escritório, em centavos. */
+  custo_hora_centavos: number | null;
+  /** O que o escritório já paga por cliente às plataformas, em centavos. */
+  adicional_plataforma_centavos: number | null;
+}
+
+/** Preço por cliente fechado: o valor do tempo poupado, o teto e a sobra, com a conta. */
+export interface PrecoPiloto {
+  situacao: "calculado" | "sem_dados" | "sem_ganho";
+  detalhe: string;
+  horas_poupadas: number | null;
+  horas_poupadas_conservador: number | null;
+  custo_hora: number | null;
+  valor_cliente: number | null;
+  valor_conservador: number | null;
+  adicional_plataforma: number | null;
+  teto: number | null;
+  preco: number | null;
+  avaliacao: "dentro" | "acima_do_conservador" | "acima_da_plataforma" | "acima_do_valor" | null;
+  sobra_cliente: number | null;
+  parcela: number | null;
+  fechados: number;
+  total_periodo: number | null;
+  valor_periodo: number | null;
+  passos: string[];
+}
+
+/** Os clientes que entram na cobrança por cliente fechado, por competência. */
+export interface ExtratoPiloto {
+  competencia: string;
+  fechados: { cliente_id: number; cliente: string; revisado_por: string | null; revisado_em: string }[];
+  fora: { cliente_id: number; cliente: string; motivo: string }[];
+  total: number | null;
 }
 
 /** Fechamentos a mais com a mesma equipe: calculado pelo servidor, com a conta. */
@@ -879,6 +913,8 @@ export interface PainelPiloto {
   veredito: "parar" | "continuar" | "ajustar" | "medindo";
   criterios: CriterioPiloto[];
   capacidade: CapacidadePiloto;
+  preco: PrecoPiloto;
+  extrato: ExtratoPiloto[];
   minimo_amostras: number;
   fechamentos: {
     gerados: number;

@@ -790,8 +790,33 @@ async fn piloto_mede_o_gate_em_codigo() {
     assert_eq!(cap["receita_mes"], 40000.0, "{cap}");
     assert!(cap["passos"].as_array().unwrap().iter().any(|p| p.as_str().unwrap().contains("50 × R$ 800,00 = R$ 40.000,00")), "{cap}");
 
-    // reabrir apaga os minutos declarados
+    // preço por cliente fechado: 1 h poupada (120 − 60 min) × R$ 90 = R$ 90; teto pelo que já pagam às plataformas
+    let (s, _) = json_de(&app, "PUT", "/api/piloto/configuracao", Some(config(json!({"custo_hora_centavos": 0})))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, c) = json_de(&app, "PUT", "/api/piloto/configuracao", Some(config(json!({"mensalidade_centavos": 2500, "custo_hora_centavos": 9000,
+        "adicional_plataforma_centavos": 3000})))).await;
+    assert_eq!(s, StatusCode::OK, "{c}");
+    let (_, p) = json_de(&app, "GET", "/api/piloto", None).await;
+    let pr = &p["preco"];
+    assert_eq!((pr["situacao"].as_str(), pr["valor_cliente"].as_f64(), pr["teto"].as_f64()), (Some("calculado"), Some(90.0), Some(30.0)), "{pr}");
+    assert_eq!((pr["avaliacao"].as_str(), pr["sobra_cliente"].as_f64()), (Some("dentro"), Some(65.0)), "{pr}");
+    let fechados = p["fechamentos"]["revisados"].as_i64().unwrap();
+    assert_eq!((pr["fechados"].as_i64(), pr["total_periodo"].as_f64()), (Some(fechados), Some(25.0 * fechados as f64)));
+    // o extrato: por competência, quem entra (revisado) e quem fica de fora, com o motivo
+    let ext = p["extrato"].as_array().unwrap();
+    assert_eq!(ext[0]["competencia"], competencia.as_str(), "{ext:?}");
+    assert_eq!(ext[0]["fechados"].as_array().unwrap().len(), clientes.len());
+    assert_eq!(ext[0]["total"], 25.0 * clientes.len() as f64);
+    assert_eq!(ext.iter().map(|e| e["fechados"].as_array().unwrap().len() as i64).sum::<i64>(), fechados);
+    for e in &ext[1..] {
+        assert!(e["fora"].as_array().unwrap().iter().all(|f| f["motivo"] == "sem fechamento da competência"), "{e}");
+    }
+
+    // reabrir apaga os minutos declarados e tira o cliente do extrato
     json_de(&app, "DELETE", &format!("/api/clientes/{}/fechamentos/{competencia}/revisao", clientes[0]), None).await;
+    let (_, p) = json_de(&app, "GET", "/api/piloto", None).await;
+    let fora = p["extrato"][0]["fora"].as_array().unwrap().clone();
+    assert_eq!((fora.len(), fora[0]["cliente_id"].as_i64(), fora[0]["motivo"].as_str()), (1, Some(clientes[0]), Some("fechamento gerado, sem revisão")), "{fora:?}");
     let m: Option<i64> = sqlx::query_scalar("SELECT minutos_revisao FROM fechamentos WHERE cliente_id = ?").bind(clientes[0]).fetch_one(&est.pool).await.unwrap();
     assert_eq!(m, None);
 

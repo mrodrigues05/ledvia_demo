@@ -107,6 +107,9 @@ qualquer peça pública.
   ninguém faz.
 - É viável porque o agente de fechamento não chama IA: o custo por cliente é quase zero.
 - O valor sai das horas medidas no piloto (fórmula em [`piloto/acompanhamento.md`](piloto/acompanhamento.md)).
+  A página Piloto já faz a conta: valor do tempo poupado por cliente fechado, teto (o menor entre
+  o valor conservador e o adicional das plataformas), o que fica com o escritório e o extrato dos
+  clientes fechados no mês. Falta só o número público, que é decisão do fundador.
 
 ### Prova sem clientes, e sem inventar
 
