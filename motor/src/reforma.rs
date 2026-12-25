@@ -19,9 +19,10 @@
 //!   fornecedores do Simples, que transferem crédito menor;
 //! - não trata o teto de 5% do ISS na faixa 5 nem a redistribuição da faixa 6.
 //!
-//! Alíquotas são parâmetros: a de referência da CBS de 2027 ainda tinha
-//! valores divergentes nas fontes quando isto foi escrito. Conferir com um
-//! especialista tributário antes de recomendar ao cliente.
+//! Alíquotas são parâmetros. A referência da CBS de 2027 (10,5%) foi fixada pelo
+//! Senado em dez/2026 (Resolução 61/2026, segundo a imprensa especializada;
+//! conferir no Diário Oficial). Conferir com um especialista tributário antes de
+//! recomendar ao cliente.
 
 use serde::{Deserialize, Serialize};
 
@@ -54,7 +55,7 @@ pub struct Parametros {
 
 impl Default for Parametros {
     /// 2027: CBS = referência − 0,1 p.p. e IBS = 0,1% (LC 214/2025). Referência
-    /// da CBS em 10,5% (valor a confirmar: houve fontes com 11,3%).
+    /// da CBS em 10,5%, fixada pelo Senado em dez/2026 (o TCU havia calculado 11,3%).
     fn default() -> Self {
         Parametros { ano: 2027, cbs: 0.104, ibs: 0.001 }
     }

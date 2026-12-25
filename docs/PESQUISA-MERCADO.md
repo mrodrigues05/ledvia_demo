@@ -1,8 +1,63 @@
 # Pesquisa de mercado e velocidade — dezembro de 2026
 
-Objetivo: decidir o que construir antes de testar a demo, sem virar commodity.
-Fontes no fim. Números de empresas vêm de imprensa e do próprio fornecedor: são indícios,
-não auditoria.
+Objetivo: decidir o que construir sem virar commodity. Primeira versão em 20/12/2026; a
+seção 0 é a atualização de 25/12, depois dos 4 blocos do MVP (base contábil, checklist,
+papéis de trabalho e agente de fechamento). Fontes no fim. Números de empresas vêm de
+imprensa e do próprio fornecedor: são indícios, não auditoria.
+
+## 0. Atualização de 25/12/2026
+
+### O que mudou
+
+| Fato | Por que importa para a Ledvia |
+|---|---|
+| **Agente de fechamento virou item de plataforma.** A Anthropic publicou um modelo pronto de "Month-End Closer" (checklist, lançamentos, conciliações, relatório), em código aberto, entre 10 agentes de finanças (mai/2026). O Intuit tem o **Agentic Books Close**, grátis no beta até 20/01/2027 e depois um adicional pago por cliente. | "Um agente que fecha o mês" sozinho não diferencia: qualquer escritório monta um com o modelo da Anthropic, e o dono do sistema contábil entrega dentro da ferramenta. O que sobra é **número certo, com recibo, sobre os dados brasileiros bagunçados**. |
+| **A IA ainda não fecha o mês sem supervisão.** No APEX-Accounting da Mercor (com a Ramp), o melhor modelo atende 56% dos critérios e 58% das tarefas nunca são resolvidas por inteiro. Em tarefas curtas e bem definidas, os modelos já superam contadores juniores. | Confirma a nossa arquitetura: o código calcula e propõe, a IA explica, o contador aprova e pode desfazer. É também o argumento de venda: "o agente não inventa lançamento; cada um tem a conta ao lado". |
+| **Adoção alta, resultado baixo.** Em pesquisa com 183 CFOs, 84% adotam ou planejam adotar IA, mas só 7% relatam impacto alto; 65% apontam o fechamento como o maior gargalo. | Vender resultado medido (horas, dias de fechamento, R$ encontrados), não "IA". O Piloto já mede isso em código. |
+| **No Brasil:** o Domínio IA (Thomson Reuters) saiu em out/2026, dentro do sistema da maioria dos escritórios. A **Norma** (IA para gestão tributária, CBS/IBS) captou US$ 2 mi em dez/2026 e diz atender mais de 5 mil escritórios. | A dor tributária da reforma tem dono emergente. Nosso ângulo é outro: o fechamento e o número do cliente, com a reforma como consequência calculada, não como produto separado. |
+| **Reforma, o calendário real:** o Senado fixou a referência da CBS em 10,5% (Resolução 61/2026, 9/12/2026; 10,4% em 2027 com o redutor). PIS e Cofins acabam nos fatos geradores de jan/2027: **dezembro de 2026 é o último mês de apuração**. As retenções de PIS/Cofins (4,65%) somem; a CSLL de 1% fica. O split payment começa opcional e só entre empresas. | O simulador da Ledvia já usa 10,4% por padrão (bate com a resolução). O fechamento de dez/2026 é um fechamento de transição: créditos acumulados de PIS/Cofins, retenções que mudam. |
+| **Simples: a janela de setembro/outubro de 2026 fechou.** A próxima é **de 1º a 31 de março de 2027**, para recolher IBS/CBS por fora do DAS de julho a dezembro de 2027. | A decisão por cliente volta em 3 meses. É a oportunidade comercial mais datada que temos, e o motor já faz a conta. |
+
+### Onde a Ledvia está
+
+| O que o mercado oferece | Quem | A Ledvia hoje |
+|---|---|---|
+| Base contábil a partir de dados soltos | Rillet, Digits (substituem o ERP) | Partidas dobradas a partir de ERP, planilha e OFX, sem trocar o sistema do cliente; contas do extrato unidas às do ERP por regra |
+| Checklist e gestão do fechamento | Numeric, FloQast, Intuit Books Close | Checklist com conferências automáticas e prazos |
+| Papéis de trabalho para revisão | Basis, Truewind | Conciliação de cada conta patrimonial, com suporte e diferença explicada |
+| Agente que propõe lançamentos de ajuste | Basis, modelo da Anthropic, Intuit | Agente **em código, sem chamada de IA**: custo zero por cliente, mesmo resultado sempre, cada valor com o cálculo, aprovação e desfazer |
+| Consultoria em R$ | Fathom, Jirav | Oportunidades da carteira, reforma, caixa de 13 semanas, benchmark por CNAE |
+
+**Diferenciais que se sustentam:** números com recibo (a IA não faz conta); dados brasileiros
+(OFX, planilha bagunçada, Simples, reforma); preço possível porque o agente não gasta IA;
+servidor MCP (o escritório usa os números da Ledvia no próprio assistente).
+
+**Riscos:** o Domínio e a Conta Azul colocarem fechamento automático dentro do sistema que o
+escritório já paga; um escritório grande montar o próprio agente com o modelo da Anthropic. A
+resposta é a mesma: chegar primeiro aos escritórios pequenos e médios com resultado medido e
+regras conferidas por contador.
+
+### Ordem proposta agora
+
+1. **Piloto com um escritório real.** Os 4 blocos estão prontos; faltam dados reais e um
+   contador validando as regras marcadas no código (provisão pela mediana de 3 meses,
+   palavras do extrato → categoria, transferências, pontuação de conciliação, fatias do DAS).
+2. **Decisão de março de 2027 na carteira:** em Oportunidades, os clientes do Simples com
+   vendas relevantes a empresas, a diferença em R$ entre ficar no DAS e recolher por fora, e o
+   prazo de 31/03. O motor já calcula por cliente; falta juntar na carteira.
+3. **Fechamento de dezembro de 2026 como transição:** item no checklist para Lucro Presumido
+   e Real (último mês de PIS/Cofins, créditos acumulados, retenções de 2027).
+4. **Preço por cliente fechado**, abaixo do adicional por cliente das plataformas e com o
+   Piloto mostrando as horas poupadas. A Digits já cobra por resultado.
+5. Depois: integração com o Domínio e outros sistemas contábeis (exportar os lançamentos
+   aprovados), para a Ledvia somar ao sistema do escritório em vez de competir com ele.
+
+### Situação do plano de 20/12
+
+Tudo o que a seção 5 pedia foi feito: oportunidades em R$, simulador da reforma com a
+legislação citada, respostas instantâneas pelo código, demo com "encontramos R$ X", por que
+mudou, memória do escritório, caixa de 13 semanas, servidor MCP, pedidos pelo WhatsApp (link
+de resposta, sem a API paga da Meta) e benchmark por CNAE.
 
 ## 1. Para onde o dinheiro está indo
 
@@ -93,7 +148,7 @@ carteira, fila, fechamento por regras). O gargalo não era o servidor.
 Os tempos reais da IA só podem ser medidos com chamadas pagas. Não foram feitas: dependem
 da sua aprovação.
 
-## 5. Ordem proposta
+## 5. Ordem proposta (20/12, já cumprida: ver seção 0)
 
 1. **Oportunidades da carteira em R$** (regime, fator R, recebíveis): o escritório vê
    receita nova, não só horas poupadas.
@@ -105,6 +160,14 @@ da sua aprovação.
 
 ## Fontes
 
+- [Anthropic: agentes para serviços financeiros](https://www.anthropic.com/news/finance-agents) · [The Register](https://www.theregister.com/2026/05/05/anthropic_unleashes_finance_agents_claude/) · [modelos de fechamento](https://dev.to/raxxostudios/claude-just-shipped-finance-agent-templates-pitches-valuations-and-month-end-close-3j0c)
+- [Intuit Accountant Suite: Books Close e beta até jan/2027](https://quickbooks.intuit.com/hk/accountants/intuit-accountant-suite/) · [Intuit Connect 2026](https://www.cpapracticeadvisor.com/2026-11-03/intuit-connect-2026-ai-agents-a-new-partner-program-and-a-unified-platform-take-center-stage/193101) · [Accounting Today](https://www.accountingtoday.com/news/intuit-plans-bigger-ai-rollout-with-accountants)
+- [Mercor: APEX-Accounting](https://mercor.com/blog/introducing-the-ai-productivity-index-for-accounting/) · [leaderboard](https://www.mercor.com/apex/apex-accounting-leaderboard/) · [The Decoder: ainda não fecha sem supervisão](https://the-decoder.com/ai-beats-licensed-accountants-on-speed-and-accuracy-but-still-cant-close-the-books-without-supervision/) · [humanos × modelos](https://www.mercor.com/blog/human-baselines-for-benchmarks-ai-now-outperforms-junior-accountants/)
+- [Rodadas de IA contábil (out/2026)](https://newmarketpitch.com/blogs/news/ai-accounting-funding-news) · [mapa do mercado](https://www.agentlink.finance/research/ai-tools-for-cpa-firms)
+- [Fechamento expõe gargalos de IA no caixa (183 CFOs)](https://jornaldebarueri.com.br/tecnologia/fechamento-expoe-gargalos-de-ia-no-caixa) · [IA no fechamento dos escritórios](https://jornalcontabil.com.br/noticia/inteligencia-artificial-e-habilidades-programadas-prometem-ampliar-produtividade-dos-analistas-contabeis/)
+- [Norma capta US$ 2 mi](https://startups.com.br/negocios/norma-de-ia-para-gestao-tributaria-capta-us-2m/) · [IA automatiza tarefas contábeis (Domínio IA)](https://www.contabeis.com.br/noticias/80116/ia-automatiza-tarefas-e-apoia-analise-contabil/)
+- [CBS em 2027: alíquota e split payment](https://www.contabeis.com.br/artigos/81743/cbs-em-2027-aliquota-rad-e-split-payment/) · [CBS 2027 e fim do PIS/Cofins](https://mvconsultores.com.br/cbs-2027/) · [retenções em 2027](https://www.adhoccontabil.com.br/central-artigo.php?slug=retencoes-2027-pis-cofins-csll-irrf-inss) · [STF mantém o cronograma](https://www.contabeis.com.br/noticias/81939/stf-mantem-cronograma-da-cbs-e-do-ibs-para-2027/)
+- [Receita Federal: prazos do Simples 2027](https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/setembro/simples-nacional-2027-entenda-os-novos-prazos-e-faca-sua-escolha-com-consciencia-e-tranquilidade) · [Portal do Simples: opção pelo regime regular](https://www8.receita.fazenda.gov.br/simplesnacional/noticias/NoticiaCompleta.aspx?id=c739e03c-8482-473f-8e82-f38ec3b13637) · [Simples e MEI em 2027](https://www.contabeis.com.br/noticias/81660/simples-nacional-e-mei-em-2027-o-que-muda-com-a-reforma-tributaria/) · [Radar da Reforma](https://radardareformatributaria.com/simples-nacional-2027-ibs-cbs-reforma-tributaria/)
 - [Y Combinator: empresas de finanças e contabilidade](https://www.ycombinator.com/companies/industry/Finance) e [Truewind](https://www.ycombinator.com/companies/truewind)
 - [Balance (YC W26)](https://www.founderland.ai/articles/balance-launches-ai-accounting-platform-for-smbs-with-yc-bac-mm6fyc0c) · [FullSeam (YC W26)](https://www.ycombinator.com/launches/PT2-fullseam-your-ai-powered-finance-and-accounting-teammate) · [lista de empresas YC do setor](https://www.vcbacked.co/yc/industry/finance-and-accounting)
 - [Basis capta US$ 100 mi](https://www.cpapracticeadvisor.com/2026/02/24/basis-raises-100-million-to-deploy-ai-agents-for-accounting-firms/) · [SiliconANGLE sobre a Basis](https://siliconangle.com/2026/02/24/ai-accounting-startup-basis-secures-100m-1-15b-valuation-firms-adopt-agent-based-workflows/) · [como a Basis usa agentes](https://www.zenml.io/llmops-database/agentic-ai-for-automated-accounting-workflows-at-scale)
