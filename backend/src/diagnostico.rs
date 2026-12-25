@@ -20,6 +20,7 @@ use crate::api::ErroApi;
 use dados::oportunidades::{self as op, OportunidadeCliente, Totais};
 use dados::reforma::{Janela, LinhaDecisao, Parametros};
 use dados::simples::{brl, pct};
+use motor::oportunidades::{Barra, Comparacao, Oportunidade};
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Destaque {
@@ -41,14 +42,56 @@ pub struct ReformaCliente {
     pub texto: String,
     pub proximo_passo: String,
     pub vendas_a_empresas: String,
+    pub comparacao: Option<Comparacao>,
     pub passos: Vec<String>,
     pub premissas: Vec<String>,
+}
+
+/// O número da capa: o que o diagnóstico encontrou, numa frase.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Manchete {
+    pub rotulo: String,
+    pub valor_centavos: Option<i64>,
+    /// Vai logo depois do valor ("de economia no semestre"); vazio se não precisar.
+    pub legenda: String,
+    pub texto: String,
+}
+
+/// Um ponto do diagnóstico (a decisão da janela ou uma oportunidade), já na ordem do
+/// plano de ação: o que é urgente primeiro, depois o maior valor.
+#[derive(Debug, Clone, Serialize)]
+pub struct Ponto {
+    pub numero: usize,
+    /// reforma | economia_anual | economia_potencial | gasto_pontual | caixa_a_recuperar | risco
+    pub natureza: String,
+    pub rotulo_natureza: String,
+    pub titulo: String,
+    pub valor_centavos: i64,
+    pub legenda: String,
+    pub resumo: String,
+    /// Só na decisão da janela.
+    pub recomendacao: Option<String>,
+    pub detalhe: Option<String>,
+    /// O passo em poucas palavras, para o plano de ação.
+    pub acao: String,
+    pub proximo_passo: String,
+    pub quando: String,
+    pub comparacao: Option<Comparacao>,
+    pub passos: Vec<String>,
+    pub premissas: Vec<String>,
+    /// A oportunidade de origem (para marcar como levada ao cliente); a decisão da janela não tem.
+    pub chave: Option<String>,
+    pub competencia: Option<String>,
+    pub em_aberto: bool,
+    #[serde(skip)]
+    urgencia: u8,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Diagnostico {
     pub escritorio: String,
     pub preparado_por: String,
+    pub contato: Option<String>,
     pub cliente_id: i64,
     pub cliente: String,
     pub cnpj: Option<String>,
@@ -56,11 +99,13 @@ pub struct Diagnostico {
     pub gerado_em: String,
     /// Último mês fechado: a base das contas.
     pub competencia: String,
+    pub manchete: Manchete,
     pub destaques: Vec<Destaque>,
-    pub reforma: Option<ReformaCliente>,
+    /// A janela do Simples, quando a decisão entrou.
+    pub janela: Option<Janela>,
+    pub pontos: Vec<Ponto>,
     /// Cliente do Simples sem dados para simular a janela: por quê.
     pub reforma_motivo: Option<String>,
-    pub oportunidades: Vec<OportunidadeCliente>,
     pub totais: Totais,
     pub descartadas: usize,
     /// Para o escritório, antes de entregar; não aparecem para o cliente.
@@ -73,6 +118,7 @@ pub struct Diagnostico {
 pub struct Entrada {
     pub escritorio: String,
     pub preparado_por: String,
+    pub contato: Option<String>,
     pub cliente_id: i64,
     pub cliente: String,
     pub cnpj: Option<String>,
@@ -116,8 +162,14 @@ fn centavos(v: f64) -> i64 {
     (v * 100.0).round() as i64
 }
 
+/// Só a primeira letra em minúscula: "Recolher o IBS" → "recolher o IBS".
+fn minuscula(t: &str) -> String {
+    let mut c = t.chars();
+    c.next().map(|p| p.to_lowercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
 /// A decisão da janela em palavras para o cliente: a recomendação, o valor em destaque,
-/// o texto, o próximo passo e a conta do motor.
+/// o texto, o próximo passo, o gráfico (custo no DAS e por fora) e a conta do motor.
 pub fn reforma_cliente(janela: &Janela, parametros: &Parametros, linha: &LinhaDecisao) -> Option<ReformaCliente> {
     let d = linha.decisao.as_ref()?;
     let (abre, fecha) = (data_br(&janela.abre), data_br(&janela.fecha));
@@ -125,6 +177,9 @@ pub fn reforma_cliente(janela: &Janela, parametros: &Parametros, linha: &LinhaDe
     let credito = d.credito_extra_semestre;
     let (valor, legenda) = if d.indicacao == "avaliar_com_clientes" {
         (credito, "de crédito aos clientes empresa no semestre")
+    } else if d.indicacao == "ficar_no_das" {
+        // o que a recomendação evita: optar custaria isso a mais
+        (economia.abs(), "evitados no semestre, ficando no DAS")
     } else if economia >= 0.0 {
         (economia, "de economia no semestre")
     } else {
@@ -162,7 +217,7 @@ pub fn reforma_cliente(janela: &Janela, parametros: &Parametros, linha: &LinhaDe
             "Nada a fazer nesta janela; o escritório refaz a conta antes da próxima.".to_string(),
         ),
         _ => (
-            "Falta uma informação: quanto das vendas vai para empresas".to_string(),
+            "Informar quanto das vendas vai para empresas".to_string(),
             format!(
                 "Pelas notas, entre {} e {} das vendas foram para empresas (com CNPJ), e a recomendação muda dentro dessa faixa.",
                 pct(d.b2b_minima, 0),
@@ -181,6 +236,16 @@ pub fn reforma_cliente(janela: &Janela, parametros: &Parametros, linha: &LinhaDe
             pct(d.b2b_maxima, 1)
         )
     };
+    // custo da empresa no semestre, nas duas opções; a mais barata em destaque
+    let comparacao = (d.custo_das_ano > 0.0 && d.custo_por_fora_ano > 0.0).then(|| {
+        let (das, fora) = ((d.custo_das_ano / 2.0 * 100.0).round() / 100.0, (d.custo_por_fora_ano / 2.0 * 100.0).round() / 100.0);
+        Comparacao {
+            unidade: "brl".into(),
+            sufixo: "no semestre".into(),
+            barras: vec![Barra::nova("Tudo no DAS", das, das <= fora), Barra::nova("IBS e CBS por fora", fora, fora < das)],
+            referencia: None,
+        }
+    });
     let premissas = vec![
         format!(
             "CBS de {} e IBS de {} em {}, conforme a LC 214/2025.",
@@ -205,6 +270,7 @@ pub fn reforma_cliente(janela: &Janela, parametros: &Parametros, linha: &LinhaDe
         texto,
         proximo_passo: proximo,
         vendas_a_empresas,
+        comparacao,
         passos: d.passos.clone(),
         premissas,
     })
@@ -225,7 +291,7 @@ pub fn destaques(t: &Totais, reforma: Option<&ReformaCliente>) -> Vec<Destaque> 
         por(format!("Decisão de {}", mes_extenso(&r.janela.abre)), r.valor_centavos, &r.legenda);
     }
     por("Gastos a conferir".into(), t.pontual_centavos, "meses fora do padrão");
-    por("Risco a evitar".into(), t.risco_centavos, "por ano, se acontecer");
+    por("Risco a evitar".into(), t.risco_centavos, "se nada for feito");
     out
 }
 
@@ -239,16 +305,159 @@ fn legenda_natureza(natureza: &str) -> &'static str {
     }
 }
 
+fn rotulo_natureza(natureza: &str) -> &'static str {
+    match natureza {
+        "reforma" => "Decisão do Simples",
+        "economia_anual" => "Economia",
+        "economia_potencial" => "Economia possível",
+        "gasto_pontual" => "A conferir",
+        "caixa_a_recuperar" => "Caixa a recuperar",
+        _ => "Risco",
+    }
+}
+
 fn reais(c: i64) -> String {
     brl(c as f64 / 100.0)
 }
 
+fn ponto_reforma(r: &ReformaCliente) -> Ponto {
+    let (abre, fecha) = (data_br(&r.janela.abre), data_br(&r.janela.fecha));
+    Ponto {
+        numero: 0,
+        natureza: "reforma".into(),
+        rotulo_natureza: rotulo_natureza("reforma").into(),
+        titulo: r.titulo.clone(),
+        valor_centavos: r.valor_centavos,
+        legenda: r.legenda.clone(),
+        resumo: r.texto.clone(),
+        recomendacao: Some(r.recomendacao.clone()),
+        detalhe: Some(r.vendas_a_empresas.clone()),
+        acao: r.recomendacao.clone(),
+        proximo_passo: r.proximo_passo.clone(),
+        quando: if r.janela.situacao == "aberta" { format!("Até {fecha}") } else { format!("De {abre} a {fecha}") },
+        comparacao: r.comparacao.clone(),
+        passos: r.passos.clone(),
+        premissas: r.premissas.clone(),
+        chave: None,
+        competencia: None,
+        em_aberto: false,
+        // ficar no DAS não pede nada: vai para o fim do plano
+        urgencia: if r.indicacao == "ficar_no_das" { 5 } else { 1 },
+    }
+}
+
+/// O passo de cada oportunidade na voz do escritório para o cliente: em poucas palavras
+/// (plano de ação), por extenso, quando, e a urgência (0 = agora).
+fn passo_oportunidade(op: &Oportunidade) -> (String, String, &'static str, u8) {
+    let mut partes = op.chave.split(':');
+    let _ = partes.next();
+    let categoria = partes.next().unwrap_or("a despesa").to_lowercase();
+    let mes = partes.next().map(mes_extenso).unwrap_or_default();
+    match (op.tipo.as_str(), op.natureza.as_str()) {
+        ("recebiveis_vencidos", _) => (
+            "Cobrar os títulos vencidos".into(),
+            "Cobrar os títulos vencidos, começando pelos maiores devedores; o escritório prepara a lista.".into(),
+            "Agora",
+            0,
+        ),
+        ("falta_de_caixa", _) => (
+            "Planejar o caixa das próximas semanas".into(),
+            "Planejar com o escritório as próximas semanas: cobrar atrasados, negociar prazos com fornecedores ou buscar capital de giro antes da semana crítica.".into(),
+            "Agora",
+            0,
+        ),
+        ("fator_r", "risco") => (
+            "Manter o fator R acima de 28%".into(),
+            "Falar com o escritório antes de reduzir pró-labore ou folha: abaixo de 28%, o DAS sobe.".into(),
+            "Antes de mudar a folha",
+            4,
+        ),
+        ("fator_r", _) => (
+            "Rever o pró-labore".into(),
+            "Rever o pró-labore com o escritório, considerando o IRPF de cada sócio, e ajustar a folha.".into(),
+            "A partir do próximo mês",
+            2,
+        ),
+        ("despesa_acima", _) => (
+            format!("Revisar {categoria}"),
+            format!("Revisar {categoria} com o escritório: se é preço, volume ou lançamento na categoria errada, e renegociar se for preço."),
+            "Neste mês",
+            2,
+        ),
+        ("despesa_pico", _) => (
+            format!("Conferir {categoria} de {mes}"),
+            format!("Conferir o gasto de {categoria} em {mes}: pontual, antecipação, erro de lançamento ou cobrança indevida."),
+            "Neste mês",
+            3,
+        ),
+        _ => (op.titulo.clone(), op.acao.clone(), "Neste mês", 3),
+    }
+}
+
+fn ponto_oportunidade(o: &OportunidadeCliente) -> Ponto {
+    let op = &o.oportunidade;
+    let (acao, proximo, quando, urgencia) = passo_oportunidade(op);
+    Ponto {
+        numero: 0,
+        natureza: op.natureza.clone(),
+        rotulo_natureza: rotulo_natureza(&op.natureza).into(),
+        titulo: op.titulo.clone(),
+        valor_centavos: op.valor_centavos,
+        // a falta de caixa é das próximas semanas, não um valor por ano
+        legenda: if op.tipo == "falta_de_caixa" { "a faltar no caixa nas próximas semanas".into() } else { legenda_natureza(&op.natureza).into() },
+        resumo: op.resumo.clone(),
+        recomendacao: None,
+        detalhe: None,
+        acao,
+        proximo_passo: proximo,
+        quando: quando.into(),
+        comparacao: op.comparacao.clone(),
+        passos: op.passos.clone(),
+        premissas: op.premissas.clone(),
+        chave: Some(op.chave.clone()),
+        competencia: Some(o.competencia.clone()),
+        em_aberto: o.decisao.is_none(),
+        urgencia,
+    }
+}
+
+/// A capa: quanto foi encontrado (economia por ano + caixa); sem isso, a decisão da
+/// janela; sem nada, diz que não há ponto de atenção.
+pub fn manchete(t: &Totais, reforma: Option<&ReformaCliente>, pontos: usize, competencia: &str) -> Manchete {
+    let economia = t.economia_anual_centavos + t.economia_potencial_centavos;
+    if t.encontrado_centavos > 0 {
+        let partes: Vec<String> = [(economia, "de economia por ano"), (t.caixa_centavos, "de caixa a recuperar")]
+            .iter()
+            .filter(|(v, _)| *v > 0)
+            .map(|(v, l)| format!("{} {l}", reais(*v)))
+            .collect();
+        return Manchete { rotulo: "Encontramos".into(), valor_centavos: Some(t.encontrado_centavos), legenda: String::new(), texto: format!("{}.", partes.join(" e ")) };
+    }
+    if let Some(r) = reforma {
+        return Manchete {
+            rotulo: format!("Decisão do Simples de {}", mes_extenso(&r.janela.abre)),
+            valor_centavos: Some(r.valor_centavos),
+            legenda: r.legenda.clone(),
+            texto: format!("Recomendação: {}.", minuscula(&r.recomendacao)),
+        };
+    }
+    if pontos > 0 {
+        let n = if pontos == 1 { "1 ponto".to_string() } else { format!("{pontos} pontos") };
+        return Manchete { rotulo: "Pontos de atenção".into(), valor_centavos: None, legenda: String::new(), texto: format!("{n} para conferir com o escritório.") };
+    }
+    Manchete {
+        rotulo: "Nenhum ponto de atenção".into(),
+        valor_centavos: None,
+        legenda: String::new(),
+        texto: format!("Com os dados até {}, a conta não encontrou economia, caixa a recuperar nem risco.", mes_extenso(competencia)),
+    }
+}
+
 /// Monta o diagnóstico a partir do que já foi lido: sem banco, para testar.
 pub fn montar(e: Entrada) -> Diagnostico {
-    let descartadas = e.itens.iter().filter(|o| o.decisao.as_ref().is_some_and(|d| d.decisao == "descartada")).count();
+    let descartada = |o: &OportunidadeCliente| o.decisao.as_ref().is_some_and(|d| d.decisao == "descartada");
+    let descartadas = e.itens.iter().filter(|o| descartada(o)).count();
     let totais = op::totais(&e.itens);
-    let oportunidades: Vec<OportunidadeCliente> =
-        e.itens.into_iter().filter(|o| !o.decisao.as_ref().is_some_and(|d| d.decisao == "descartada")).collect();
     let (reforma, reforma_motivo) = match &e.reforma {
         Some((janela, parametros, linha)) => match reforma_cliente(janela, parametros, linha) {
             Some(r) => (Some(r), None),
@@ -256,7 +465,13 @@ pub fn montar(e: Entrada) -> Diagnostico {
         },
         None => (None, None),
     };
+    let mut pontos: Vec<Ponto> = reforma.iter().map(ponto_reforma).chain(e.itens.iter().filter(|o| !descartada(o)).map(ponto_oportunidade)).collect();
+    pontos.sort_by(|a, b| a.urgencia.cmp(&b.urgencia).then(b.valor_centavos.cmp(&a.valor_centavos)).then(a.titulo.cmp(&b.titulo)));
+    for (i, p) in pontos.iter_mut().enumerate() {
+        p.numero = i + 1;
+    }
     let destaques = destaques(&totais, reforma.as_ref());
+    let manchete = manchete(&totais, reforma.as_ref(), pontos.len(), &e.competencia);
     let mut avisos = Vec::new();
     if reforma.is_some() {
         avisos.push("Confira no Portal do Simples as datas da janela e, com um especialista, as alíquotas do IBS e da CBS antes de entregar.".into());
@@ -274,21 +489,23 @@ pub fn montar(e: Entrada) -> Diagnostico {
     if descartadas > 0 {
         avisos.push(format!("{descartadas} descartada{} pelo escritório não aparece{}.", if descartadas == 1 { "" } else { "s" }, if descartadas == 1 { "" } else { "m" }));
     }
-    if reforma.is_none() && oportunidades.is_empty() {
+    if pontos.is_empty() {
         avisos.push(format!("Nada encontrado para este cliente com os dados até {}.", mes_extenso(&e.competencia)));
     }
     let mut d = Diagnostico {
         escritorio: e.escritorio,
         preparado_por: e.preparado_por,
+        contato: e.contato,
         cliente_id: e.cliente_id,
         cliente: e.cliente,
         cnpj: e.cnpj.as_deref().map(documento),
         gerado_em: e.hoje.to_string(),
         competencia: e.competencia,
+        manchete,
         destaques,
-        reforma,
+        janela: reforma.map(|r| r.janela),
+        pontos,
         reforma_motivo,
-        oportunidades,
         totais,
         descartadas,
         avisos,
@@ -298,61 +515,58 @@ pub fn montar(e: Entrada) -> Diagnostico {
     d
 }
 
-/// O diagnóstico em texto simples, na ordem da página.
+/// O diagnóstico em texto simples, na ordem da página: capa, plano de ação e cada ponto com a conta.
 pub fn texto(d: &Diagnostico) -> String {
     let mut s = format!("Diagnóstico de {}", d.cliente);
     if let Some(c) = &d.cnpj {
         s.push_str(&format!(" (CNPJ {c})"));
     }
     s.push_str(&format!(
-        "\nPreparado por {}, {}, em {}. Base: dados até {}.\n",
+        "\nPreparado por {}, {}, em {}. Base: dados até {}.\n\n",
         d.preparado_por,
         d.escritorio,
         data_br(&d.gerado_em),
         mes_extenso(&d.competencia)
     ));
-    if !d.destaques.is_empty() {
-        s.push_str("\nEm resumo\n");
-        for x in &d.destaques {
-            s.push_str(&format!("- {}: {} ({})\n", x.rotulo, reais(x.valor_centavos), x.legenda));
-        }
+    let m = &d.manchete;
+    match m.valor_centavos {
+        Some(v) if m.legenda.is_empty() => s.push_str(&format!("{} {}: {}\n", m.rotulo, reais(v), m.texto)),
+        Some(v) => s.push_str(&format!("{}: {} {}. {}\n", m.rotulo, reais(v), m.legenda, m.texto)),
+        None => s.push_str(&format!("{}. {}\n", m.rotulo, m.texto)),
     }
-    let mut n = 0;
-    if let Some(r) = &d.reforma {
-        n += 1;
-        s.push_str(&format!("\n{n}. {}\n", r.titulo));
-        s.push_str(&format!("Recomendação: {}.\nValor: {} {}.\n", r.recomendacao, reais(r.valor_centavos), r.legenda));
-        s.push_str(&format!("{}\n{}\nPróximo passo: {}\n", r.texto, r.vendas_a_empresas, r.proximo_passo));
-        s.push_str("A conta:\n");
-        for p in &r.passos {
-            s.push_str(&format!("  - {p}\n"));
+    if !d.pontos.is_empty() {
+        s.push_str("\nPlano de ação\n");
+        for p in &d.pontos {
+            s.push_str(&format!("{}. {} ({}): {} {}\n", p.numero, p.acao, minuscula(&p.quando), reais(p.valor_centavos), p.legenda));
         }
-        s.push_str("Premissas:\n");
-        for p in &r.premissas {
-            s.push_str(&format!("  - {p}\n"));
-        }
+        s.push_str("\nEm detalhe\n");
     }
-    for o in &d.oportunidades {
-        n += 1;
-        let op = &o.oportunidade;
-        s.push_str(&format!("\n{n}. {}\nValor: {} {}.\n{}\n", op.titulo, reais(op.valor_centavos), legenda_natureza(&op.natureza), op.resumo));
-        s.push_str("A conta:\n");
-        for p in &op.passos {
-            s.push_str(&format!("  - {p}\n"));
+    for p in &d.pontos {
+        s.push_str(&format!("\n{}. {}\nValor: {} {}.\n", p.numero, p.titulo, reais(p.valor_centavos), p.legenda));
+        if let Some(r) = &p.recomendacao {
+            s.push_str(&format!("Recomendação: {r}.\n"));
         }
-        if !op.premissas.is_empty() {
+        s.push_str(&format!("{}\n", p.resumo));
+        if let Some(x) = &p.detalhe {
+            s.push_str(&format!("{x}\n"));
+        }
+        s.push_str(&format!("Próximo passo ({}): {}\n", minuscula(&p.quando), p.proximo_passo));
+        s.push_str("A conta:\n");
+        for x in &p.passos {
+            s.push_str(&format!("  - {x}\n"));
+        }
+        if !p.premissas.is_empty() {
             s.push_str("Premissas:\n");
-            for p in &op.premissas {
-                s.push_str(&format!("  - {p}\n"));
+            for x in &p.premissas {
+                s.push_str(&format!("  - {x}\n"));
             }
         }
     }
-    if n == 0 {
-        s.push_str(&format!("\nNada a apontar com os dados até {}.\n", mes_extenso(&d.competencia)));
-    }
     s.push_str(&format!(
-        "\nCada valor foi calculado em código a partir dos dados da empresa, com a conta ao lado. É uma estimativa para decidir com o escritório, não uma garantia de resultado. Dúvidas: {}.\n",
-        d.escritorio
+        "\nCada valor foi calculado em código a partir dos dados da empresa, com a conta ao lado. É uma estimativa para decidir com o escritório, não uma garantia de resultado. Fale com {}, {}{}.\n",
+        d.preparado_por,
+        d.escritorio,
+        d.contato.as_deref().map(|c| format!(": {c}")).unwrap_or_default()
     ));
     s
 }
@@ -375,6 +589,7 @@ async fn carregar(e: &AppEstado, u: &Usuario, id: i64) -> Result<Diagnostico, Er
     Ok(montar(Entrada {
         escritorio: u.escritorio.clone(),
         preparado_por: u.nome.clone(),
+        contato: Some(u.email.clone()),
         cliente_id: id,
         cliente: nome,
         cnpj,
@@ -454,7 +669,6 @@ pub async fn rota_carteira(State(e): State<AppEstado>, Extension(u): Extension<U
 mod testes {
     use super::*;
     use dados::reforma::Decisao;
-    use motor::oportunidades::Oportunidade;
 
     fn janela() -> Janela {
         Janela {
@@ -485,6 +699,8 @@ mod testes {
                 b2b_maxima: 0.8,
                 resumo: String::new(),
                 passos: vec!["passo 1".into(), "passo 2".into()],
+                custo_das_ano: 120_000.0,
+                custo_por_fora_ano: 120_000.0 - economia * 2.0,
             }),
             motivo: None,
         }
@@ -496,7 +712,7 @@ mod testes {
             cliente: "Distribuidora Exemplo Ltda".into(),
             competencia: "2026-11".into(),
             oportunidade: Oportunidade {
-                tipo: chave.into(),
+                tipo: chave.split(':').next().unwrap_or_default().into(),
                 chave: chave.into(),
                 titulo: format!("Título {chave}"),
                 natureza: natureza.into(),
@@ -506,6 +722,7 @@ mod testes {
                 premissas: vec![],
                 acao: "interno".into(),
                 mensagem_cliente: "Olá!".into(),
+                comparacao: None,
             },
             decisao: decisao.map(|d| op::Decisao {
                 decisao: d.into(),
@@ -521,6 +738,7 @@ mod testes {
         Entrada {
             escritorio: "Contabilidade Exemplo".into(),
             preparado_por: "Sofia Martins".into(),
+            contato: Some("sofia@exemplo.com.br".into()),
             cliente_id: 1,
             cliente: "Distribuidora Exemplo Ltda".into(),
             cnpj: Some("12345678000190".into()),
@@ -551,9 +769,16 @@ mod testes {
         assert!(r.proximo_passo.contains("entre 01/03/2027 e 31/03/2027"));
         assert!(r.vendas_a_empresas.contains("estimadas em 70,0%, entre 60,0% e 80,0%"), "{}", r.vendas_a_empresas);
         assert_eq!(r.passos.len(), 2);
-        // ficar no DAS: o valor em destaque é o que custaria a mais
+        // o gráfico: custo no semestre nas duas opções, a mais barata em destaque
+        let c = r.comparacao.as_ref().unwrap();
+        assert_eq!(c.barras.iter().map(|b| (b.rotulo.as_str(), b.valor, b.destaque)).collect::<Vec<_>>(), vec![("Tudo no DAS", 60_000.0, false), ("IBS e CBS por fora", 50_667.75, true)]);
+        assert_eq!(c.sufixo, "no semestre");
+        // ficar no DAS: o valor em destaque é o que optar custaria a mais, e a recomendação evita
         let r = reforma_cliente(&janela(), &Parametros::default(), &linha("ficar_no_das", -1200.0, 300.0)).unwrap();
-        assert_eq!((r.valor_centavos, r.legenda.as_str()), (120_000, "a mais no semestre, se optar"));
+        assert_eq!((r.valor_centavos, r.legenda.as_str()), (120_000, "evitados no semestre, ficando no DAS"));
+        // confirmar com economia negativa: sem presumir a decisão
+        let r = reforma_cliente(&janela(), &Parametros::default(), &linha("confirmar_vendas", -800.0, 300.0)).unwrap();
+        assert_eq!((r.valor_centavos, r.legenda.as_str()), (80_000, "a mais no semestre, se optar"));
         // avaliar com os clientes: o crédito dos clientes empresa
         let r = reforma_cliente(&janela(), &Parametros::default(), &linha("avaliar_com_clientes", -500.0, 4000.0)).unwrap();
         assert_eq!((r.valor_centavos, r.legenda.as_str()), (400_000, "de crédito aos clientes empresa no semestre"));
@@ -574,15 +799,33 @@ mod testes {
                 oportunidade("fator_r", "economia_anual", 1_200_000, Some("aceita")),
                 oportunidade("despesa_acima:Energia", "economia_potencial", 300_000, None),
                 oportunidade("recebiveis_vencidos", "caixa_a_recuperar", 450_000, None),
-                oportunidade("despesa_pico:Frete", "gasto_pontual", 80_000, Some("descartada")),
+                oportunidade("despesa_pico:Frete:2026-09", "gasto_pontual", 80_000, Some("descartada")),
             ],
         ));
-        assert_eq!(d.oportunidades.len(), 3);
+        assert_eq!(d.pontos.len(), 4);
         assert_eq!(d.descartadas, 1);
         assert_eq!(d.cnpj.as_deref(), Some("12.345.678/0001-90"));
+        assert_eq!(d.janela.as_ref().map(|j| j.abre.as_str()), Some("2027-03-01"));
         let rotulos: Vec<(&str, i64)> = d.destaques.iter().map(|x| (x.rotulo.as_str(), x.valor_centavos)).collect();
         // economia por ano (anual + potencial), caixa e a decisão no semestre, cada uma no seu número; o descartado não aparece
         assert_eq!(rotulos, vec![("Economia por ano", 1_500_000), ("Caixa a recuperar", 450_000), ("Decisão de março de 2027", 933_225)]);
+        // a capa soma só o que é da mesma natureza do "encontrado": economia por ano e caixa
+        assert_eq!(d.manchete.valor_centavos, Some(d.totais.encontrado_centavos));
+        assert_eq!(d.manchete.texto, "R$ 15.000,00 de economia por ano e R$ 4.500,00 de caixa a recuperar.");
+        // plano de ação: cobrar primeiro (agora), depois a janela, depois o maior valor
+        let plano: Vec<(usize, &str, &str)> = d.pontos.iter().map(|p| (p.numero, p.acao.as_str(), p.quando.as_str())).collect();
+        assert_eq!(
+            plano,
+            vec![
+                (1, "Cobrar os títulos vencidos", "Agora"),
+                (2, "Recolher o IBS e a CBS por fora do DAS", "De 01/03/2027 a 31/03/2027"),
+                (3, "Rever o pró-labore", "A partir do próximo mês"),
+                (4, "Revisar energia", "Neste mês"),
+            ]
+        );
+        assert_eq!(d.pontos[0].chave.as_deref(), Some("recebiveis_vencidos"));
+        assert!(d.pontos[0].em_aberto && !d.pontos[2].em_aberto);
+        assert!(d.pontos[1].chave.is_none() && d.pontos[1].comparacao.is_some());
         assert!(d.avisos.iter().any(|a| a.contains("2 oportunidades ainda sem decisão entram")), "{:?}", d.avisos);
         assert!(d.avisos.iter().any(|a| a.contains("1 descartada pelo escritório não aparece")), "{:?}", d.avisos);
         assert!(d.avisos.iter().any(|a| a.contains("Portal do Simples")));
@@ -590,22 +833,44 @@ mod testes {
         let t = &d.texto;
         assert!(t.starts_with("Diagnóstico de Distribuidora Exemplo Ltda (CNPJ 12.345.678/0001-90)"), "{t}");
         assert!(t.contains("Preparado por Sofia Martins, Contabilidade Exemplo, em 25/12/2026. Base: dados até novembro de 2026."));
-        assert!(t.contains("- Economia por ano: R$ 15.000,00 (impostos e despesas acima do padrão)"), "{t}");
-        assert!(t.contains("1. IBS e CBS no DAS ou por fora"));
-        assert!(t.contains("2. Título fator_r\nValor: R$ 12.000,00 por ano.\nResumo fator_r."), "{t}");
-        assert!(t.contains("Recomendação: Recolher o IBS e a CBS por fora do DAS.\nValor: R$ 9.332,25 de economia no semestre."), "{t}");
-        assert!(t.contains("4. Título recebiveis_vencidos"));
+        assert!(t.contains("Encontramos R$ 19.500,00: R$ 15.000,00 de economia por ano e R$ 4.500,00 de caixa a recuperar.\n"), "{t}");
+        assert!(t.contains("Plano de ação\n1. Cobrar os títulos vencidos (agora): R$ 4.500,00 vencido a receber\n2. Recolher"), "{t}");
+        assert!(t.contains("3. Título fator_r\nValor: R$ 12.000,00 por ano.\nResumo fator_r.\nPróximo passo (a partir do próximo mês): Rever o pró-labore"), "{t}");
+        assert!(t.contains("2. IBS e CBS no DAS ou por fora: a decisão de março de 2027\nValor: R$ 9.332,25 de economia no semestre.\nRecomendação: Recolher o IBS e a CBS por fora do DAS."), "{t}");
         assert!(!t.contains("Título despesa_pico"));
         assert!(!t.contains("interno") && !t.contains("Portal do Simples as datas"), "{t}");
+        assert!(t.contains("Fale com Sofia Martins, Contabilidade Exemplo: sofia@exemplo.com.br."), "{t}");
+    }
+
+    #[test]
+    fn ficar_no_das_vai_para_o_fim_e_capa_sem_encontrado() {
+        // só a decisão da janela: a capa é a decisão
+        let d = montar(entrada(Some(linha("optar_por_fora", 9332.25, 15000.0)), vec![]));
+        assert_eq!(d.manchete.rotulo, "Decisão do Simples de março de 2027");
+        assert_eq!((d.manchete.valor_centavos, d.manchete.legenda.as_str()), (Some(933_225), "de economia no semestre"));
+        assert_eq!(d.manchete.texto, "Recomendação: recolher o IBS e a CBS por fora do DAS.");
+        // ficar no DAS não pede nada na janela: vai depois das outras ações
+        let d = montar(entrada(
+            Some(linha("ficar_no_das", -1200.0, 300.0)),
+            vec![oportunidade("despesa_pico:Frete:2026-09", "gasto_pontual", 80_000, None), oportunidade("fator_r", "risco", 500_000, None)],
+        ));
+        let ordem: Vec<&str> = d.pontos.iter().map(|p| p.acao.as_str()).collect();
+        assert_eq!(ordem, vec!["Conferir frete de setembro de 2026", "Manter o fator R acima de 28%", "Continuar recolhendo tudo no DAS"]);
+        // sem economia por ano nem caixa, a capa é a decisão da janela; sem ela, a contagem de pontos
+        assert_eq!(d.manchete.rotulo, "Decisão do Simples de março de 2027");
+        let d = montar(entrada(None, vec![oportunidade("despesa_pico:Frete:2026-09", "gasto_pontual", 80_000, None)]));
+        assert_eq!((d.manchete.rotulo.as_str(), d.manchete.texto.as_str()), ("Pontos de atenção", "1 ponto para conferir com o escritório."));
     }
 
     #[test]
     fn sem_simples_e_sem_nada_encontrado() {
         let d = montar(entrada(None, vec![]));
-        assert!(d.reforma.is_none() && d.reforma_motivo.is_none());
+        assert!(d.janela.is_none() && d.reforma_motivo.is_none() && d.pontos.is_empty());
         assert!(d.destaques.is_empty());
+        assert_eq!(d.manchete.rotulo, "Nenhum ponto de atenção");
         assert!(d.avisos.iter().any(|a| a.contains("Nada encontrado")), "{:?}", d.avisos);
-        assert!(d.texto.contains("Nada a apontar com os dados até novembro de 2026."));
+        assert!(d.texto.contains("Nenhum ponto de atenção. Com os dados até novembro de 2026"), "{}", d.texto);
+        assert!(!d.texto.contains("Plano de ação"));
         // do Simples, mas sem dados para simular: o motivo vai para o escritório
         let sem = LinhaDecisao { decisao: None, motivo: Some("sem receita nos últimos 12 meses".into()), ..linha("optar_por_fora", 0.0, 0.0) };
         let d = montar(entrada(Some(sem), vec![]));

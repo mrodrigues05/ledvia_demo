@@ -314,12 +314,22 @@ escreve os textos para o cliente; o navegador só mostra, imprime e copia. Só e
 | GET | `/api/diagnosticos` | A carteira: `{janela, itens: [{cliente_id, cliente, destaques[], reforma_indicacao, oportunidades, encontrado_centavos}]}`, maior valor encontrado primeiro |
 | GET | `/api/clientes/{id}/diagnostico` | O diagnóstico de um cliente (ver abaixo) |
 
-`{escritorio, preparado_por, cliente_id, cliente, cnpj (formatado), gerado_em, competencia, destaques [{rotulo,
-valor_centavos, legenda}], reforma {janela, titulo, indicacao, recomendacao, valor_centavos, legenda, texto,
-proximo_passo, vendas_a_empresas, passos[], premissas[]} | null, reforma_motivo, oportunidades[], totais, descartadas,
-avisos[], texto}`. Oportunidade descartada pelo escritório fica de fora; aberta e aceita entram. Os destaques têm um
-número por unidade (economia por ano, caixa, a decisão no semestre, gastos a conferir, risco), nunca somados entre si.
-`avisos` é para o escritório antes de entregar e não entra em `texto` (a versão para e-mail ou mensagem).
+`{escritorio, preparado_por, contato, cliente_id, cliente, cnpj (formatado), gerado_em, competencia, manchete {rotulo,
+valor_centavos | null, legenda, texto}, destaques [{rotulo, valor_centavos, legenda}], janela | null, pontos [{numero,
+natureza (reforma | economia_anual | economia_potencial | gasto_pontual | caixa_a_recuperar | risco), rotulo_natureza,
+titulo, valor_centavos, legenda, resumo, recomendacao | null, detalhe | null, acao, proximo_passo, quando, comparacao
+{unidade (brl | pct), sufixo, barras [{rotulo, valor, destaque}], referencia | null} | null, passos[], premissas[],
+chave | null, competencia | null, em_aberto}], reforma_motivo, totais, descartadas, avisos[], texto}`.
+
+- `manchete`: a capa. "Encontramos" com economia por ano + caixa; sem isso, a decisão da janela; sem nada, "Nenhum
+  ponto de atenção".
+- `pontos`: a decisão da janela e as oportunidades, já na ordem do plano de ação (urgência, depois maior valor). A
+  decisão da janela não tem `chave`; `em_aberto` diz quais ainda não foram decididas (o botão "marcar como levadas").
+- `comparacao`: os números do gráfico, calculados no motor (fator R contra 28%, padrão contra o mês ou os 3 últimos
+  meses, maiores devedores, custo no semestre no DAS e por fora). Sem gráfico quando não há o que comparar.
+- Oportunidade descartada pelo escritório fica de fora; aberta e aceita entram. Os destaques têm um número por unidade
+  (economia por ano, caixa, a decisão no semestre, gastos a conferir, risco), nunca somados entre si.
+- `avisos` é para o escritório antes de entregar e não entra em `texto` (a versão para e-mail ou mensagem).
 
 ## Piloto (gate de 30 dias)
 Tudo contado em código; nada é estimado pela IA. Sem amostra suficiente (5 casos), o critério fica `sem_dados`, nunca

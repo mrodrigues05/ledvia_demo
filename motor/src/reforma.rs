@@ -334,6 +334,11 @@ pub struct Decisao {
     pub b2b_maxima: f64,
     pub resumo: String,
     pub passos: Vec<String>,
+    /// Custo da empresa em 12 meses no DAS e por fora, com a fração estimada de vendas a empresas.
+    #[serde(default)]
+    pub custo_das_ano: f64,
+    #[serde(default)]
+    pub custo_por_fora_ano: f64,
 }
 
 /// Junta as três simulações (vendas a empresas mínima, estimada e máxima). Se a
@@ -392,6 +397,8 @@ pub fn decidir(vendas: &VendasPorComprador, min: &Simulacao, est: &Simulacao, ma
         b2b_maxima: bmax,
         resumo,
         passos,
+        custo_das_ano: est.dentro.custo_empresa,
+        custo_por_fora_ano: est.por_fora.custo_empresa,
     }
 }
 

@@ -52,6 +52,44 @@ pub struct Oportunidade {
     pub premissas: Vec<String>,
     pub acao: String,
     pub mensagem_cliente: String,
+    /// Os números do gráfico do diagnóstico, quando há um que ajude a ver a oportunidade.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comparacao: Option<Comparacao>,
+}
+
+/// Um gráfico simples: barras na mesma unidade e, se houver, a linha da meta ou do limite.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Comparacao {
+    /// "brl" (reais) | "pct" (fração: 0,28 = 28%)
+    pub unidade: String,
+    /// Vai depois de cada valor: "por mês", "no semestre"; vazio se não precisar.
+    pub sufixo: String,
+    pub barras: Vec<Barra>,
+    pub referencia: Option<Barra>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Barra {
+    pub rotulo: String,
+    pub valor: f64,
+    /// A barra que a oportunidade aponta (o valor de hoje, o mês fora do padrão).
+    pub destaque: bool,
+}
+
+impl Barra {
+    pub fn nova(rotulo: impl Into<String>, valor: f64, destaque: bool) -> Self {
+        Barra { rotulo: rotulo.into(), valor, destaque }
+    }
+}
+
+/// O fator R contra o limite de 28%.
+fn comparacao_fator_r(razao: f64) -> Option<Comparacao> {
+    Some(Comparacao {
+        unidade: "pct".into(),
+        sufixo: String::new(),
+        barras: vec![Barra::nova("Folha ÷ receita (fator R)", razao, true)],
+        referencia: Some(Barra::nova("28%: Anexo III", FATOR_R_MINIMO, false)),
+    })
 }
 
 fn centavos(v: f64) -> i64 {
@@ -118,6 +156,7 @@ pub fn fator_r(empresa: &str, competencia: &str, rbt12: f64, folha_12m: f64) -> 
                 brl(arred(aumento / 12.0, 2)),
                 brl(liquida)
             ),
+            comparacao: comparacao_fator_r(razao),
         });
     }
     if razao < FATOR_R_MINIMO + FOLGA_FATOR_R && diferenca >= MINIMO_ANUAL {
@@ -147,6 +186,7 @@ pub fn fator_r(empresa: &str, competencia: &str, rbt12: f64, folha_12m: f64) -> 
                 pct(razao, 2),
                 brl(diferenca)
             ),
+            comparacao: comparacao_fator_r(razao),
         });
     }
     None
@@ -238,6 +278,12 @@ pub fn despesas_acima(empresa: &str, competencia: &str, series: &[(String, Vec<(
                     brl(padrao),
                     brl(excesso_ano)
                 ),
+                comparacao: Some(Comparacao {
+                    unidade: "brl".into(),
+                    sufixo: "por mês".into(),
+                    barras: vec![Barra::nova("Padrão (mediana dos 9 meses antes)", padrao, false), Barra::nova("Média dos últimos 3 meses", recente, true)],
+                    referencia: None,
+                }),
             });
         } else if let [mes] = altos.as_slice() {
             let no_mes = valor(mes) as f64 / 100.0;
@@ -277,6 +323,12 @@ pub fn despesas_acima(empresa: &str, competencia: &str, series: &[(String, Vec<(
                     brl(excesso),
                     brl(padrao)
                 ),
+                comparacao: Some(Comparacao {
+                    unidade: "brl".into(),
+                    sufixo: String::new(),
+                    barras: vec![Barra::nova("Padrão por mês", padrao, false), Barra::nova(format!("Em {}", mes_br(mes)), no_mes, true)],
+                    referencia: None,
+                }),
             });
         }
     }
@@ -318,6 +370,7 @@ pub fn falta_de_caixa(empresa: &str, p: &crate::caixa::PrevisaoCaixa) -> Option<
             "Olá! Fizemos a previsão de caixa da {empresa} para as próximas 13 semanas e, mantido o ritmo atual, vai faltar {} na semana de {quando}. Dá tempo de agir: podemos conversar sobre cobrança dos atrasados e prazos com fornecedores?",
             brl(p.falta)
         ),
+        comparacao: None,
     })
 }
 
@@ -358,6 +411,11 @@ pub fn recebiveis_vencidos(empresa: &str, referencia: &str, titulos: &[TituloVen
     }
     let principal = &por_devedor[0].0;
     let sem_devedor = principal == SEM_DEVEDOR;
+    let mut barras: Vec<Barra> = por_devedor.iter().take(3).enumerate().map(|(i, (d, c, ..))| Barra::nova(d.clone(), *c as f64 / 100.0, i == 0)).collect();
+    if por_devedor.len() > 3 {
+        let resto: i64 = por_devedor[3..].iter().map(|d| d.1).sum();
+        barras.push(Barra::nova(format!("Outros {} devedores", por_devedor.len() - 3), resto as f64 / 100.0, false));
+    }
     Some(Oportunidade {
         tipo: "recebiveis_vencidos".into(),
         chave: "recebiveis_vencidos".into(),
@@ -391,6 +449,8 @@ pub fn recebiveis_vencidos(empresa: &str, referencia: &str, titulos: &[TituloVen
                 brl(total)
             )
         },
+        // um devedor só não tem com o que comparar: sem gráfico
+        comparacao: (barras.len() >= 2).then(|| Comparacao { unidade: "brl".into(), sufixo: String::new(), barras, referencia: None }),
     })
 }
 
@@ -416,6 +476,9 @@ mod testes {
         assert!(o.valor_centavos > 0);
         assert!(o.passos.last().unwrap().starts_with("Economia líquida"));
         assert!(o.mensagem_cliente.contains(&brl(esperado)));
+        // o gráfico: o fator R de hoje contra a linha dos 28%
+        let c = o.comparacao.unwrap();
+        assert_eq!((c.unidade.as_str(), c.barras[0].valor, c.referencia.unwrap().valor), ("pct", 0.15, 0.28));
     }
 
     #[test]
@@ -446,6 +509,8 @@ mod testes {
         // tendência: média 12.000 contra 8.000 → 4.000/mês → 48.000/ano
         let t = o.iter().find(|x| x.tipo == "despesa_acima").unwrap();
         assert_eq!((t.chave.as_str(), t.valor_centavos, t.natureza.as_str()), ("despesa_acima:Energia", 4_800_000, "economia_potencial"));
+        let c = t.comparacao.as_ref().unwrap();
+        assert_eq!(c.barras.iter().map(|b| (b.valor, b.destaque)).collect::<Vec<_>>(), vec![(8_000.0, false), (12_000.0, true)]);
         // pico: só novembro, 29.000 − 8.000 = 21.000, sem anualizar
         let p = o.iter().find(|x| x.tipo == "despesa_pico").unwrap();
         assert_eq!((p.chave.as_str(), p.valor_centavos, p.natureza.as_str()), ("despesa_pico:Fretes:2026-11", 2_100_000, "gasto_pontual"));
@@ -466,6 +531,11 @@ mod testes {
         assert!(o.resumo.contains("B"));
         assert!(o.passos.iter().any(|p| p.starts_with("A: R$ 1.500,00 em 2 títulos")));
         assert!(o.passos.iter().any(|p| p.contains("mais de 90 dias: R$ 1.000,00")));
+        // um devedor por barra, o maior primeiro e em destaque
+        let b = &o.comparacao.as_ref().unwrap().barras;
+        assert_eq!(b.iter().map(|x| (x.rotulo.as_str(), x.valor, x.destaque)).collect::<Vec<_>>(), vec![("B", 3_000.0, true), ("A", 1_500.0, false)]);
         assert!(recebiveis_vencidos("Z", "x", &t[..0]).is_none());
+        let um = recebiveis_vencidos("Z", "x", &t[1..2]).unwrap();
+        assert!(um.comparacao.is_none());
     }
 }

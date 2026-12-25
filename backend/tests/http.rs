@@ -884,23 +884,32 @@ async fn diagnostico_do_cliente_pronto_para_levar() {
     let cli = linhas.iter().max_by_key(|l| l["oportunidades"].as_i64().unwrap()).unwrap()["cliente_id"].as_i64().unwrap();
     let (s, d) = json_de(&app, "GET", &format!("/api/clientes/{cli}/diagnostico"), None).await;
     assert_eq!(s, StatusCode::OK, "{d}");
-    let n = d["oportunidades"].as_array().unwrap().len();
+    let pontos = d["pontos"].as_array().unwrap();
+    let n = pontos.len();
     assert!(n > 0, "{d}");
     assert_eq!(d["preparado_por"], "Sócia");
+    // a capa e o plano de ação: números em sequência, cada ponto com o passo e o prazo
+    assert!(d["manchete"]["rotulo"].is_string() && d["manchete"]["texto"].is_string(), "{d}");
+    let numeros: Vec<i64> = pontos.iter().map(|p| p["numero"].as_i64().unwrap()).collect();
+    assert_eq!(numeros, (1..=n as i64).collect::<Vec<_>>());
+    assert!(pontos.iter().all(|p| !p["acao"].as_str().unwrap().is_empty() && !p["quando"].as_str().unwrap().is_empty()), "{d}");
     let texto = d["texto"].as_str().unwrap();
     assert!(texto.starts_with(&format!("Diagnóstico de {}", d["cliente"].as_str().unwrap())), "{texto}");
-    for o in d["oportunidades"].as_array().unwrap() {
-        assert!(texto.contains(o["titulo"].as_str().unwrap()), "{texto}");
+    assert!(texto.contains("\nPlano de ação\n1. "), "{texto}");
+    for p in pontos {
+        assert!(texto.contains(p["titulo"].as_str().unwrap()), "{texto}");
     }
     let simples = clientes.iter().find(|(id, _)| *id == cli).unwrap().1 == "simples_nacional";
-    assert_eq!(d["reforma"].is_object() || d["reforma_motivo"].is_string(), simples, "{d}");
+    let tem_reforma = pontos.iter().any(|p| p["natureza"] == "reforma");
+    assert_eq!(tem_reforma || d["reforma_motivo"].is_string(), simples, "{d}");
+    assert_eq!(tem_reforma, d["janela"].is_object());
 
     // descartar tira do diagnóstico e avisa o escritório
-    let o = &d["oportunidades"][0];
+    let o = pontos.iter().find(|p| p["chave"].is_string()).unwrap();
     let (s, _) = json_de(&app, "POST", &format!("/api/clientes/{cli}/oportunidades/decisao"), Some(json!({"chave": o["chave"], "decisao": "descartada"}))).await;
     assert_eq!(s, StatusCode::OK);
     let (_, d2) = json_de(&app, "GET", &format!("/api/clientes/{cli}/diagnostico"), None).await;
-    assert_eq!(d2["oportunidades"].as_array().unwrap().len(), n - 1, "{d2}");
+    assert_eq!(d2["pontos"].as_array().unwrap().len(), n - 1, "{d2}");
     assert_eq!(d2["descartadas"], 1);
     assert!(d2["avisos"].as_array().unwrap().iter().any(|a| a.as_str().unwrap().contains("descartada")), "{d2}");
     assert!(!d2["texto"].as_str().unwrap().contains(&format!("{}\nValor:", o["titulo"].as_str().unwrap())), "{d2}");

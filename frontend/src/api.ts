@@ -684,7 +684,7 @@ export interface Oportunidade {
   cliente_id: number;
   cliente: string;
   competencia: string;
-  tipo: "fator_r" | "despesa_acima" | "despesa_pico" | "recebiveis_vencidos";
+  tipo: "fator_r" | "despesa_acima" | "despesa_pico" | "recebiveis_vencidos" | "falta_de_caixa";
   chave: string;
   titulo: string;
   natureza: NaturezaOportunidade;
@@ -694,6 +694,8 @@ export interface Oportunidade {
   premissas: string[];
   acao: string;
   mensagem_cliente: string;
+  /** Os números do gráfico do diagnóstico, quando há um. */
+  comparacao?: Comparacao | null;
   decisao: { decisao: "aceita" | "descartada"; competencia: string; valor_centavos: number; decidida_por: string | null; decidida_em: string } | null;
 }
 export interface TotaisOportunidades {
@@ -755,32 +757,67 @@ export interface DestaqueDiagnostico {
   legenda: string;
 }
 
-export interface ReformaDiagnostico {
-  janela: JanelaReforma;
-  titulo: string;
-  indicacao: IndicacaoReforma;
-  recomendacao: string;
-  valor_centavos: number;
+/** Um gráfico simples: barras na mesma unidade e, se houver, a linha da meta ou do limite. */
+export interface Comparacao {
+  /** brl: reais; pct: fração (0,28 = 28%). */
+  unidade: "brl" | "pct";
+  /** Vai depois de cada valor ("por mês"); vazio se não precisar. */
+  sufixo: string;
+  barras: BarraComparacao[];
+  referencia: BarraComparacao | null;
+}
+export interface BarraComparacao {
+  rotulo: string;
+  valor: number;
+  destaque: boolean;
+}
+
+export interface MancheteDiagnostico {
+  rotulo: string;
+  valor_centavos: number | null;
   legenda: string;
   texto: string;
+}
+
+export type NaturezaPonto = "reforma" | NaturezaOportunidade;
+
+/** Um ponto do diagnóstico, já na ordem do plano de ação. */
+export interface PontoDiagnostico {
+  numero: number;
+  natureza: NaturezaPonto;
+  rotulo_natureza: string;
+  titulo: string;
+  valor_centavos: number;
+  legenda: string;
+  resumo: string;
+  recomendacao: string | null;
+  detalhe: string | null;
+  acao: string;
   proximo_passo: string;
-  vendas_a_empresas: string;
+  quando: string;
+  comparacao: Comparacao | null;
   passos: string[];
   premissas: string[];
+  /** A oportunidade de origem; a decisão da janela não tem. */
+  chave: string | null;
+  competencia: string | null;
+  em_aberto: boolean;
 }
 
 export interface Diagnostico {
   escritorio: string;
   preparado_por: string;
+  contato: string | null;
   cliente_id: number;
   cliente: string;
   cnpj: string | null;
   gerado_em: string;
   competencia: string;
+  manchete: MancheteDiagnostico;
   destaques: DestaqueDiagnostico[];
-  reforma: ReformaDiagnostico | null;
+  janela: JanelaReforma | null;
+  pontos: PontoDiagnostico[];
   reforma_motivo: string | null;
-  oportunidades: Oportunidade[];
   totais: TotaisOportunidades;
   descartadas: number;
   /** Para o escritório, antes de entregar: não vão para o cliente. */
