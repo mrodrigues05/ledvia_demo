@@ -588,23 +588,7 @@ impl Contabilidade {
         });
 
         // Clientes e Fornecedores × títulos em aberto no fim do período
-        let fim_dia = &fim; // exclusivo
-        let aberto = |tipo: &str| -> i64 {
-            livro
-                .lancamentos
-                .iter()
-                .filter(|l| l.status != "cancelado" && l.tipo == tipo && l.data_competencia.as_str() < fim_dia.as_str())
-                .filter(|l| {
-                    if l.status != "quitado" {
-                        return true;
-                    }
-                    let pago_em = l.data_pagamento.as_deref().unwrap_or(&l.data_competencia);
-                    pago_em >= fim_dia.as_str()
-                })
-                .map(|l| l.centavos)
-                .sum()
-        };
-        let (rec, pag) = (aberto("receita"), aberto("despesa"));
+        let (rec, pag) = (titulos_em_aberto(livro, "receita", &fim), titulos_em_aberto(livro, "despesa", &fim));
         let clientes = final_de(CLIENTES);
         let fornecedores = -final_de(FORNECEDORES);
         conferencias.push(Conferencia {
@@ -674,6 +658,19 @@ impl Contabilidade {
             conferencias,
         })
     }
+}
+
+/// Soma dos títulos de `tipo` em aberto antes de `fim` (AAAA-MM-DD, exclusivo):
+/// com competência antes do fim e não pagos até lá. É o saldo que Clientes
+/// (receita) e Fornecedores (despesa) devem ter.
+pub fn titulos_em_aberto(livro: &Livro, tipo: &str, fim: &str) -> i64 {
+    livro
+        .lancamentos
+        .iter()
+        .filter(|l| l.status != "cancelado" && l.tipo == tipo && l.data_competencia.as_str() < fim)
+        .filter(|l| l.status != "quitado" || l.data_pagamento.as_deref().unwrap_or(&l.data_competencia) >= fim)
+        .map(|l| l.centavos)
+        .sum()
 }
 
 // ---------- razão ----------

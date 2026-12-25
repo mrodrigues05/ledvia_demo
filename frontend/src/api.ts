@@ -862,6 +862,75 @@ export interface DiarioPagina {
   lancamentos: LancamentoDiario[];
 }
 
+// ── Papéis de trabalho ──
+
+export type SituacaoPapel = "sem_suporte" | "com_diferenca" | "conciliado" | "preparado" | "revisado" | "desatualizado";
+
+export interface PapelTrabalho {
+  conta: string;
+  nome: string;
+  classe: "ativo" | "passivo" | "pl";
+  /** Centavos, com sinal pela natureza da conta. */
+  saldo_contabil: number;
+  tipo_suporte: "extrato" | "titulos_receber" | "titulos_pagar" | "informado";
+  suporte: number | null;
+  fonte_suporte: string | null;
+  itens_automaticos: number;
+  qtd_itens_automaticos: number;
+  itens_manuais: number;
+  qtd_itens_manuais: number;
+  nao_explicada: number | null;
+  situacao: SituacaoPapel;
+  preparado_por: string | null;
+  preparado_em: string | null;
+  revisado_por: string | null;
+  revisado_em: string | null;
+  nota: string | null;
+}
+
+export interface TotaisPapeis {
+  contas: number;
+  revisadas: number;
+  preparadas: number;
+  conciliadas: number;
+  com_diferenca: number;
+  sem_suporte: number;
+  desatualizadas: number;
+  nao_explicada: number;
+}
+
+export interface PapeisMes {
+  competencia: string;
+  papeis: PapelTrabalho[];
+  totais: TotaisPapeis;
+}
+
+export interface ItemAutomaticoPapel {
+  origem: string;
+  motivo: string;
+  data: string;
+  descricao: string;
+  centavos: number;
+}
+
+export interface FaixaPapel {
+  chave: string;
+  rotulo: string;
+  qtd: number;
+  centavos: number;
+}
+
+export interface DetalhePapel {
+  competencia: string;
+  papel: PapelTrabalho;
+  itens: { id: number; descricao: string; centavos: number; criado_por: string; criado_em: string }[];
+  automaticos: ItemAutomaticoPapel[];
+  aging: FaixaPapel[];
+  contrapartes: FaixaPapel[];
+  contas_do_extrato: string[];
+  equipe_unica: boolean;
+}
+
 // ── Checklist de fechamento ──
 
 export interface VerificacaoChecklist {
@@ -1527,6 +1596,16 @@ export const api = {
   recusarAcao: (id: number) => req<Proposta>(`/api/acoes/${id}/recusar`, { method: "POST" }),
   registroIa: (origem?: string) => req<RegistroIa>(`/api/ia/registro${origem ? `?origem=${encodeURIComponent(origem)}` : ""}`),
   planoContas: (id: number) => req<PlanoContas>(`/api/clientes/${id}/plano-contas`),
+  papeis: (id: number, competencia?: string) => req<PapeisMes>(`/api/clientes/${id}/papeis${consulta({ competencia })}`),
+  papel: (id: number, conta: string, competencia: string) => req<DetalhePapel>(`/api/clientes/${id}/papeis/${conta}${consulta({ competencia })}`),
+  editarPapel: (id: number, conta: string, competencia: string, mudanca: { suporte_centavos?: number | null; fonte_suporte?: string; nota?: string }) =>
+    req<DetalhePapel>(`/api/clientes/${id}/papeis/${conta}`, json("PUT", { competencia, ...mudanca })),
+  itemPapel: (id: number, conta: string, competencia: string, descricao: string, centavos: number) =>
+    req<DetalhePapel>(`/api/clientes/${id}/papeis/${conta}/itens`, json("POST", { competencia, descricao, centavos })),
+  removerItemPapel: (id: number, conta: string, competencia: string, item: number) =>
+    req<DetalhePapel>(`/api/clientes/${id}/papeis/${conta}/itens/${item}${consulta({ competencia })}`, { method: "DELETE" }),
+  assinarPapel: (id: number, conta: string, competencia: string, acao: "preparar" | "revisar" | "reabrir") =>
+    req<DetalhePapel>(`/api/clientes/${id}/papeis/${conta}/assinar`, json("POST", { competencia, acao })),
   checklist: (id: number, competencia?: string) => req<Checklist>(`/api/clientes/${id}/checklist${consulta({ competencia })}`),
   alterarChecklist: (id: number, item: number, mudanca: { status?: string; responsavel_id?: number | null; nota?: string }) =>
     req<Checklist>(`/api/clientes/${id}/checklist/${item}`, json("PATCH", mudanca)),

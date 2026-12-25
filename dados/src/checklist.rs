@@ -18,7 +18,7 @@ use sqlx::SqlitePool;
 use motor::calendario::prazo_dia_util;
 
 /// Conferências automáticas: (chave, título, descrição, dia útil do prazo).
-pub const AUTOMATICAS: [(&str, &str, &str, i64); 10] = [
+pub const AUTOMATICAS: [(&str, &str, &str, i64); 11] = [
     ("fontes", "Dados das fontes em dia", "Todas as fontes sincronizadas, sem erro e sem atraso.", 1),
     ("duplicidades", "Duplicidades entre fontes resolvidas", "Pares de lançamentos iguais vindos de fontes diferentes, decididos um a um.", 2),
     ("categorias", "Lançamentos do mês com categoria", "Nenhum lançamento da competência sem categoria.", 2),
@@ -26,6 +26,7 @@ pub const AUTOMATICAS: [(&str, &str, &str, i64); 10] = [
     ("conciliacao", "Extrato bancário conciliado", "Cada movimento do extrato do mês ligado a um lançamento.", 3),
     ("qualidade", "Conferência dos dados sem achados", "A conferência de qualidade da última leitura não deixou achados de gravidade alta ou média.", 3),
     ("contabil", "Balancete fecha", "Partidas dobradas, ativo = passivo + PL + resultado, resultado = DRE, Clientes e Fornecedores = títulos em aberto, e nada pendente de classificação contábil.", 4),
+    ("papeis", "Papéis de trabalho revisados", "Cada conta do ativo, passivo e PL conciliada com o documento, preparada e revisada por outra pessoa.", 4),
     ("pedidos", "Pendências com o cliente respondidas", "Nenhum pedido de documento ou explicação enviado ao cliente sem resposta.", 4),
     ("fechamento_gerado", "Fechamento gerado e com números conferidos", "O rascunho do fechamento existe e todo número do texto bate com o motor.", 5),
     ("fechamento_revisado", "Fechamento revisado e liberado ao cliente", "O contador revisou o fechamento: ele vira o número oficial e o cliente é avisado.", 5),
@@ -59,6 +60,8 @@ pub struct Medidas {
     pub achados: Vec<(String, i64)>,
     /// Conferências do balancete do mês que não fecham: (nome, centavos).
     pub contabil: Vec<(String, i64)>,
+    /// Papéis de trabalho do mês (sem base: nenhum).
+    pub papeis: Option<crate::papeis::Totais>,
     pub pedidos_abertos: (i64, i64),
     /// Fechamento do mês: (status, números do texto sem origem no motor).
     pub fechamento: Option<(String, i64)>,
@@ -116,6 +119,31 @@ pub fn avaliar(chave: &str, m: &Medidas) -> Option<Verificacao> {
             let c = m.contabil.iter().map(|(_, c)| c).sum();
             v(n == 0, n, c, if n == 0 { "todas as conferências do balancete fecham".into() } else { m.contabil.iter().map(|(t, c)| if *c > 0 { format!("{t} ({})", reais(*c)) } else { t.clone() }).collect::<Vec<_>>().join("; ") }, "/contabilidade")
         }
+        "papeis" => match &m.papeis {
+            None => v(true, 0, 0, "nenhuma conta patrimonial com saldo no mês".into(), "/papeis"),
+            Some(t) => {
+                let falta = (t.contas - t.revisadas) as i64;
+                let detalhe = if falta == 0 {
+                    format!("{} revisadas", crate::util::qtd(t.contas, "conta", "contas"))
+                } else {
+                    let mut partes = vec![format!("{falta} de {} sem revisão", crate::util::qtd(t.contas, "conta", "contas"))];
+                    if t.com_diferenca > 0 {
+                        partes.push(format!("{} com diferença", t.com_diferenca));
+                    }
+                    if t.sem_suporte > 0 {
+                        partes.push(format!("{} sem documento", t.sem_suporte));
+                    }
+                    if t.desatualizadas > 0 {
+                        partes.push(format!("{} desatualizadas", t.desatualizadas));
+                    }
+                    if t.nao_explicada > 0 {
+                        partes.push(format!("{} sem explicação", reais(t.nao_explicada)));
+                    }
+                    partes.join("; ")
+                };
+                v(falta == 0, falta, t.nao_explicada, detalhe, "/papeis")
+            }
+        },
         "pedidos" => {
             let (n, c) = m.pedidos_abertos;
             v(n == 0, n, c, if n == 0 { "nenhum pedido ao cliente sem resposta".into() } else { format!("{} sem resposta, somando {}", crate::util::qtd(n, "pedido", "pedidos"), reais(c)) }, "/pendencias")
@@ -268,6 +296,21 @@ pub async fn garantir_modelo(pool: &SqlitePool, escritorio_id: i64) -> Result<()
 
 pub async fn modelo(pool: &SqlitePool, escritorio_id: i64) -> Result<Vec<ItemModelo>, sqlx::Error> {
     garantir_modelo(pool, escritorio_id).await?;
+    // conferência automática nova chega aos modelos que já existiam, antes do fechamento
+    let tem: Vec<String> = sqlx::query_scalar("SELECT automatica FROM checklist_modelo WHERE escritorio_id = ? AND automatica IS NOT NULL").bind(escritorio_id).fetch_all(pool).await?;
+    for (k, t, d, du) in AUTOMATICAS.iter().filter(|(k, ..)| !tem.iter().any(|t| t == k)) {
+        sqlx::query(
+            "INSERT INTO checklist_modelo (escritorio_id, titulo, descricao, automatica, dia_util, ordem)
+             VALUES (?1, ?2, ?3, ?4, ?5, COALESCE((SELECT ordem FROM checklist_modelo WHERE escritorio_id = ?1 AND automatica = 'fechamento_gerado'), 1000) - 5)",
+        )
+        .bind(escritorio_id)
+        .bind(t)
+        .bind(d)
+        .bind(k)
+        .bind(du)
+        .execute(pool)
+        .await?;
+    }
     sqlx::query_as("SELECT id, titulo, descricao, automatica, dia_util, ordem, ativo FROM checklist_modelo WHERE escritorio_id = ? ORDER BY ordem, id")
         .bind(escritorio_id)
         .fetch_all(pool)
@@ -451,6 +494,11 @@ pub async fn medir(pool: &SqlitePool, cliente_id: i64, competencia: &str, agora:
         m.nao_classificadas = (nomes, centavos);
         if let Ok(b) = base.contabilidade.balancete(competencia, competencia, &base.livro) {
             m.contabil = b.conferencias.into_iter().filter(|c| !c.ok).map(|c| (c.nome, (c.valor * 100.0).round() as i64)).collect();
+        }
+        match crate::papeis::calcular(pool, cliente_id, competencia, &base).await {
+            Ok(p) if !p.is_empty() => m.papeis = Some(crate::papeis::totais(&p)),
+            Ok(_) | Err(crate::papeis::ErroPapel::Invalido(_)) | Err(crate::papeis::ErroPapel::NaoEncontrado) => {}
+            Err(crate::papeis::ErroPapel::Banco(e)) => return Err(e),
         }
     }
     m.pedidos_abertos = sqlx::query_as(

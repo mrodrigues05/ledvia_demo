@@ -36,6 +36,8 @@ const PATHS: Record<string, string> = {
   formula: "M17 5H7l6 7-6 7h10",
   carteira: "M3 7h18v13H3zM8 7V4h8v3M3 12h18",
   oportunidade: "M12 3v18M16.5 7.5c0-1.7-2-3-4.5-3s-4.5 1.2-4.5 3 2 2.6 4.5 3.2 4.5 1.5 4.5 3.3-2 3-4.5 3-4.5-1.3-4.5-3",
+  // pasta de arquivo (papéis de trabalho)
+  pasta: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM8 13h8M8 16h5",
   // lista com marcas de feito
   checklist: "M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M11 6h9M11 12h9M11 18h9",
   // livro aberto (diário)

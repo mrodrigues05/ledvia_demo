@@ -47,7 +47,7 @@ export function Checklist() {
 
       <p className="nota-pagina">
         Os itens automáticos se conferem sozinhos a cada abertura: fontes em dia, duplicidades, categorias, plano de contas,
-        conciliação, qualidade dos dados, balancete, pedidos ao cliente e o fechamento. Quando passam, a Ledvia os conclui;
+        conciliação, qualidade dos dados, balancete, papéis de trabalho, pedidos ao cliente e o fechamento. Quando passam, a Ledvia os conclui;
         quando não passam, mostram quanto está em jogo e onde resolver. O prazo conta dias úteis do mês seguinte (feriados
         nacionais; os estaduais e municipais ainda não entram).
       </p>

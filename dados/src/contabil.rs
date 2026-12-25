@@ -37,8 +37,85 @@ impl Base {
     }
 }
 
+/// Contas bancárias como a contabilidade as vê.
+#[derive(Debug, Clone, Default)]
+pub struct Bancos {
+    /// Uma por conta real, na ordem do cadastro mais antigo, com o saldo inicial.
+    pub contas: Vec<ContaBancaria>,
+    /// Nome cadastrado → nome da conta na contabilidade (só os que mudam).
+    pub apelidos: HashMap<String, String>,
+}
+
+impl Bancos {
+    pub fn nome<'a>(&'a self, n: &'a str) -> &'a str {
+        self.apelidos.get(n).map(String::as_str).unwrap_or(n)
+    }
+}
+
+/// A mesma conta real costuma chegar com dois nomes: "Itaú" no ERP e
+/// "Banco 341 c/c 22113-4" no extrato OFX. Mesmo nome é a mesma conta; e uma
+/// conta do extrato cujos movimentos conciliados (pelo menos 3, e 80% ou mais)
+/// caem em títulos de outra conta é essa outra conta. O saldo inicial é o do
+/// cadastro mais antigo que tem saldo ou data.
+pub async fn bancos(pool: &SqlitePool, cliente_id: i64) -> Result<Bancos, sqlx::Error> {
+    let cadastro: Vec<(i64, String, f64, Option<String>)> =
+        sqlx::query_as("SELECT id, nome, saldo_inicial, data_saldo_inicial FROM contas_bancarias WHERE cliente_id = ? ORDER BY id").bind(cliente_id).fetch_all(pool).await?;
+    if cadastro.is_empty() {
+        return Ok(Bancos::default());
+    }
+    let pares: Vec<(String, String, i64, i64)> = sqlx::query_as(
+        "WITH conc AS (
+           SELECT cm.nome AS extrato, cl.nome AS livro FROM movimentos_bancarios m
+           JOIN contas_bancarias cm ON cm.id = m.conta_bancaria_id
+           JOIN lancamentos l ON l.id = m.lancamento_id
+           JOIN contas_bancarias cl ON cl.id = l.conta_bancaria_id
+           WHERE m.cliente_id = ?)
+         SELECT extrato, livro, COUNT(*), (SELECT COUNT(*) FROM conc c2 WHERE c2.extrato = conc.extrato) FROM conc
+         WHERE extrato <> livro GROUP BY extrato, livro ORDER BY extrato, 3 DESC",
+    )
+    .bind(cliente_id)
+    .fetch_all(pool)
+    .await?;
+    let mut apelidos: HashMap<String, String> = HashMap::new();
+    for (extrato, livro, n, total) in pares {
+        if apelidos.contains_key(&extrato) || n < 3 || n * 5 < total * 4 {
+            continue;
+        }
+        apelidos.insert(extrato, livro);
+    }
+    // sem cadeias: quem é destino não vira apelido de outro
+    let destinos: Vec<String> = apelidos.values().cloned().collect();
+    apelidos.retain(|k, _| !destinos.contains(k));
+    let mut contas: Vec<ContaBancaria> = Vec::new();
+    for (_, nome, saldo, data) in &cadastro {
+        let final_ = apelidos.get(nome).unwrap_or(nome);
+        let centavos = (saldo * 100.0).round() as i64;
+        match contas.iter_mut().find(|c| &c.nome == final_) {
+            Some(c) => {
+                if c.saldo_inicial == 0 && c.data_saldo_inicial.is_none() && (centavos != 0 || data.is_some()) {
+                    c.saldo_inicial = centavos;
+                    c.data_saldo_inicial = data.clone();
+                }
+            }
+            None => contas.push(ContaBancaria { nome: final_.clone(), saldo_inicial: centavos, data_saldo_inicial: data.clone() }),
+        }
+    }
+    Ok(Bancos { contas, apelidos })
+}
+
+fn aplicar_apelidos(lancamentos: &mut [Lancamento], b: &Bancos) {
+    if b.apelidos.is_empty() {
+        return;
+    }
+    for l in lancamentos {
+        if let Some(n) = l.conta_bancaria.as_ref().and_then(|n| b.apelidos.get(n)) {
+            l.conta_bancaria = Some(n.clone());
+        }
+    }
+}
+
 /// Livro sem títulos (empresa e grupos da DRE) e o contexto contábil.
-async fn contexto(pool: &SqlitePool, cliente_id: i64) -> Result<Option<(Livro, Contexto)>, sqlx::Error> {
+async fn contexto(pool: &SqlitePool, cliente_id: i64) -> Result<Option<(Livro, Contexto, Bancos)>, sqlx::Error> {
     let cli: Option<(String, Option<String>, Option<String>, i64)> =
         sqlx::query_as("SELECT nome, regime_tributario, anexo_simples, fator_r FROM clientes WHERE id = ?").bind(cliente_id).fetch_optional(pool).await?;
     let Some((nome, regime, anexo, fator_r)) = cli else { return Ok(None) };
@@ -52,32 +129,21 @@ async fn contexto(pool: &SqlitePool, cliente_id: i64) -> Result<Option<(Livro, C
         let e = ordem.entry(nome.clone()).or_insert(*id);
         *e = (*e).min(*id);
     }
-    // a mesma conta vinda de duas fontes (mesmo nome) entra uma vez, com o saldo da mais antiga
-    let contas: Vec<(String, f64, Option<String>)> = sqlx::query_as(
-        "SELECT nome, saldo_inicial, data_saldo_inicial FROM contas_bancarias c
-         WHERE cliente_id = ? AND id = (SELECT MIN(id) FROM contas_bancarias c2 WHERE c2.cliente_id = c.cliente_id AND c2.nome = c.nome)
-         ORDER BY id",
-    )
-    .bind(cliente_id)
-    .fetch_all(pool)
-    .await?;
+    let bancos = bancos(pool, cliente_id).await?;
     let livro = Livro { empresa: Empresa { nome, regime_tributario: regime, anexo_simples: anexo, fator_r: fator_r == 1 }, grupos, ..Default::default() };
     let ctx = Contexto {
         ordem_categorias: ordem,
-        contas_bancarias: contas
-            .into_iter()
-            .map(|(nome, saldo, data)| ContaBancaria { nome, saldo_inicial: (saldo * 100.0).round() as i64, data_saldo_inicial: data })
-            .collect(),
+        contas_bancarias: bancos.contas.clone(),
         categorias: categorias.into_iter().map(|(n, t, _)| (n, t)).collect(),
     };
-    Ok(Some((livro, ctx)))
+    Ok(Some((livro, ctx, bancos)))
 }
 
 type LinhaResumo = (String, i64, Option<String>, i64, Option<String>, String, String, String, i64, i64, i64);
 
 /// Contabilidade pelo resumo: para o balancete e o saldo anterior do razão.
 pub async fn resumo(pool: &SqlitePool, cliente_id: i64) -> Result<Option<Base>, sqlx::Error> {
-    let Some((mut livro, ctx)) = contexto(pool, cliente_id).await? else { return Ok(None) };
+    let Some((mut livro, ctx, bancos)) = contexto(pool, cliente_id).await? else { return Ok(None) };
     let linhas: Vec<LinhaResumo> = sqlx::query_as(
         "SELECT a.tipo, a.categoria_id, c.nome, a.conta_bancaria_id, cb.nome, a.competencia, a.pagamento, a.status, a.centavos, a.pagos, a.qtd
          FROM agregado_contabil a
@@ -117,6 +183,7 @@ pub async fn resumo(pool: &SqlitePool, cliente_id: i64) -> Result<Option<Base>, 
             }
         })
         .collect();
+    aplicar_apelidos(&mut livro.lancamentos, &bancos);
     let mut contabilidade = Contabilidade::gerar(&livro, &ctx);
     contabilidade.pagos_sem_data = pagos_sem_data;
     Ok(Some(Base { livro, contabilidade, chaves }))
@@ -180,9 +247,10 @@ pub async fn recorte(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str) ->
 
 /// Como `recorte`, só com os títulos das linhas do resumo indicadas (`Base::chaves_da_conta`).
 pub async fn recorte_filtrado(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str, chaves: Option<&[String]>) -> Result<Option<Base>, sqlx::Error> {
-    let Some((mut livro, ctx)) = contexto(pool, cliente_id).await? else { return Ok(None) };
+    let Some((mut livro, ctx, bancos)) = contexto(pool, cliente_id).await? else { return Ok(None) };
     let (Some(ini), Some(fim)) = (Some(format!("{de}-01")), crate::util::somar_meses(ate, 1).map(|m| format!("{m}-01"))) else { return Ok(None) };
     livro.lancamentos = titulos(pool, cliente_id, Some((&ini, &fim)), chaves).await?;
+    aplicar_apelidos(&mut livro.lancamentos, &bancos);
     let contabilidade = Contabilidade::gerar(&livro, &ctx);
     Ok(Some(Base { livro, contabilidade, chaves: Vec::new() }))
 }
@@ -252,8 +320,9 @@ mod testes {
 
     /// Contabilidade de todos os títulos, sem resumo: a referência dos testes.
     async fn completa(pool: &SqlitePool, cliente_id: i64) -> Base {
-        let (mut livro, ctx) = contexto(pool, cliente_id).await.unwrap().unwrap();
+        let (mut livro, ctx, bancos) = contexto(pool, cliente_id).await.unwrap().unwrap();
         livro.lancamentos = titulos(pool, cliente_id, None, None).await.unwrap();
+        aplicar_apelidos(&mut livro.lancamentos, &bancos);
         let contabilidade = Contabilidade::gerar(&livro, &ctx);
         Base { livro, contabilidade, chaves: Vec::new() }
     }

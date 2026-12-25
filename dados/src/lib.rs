@@ -39,6 +39,7 @@ pub mod oportunidades;
 pub mod reforma;
 pub mod retencao;
 pub mod saude_dados;
+pub mod papeis;
 pub mod pedidos;
 pub mod plano_contas;
 pub mod recibo;

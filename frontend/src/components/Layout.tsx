@@ -20,6 +20,7 @@ const NAV: { para: string; rotulo: string; icone: string; soSocio?: boolean; soE
   { para: "/assistente", rotulo: "Assistente", icone: "assistente" },
   { para: "/fila", rotulo: "Fila de fechamentos", icone: "conferido", soEscritorio: true },
   { para: "/checklist", rotulo: "Checklist de fechamento", icone: "checklist", soEscritorio: true },
+  { para: "/papeis", rotulo: "Papéis de trabalho", icone: "pasta", soEscritorio: true },
   { para: "/fechamento", rotulo: "Fechamento", icone: "fechamento" },
   { para: "/fpa", rotulo: "FP&A", icone: "fpa" },
   { para: "/cenarios", rotulo: "Impostos e cenários", icone: "imposto" },

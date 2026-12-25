@@ -367,13 +367,36 @@ Tudo é calculado em SQL/Rust, de forma determinística; a IA só explica (ferra
 - `PUT /api/clientes/:id/plano-contas/:categoria` `{grupo}` → conta atualizada; `{grupo: null}` volta à sugestão
   automática. A escolha manual nunca é sobrescrita por uma ingestão.
 
+**Papéis de trabalho** (escritório). Valores em centavos. Sem `competencia`, o mês que o escritório está fechando.
+- `GET /api/clientes/:id/papeis?competencia` → `{competencia, papeis: [{conta, nome, classe, saldo_contabil,
+  tipo_suporte: "extrato"|"titulos_receber"|"titulos_pagar"|"informado", suporte, fonte_suporte, itens_automaticos,
+  qtd_itens_automaticos, itens_manuais, qtd_itens_manuais, nao_explicada, situacao: "sem_suporte"|"com_diferenca"|
+  "conciliado"|"preparado"|"revisado"|"desatualizado", preparado_por, preparado_em, revisado_por, revisado_em, nota}],
+  totais: {contas, revisadas, preparadas, conciliadas, com_diferenca, sem_suporte, desatualizadas, nao_explicada}}`.
+  Uma linha por conta analítica do ativo, passivo e PL com saldo ou movimento no mês. `nao_explicada = saldo_contabil −
+  suporte − itens` (itens: + o livro tem a mais que o documento).
+- `GET /api/clientes/:id/papeis/:conta?competencia` → `{competencia, papel, itens: [{id, descricao, centavos, criado_por,
+  criado_em}], automaticos: [{origem, motivo, data, descricao, centavos}], aging: [{chave, rotulo, qtd, centavos}],
+  contrapartes, contas_do_extrato, equipe_unica}`. `origem`: extrato | livro | transito_extrato | transito_livro |
+  outra_conta_extrato | outra_conta_livro (os pares em trânsito e em outra conta vêm todos; os outros dois, os 50 maiores).
+- `PUT /api/clientes/:id/papeis/:conta` `{competencia?, suporte_centavos?, fonte_suporte?, nota?}` → detalhe.
+  `suporte_centavos` só em contas `informado`.
+- `POST /api/clientes/:id/papeis/:conta/itens` `{competencia?, descricao, centavos}` → 201, detalhe;
+  `DELETE /api/clientes/:id/papeis/:conta/itens/:item?competencia` → detalhe.
+- `POST /api/clientes/:id/papeis/:conta/assinar` `{competencia?, acao: "preparar"|"revisar"|"reabrir"}` → detalhe.
+  Preparar exige documento e diferença zero, ou nota. Revisar exige papel preparado e atual e pessoa diferente de quem
+  preparou (salvo escritório com uma pessoa só na equipe). A assinatura guarda saldo, documento e itens: mudou, `desatualizado`.
+- Contas bancárias: a mesma conta com nomes diferentes (ERP e extrato) vira uma só quando ao menos 3 e 80% dos movimentos
+  conciliados de uma caem nos títulos da outra; o saldo inicial é o do cadastro mais antigo com saldo ou data. Vale para
+  o balancete, o razão e o diário.
+
 **Checklist de fechamento** (escritório). Sem `competencia`, o mês que o escritório está fechando.
 - `GET /api/clientes/:id/checklist?competencia` → `{cliente_id, competencia, itens: [{id, titulo, descricao,
   automatica, prazo, ordem, avulso, responsavel_id, responsavel, status: "pendente"|"feito"|"nao_se_aplica",
   situacao: "feito"|"pendente"|"nao_se_aplica"|"ressalva", atrasado, concluido_por, concluido_em, nota,
   verificacao: {ok, qtd, centavos, detalhe, link} | null}], progresso: {total, concluidos, atrasados,
   centavos_em_aberto, proximo_prazo}, equipe: [{id, nome}]}`. Itens do modelo criados na primeira leitura do mês.
-  Automáticos (`automatica`: fontes, duplicidades, categorias, plano_contas, conciliacao, qualidade, contabil, pedidos,
+  Automáticos (`automatica`: fontes, duplicidades, categorias, plano_contas, conciliacao, qualidade, contabil, papeis, pedidos,
   fechamento_gerado, fechamento_revisado) são recalculados a cada leitura e ficam "feito" sozinhos quando passam.
 - `PATCH /api/clientes/:id/checklist/:item` `{status?, responsavel_id?, nota?}` → checklist do mês. `nao_se_aplica`
   exige nota; `feito` num automático que falha exige nota (vira `ressalva`). Responsável: sócio ou analista do escritório.

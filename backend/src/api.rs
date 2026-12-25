@@ -225,6 +225,11 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/checklist", get(checklist_cliente).post(checklist_avulso))
         .route("/api/clientes/{id}/checklist/{item}", patch(checklist_alterar).delete(checklist_remover))
         .route("/api/checklist", get(checklist_carteira))
+        .route("/api/clientes/{id}/papeis", get(papeis_listar))
+        .route("/api/clientes/{id}/papeis/{conta}", get(papel_detalhe).put(papel_editar))
+        .route("/api/clientes/{id}/papeis/{conta}/itens", post(papel_item))
+        .route("/api/clientes/{id}/papeis/{conta}/itens/{item}", delete(papel_remover_item))
+        .route("/api/clientes/{id}/papeis/{conta}/assinar", post(papel_assinar))
         .route("/api/checklist/modelo", get(checklist_modelo).put(checklist_salvar_modelo))
         .route("/api/clientes/{id}/por-que-mudou", get(por_que_mudou))
         .route("/api/clientes/{id}/caixa-13-semanas", get(caixa_13_semanas))
@@ -549,6 +554,95 @@ impl From<dados::checklist::ErroChecklist> for ErroApi {
             dados::checklist::ErroChecklist::Banco(b) => b.into(),
         }
     }
+}
+
+// ---------- papéis de trabalho ----------
+
+impl From<dados::papeis::ErroPapel> for ErroApi {
+    fn from(e: dados::papeis::ErroPapel) -> Self {
+        match e {
+            dados::papeis::ErroPapel::Invalido(m) => ErroApi::requisicao(m),
+            dados::papeis::ErroPapel::NaoEncontrado => ErroApi::nao_encontrado("conta sem papel de trabalho neste mês"),
+            dados::papeis::ErroPapel::Banco(b) => b.into(),
+        }
+    }
+}
+
+async fn papeis_listar(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroChecklist>) -> Resultado<Value> {
+    exigir_cliente(&e.pool, id).await?;
+    let comp = competencia_checklist(f.competencia)?;
+    let papeis = dados::papeis::listar(&e.pool, id, &comp).await?.ok_or_else(|| ErroApi::nao_encontrado("cliente não encontrado"))?;
+    let totais = dados::papeis::totais(&papeis);
+    Ok(Json(json!({"competencia": comp, "papeis": papeis, "totais": totais})))
+}
+
+async fn papel_detalhe(State(e): State<AppEstado>, Path((id, conta)): Path<(i64, String)>, Query(f): Query<FiltroChecklist>) -> Resultado<dados::papeis::Detalhe> {
+    exigir_cliente(&e.pool, id).await?;
+    let comp = competencia_checklist(f.competencia)?;
+    Ok(Json(dados::papeis::detalhe(&e.pool, id, &comp, &conta).await?))
+}
+
+#[derive(Deserialize)]
+struct PedidoPapel {
+    competencia: Option<String>,
+    #[serde(flatten)]
+    edicao: dados::papeis::Edicao,
+}
+
+async fn papel_editar(State(e): State<AppEstado>, Path((id, conta)): Path<(i64, String)>, Json(p): Json<PedidoPapel>) -> Resultado<dados::papeis::Detalhe> {
+    exigir_cliente(&e.pool, id).await?;
+    let comp = competencia_checklist(p.competencia)?;
+    dados::papeis::editar(&e.pool, id, &comp, &conta, &p.edicao).await?;
+    Ok(Json(dados::papeis::detalhe(&e.pool, id, &comp, &conta).await?))
+}
+
+#[derive(Deserialize)]
+struct PedidoItemPapel {
+    competencia: Option<String>,
+    descricao: String,
+    centavos: i64,
+}
+
+async fn papel_item(
+    State(e): State<AppEstado>,
+    Extension(u): Extension<Usuario>,
+    Path((id, conta)): Path<(i64, String)>,
+    Json(p): Json<PedidoItemPapel>,
+) -> Result<(StatusCode, Json<dados::papeis::Detalhe>), ErroApi> {
+    exigir_cliente(&e.pool, id).await?;
+    let comp = competencia_checklist(p.competencia)?;
+    dados::papeis::adicionar_item(&e.pool, id, &comp, &conta, &p.descricao, p.centavos, &u.nome, Local::now().naive_local()).await?;
+    Ok((StatusCode::CREATED, Json(dados::papeis::detalhe(&e.pool, id, &comp, &conta).await?)))
+}
+
+async fn papel_remover_item(
+    State(e): State<AppEstado>,
+    Path((id, conta, item)): Path<(i64, String, i64)>,
+    Query(f): Query<FiltroChecklist>,
+) -> Resultado<dados::papeis::Detalhe> {
+    exigir_cliente(&e.pool, id).await?;
+    let comp = competencia_checklist(f.competencia)?;
+    dados::papeis::remover_item(&e.pool, id, &comp, &conta, item).await?;
+    Ok(Json(dados::papeis::detalhe(&e.pool, id, &comp, &conta).await?))
+}
+
+#[derive(Deserialize)]
+struct PedidoAssinatura {
+    competencia: Option<String>,
+    /// preparar | revisar | reabrir
+    acao: String,
+}
+
+async fn papel_assinar(
+    State(e): State<AppEstado>,
+    Extension(u): Extension<Usuario>,
+    Path((id, conta)): Path<(i64, String)>,
+    Json(p): Json<PedidoAssinatura>,
+) -> Resultado<dados::papeis::Detalhe> {
+    exigir_cliente(&e.pool, id).await?;
+    let comp = competencia_checklist(p.competencia)?;
+    dados::papeis::assinar(&e.pool, id, &comp, &conta, &p.acao, &u.nome, Local::now().naive_local()).await?;
+    Ok(Json(dados::papeis::detalhe(&e.pool, id, &comp, &conta).await?))
 }
 
 // ---------- checklist de fechamento ----------

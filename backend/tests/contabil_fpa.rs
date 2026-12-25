@@ -447,7 +447,7 @@ async fn checklist_de_fechamento_com_conferencias_automaticas() {
     assert_eq!(req(&app, "DELETE", &format!("{base}/{av}"), &socio, None).await.0, StatusCode::NO_CONTENT);
     let (s, m) = req(&app, "GET", "/api/checklist/modelo", &socio, None).await;
     assert_eq!(s, StatusCode::OK);
-    assert_eq!(m["automaticas"].as_array().unwrap().len(), 10);
+    assert_eq!(m["automaticas"].as_array().unwrap().len(), 11);
     let (s, v) = req(&app, "PUT", "/api/checklist/modelo", &socio, Some(json!({"itens": m["itens"]}))).await;
     assert_eq!(s, StatusCode::OK, "{v}");
 
@@ -458,5 +458,61 @@ async fn checklist_de_fechamento_com_conferencias_automaticas() {
     assert_eq!(req(&app, "GET", "/api/checklist?competencia=2026-13", &socio, None).await.0, StatusCode::BAD_REQUEST);
 
     // o cliente final não vê o checklist
+    assert_eq!(req(&app, "GET", &base, &cliente, None).await.0, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn papeis_de_trabalho_conciliam_e_exigem_duas_pessoas() {
+    let (app, _d, socio, cli, cliente) = preparar().await;
+    let (_, b) = req(&app, "GET", &format!("/api/clientes/{cli}/contabil/balancete"), &socio, None).await;
+    let comp = b["ate"].as_str().unwrap().to_string();
+    let base = format!("/api/clientes/{cli}/papeis");
+    let (s, v) = req(&app, "GET", &format!("{base}?competencia={comp}"), &socio, None).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let papeis = v["papeis"].as_array().unwrap();
+    assert_eq!(v["totais"]["contas"].as_u64().unwrap() as usize, papeis.len());
+    // Clientes: documento = títulos em aberto, com aging
+    let (s, d) = req(&app, "GET", &format!("{base}/1.1.2.01?competencia={comp}"), &socio, None).await;
+    assert_eq!(s, StatusCode::OK, "{d}");
+    assert_eq!(d["papel"]["nao_explicada"], 0);
+    let soma: i64 = d["aging"].as_array().unwrap().iter().map(|f| f["centavos"].as_i64().unwrap()).sum();
+    assert_eq!(soma, d["papel"]["suporte"].as_i64().unwrap());
+    // banco com extrato: documento automático, a conta do ERP e a do extrato são a mesma
+    let banco = papeis.iter().find(|p| p["tipo_suporte"] == "extrato").expect("banco com extrato").clone();
+    let conta = banco["conta"].as_str().unwrap();
+    let (_, d) = req(&app, "GET", &format!("{base}/{conta}?competencia={comp}"), &socio, None).await;
+    assert!(d["contas_do_extrato"].as_array().unwrap().len() >= 2, "{d}");
+    // preparar (com nota se sobrar diferença) e revisar: o sócio prepara, outra pessoa revisa
+    req(&app, "PUT", &format!("{base}/{conta}"), &socio, Some(json!({"competencia": comp, "nota": "diferenças de data conferidas"}))).await;
+    let (s, d) = req(&app, "POST", &format!("{base}/{conta}/assinar"), &socio, Some(json!({"competencia": comp, "acao": "preparar"}))).await;
+    assert_eq!(s, StatusCode::OK, "{d}");
+    assert_eq!(d["papel"]["situacao"], "preparado");
+    // a demo traz só o sócio na equipe: quem prepara pode revisar (escritório de uma pessoa)
+    assert_eq!(d["equipe_unica"], true);
+    let (s, d) = req(&app, "POST", &format!("{base}/{conta}/assinar"), &socio, Some(json!({"competencia": comp, "acao": "revisar"}))).await;
+    assert_eq!(s, StatusCode::OK, "{d}");
+    assert_eq!(d["papel"]["situacao"], "revisado");
+    // documento automático não se edita
+    assert_eq!(req(&app, "PUT", &format!("{base}/{conta}"), &socio, Some(json!({"competencia": comp, "suporte_centavos": 1}))).await.0, StatusCode::BAD_REQUEST);
+    // conta de PL: informa o documento e lança item
+    if let Some(pl) = papeis.iter().find(|p| p["tipo_suporte"] == "informado") {
+        let c = pl["conta"].as_str().unwrap();
+        let saldo = pl["saldo_contabil"].as_i64().unwrap();
+        let (s, d) = req(&app, "PUT", &format!("{base}/{c}"), &socio, Some(json!({"competencia": comp, "suporte_centavos": saldo - 500, "fonte_suporte": "contrato social"}))).await;
+        assert_eq!(s, StatusCode::OK, "{d}");
+        assert_eq!(d["papel"]["nao_explicada"], 500);
+        let (s, d) = req(&app, "POST", &format!("{base}/{c}/itens"), &socio, Some(json!({"competencia": comp, "descricao": "ajuste de arredondamento", "centavos": 500}))).await;
+        assert_eq!(s, StatusCode::CREATED, "{d}");
+        assert_eq!(d["papel"]["situacao"], "conciliado");
+        let item = d["itens"][0]["id"].as_i64().unwrap();
+        let (s, d) = req(&app, "DELETE", &format!("{base}/{c}/itens/{item}?competencia={comp}"), &socio, None).await;
+        assert_eq!(s, StatusCode::OK, "{d}");
+        assert_eq!(d["papel"]["nao_explicada"], 500);
+    }
+    // o checklist enxerga os papéis
+    let (_, ch) = req(&app, "GET", &format!("/api/clientes/{cli}/checklist?competencia={comp}"), &socio, None).await;
+    let item = ch["itens"].as_array().unwrap().iter().find(|i| i["automatica"] == "papeis").unwrap().clone();
+    assert_eq!(item["verificacao"]["link"], "/papeis");
+    assert_eq!(req(&app, "GET", &format!("{base}/9.9.9?competencia={comp}"), &socio, None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(req(&app, "GET", &base, &cliente, None).await.0, StatusCode::FORBIDDEN);
 }

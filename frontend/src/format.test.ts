@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  celula, competencia, competenciaAnterior, competenciaLonga, data, moeda, nomeFerramenta, pct, rotuloModelo, variacao,
+  celula, competencia, competenciaAnterior, paraCentavos, competenciaLonga, data, moeda, nomeFerramenta, pct, rotuloModelo, variacao,
 } from "./format";
 
 describe("format", () => {
@@ -54,5 +54,16 @@ describe("format", () => {
     expect(celula("2026-02-01")).toBe("01/02/2026");
     expect(rotuloModelo("regras")).toBe("Regras");
     expect(rotuloModelo("claude-opus-5-5")).toBe("IA");
+  });
+});
+
+describe("paraCentavos", () => {
+  it("lê valores em reais no formato brasileiro", () => {
+    expect(paraCentavos("1.234,56")).toBe(123456);
+    expect(paraCentavos("-1234,5")).toBe(-123450);
+    expect(paraCentavos("R$ 10")).toBe(1000);
+    expect(paraCentavos("12.5")).toBe(1250);
+    expect(paraCentavos("")).toBeNull();
+    expect(paraCentavos("abc")).toBeNull();
   });
 });

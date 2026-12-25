@@ -169,3 +169,12 @@ export function agrupar<T extends { tipo: string; descricao: string | null; valo
   }
   return [...grupos.values()];
 }
+
+/** "1.234,56", "-1234,56" ou "1234.56" em centavos; null se não for número. */
+export function paraCentavos(t: string): number | null {
+  const s = t.trim().replace(/\s|R\$/g, "");
+  if (!s) return null;
+  const normal = s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s;
+  const n = Number(normal);
+  return Number.isFinite(n) ? Math.round(n * 100) : null;
+}

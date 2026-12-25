@@ -82,6 +82,11 @@ async function chamar(token, metodo, caminho, corpo) {
         "/sugestoes/categorias", "/sugestoes/conciliacao", "/pedidos", "/pedidos/rascunho", "/oportunidades",
         "/caixa-13-semanas", "/benchmark", "/whatsapp", "/contabil/balancete", "/checklist"]) await gravar(papel, token, base + p);
       for (const m of MESES) await gravar(papel, token, `${base}/checklist?competencia=${m}`);
+      await gravar(papel, token, `${base}/papeis`);
+      for (const m of MESES) {
+        const pp = await gravar(papel, token, `${base}/papeis?competencia=${m}`);
+        if (pp.s === 200) for (const x of pp.b.papeis) await gravar(papel, token, `${base}/papeis/${x.conta}?competencia=${m}`);
+      }
       // contabilidade: balancete, diário e razão de cada conta, mês a mês e no semestre
       if (papel === "socio") {
         for (const [de, ate] of [...MESES.map((m) => [m, m]), [MESES[0], ULTIMO]]) {
