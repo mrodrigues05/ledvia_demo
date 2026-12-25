@@ -1,0 +1,162 @@
+// Teste de ponta a ponta da calculadora (site/decisao-de-marco) no Chromium.
+//   python3 scripts/site/gerar-notas-teste.py /tmp/notas
+//   node scripts/site/testar-decisao.cjs /tmp/notas [pasta-das-capturas]
+// Precisa do decisao.wasm montado (scripts/site/montar-decisao.sh) e do Playwright.
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const { chromium } = require("playwright");
+
+const raiz = path.join(__dirname, "../../site/decisao-de-marco");
+const notas = process.argv[2];
+const capturas = process.argv[3];
+if (!notas) throw new Error("uso: testar-decisao.cjs <pasta das notas> [pasta das capturas]");
+const esperado = JSON.parse(fs.readFileSync(path.join(notas, "esperado.json"), "utf8"));
+const tipos = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm" };
+
+const brl = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }).replace(/\u00a0/g, " ");
+const limpo = (t) => t.replace(/\u00a0/g, " ").replace(/\s+/g, " ");
+let falhas = 0;
+function conferir(ok, msg) {
+  console.log(`${ok ? "ok  " : "FALHA"} ${msg}`);
+  if (!ok) falhas++;
+}
+
+(async () => {
+  const servidor = http.createServer((req, res) => {
+    const f = path.join(raiz, decodeURIComponent(req.url.split("?")[0]).replace(/^\/$/, "/index.html"));
+    if (!f.startsWith(raiz) || !fs.existsSync(f)) return res.writeHead(404).end();
+    res.writeHead(200, { "content-type": tipos[path.extname(f)] || "application/octet-stream" }).end(fs.readFileSync(f));
+  });
+  await new Promise((ok) => servidor.listen(0, "127.0.0.1", ok));
+  const url = `http://127.0.0.1:${servidor.address().port}/`;
+  const navegador = await chromium.launch();
+  const erros = [];
+  const abrir = async (opcoes) => {
+    const ctx = await navegador.newContext(opcoes);
+    const page = await ctx.newPage();
+    page.on("pageerror", (e) => erros.push(e.message));
+    page.on("console", (m) => m.type() === "error" && erros.push(m.text()));
+    await page.goto(url);
+    await page.waitForSelector(".emp");
+    return { ctx, page };
+  };
+  const transborda = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+  // 1. abre com o exemplo, já calculado
+  const { ctx, page } = await abrir({ viewport: { width: 1280, height: 900 } });
+  await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: url });
+  const exemplo = limpo(await page.textContent("#lista"));
+  conferir((await page.locator(".emp").count()) === 4, "exemplo com 4 empresas");
+  conferir(exemplo.includes("R$ 22.056,40"), "padaria: R$ 22.056,40 a mais por fora");
+  conferir(exemplo.includes("R$ 26.829,90"), "traço fino: R$ 26.829,90 de crédito");
+  conferir(/\d/.test(await page.textContent("#prazo-dias")), "contagem da janela: " + limpo(await page.textContent("#prazo")));
+  if (capturas) await page.screenshot({ path: path.join(capturas, "1-exemplo.png"), fullPage: true });
+
+  // 2. solta o zip, as avulsas e o CSV
+  const arquivos = [path.join(notas, "carteira.zip"), path.join(notas, "modelo.csv"), ...fs.readdirSync(path.join(notas, "avulsas")).map((f) => path.join(notas, "avulsas", f))];
+  await page.setInputFiles("#arquivos", arquivos);
+  await page.waitForFunction(() => /empresas? do Simples/.test(document.getElementById("titulo-lista").textContent));
+  const resumo = limpo(await page.textContent("#resumo-leitura"));
+  console.log("resumo:", resumo);
+  conferir((await page.locator(".emp").count()) === 3, "3 empresas (o fornecedor fica de fora)");
+  const f = esperado.fora;
+  for (const [n, t] of [[f.canceladas, "canceladas"], [f.repetidas, "repetida"], [f.homologacao, "de homologação"], [f.sem_venda, "sem venda nem compra"]]) {
+    conferir(resumo.includes(`${n} ${t}`), `resumo: ${n} ${t}`);
+  }
+  conferir(resumo.includes("1 emitente tratado como fornecedor"), "resumo: fornecedor reconhecido");
+  conferir(resumo.includes("1 arquivo não reconhecido"), "resumo: o .txt não reconhecido");
+
+  for (const [nome, e] of Object.entries(esperado)) {
+    if (nome === "fora" || nome === "volume") continue;
+    const card = page.locator(".emp", { has: page.locator("h3", { hasText: nome }) });
+    conferir((await card.count()) === 1, `${nome}: cartão`);
+    if (!(await card.count())) continue;
+    await card.locator("summary").click();
+    const texto = limpo(await card.textContent());
+    const v = e.vendas;
+    const linha = `Vendas de 12 meses: ${brl(v.empresas)} a empresas, ${brl(v.sem_credito)} sem crédito`;
+    conferir(texto.includes(linha), `${nome}: ${linha}`);
+    const rb = await card.locator("input[data-campo=rbt12]").getAttribute("placeholder");
+    conferir(limpo(rb) === brl(e.rbt12), `${nome}: RBT12 ${brl(e.rbt12)} (${limpo(rb)})`);
+    const co = limpo(await card.locator("input[data-campo=compras]").getAttribute("placeholder"));
+    conferir(e.compras == null ? co === "nenhuma informada" : co === brl(e.compras), `${nome}: compras ${e.compras == null ? "nenhuma" : brl(e.compras)} (${co})`);
+    if (e.de) conferir(texto.includes(`${e.de.slice(5)}/${e.de.slice(0, 4)} a ${e.ate.slice(5)}/${e.ate.slice(0, 4)}`), `${nome}: janela ${e.de} a ${e.ate}`);
+  }
+
+  // 3. ajustar o anexo e o RBT12 recalcula, sem perder o foco
+  const delta = page.locator(".emp", { has: page.locator("h3", { hasText: "Studio Delta" }) });
+  const antes = limpo(await delta.locator(".res, .motivo").first().textContent());
+  await delta.locator("select").selectOption("V");
+  await page.waitForTimeout(50);
+  const depois = page.locator(".emp", { has: page.locator("h3", { hasText: "Studio Delta" }) });
+  conferir((await depois.locator("select").inputValue()) === "V", "anexo V fica escolhido");
+  conferir(!(await depois.textContent()).includes("confirme"), "o aviso 'confirme' some depois de escolher");
+  conferir(limpo(await depois.locator(".res, .motivo").first().textContent()) !== antes, "o resultado muda com o anexo");
+  const alfa = page.locator(".emp", { has: page.locator("h3", { hasText: "Comércio Alfa" }) });
+  await alfa.locator("input[data-campo=rbt12]").fill("250.000,00");
+  await alfa.locator("input[data-campo=rbt12]").press("Tab");
+  await page.waitForTimeout(50);
+  const passos = limpo(await page.locator(".emp", { has: page.locator("h3", { hasText: "Comércio Alfa" }) }).textContent());
+  conferir(passos.includes("R$ 250.000,00"), "RBT12 digitado entra na conta");
+  conferir((await page.evaluate(() => document.activeElement?.dataset?.campo)) === "compras", "o foco segue para o próximo campo");
+
+  // 4. digitar uma empresa
+  await page.click("#bt-digitar");
+  await page.fill("#d-nome", "Empresa Digitada Teste");
+  await page.selectOption("#d-anexo", "I");
+  await page.fill("#d-empresas", "300.000");
+  await page.fill("#d-pf", "100.000");
+  await page.fill("#d-compras", "250.000");
+  await page.click("#form-digitar button[type=submit]");
+  await page.waitForSelector("h3:has-text('Empresa Digitada Teste')");
+  conferir((await page.locator(".emp").count()) === 4, "empresa digitada entra na lista");
+
+  // 5. copiar a lista
+  await page.click("#bt-copiar");
+  const copiado = await page.evaluate(() => navigator.clipboard.readText());
+  conferir(copiado.split("\n").length === 5 && copiado.startsWith("empresa;documento;anexo;indicacao"), "Copiar a lista: cabeçalho + 4 linhas");
+  if (capturas) await page.screenshot({ path: path.join(capturas, "2-carteira.png"), fullPage: true });
+  conferir((await transborda(page)) <= 0, "sem rolagem lateral em 1280px");
+  await ctx.close();
+
+  // 6. volume: 20 mil NF-e, lidas em paralelo pelos workers
+  if (esperado.volume) {
+    const { ctx: c, page: p } = await abrir({ viewport: { width: 1280, height: 900 } });
+    const t0 = Date.now();
+    await p.setInputFiles("#arquivos", [path.join(notas, esperado.volume.arquivo)]);
+    await p.waitForFunction(() => /empresas? do Simples/.test(document.getElementById("titulo-lista").textContent), null, { timeout: 120000 });
+    const ms = Date.now() - t0;
+    const r = limpo(await p.textContent("#resumo-leitura"));
+    conferir(r.includes(`${esperado.volume.notas.toLocaleString("pt-BR")} notas de venda de ${esperado.volume.empresas} empresas`), `volume: ${r.split(". ")[0]} em ${ms} ms`);
+    for (const [nome, v] of Object.entries(esperado.volume.amostra)) {
+      const card = p.locator(".emp", { has: p.locator("h3", { hasText: new RegExp(`^${nome}$`) }) });
+      await card.locator("summary").click();
+      const linha = `Vendas de 12 meses: ${brl(v.empresas)} a empresas, ${brl(v.sem_credito)} sem crédito`;
+      conferir(limpo(await card.textContent()).includes(linha), `volume, ${nome}: ${linha}`);
+    }
+    await c.close();
+  }
+
+  // 7. celular e tema escuro
+  for (const [nome, opcoes, tema] of [
+    ["3-celular", { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 }, null],
+    ["4-escuro", { viewport: { width: 720, height: 900 } }, "dark"],
+    ["5-claro-720", { viewport: { width: 720, height: 900 } }, "light"],
+  ]) {
+    const { ctx: c, page: p } = await abrir(opcoes);
+    if (tema) await p.evaluate((t) => document.documentElement.setAttribute("data-theme", t), tema);
+    await p.setInputFiles("#arquivos", arquivos);
+    await p.waitForFunction(() => /empresas? do Simples/.test(document.getElementById("titulo-lista").textContent));
+    await p.locator(".emp summary").first().click();
+    conferir((await transborda(p)) <= 0, `${nome}: sem rolagem lateral`);
+    if (capturas) await p.screenshot({ path: path.join(capturas, `${nome}.png`), fullPage: true });
+    await c.close();
+  }
+
+  conferir(erros.length === 0, "sem erros no console" + (erros.length ? ": " + erros.join(" | ") : ""));
+  await navegador.close();
+  servidor.close();
+  console.log(falhas ? `${falhas} falha(s)` : "tudo certo");
+  process.exit(falhas ? 1 : 0);
+})();

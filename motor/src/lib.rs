@@ -31,5 +31,5 @@ pub mod simulacao;
 pub mod util;
 pub mod verificador;
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "interface-wasm"))]
 mod wasm;

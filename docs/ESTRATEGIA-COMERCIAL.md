@@ -76,8 +76,11 @@ O escritório leva aos clientes e pode cobrar como consultoria. O diagnóstico v
 piloto, e quem pediu já mostrou dados: o lead mais qualificado possível.
 
 **Versão no navegador (o argumento de LGPD mais forte do mercado):** a conta roda no motor em
-WebAssembly e os dados não saem do computador do contador. Falta expor a operação da reforma no
-WASM (a conta já está no `motor`) e ler os XML no navegador.
+WebAssembly e os dados não saem do computador do contador. Pronta em `site/decisao-de-marco/`:
+o contador solta os XML (NF-e, NFC-e, NFS-e, soltos ou em .zip), uma planilha ou digita os
+totais, e vê a lista da carteira com a conta de cada cliente. O motor da página tem 142 KB com
+gzip; 20 mil XML em um .zip são lidos e calculados em cerca de 1 segundo (4 núcleos, medido com
+`scripts/site/testar-decisao.cjs`). Falta o domínio e o contato do fundador no botão final.
 
 ### Calendário: urgência que é real
 
@@ -154,7 +157,8 @@ custo.
 
 ## 6. Próximos passos no produto
 
-1. Expor a decisão da reforma no WASM e ler XML de NF-e no navegador (calculadora pública).
+1. ~~Expor a decisão da reforma no WASM e ler XML de NF-e no navegador (calculadora pública).~~
+   Feito: `site/decisao-de-marco/` (montar com `scripts/site/montar-decisao.sh`).
 2. Na página Piloto, converter os minutos poupados em **fechamentos a mais por mês com a mesma
    equipe**, calculado em código.
 3. Exportar o diagnóstico da carteira (decisão de março + oportunidades) em uma página para o

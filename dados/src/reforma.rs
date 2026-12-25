@@ -62,18 +62,6 @@ pub struct LinhaDecisao {
     pub motivo: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, serde::Serialize)]
-pub struct TotaisDecisao {
-    pub clientes_simples: usize,
-    pub optar_por_fora: usize,
-    pub avaliar_com_clientes: usize,
-    pub ficar_no_das: usize,
-    pub confirmar_vendas: usize,
-    pub sem_dados: usize,
-    /// Soma da economia no semestre de quem tem "optar por fora".
-    pub economia_semestre: f64,
-}
-
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct DecisaoCarteira {
     pub janela: Janela,
@@ -99,18 +87,14 @@ pub async fn decisao_carteira(pool: &SqlitePool, clientes: &[i64], hoje: chrono:
         let competencia = crate::metricas::competencia_padrao(pool, id).await?;
         let mut linha = LinhaDecisao { cliente_id: id, cliente: nome, competencia: competencia.clone(), anexo: None, rbt12: None, vendas: None, decisao: None, motivo: None };
         match preparar(pool, id, &competencia).await.and_then(|p| {
-            let (bmin, best, bmax) = p.vendas.faixa();
-            let sims = (
-                simular_preparado(&p, Some(bmin), parametros)?,
-                simular_preparado(&p, Some(best), parametros)?,
-                simular_preparado(&p, Some(bmax), parametros)?,
-            );
-            Ok((p, sims))
+            let e = &p.estimativa;
+            let (d, _) = decidir_semestre(&p.nome, &e.anexo_aplicado, e.rbt12, p.compras, &p.vendas, parametros, &janela).map_err(ErroSimples::Invalido)?;
+            Ok((p, d))
         }) {
-            Ok((p, (a, b, c))) => {
-                linha.anexo = Some(b.anexo.clone());
+            Ok((p, d)) => {
+                linha.anexo = Some(p.estimativa.anexo_aplicado.clone());
                 linha.rbt12 = Some(p.estimativa.rbt12);
-                linha.decisao = Some(decidir(&p.vendas, &a, &b, &c, &janela));
+                linha.decisao = Some(d);
                 linha.vendas = Some(p.vendas);
             }
             Err(ErroSimples::Invalido(m)) => linha.motivo = Some(m),
@@ -118,33 +102,8 @@ pub async fn decisao_carteira(pool: &SqlitePool, clientes: &[i64], hoje: chrono:
         }
         itens.push(linha);
     }
-    let ordem = |l: &LinhaDecisao| match l.decisao.as_ref().map(|d| d.indicacao.as_str()) {
-        Some("optar_por_fora") => 0,
-        Some("confirmar_vendas") => 1,
-        Some("avaliar_com_clientes") => 2,
-        Some(_) => 3,
-        None => 4,
-    };
-    itens.sort_by(|a, b| {
-        ordem(a).cmp(&ordem(b)).then_with(|| {
-            let v = |l: &LinhaDecisao| l.decisao.as_ref().map(|d| d.economia_semestre.abs().max(d.credito_extra_semestre)).unwrap_or(0.0);
-            v(b).total_cmp(&v(a))
-        })
-    });
-    let mut t = TotaisDecisao { clientes_simples: itens.len(), ..Default::default() };
-    for l in &itens {
-        match l.decisao.as_ref().map(|d| d.indicacao.as_str()) {
-            Some("optar_por_fora") => {
-                t.optar_por_fora += 1;
-                t.economia_semestre += l.decisao.as_ref().map(|d| d.economia_semestre).unwrap_or(0.0);
-            }
-            Some("avaliar_com_clientes") => t.avaliar_com_clientes += 1,
-            Some("ficar_no_das") => t.ficar_no_das += 1,
-            Some(_) => t.confirmar_vendas += 1,
-            None => t.sem_dados += 1,
-        }
-    }
-    t.economia_semestre = crate::simples::arred(t.economia_semestre, 2);
+    itens.sort_by(|a, b| comparar_decisoes(a.decisao.as_ref(), b.decisao.as_ref()));
+    let t = TotaisDecisao::somar(itens.iter().map(|l| l.decisao.as_ref()));
     let premissas = vec![
         format!("CBS {} e IBS {} em {} (LC 214/2025; referência da CBS em 10,5%, fixada pelo Senado em dez/2026).", crate::simples::pct(parametros.cbs, 2), crate::simples::pct(parametros.ibs, 2), parametros.ano),
         "Cada cliente no último mês fechado: receita e compras dos próximos 12 meses iguais às dos últimos 12; o semestre é metade do ano.".into(),

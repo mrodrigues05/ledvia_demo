@@ -88,7 +88,9 @@ contabil-ia/
 │   ├── src/acesso.rs     login, sessões, papéis, autorização por rota, auditoria
 │   └── src/ia/           agente, ferramentas, guarda de SQL, verificador de números, fechamento
 ├── frontend/   React + TypeScript (Vite)
-├── scripts/    carga e medição de desempenho, backup
+├── decisao/    motor enxuto da calculadora pública (WebAssembly de 142 KB com gzip)
+├── site/       páginas públicas estáticas; decisao-de-marco/ é a calculadora da decisão do Simples
+├── scripts/    carga e medição de desempenho, backup, montagem e teste do site
 ├── docs/       estratégia, contrato da API, manual de marca e o PDF "como funciona"
 └── design/     exploração visual e telas de referência
 ```
@@ -340,6 +342,12 @@ cargo test --workspace     # inclui as avaliações (números e repetição) e o
 cd frontend && npm test && npm run build
 sh scripts/testar-backup.sh
 
+# calculadora pública (site/decisao-de-marco), no Chromium com notas fictícias:
+scripts/site/montar-decisao.sh
+python3 scripts/site/gerar-notas-teste.py /tmp/notas
+node scripts/site/testar-decisao.cjs /tmp/notas        # inclui 20 mil NF-e lidas em paralelo
+node scripts/site/testar-inflar.mjs /tmp/notas/*.zip   # descompactador do .zip contra o zlib
+
 # avaliação com a IA de verdade (custa tokens; grava avaliacao-<data>.json):
 ant auth login   # ou export ANTHROPIC_API_KEY=...
 cargo run -p backend --bin avaliar
@@ -436,6 +444,10 @@ e confere que as consultas que justificam cada índice continuam usando-o.
   A rede entre escritórios precisa de cláusula própria no DPA antes de ser ligada.
 - O DAS é estimativa gerencial (sem sublimite de ICMS/ISS, segregação de receitas ou retenções).
 - Termos de uso, DPA, política de retenção e termo do piloto em `docs/lgpd/` são **minutas** para revisão jurídica.
+- Calculadora pública da decisão de março (`site/decisao-de-marco/`): a leitura das notas foi
+  testada com XML fictícios gerados a partir dos leiautes (NF-e 4.00, NFS-e nacional e ABRASF
+  2.04). Falta passar por XML reais de escritórios, em especial NFS-e de prefeituras com leiaute
+  próprio. As regras de leitura estão nos itens 24 e 25 de `docs/piloto/regras-para-validar.md`.
 - O kit do piloto (`docs/piloto/`) parte de um escritório típico: as regras de cálculo listadas em
   `docs/piloto/regras-para-validar.md` valem só depois de o contador do escritório conferir.
 - A imagem Docker foi construída e testada aqui com base Ubuntu 24.04 no lugar da Debian, porque

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["motor", "dados", "backend"]
+members = ["motor", "dados", "backend", "decisao"]
 
 [workspace.package]
 edition = "2024"
@@ -8,6 +8,7 @@ version = "0.1.0"
 rust-version = "1.95"
 
 # Motor para o navegador: `cargo build -p motor --target wasm32-unknown-unknown --profile wasm`
+# Calculadora pública da decisão do Simples: `cargo build -p decisao --target wasm32-unknown-unknown --profile wasm`
 [profile.wasm]
 inherits = "release"
 opt-level = "s"

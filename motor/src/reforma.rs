@@ -405,6 +405,268 @@ pub fn rotulo(indicacao: &str) -> &'static str {
     }
 }
 
+/// As três simulações (vendas a empresas mínima, estimada e máxima) e a decisão do
+/// semestre da janela. Devolve também a simulação estimada, com a conta do ano.
+pub fn decidir_semestre(
+    empresa: &str,
+    anexo: &str,
+    rbt12: f64,
+    compras: f64,
+    vendas: &VendasPorComprador,
+    parametros: Parametros,
+    janela: &Janela,
+) -> Result<(Decisao, Simulacao), String> {
+    let (bmin, best, bmax) = vendas.faixa();
+    let sim = |b2b: f64| simular(&Insumos { empresa, anexo, rbt12, compras_creditaveis: compras, fracao_b2b: b2b, parametros });
+    let (a, b, c) = (sim(bmin)?, sim(best)?, sim(bmax)?);
+    Ok((decidir(vendas, &a, &b, &c, janela), b))
+}
+
+/// Contagem da carteira por indicação.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct TotaisDecisao {
+    pub clientes_simples: usize,
+    pub optar_por_fora: usize,
+    pub avaliar_com_clientes: usize,
+    pub ficar_no_das: usize,
+    pub confirmar_vendas: usize,
+    pub sem_dados: usize,
+    /// Soma da economia no semestre de quem tem "optar por fora".
+    pub economia_semestre: f64,
+}
+
+impl TotaisDecisao {
+    pub fn somar<'a>(decisoes: impl IntoIterator<Item = Option<&'a Decisao>>) -> Self {
+        let mut t = TotaisDecisao::default();
+        for d in decisoes {
+            t.clientes_simples += 1;
+            match d.map(|d| d.indicacao.as_str()) {
+                Some("optar_por_fora") => {
+                    t.optar_por_fora += 1;
+                    t.economia_semestre += d.map(|d| d.economia_semestre).unwrap_or(0.0);
+                }
+                Some("avaliar_com_clientes") => t.avaliar_com_clientes += 1,
+                Some("ficar_no_das") => t.ficar_no_das += 1,
+                Some(_) => t.confirmar_vendas += 1,
+                None => t.sem_dados += 1,
+            }
+        }
+        t.economia_semestre = arred(t.economia_semestre, 2);
+        t
+    }
+}
+
+/// Ordem da lista: optar por fora, confirmar, avaliar, ficar no DAS e sem dados;
+/// dentro de cada grupo, o maior valor em jogo primeiro.
+pub fn comparar_decisoes(a: Option<&Decisao>, b: Option<&Decisao>) -> std::cmp::Ordering {
+    let grupo = |d: Option<&Decisao>| match d.map(|d| d.indicacao.as_str()) {
+        Some("optar_por_fora") => 0,
+        Some("confirmar_vendas") => 1,
+        Some("avaliar_com_clientes") => 2,
+        Some(_) => 3,
+        None => 4,
+    };
+    let valor = |d: Option<&Decisao>| d.map(|d| d.economia_semestre.abs().max(d.credito_extra_semestre)).unwrap_or(0.0);
+    grupo(a).cmp(&grupo(b)).then_with(|| valor(b).total_cmp(&valor(a)))
+}
+
+// ---------- calculadora da carteira: notas soltas, sem banco ----------
+
+/// Uma nota de venda ou de compra (ou uma linha de planilha).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Nota {
+    /// AAAA-MM-DD; só o mês importa. Sem data, a nota entra sem janela de 12 meses.
+    #[serde(default)]
+    pub data: Option<String>,
+    /// CNPJ ou CPF da outra parte (o comprador, na venda).
+    #[serde(default)]
+    pub documento: Option<String>,
+    #[serde(default)]
+    pub nome: Option<String>,
+    pub valor: f64,
+}
+
+/// Uma empresa do Simples na calculadora: as notas lidas ou os totais digitados.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct EmpresaCalculadora {
+    pub chave: String,
+    pub nome: String,
+    pub anexo: String,
+    /// RBT12 do último PGDAS-D; sem ele, a soma das vendas de 12 meses.
+    #[serde(default)]
+    pub rbt12: Option<f64>,
+    /// Compras com crédito de 12 meses; sem elas, a soma das notas de compra.
+    #[serde(default)]
+    pub compras: Option<f64>,
+    #[serde(default)]
+    pub vendas: Vec<Nota>,
+    #[serde(default)]
+    pub notas_compra: Vec<Nota>,
+    /// Vendas já separadas por comprador (digitadas), quando não há notas.
+    #[serde(default)]
+    pub vendas_por_comprador: Option<VendasPorComprador>,
+}
+
+/// O resultado de uma empresa, com a origem de cada número.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct LinhaCalculadora {
+    pub chave: String,
+    pub nome: String,
+    pub anexo: String,
+    pub rbt12: f64,
+    /// informado | notas | notas_anualizado | digitado
+    pub rbt12_origem: String,
+    pub compras: f64,
+    /// informado | notas | notas_anualizado | sem_compras
+    pub compras_origem: String,
+    /// Notas de venda usadas e meses com venda na janela de 12 meses.
+    pub notas: usize,
+    pub meses: usize,
+    /// Primeiro e último mês da janela de 12 meses (AAAA-MM), quando as notas têm data.
+    pub de: Option<String>,
+    pub ate: Option<String>,
+    pub vendas: VendasPorComprador,
+    pub decisao: Option<Decisao>,
+    /// A simulação com a parte estimada de vendas a empresas: a conta do ano.
+    pub simulacao: Option<Simulacao>,
+    /// Por que não deu para decidir.
+    pub motivo: Option<String>,
+    pub avisos: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CarteiraCalculada {
+    pub janela: Janela,
+    pub parametros: Parametros,
+    pub itens: Vec<LinhaCalculadora>,
+    pub totais: TotaisDecisao,
+    pub premissas: Vec<String>,
+}
+
+fn mes_da_data(data: Option<&str>) -> Option<&str> {
+    let m = data?.get(..7)?;
+    crate::util::somar_meses(m, 0).filter(|c| c == m).map(|_| m)
+}
+
+/// Decide a próxima janela para cada empresa a partir das notas (ou dos totais).
+/// As vendas valem pelos 12 meses até o último mês com nota; com menos meses, a
+/// receita e as compras são anualizadas (média × 12), como no RBT12 proporcional.
+pub fn calcular_carteira(empresas: &[EmpresaCalculadora], hoje: chrono::NaiveDate, parametros: Parametros) -> CarteiraCalculada {
+    let janela = proxima_janela(hoje);
+    let mut itens: Vec<LinhaCalculadora> = empresas.iter().map(|e| linha_calculadora(e, parametros, &janela)).collect();
+    itens.sort_by(|a, b| comparar_decisoes(a.decisao.as_ref(), b.decisao.as_ref()).then_with(|| a.nome.cmp(&b.nome)));
+    let totais = TotaisDecisao::somar(itens.iter().map(|l| l.decisao.as_ref()));
+    let premissas = vec![
+        format!("CBS {} e IBS {} em {} (LC 214/2025; referência da CBS em 10,5%, fixada pelo Senado em dez/2026).", pct(parametros.cbs, 2), pct(parametros.ibs, 2), parametros.ano),
+        "RBT12: o do último PGDAS-D, quando informado; senão, a soma das notas de venda dos 12 meses até o último mês com nota (média × 12 se houver menos meses).".into(),
+        "Receita e compras dos próximos 12 meses iguais às dos últimos 12; o semestre é metade do ano.".into(),
+        "Vendas a empresas: comprador com CNPJ ou forma jurídica no nome (Ltda, ME, EPP, S.A., Eireli); CPF, consumidor final e condomínio não tomam crédito (o condomínio pode optar por ser contribuinte: conferir); os demais entram como faixa.".into(),
+        "Compras com crédito: as informadas ou a soma das notas de compra. Serviços, aluguel e energia sem nota eletrônica precisam ser somados à mão.".into(),
+        "Se a empresa já optou na janela anterior, conferir no Portal do Simples se a opção continua valendo.".into(),
+        "Calendário das janelas do CGSN e alíquotas a conferir a cada semestre; recomendar só depois de um especialista tributário revisar.".into(),
+    ];
+    CarteiraCalculada { janela, parametros, itens, totais, premissas }
+}
+
+fn linha_calculadora(e: &EmpresaCalculadora, parametros: Parametros, janela: &Janela) -> LinhaCalculadora {
+    let mut avisos = Vec::new();
+    // janela de 12 meses das notas de venda
+    let ultimo = e.vendas.iter().filter_map(|n| mes_da_data(n.data.as_deref())).max().map(str::to_string);
+    let inicio = ultimo.as_deref().and_then(|u| crate::util::somar_meses(u, -11));
+    let na_janela = |n: &Nota| match (mes_da_data(n.data.as_deref()), inicio.as_deref(), ultimo.as_deref()) {
+        (Some(m), Some(i), Some(u)) => m >= i && m <= u,
+        _ => true,
+    };
+    let usadas: Vec<&Nota> = e.vendas.iter().filter(|n| na_janela(n)).collect();
+    let fora = e.vendas.len() - usadas.len();
+    if fora > 0 {
+        avisos.push(format!("{fora} nota(s) de venda anteriores a {} ficaram de fora dos 12 meses.", inicio.as_deref().map(mes_ano).unwrap_or_default()));
+    }
+    let mut meses: Vec<&str> = usadas.iter().filter_map(|n| mes_da_data(n.data.as_deref())).collect();
+    meses.sort_unstable();
+    meses.dedup();
+    let meses = meses.len();
+
+    let mut vendas = VendasPorComprador::default();
+    for n in &usadas {
+        match comprador(n.nome.as_deref(), n.documento.as_deref()) {
+            Comprador::Empresa => vendas.empresas += n.valor,
+            Comprador::SemCredito => vendas.sem_credito += n.valor,
+            Comprador::Desconhecido => vendas.desconhecidas += n.valor,
+        }
+    }
+    let digitado = usadas.is_empty() && e.vendas_por_comprador.is_some();
+    if digitado {
+        vendas = e.vendas_por_comprador.unwrap_or_default();
+    }
+    vendas = VendasPorComprador { empresas: arred(vendas.empresas, 2), sem_credito: arred(vendas.sem_credito, 2), desconhecidas: arred(vendas.desconhecidas, 2) };
+    let soma = arred(vendas.total(), 2);
+    // menos de 12 meses de notas: anualiza receita e compras (média × 12)
+    let fator = if !digitado && (1..12).contains(&meses) { 12.0 / meses as f64 } else { 1.0 };
+
+    let (rbt12, rbt12_origem) = match e.rbt12.filter(|r| *r > 0.0) {
+        Some(r) => (arred(r, 2), "informado"),
+        None if digitado => (soma, "digitado"),
+        None if fator > 1.0 => {
+            avisos.push(format!("Só {meses} mês(es) com nota de venda: receita anualizada ({} × 12 ÷ {meses}). Informe o RBT12 do PGDAS-D para afinar.", brl(soma)));
+            (arred(soma * fator, 2), "notas_anualizado")
+        }
+        None => (soma, "notas"),
+    };
+    let compras_notas: f64 = e.notas_compra.iter().filter(|n| na_janela(n)).map(|n| n.valor).sum();
+    let (compras, compras_origem) = match e.compras.filter(|c| *c >= 0.0) {
+        Some(c) => (arred(c, 2), "informado"),
+        None if e.notas_compra.is_empty() => {
+            avisos.push("Sem compras informadas: por fora a empresa fica sem crédito das compras e a conta pende para o DAS.".into());
+            (0.0, "sem_compras")
+        }
+        None if fator > 1.0 => (arred(compras_notas * fator, 2), "notas_anualizado"),
+        None => (arred(compras_notas, 2), "notas"),
+    };
+
+    let mut l = LinhaCalculadora {
+        chave: e.chave.clone(),
+        nome: e.nome.clone(),
+        anexo: e.anexo.clone(),
+        rbt12,
+        rbt12_origem: rbt12_origem.into(),
+        compras,
+        compras_origem: compras_origem.into(),
+        notas: usadas.len(),
+        meses,
+        de: inicio,
+        ate: ultimo,
+        vendas,
+        decisao: None,
+        simulacao: None,
+        motivo: None,
+        avisos,
+    };
+    if !["I", "II", "III", "IV", "V"].contains(&e.anexo.as_str()) {
+        l.motivo = Some("Escolha o anexo do Simples (I a V).".into());
+        return l;
+    }
+    if soma <= 0.0 {
+        l.motivo = Some("Sem vendas: envie as notas de venda de 12 meses ou digite os totais.".into());
+        return l;
+    }
+    match decidir_semestre(&e.nome, &e.anexo, rbt12, compras, &vendas, parametros, janela) {
+        Ok((d, s)) => {
+            l.decisao = Some(d);
+            l.simulacao = Some(s);
+        }
+        Err(m) => l.motivo = Some(m),
+    }
+    l
+}
+
+fn mes_ano(c: &str) -> String {
+    match c.split_once('-') {
+        Some((a, m)) => format!("{m}/{a}"),
+        None => c.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -515,5 +777,98 @@ mod testes {
         } else {
             panic!("o caso de teste devia mudar de indicação entre 0% e 100% de vendas a empresas");
         }
+    }
+    fn nota(data: &str, doc: &str, nome: &str, valor: f64) -> Nota {
+        Nota { data: Some(data.into()), documento: (!doc.is_empty()).then(|| doc.into()), nome: (!nome.is_empty()).then(|| nome.into()), valor }
+    }
+
+    fn hoje() -> chrono::NaiveDate {
+        chrono::NaiveDate::from_ymd_opt(2026, 12, 25).unwrap()
+    }
+
+    #[test]
+    fn calculadora_le_as_notas_de_12_meses() {
+        // 14 meses de notas (out/2025 a nov/2026): as duas mais antigas ficam de fora
+        let mut vendas = Vec::new();
+        for k in 0..14 {
+            let mes = crate::util::somar_meses("2025-10", k).unwrap();
+            vendas.push(nota(&format!("{mes}-10"), "12.345.678/0001-90", "Cliente Empresa", 30_000.0));
+            vendas.push(nota(&format!("{mes}-15"), "123.456.789-00", "Fulano", 20_000.0));
+            vendas.push(nota(&format!("{mes}-20"), "", "Restaurante Sabor", 10_000.0));
+        }
+        let compras = vec![nota("2026-03-01", "98.765.432/0001-10", "Fornecedor", 120_000.0), nota("2025-10-01", "", "Antiga", 99_999.0)];
+        let e = EmpresaCalculadora { chave: "1".into(), nome: "Loja".into(), anexo: "I".into(), vendas, notas_compra: compras, ..Default::default() };
+        let c = calcular_carteira(&[e], hoje(), Parametros::default());
+        let l = &c.itens[0];
+        assert_eq!((l.de.as_deref(), l.ate.as_deref(), l.meses, l.notas), (Some("2025-12"), Some("2026-11"), 12, 36));
+        assert_eq!(l.vendas, VendasPorComprador { empresas: 360_000.0, sem_credito: 240_000.0, desconhecidas: 120_000.0 });
+        assert_eq!((l.rbt12, l.rbt12_origem.as_str()), (720_000.0, "notas"));
+        assert_eq!((l.compras, l.compras_origem.as_str()), (120_000.0, "notas"));
+        assert!(l.avisos.iter().any(|a| a.contains("6 nota(s)") && a.contains("12/2025")), "{:?}", l.avisos);
+        let d = l.decisao.as_ref().unwrap();
+        assert_eq!((d.b2b_minima, d.b2b_estimada, d.b2b_maxima), (0.5, 0.6, 0.6667));
+        // a decisão é a mesma de decidir_semestre com os números lidos
+        let (d2, s2) = decidir_semestre("Loja", "I", 720_000.0, 120_000.0, &l.vendas, Parametros::default(), &c.janela).unwrap();
+        assert_eq!(d, &d2);
+        assert_eq!(l.simulacao.as_ref().unwrap(), &s2);
+        assert_eq!(c.janela.abre, "2027-03-01");
+        assert_eq!(c.totais.clientes_simples, 1);
+    }
+
+    #[test]
+    fn calculadora_anualiza_poucos_meses_e_respeita_o_informado() {
+        let vendas = vec![nota("2026-10-05", "12345678000190", "", 50_000.0), nota("2026-11-05", "12345678000190", "", 50_000.0)];
+        let compras = vec![nota("2026-11-01", "", "Fornecedor", 10_000.0)];
+        let base = EmpresaCalculadora { chave: "x".into(), nome: "Nova".into(), anexo: "III".into(), vendas, notas_compra: compras, ..Default::default() };
+        let c = calcular_carteira(std::slice::from_ref(&base), hoje(), Parametros::default());
+        let l = &c.itens[0];
+        assert_eq!((l.meses, l.rbt12, l.rbt12_origem.as_str()), (2, 600_000.0, "notas_anualizado"));
+        assert_eq!((l.compras, l.compras_origem.as_str()), (60_000.0, "notas_anualizado"));
+        assert!(l.avisos.iter().any(|a| a.contains("anualizada")));
+        // RBT12 e compras informados valem sobre as notas
+        let e = EmpresaCalculadora { rbt12: Some(900_000.0), compras: Some(0.0), ..base };
+        let l = calcular_carteira(&[e], hoje(), Parametros::default()).itens.remove(0);
+        assert_eq!((l.rbt12, l.rbt12_origem.as_str(), l.compras, l.compras_origem.as_str()), (900_000.0, "informado", 0.0, "informado"));
+        assert_eq!(l.vendas.empresas, 100_000.0);
+    }
+
+    #[test]
+    fn calculadora_com_totais_digitados_ordem_e_motivos() {
+        let digitada = |nome: &str, anexo: &str, emp: f64, pf: f64, compras: f64| EmpresaCalculadora {
+            chave: nome.into(),
+            nome: nome.into(),
+            anexo: anexo.into(),
+            compras: Some(compras),
+            vendas_por_comprador: Some(VendasPorComprador { empresas: emp, sem_credito: pf, desconhecidas: 0.0 }),
+            ..Default::default()
+        };
+        let empresas = vec![
+            digitada("Serviço PF", "III", 0.0, 600_000.0, 0.0),
+            digitada("Indústria com compras", "I", 300_000.0, 300_000.0, 580_000.0),
+            digitada("Sem anexo", "", 100.0, 0.0, 0.0),
+            EmpresaCalculadora { chave: "v".into(), nome: "Sem vendas".into(), anexo: "I".into(), ..Default::default() },
+        ];
+        let c = calcular_carteira(&empresas, hoje(), Parametros::default());
+        let nomes: Vec<&str> = c.itens.iter().map(|l| l.nome.as_str()).collect();
+        assert_eq!(nomes, ["Indústria com compras", "Serviço PF", "Sem anexo", "Sem vendas"]);
+        assert_eq!(c.itens[0].decisao.as_ref().unwrap().indicacao, "optar_por_fora");
+        assert_eq!((c.itens[0].rbt12, c.itens[0].rbt12_origem.as_str()), (600_000.0, "digitado"));
+        assert_eq!(c.itens[1].decisao.as_ref().unwrap().indicacao, "ficar_no_das");
+        assert!(c.itens[2].motivo.as_deref().unwrap().contains("anexo"));
+        assert!(c.itens[3].motivo.as_deref().unwrap().contains("Sem vendas"));
+        assert!(c.itens[3].avisos.iter().any(|a| a.contains("Sem compras")));
+        let t = &c.totais;
+        assert_eq!((t.clientes_simples, t.optar_por_fora, t.ficar_no_das, t.sem_dados), (4, 1, 1, 2));
+        assert_eq!(t.economia_semestre, c.itens[0].decisao.as_ref().unwrap().economia_semestre);
+    }
+
+    #[test]
+    fn calculadora_ignora_data_invalida_na_janela() {
+        let vendas = vec![nota("2026-11-05", "12345678000190", "", 100.0), Nota { data: Some("ontem".into()), valor: 50.0, ..Default::default() }];
+        let e = EmpresaCalculadora { chave: "d".into(), nome: "D".into(), anexo: "I".into(), rbt12: Some(150.0), vendas, ..Default::default() };
+        let l = calcular_carteira(&[e], hoje(), Parametros::default()).itens.remove(0);
+        // a nota sem data válida entra (sem janela) e não conta como mês
+        assert_eq!((l.notas, l.meses), (2, 1));
+        assert_eq!(l.vendas.desconhecidas, 50.0);
     }
 }

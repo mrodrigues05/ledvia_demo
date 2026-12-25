@@ -838,6 +838,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "decisao"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "motor",
+ "serde_json",
+]
+
+[[package]]
 name = "deranged"
 version = "0.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"

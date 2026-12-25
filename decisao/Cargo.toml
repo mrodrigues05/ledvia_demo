@@ -1,0 +1,15 @@
+[package]
+name = "decisao"
+description = "Calculadora pública da decisão do Simples (IBS/CBS no DAS ou por fora) em WebAssembly: só a conta da reforma do motor, para a página abrir rápido."
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+motor = { path = "../motor", default-features = false }
+chrono = { version = "0.4.46", default-features = false, features = ["alloc"] }
+serde_json = "1.0.157"

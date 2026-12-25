@@ -9,11 +9,17 @@ rust-version.workspace = true
 crate-type = ["rlib", "cdylib"]
 
 [features]
+default = ["interface-wasm", "xlsx"]
 schemars = ["dep:schemars"]
+# A interface WASM do produto (planilha, livro, consultas). A calculadora pública
+# (`decisao`) desliga esta feature para levar só a conta da reforma.
+interface-wasm = ["xlsx"]
+# Leitura de xlsx/xls/ods (calamine, que traz zip e wasm-bindgen no navegador).
+xlsx = ["dep:calamine"]
 
 [dependencies]
 schemars = { version = "1.2.3", optional = true }
-calamine = "0.40.0"
+calamine = { version = "0.40.0", optional = true }
 chrono = { version = "0.4.46", default-features = false, features = ["serde", "alloc"] }
 csv = "1.4.0"
 serde = { version = "1.0.230", features = ["derive"] }

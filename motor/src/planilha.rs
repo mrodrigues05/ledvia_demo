@@ -16,8 +16,10 @@
 //! intervalo = lidas + descartadas.
 
 use std::collections::{BTreeMap, HashMap};
+#[cfg(feature = "xlsx")]
 use std::io::Cursor;
 
+#[cfg(feature = "xlsx")]
 use calamine::{Data, Reader, open_workbook_auto_from_rs};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -39,6 +41,7 @@ pub struct Arquivo {
     pub abas: Vec<Aba>,
 }
 
+#[cfg(feature = "xlsx")]
 fn celula(d: &Data) -> String {
     match d {
         Data::Empty => String::new(),
@@ -111,6 +114,9 @@ pub fn ler(nome: &str, bytes: &[u8]) -> Result<Arquivo, String> {
             }
             vec![Aba { nome: "Planilha".into(), linhas: aparar(linhas) }]
         }
+        #[cfg(not(feature = "xlsx"))]
+        _ => return Err("esta compilação do motor lê só CSV".into()),
+        #[cfg(feature = "xlsx")]
         _ => {
             let mut wb = open_workbook_auto_from_rs(Cursor::new(bytes.to_vec())).map_err(|e| format!("não consegui abrir a planilha: {e}"))?;
             let mut abas = Vec::new();
