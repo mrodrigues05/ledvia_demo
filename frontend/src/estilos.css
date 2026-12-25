@@ -1152,6 +1152,20 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 
 /* Contabilidade: balancete, razão e diário */
 .contabil-periodo { display: flex; gap: 10px; flex-wrap: wrap; }
+.dominio-resumo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.dominio-resumo > div { display: flex; flex-direction: column; gap: 2px; }
+.dominio-resumo strong { font-size: 17px; font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) { .dominio-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.dominio-status { margin: 8px 0; font-size: 13.5px; line-height: 1.6; }
+.dominio-status .badge { vertical-align: middle; margin-right: 6px; }
+.dominio-pendencias { margin: 8px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; color: var(--atencao); }
+.dominio-nota { margin: 4px 0; font-size: 13px; }
+.dominio-como { margin-top: 12px; font-size: 13px; }
+.dominio-como summary { cursor: pointer; font-weight: 650; color: var(--ia); min-height: 32px; display: inline-flex; align-items: center; }
+.dominio-como ol { margin: 6px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.dominio-tabela td .badge { margin-left: 6px; }
+@media (max-width: 560px) { .dominio-tabela .dominio-mov { display: none; } .dominio-codigo { width: 84px; } }
+.dominio-codigo { width: 110px; font: inherit; font-variant-numeric: tabular-nums; padding: 5px 8px; border: 1px solid var(--borda-forte); border-radius: var(--raio-sm); background: var(--superficie, transparent); color: inherit; }
 .contabil-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .contabil-conferencias { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .contabil-conferencias li { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-size: 13px; }

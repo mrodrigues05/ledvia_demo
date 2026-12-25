@@ -52,8 +52,12 @@ regras conferidas por contador.
    Piloto mostrando as horas poupadas. A Digits já cobra por resultado.~~ Feito na página Piloto:
    valor por cliente fechado, teto, sobra do escritório e extrato dos clientes fechados. O número
    público continua decisão do fundador.
-5. Depois: integração com o Domínio e outros sistemas contábeis (exportar os lançamentos
-   aprovados), para a Ledvia somar ao sistema do escritório em vez de competir com ele.
+5. ~~Depois: integração com o Domínio e outros sistemas contábeis (exportar os lançamentos
+   aprovados), para a Ledvia somar ao sistema do escritório em vez de competir com ele.~~ Feito
+   para o Domínio: com o fechamento revisado, o mês sai no leiaute de lote do Domínio, com de-para
+   das contas e aviso de mês já exportado (`motor/src/dominio.rs`). O leiaute veio de três
+   implementações abertas que o usam; confere-se na primeira importação real. Próximos: SCI e
+   Alterdata, quando um escritório do piloto usar.
 
 ### Situação do plano de 20/12
 

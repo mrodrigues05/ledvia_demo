@@ -15,6 +15,7 @@ pub mod cofre;
 pub mod conferencia;
 pub mod contrato;
 pub mod demo;
+pub mod dominio;
 pub mod duplicidades;
 pub mod emails;
 pub mod exclusoes;

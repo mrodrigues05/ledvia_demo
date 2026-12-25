@@ -8,6 +8,7 @@ pub mod avaliacao_leitura;
 pub mod api;
 pub mod contas;
 pub mod diagnostico;
+pub mod dominio;
 pub mod ia;
 pub mod importar;
 pub mod mcp;

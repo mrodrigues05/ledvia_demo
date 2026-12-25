@@ -516,6 +516,24 @@ anteriores vai para 2.3.2.01. **Regras a validar com um contador antes de uso fi
   lancamentos: [{numero, data, evento: "abertura"|"competencia"|"pagamento", historico, origem,
   partidas: [{conta, nome, debito, credito}]}]}`. `origem` é o id do título (leva ao recibo e à fonte).
 
+**Exportação para o Domínio** (equipe do escritório; o cliente final recebe 403). O arquivo usa o leiaute de lote com
+separador do Domínio: `|0000|CNPJ|` uma vez, e para cada par débito/crédito `|6000|X||||` seguido de
+`|6100|dd/mm/aaaa|conta débito|conta crédito|valor||histórico||||`. Contas pelo **código reduzido** do Domínio (do
+de-para), valor com vírgula e sem ponto de milhar, histórico sem acento e sem `|`, fim de linha CRLF, só ASCII.
+Lançamento com várias partidas vira pares com os mesmos totais por conta (`motor/src/dominio.rs`). Saldos de abertura
+ficam fora. **Conferir o leiaute na primeira importação real (regras-para-validar, item 28).**
+- `GET /api/clientes/:id/dominio?competencia` (padrão: último mês fechado) → `{competencia, cnpj, fechamento,
+  revisado_em, pronto, pendencias: [texto], lancamentos, lotes, total, abertura_fora, mesma_conta, contas: [{conta,
+  nome, codigo_dominio, mudou, debitos, creditos, a_classificar}], avisos: [texto], ja_exportado: [{id, competencia,
+  lotes, total, gerado_por, gerado_em}]}`. `pronto` só com o fechamento da competência **revisado**, CNPJ de 14
+  dígitos e todas as contas usadas com código. `mudou`: havia de-para, mas a conta mudou de nome desde então (o
+  de-para não vale até ser confirmado). `a_classificar`: conta transitória ou "sem categoria" (aviso, não trava).
+- `PUT /api/clientes/:id/dominio/contas` `{contas: [{conta, nome, codigo}]}` → `{salvas}`. `codigo` é o código
+  reduzido (só dígitos; zeros à esquerda saem); vazio apaga. Código inválido → 400, nada é salvo.
+- `GET /api/clientes/:id/dominio/exportar?competencia` → `text/plain` (`dominio-<cnpj>-<AAAA-MM>.txt`); 400 com as
+  pendências quando não está pronto. Cada download fica em `exportacoes_contabeis` (lotes, total, sha256, quem, quando)
+  e volta em `ja_exportado`: importar o mesmo mês duas vezes duplica os lançamentos no Domínio.
+
 ```json
 {
   "competencia": "2026-11",

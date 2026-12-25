@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { Navigate } from "react-router-dom";
-import { api, type Balancete, type LinhaBalancete } from "../api";
+import { api, textoErro, type Balancete, type LinhaBalancete, type PreparoDominio } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
-import { competenciaLonga, data, inteiro, moeda } from "../format";
+import { competenciaLonga, data, dataHora, inteiro, moeda } from "../format";
 import { useAcesso } from "../components/Acesso";
 import { PrecisaCliente } from "../components/PrecisaCliente";
-import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Vazio } from "../components/ui";
+import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Spinner, Vazio } from "../components/ui";
 
-type Aba = "balancete" | "razao" | "diario";
+type Aba = "balancete" | "razao" | "diario" | "dominio";
 
 const CLASSE: Record<string, string> = { ativo: "Ativo", passivo: "Passivo", patrimonio: "Patrimônio líquido", resultado: "Resultado" };
 const EVENTO: Record<string, string> = { abertura: "Abertura", competencia: "Competência", pagamento: "Pagamento" };
@@ -79,9 +79,9 @@ export function Contabilidade() {
       </p>
 
       <div className="segmentado" role="tablist" aria-label="Relatório">
-        {(["balancete", "razao", "diario"] as const).map((a) => (
+        {(["balancete", "razao", "diario", "dominio"] as const).map((a) => (
           <button key={a} type="button" role="tab" aria-selected={aba === a} className={aba === a ? "ativo" : ""} onClick={() => setAba(a)}>
-            {a === "balancete" ? "Balancete" : a === "razao" ? "Razão" : "Diário"}
+            {a === "balancete" ? "Balancete" : a === "razao" ? "Razão" : a === "diario" ? "Diário" : "Exportar para o Domínio"}
           </button>
         ))}
       </div>
@@ -107,6 +107,8 @@ export function Contabilidade() {
       )}
 
       {aba === "diario" && deEf && <PainelDiario cliente={id} de={deEf} ate={ateEf} aoAbrir={abrirRazao} />}
+
+      {aba === "dominio" && ateEf && <PainelDominio key={`${id}|${ateEf}`} cliente={id} competencia={ateEf} />}
     </div>
   );
 }
@@ -379,5 +381,170 @@ function PainelDiario({ cliente, de, ate, aoAbrir }: { cliente: number; de: stri
         </>
       ) : null}
     </Cartao>
+  );
+}
+
+/** Exportação para o Domínio: de-para das contas (uma vez por cliente) e o arquivo do mês. */
+function PainelDominio({ cliente, competencia }: { cliente: number; competencia: string }) {
+  const p = useAssincrono(() => api.dominio(cliente, competencia), [cliente, competencia]);
+  const [codigos, setCodigos] = useState<Record<string, string>>({});
+  const [ocupado, setOcupado] = useState<"salvar" | "baixar" | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [salvo, setSalvo] = useState(false);
+  const d: PreparoDominio | null = p.dados;
+  const codigo = (conta: string, atual: string | null) => codigos[conta] ?? atual ?? "";
+  const alterados = d ? d.contas.filter((c) => codigos[c.conta] !== undefined && codigos[c.conta] !== (c.codigo_dominio ?? "")) : [];
+
+  async function salvar() {
+    if (!d) return;
+    setOcupado("salvar");
+    setErro(null);
+    try {
+      // as que mudaram de nome vão junto: confirmar o código grava o nome novo
+      const itens = d.contas
+        .filter((c) => codigos[c.conta] !== undefined || c.mudou)
+        .map((c) => ({ conta: c.conta, nome: c.nome, codigo: codigo(c.conta, c.codigo_dominio).trim() }));
+      await api.salvarDeparaDominio(cliente, itens);
+      setCodigos({});
+      setSalvo(true);
+      p.recarregar();
+    } catch (e) {
+      setErro(textoErro(e));
+    } finally {
+      setOcupado(null);
+    }
+  }
+
+  async function baixar() {
+    if (!d) return;
+    setOcupado("baixar");
+    setErro(null);
+    try {
+      const cnpj = (d.cnpj ?? "").replace(/\D/g, "");
+      await api.exportarDominio(cliente, competencia, `dominio-${cnpj}-${competencia}.txt`);
+      p.recarregar();
+    } catch (e) {
+      setErro(textoErro(e));
+    } finally {
+      setOcupado(null);
+    }
+  }
+
+  if (p.erro) return <CaixaErro mensagem={p.erro} aoTentar={p.recarregar} />;
+  if (!d) return <Skeleton altura={320} />;
+  const sem = d.contas.filter((c) => !c.codigo_dominio || c.mudou).length;
+  const anterior = d.ja_exportado[0];
+  return (
+    <div className="pilha">
+      <Cartao titulo={`Arquivo de ${competenciaLonga(competencia)} para o Domínio`}>
+        <div className="dominio-resumo">
+          <div>
+            <span className="tile-rotulo">Lançamentos</span>
+            <strong>{inteiro(d.lancamentos)}</strong>
+          </div>
+          <div>
+            <span className="tile-rotulo">Lotes no arquivo</span>
+            <strong>{inteiro(d.lotes)}</strong>
+          </div>
+          <div>
+            <span className="tile-rotulo">Total</span>
+            <strong>{moeda(d.total)}</strong>
+          </div>
+          <div>
+            <span className="tile-rotulo">Fechamento</span>
+            <strong>{d.fechamento === "revisado" ? `revisado em ${data(d.revisado_em ?? "")}` : d.fechamento ? "gerado, sem revisão" : "não gerado"}</strong>
+          </div>
+        </div>
+        {d.pronto ? (
+          <p className="dominio-status dominio-ok">
+            <Badge tom="bom">Pronto</Badge> Fechamento revisado, CNPJ e todas as contas com código do Domínio.
+          </p>
+        ) : (
+          <ul className="dominio-pendencias">
+            {d.pendencias.map((t) => (
+              <li key={t}>{t[0].toUpperCase() + t.slice(1)}.</li>
+            ))}
+          </ul>
+        )}
+        {anterior && (
+          <p className="dominio-status dominio-aviso">
+            <Badge tom="atencao">Já exportado</Badge> Este mês saiu em {dataHora(anterior.gerado_em)}
+            {anterior.gerado_por ? ` por ${anterior.gerado_por}` : ""} ({inteiro(anterior.lotes)} lotes, {moeda(anterior.total)}). Importar de novo duplica os lançamentos no Domínio.
+          </p>
+        )}
+        {d.avisos.map((a) => (
+          <p key={a} className="suave dominio-nota">{a}</p>
+        ))}
+        <div className="acoes-linha">
+          <button type="button" className="btn btn-pri" disabled={!d.pronto || ocupado !== null} onClick={baixar}>
+            {ocupado === "baixar" ? <Spinner rotulo="Gerando…" /> : "Baixar arquivo para o Domínio"}
+          </button>
+          <span className="suave">
+            Leiaute "Domínio Sistemas com Separador", um lote por par débito/crédito.
+            {d.abertura_fora > 0 && " Saldos de abertura ficam fora: no Domínio, o saldo já existe."}
+          </span>
+        </div>
+        {erro && <CaixaErro mensagem={erro} />}
+        <details className="dominio-como">
+          <summary>Como importar no Domínio</summary>
+          <ol>
+            <li>No Domínio, confira se {competenciaLonga(competencia)} ainda não tem esses lançamentos: importar duas vezes duplica.</li>
+            <li>Utilitários → Importação → Importação Padrão, leiaute "Domínio Sistemas com Separador", conjunto de lançamentos contábeis em lote.</li>
+            <li>Escolha o arquivo baixado e confira o total importado: {moeda(d.total)} em {inteiro(d.lotes)} lançamentos.</li>
+          </ol>
+          <p className="suave">O caminho do menu pode variar com a versão do Domínio. Na primeira importação, faça numa empresa de teste.</p>
+        </details>
+      </Cartao>
+
+      <Cartao titulo={`De-para das contas${sem ? ` · ${inteiro(sem)} sem código` : ""}`}>
+        <p className="suave">
+          O código reduzido de cada conta no plano do Domínio, uma vez por cliente. Vale enquanto a conta tiver o mesmo nome: renomeada ou reclassificada, pede de novo.
+        </p>
+        <div className="tabela-rolagem">
+          <table className="tabela tabela-compacta dominio-tabela">
+            <thead>
+              <tr>
+                <th>Conta na Ledvia</th>
+                <th className="num dominio-mov">Débitos</th>
+                <th className="num dominio-mov">Créditos</th>
+                <th>Código no Domínio</th>
+              </tr>
+            </thead>
+            <tbody>
+              {d.contas.map((c) => (
+                <tr key={c.conta}>
+                  <td>
+                    <span className="contabil-codigo">{c.conta}</span> {c.nome}
+                    {c.a_classificar && <Badge tom="atencao">a classificar</Badge>}
+                    {c.mudou && <Badge tom="atencao">mudou de nome</Badge>}
+                  </td>
+                  <td className="num dominio-mov">{c.debitos ? moeda(c.debitos) : ""}</td>
+                  <td className="num dominio-mov">{c.creditos ? moeda(c.creditos) : ""}</td>
+                  <td>
+                    <input
+                      className="dominio-codigo"
+                      inputMode="numeric"
+                      aria-label={`Código no Domínio de ${c.nome}`}
+                      placeholder="Ex.: 55"
+                      value={codigo(c.conta, c.codigo_dominio)}
+                      onChange={(e) => {
+                        setSalvo(false);
+                        setCodigos({ ...codigos, [c.conta]: e.target.value });
+                      }}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="acoes-linha">
+          <button type="button" className="btn btn-sec" disabled={ocupado !== null || (alterados.length === 0 && !d.contas.some((c) => c.mudou))} onClick={salvar}>
+            {ocupado === "salvar" ? <Spinner rotulo="Salvando…" /> : "Salvar de-para"}
+          </button>
+          {salvo && alterados.length === 0 && <span className="suave">De-para salvo.</span>}
+        </div>
+      </Cartao>
+    </div>
   );
 }

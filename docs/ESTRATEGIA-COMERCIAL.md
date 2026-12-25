@@ -62,7 +62,8 @@ preço depois do piloto.
 - **Promessa:** mais fechamentos com a mesma equipe. No Brasil falta analista; vender capacidade
   (clientes a mais), não "economia de tempo".
 - **Ao lado do Domínio, não contra:** a Ledvia não troca o sistema contábil; lê o que o cliente
-  usa e exporta para o escritório.
+  usa e exporta para o escritório. Já no produto: o mês revisado sai num arquivo que o Domínio
+  importa (Importação Padrão, lançamentos em lote), sem redigitar.
 
 ### A oferta de entrada: diagnóstico da carteira
 

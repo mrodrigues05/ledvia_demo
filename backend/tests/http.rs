@@ -1002,6 +1002,74 @@ async fn checklist_de_dezembro_traz_a_transicao_da_reforma() {
 }
 
 #[tokio::test]
+async fn exporta_para_o_dominio_com_de_para_e_fechamento_revisado() {
+    let (est, _d) = estado(None).await;
+    let app = logado(est.clone()).await;
+    json_de(&app, "POST", "/api/demo", None).await;
+    let cli: i64 = sqlx::query_scalar("SELECT id FROM clientes ORDER BY id LIMIT 1").fetch_one(&est.pool).await.unwrap();
+    let comp = "2026-11";
+    let base = format!("/api/clientes/{cli}/dominio");
+
+    // sem revisão e sem de-para: nada sai, e a tela diz o que falta
+    let (s, p) = json_de(&app, "GET", &format!("{base}?competencia={comp}"), None).await;
+    assert_eq!(s, StatusCode::OK, "{p}");
+    assert_eq!(p["pronto"], false);
+    let pend: Vec<String> = p["pendencias"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
+    assert!(pend.iter().any(|t| t.contains("revise o fechamento de novembro de 2026")), "{pend:?}");
+    assert!(pend.iter().any(|t| t.contains("código reduzido")), "{pend:?}");
+    let contas = p["contas"].as_array().unwrap().clone();
+    assert!(contas.len() >= 3 && contas.iter().all(|c| c["codigo_dominio"].is_null()), "{p}");
+    assert!(p["lancamentos"].as_u64().unwrap() > 0);
+    let (s, t) = chamar(&app, "GET", &format!("{base}/exportar?competencia={comp}"), None).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{t}");
+
+    // fechamento revisado e de-para completo (código inválido é recusado)
+    let (s, f) = json_de(&app, "POST", &format!("/api/clientes/{cli}/fechamentos"), Some(json!({"competencia": comp}))).await;
+    assert!(s.is_success(), "{f}");
+    let (s, r) = json_de(&app, "POST", &format!("/api/clientes/{cli}/fechamentos/{comp}/revisao"), Some(json!({}))).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    let (s, _) = json_de(&app, "PUT", &format!("{base}/contas"), Some(json!({"contas": [{"conta": contas[0]["conta"], "nome": contas[0]["nome"], "codigo": "1.1.2"}]}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let depara: Vec<Value> = contas.iter().enumerate().map(|(i, c)| json!({"conta": c["conta"], "nome": c["nome"], "codigo": format!("0{}", 100 + i)})).collect();
+    let (s, v) = json_de(&app, "PUT", &format!("{base}/contas"), Some(json!({"contas": depara}))).await;
+    assert_eq!((s, v["salvas"].as_u64()), (StatusCode::OK, Some(contas.len() as u64)), "{v}");
+    let (_, p) = json_de(&app, "GET", &format!("{base}?competencia={comp}"), None).await;
+    assert_eq!(p["pronto"], true, "{p}");
+    assert_eq!(p["contas"][0]["codigo_dominio"], "100", "zeros à esquerda saem");
+
+    // o arquivo: cabeçalho com o CNPJ, um 6000 X por 6100, CRLF, só ASCII, total igual ao preparo
+    let (s, arq) = chamar(&app, "GET", &format!("{base}/exportar?competencia={comp}"), None).await;
+    assert_eq!(s, StatusCode::OK, "{arq}");
+    assert!(arq.is_ascii() && arq.ends_with("\r\n"));
+    let linhas: Vec<&str> = arq.trim_end().split("\r\n").collect();
+    let cnpj: String = sqlx::query_scalar("SELECT cnpj FROM clientes WHERE id = ?").bind(cli).fetch_one(&est.pool).await.unwrap();
+    assert_eq!(linhas[0], format!("|0000|{cnpj}|"));
+    let lotes: Vec<&&str> = linhas.iter().filter(|l| l.starts_with("|6100|")).collect();
+    assert_eq!(lotes.len() as u64, p["lotes"].as_u64().unwrap());
+    assert_eq!(linhas.iter().filter(|l| **l == "|6000|X||||").count(), lotes.len());
+    let mut total = 0i64;
+    for l in &lotes {
+        let campos: Vec<&str> = l.split('|').collect();
+        // |6100|dd/mm/aaaa|débito|crédito|valor||histórico||||
+        assert_eq!(campos.len(), 12, "{l}");
+        assert!(campos[2].ends_with("/11/2026") && campos[3] != campos[4] && campos[6].is_empty() && !campos[7].is_empty(), "{l}");
+        let (r, c) = campos[5].split_once(',').unwrap();
+        total += r.parse::<i64>().unwrap() * 100 + c.parse::<i64>().unwrap();
+    }
+    assert_eq!(total as f64 / 100.0, p["total"].as_f64().unwrap());
+
+    // o mês fica marcado como exportado
+    let (_, p) = json_de(&app, "GET", &format!("{base}?competencia={comp}"), None).await;
+    assert_eq!(p["ja_exportado"].as_array().unwrap().len(), 1, "{p}");
+    assert_eq!(p["ja_exportado"][0]["lotes"], p["lotes"]);
+
+    // conta que mudou de nome desde o de-para: pede confirmação e o arquivo trava
+    sqlx::query("UPDATE dominio_contas SET nome = 'nome antigo' WHERE cliente_id = ? AND conta = ?").bind(cli).bind(contas[0]["conta"].as_str().unwrap()).execute(&est.pool).await.unwrap();
+    let (_, p) = json_de(&app, "GET", &format!("{base}?competencia={comp}"), None).await;
+    assert_eq!((p["pronto"].as_bool(), p["contas"][0]["mudou"].as_bool()), (Some(false), Some(true)), "{p}");
+}
+
+#[tokio::test]
 async fn caixa_de_13_semanas_fecha_semana_a_semana() {
     let (est, _d) = estado(None).await;
     let app = logado(est.clone()).await;

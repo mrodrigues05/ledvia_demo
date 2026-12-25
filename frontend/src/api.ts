@@ -1054,6 +1054,34 @@ export interface LancamentoDiario {
   partidas: { conta: string; nome: string; debito: number; credito: number }[];
 }
 
+/** Exportação para o Domínio: o que entra no arquivo da competência e o de-para das contas. */
+export interface ContaDominio {
+  conta: string;
+  nome: string;
+  codigo_dominio: string | null;
+  mudou: boolean;
+  debitos: number;
+  creditos: number;
+  a_classificar: boolean;
+}
+
+export interface PreparoDominio {
+  competencia: string;
+  cnpj: string | null;
+  fechamento: string | null;
+  revisado_em: string | null;
+  pronto: boolean;
+  pendencias: string[];
+  lancamentos: number;
+  lotes: number;
+  total: number;
+  abertura_fora: number;
+  mesma_conta: number;
+  contas: ContaDominio[];
+  avisos: string[];
+  ja_exportado: { id: number; competencia: string; lotes: number; total: number; gerado_por: string | null; gerado_em: string }[];
+}
+
 export interface DiarioPagina {
   de: string;
   ate: string;
@@ -1836,6 +1864,22 @@ export const api = {
   eventoPiloto: (tipo: TipoEventoPiloto, cliente_id?: number | null, referencia?: string) =>
     req<void>("/api/piloto/eventos", json("POST", { tipo, cliente_id: cliente_id ?? null, referencia: referencia ?? null })),
   /** Baixa o CSV do piloto (precisa do token, então não dá para usar um link simples). */
+  dominio: (id: number, competencia: string) => req<PreparoDominio>(`/api/clientes/${id}/dominio${consulta({ competencia })}`),
+  salvarDeparaDominio: (id: number, contas: { conta: string; nome: string; codigo: string }[]) =>
+    req<{ salvas: number }>(`/api/clientes/${id}/dominio/contas`, json("PUT", { contas })),
+  exportarDominio: async (id: number, competencia: string, nome: string) => {
+    const headers = new Headers();
+    const t = token();
+    if (t) headers.set("Authorization", `Bearer ${t}`);
+    const res = await fetch(`/api/clientes/${id}/dominio/exportar${consulta({ competencia })}`, { headers });
+    if (!res.ok) throw new ErroApi(await mensagemDeErro(res), res.status);
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = nome;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
   exportarPiloto: async (de?: string, ate?: string) => {
     const headers = new Headers();
     const t = token();
