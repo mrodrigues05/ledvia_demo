@@ -183,7 +183,7 @@ pub fn simular(i: &Insumos) -> Result<Simulacao, String> {
     };
 
     let premissas = vec![
-        format!("Alíquotas de {}: CBS {} e IBS {} (parâmetros editáveis; a referência da CBS de 2027 ainda tinha valores divergentes nas fontes).", p.ano, pct(p.cbs, 2), pct(p.ibs, 2)),
+        format!("Alíquotas de {}: CBS {} e IBS {} (parâmetros editáveis; referência da CBS de 2027 em 10,5%, fixada pelo Senado em dez/2026).", p.ano, pct(p.cbs, 2), pct(p.ibs, 2)),
         "Fatia de CBS+IBS no DAS = fatias de Cofins + PIS/Pasep da partilha atual (LC 123/2006); conferir com os Anexos XVIII a XXII da LC 214/2025.".into(),
         "Receita e compras dos próximos 12 meses iguais às dos últimos 12.".into(),
         "Crédito integral das compras; fornecedores do Simples transferem crédito menor e reduzem esse valor.".into(),
@@ -209,6 +209,200 @@ pub fn simular(i: &Insumos) -> Result<Simulacao, String> {
         premissas,
         legislacao: legislacao(),
     })
+}
+
+// ---------- decisão do semestre na carteira ----------
+
+/// Quem compra do cliente, para saber se toma crédito de IBS/CBS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Comprador {
+    /// CNPJ, ou forma jurídica no nome (Ltda, ME, EPP, S.A., Eireli, SLU).
+    Empresa,
+    /// CPF, consumidor final ou condomínio: não toma crédito. (O condomínio edilício
+    /// pode optar por ser contribuinte, LC 214/2025, art. 26: conferir caso a caso.)
+    SemCredito,
+    /// Sem documento e sem pista no nome.
+    Desconhecido,
+}
+
+/// Classifica o comprador pelo documento e, sem ele, pelo nome. Regra conservadora:
+/// na dúvida fica "desconhecido", e a decisão mostra a faixa entre os extremos.
+pub fn comprador(nome: Option<&str>, documento: Option<&str>) -> Comprador {
+    let digitos: String = documento.unwrap_or_default().chars().filter(|c| c.is_ascii_digit()).collect();
+    match digitos.len() {
+        14 => return Comprador::Empresa,
+        11 => return Comprador::SemCredito,
+        _ => {}
+    }
+    let n = crate::util::normalizar_texto(nome.unwrap_or_default());
+    // "s.a." e "s/a" viram "s a" na normalização
+    let palavras: Vec<&str> = n.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).collect();
+    let tem = |p: &str| palavras.contains(&p);
+    let termina_em_sa = palavras.len() >= 2 && palavras[palavras.len() - 2] == "s" && palavras[palavras.len() - 1] == "a";
+    if ["consumidor", "balcao", "condominio"].iter().any(|p| tem(p)) || n.contains("pessoa fisica") {
+        return Comprador::SemCredito;
+    }
+    if ["ltda", "me", "epp", "eireli", "slu", "sa"].iter().any(|p| tem(p)) || termina_em_sa || n.contains(" s a ") {
+        return Comprador::Empresa;
+    }
+    Comprador::Desconhecido
+}
+
+/// Receita de 12 meses por tipo de comprador, em reais.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct VendasPorComprador {
+    pub empresas: f64,
+    pub sem_credito: f64,
+    pub desconhecidas: f64,
+}
+
+impl VendasPorComprador {
+    pub fn total(&self) -> f64 {
+        self.empresas + self.sem_credito + self.desconhecidas
+    }
+    /// Parte das vendas a empresas: (mínima, estimada, máxima). Mínima conta o
+    /// desconhecido como sem crédito; máxima, como empresa; a estimada reparte o
+    /// desconhecido na proporção do que se conhece (50% se nada se conhece).
+    pub fn faixa(&self) -> (f64, f64, f64) {
+        let t = self.total();
+        if t <= 0.0 {
+            return (0.0, FRACAO_B2B_SEM_DADOS, 1.0);
+        }
+        let conhecidas = self.empresas + self.sem_credito;
+        let est = if conhecidas > 0.0 { self.empresas / conhecidas } else { FRACAO_B2B_SEM_DADOS };
+        (arred(self.empresas / t, 4), arred(est, 4), arred((self.empresas + self.desconhecidas) / t, 4))
+    }
+}
+
+/// Parte das vendas a empresas quando nada se sabe dos compradores.
+pub const FRACAO_B2B_SEM_DADOS: f64 = 0.5;
+
+/// Uma janela de opção pelo regime regular de IBS/CBS (datas AAAA-MM-DD).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Janela {
+    pub abre: String,
+    pub fecha: String,
+    /// Semestre em que a opção vale.
+    pub efeito_de: String,
+    pub efeito_ate: String,
+    pub descricao: String,
+    /// antes | aberta
+    pub situacao: String,
+    /// Dias até abrir (antes) ou até fechar (aberta), contando hoje.
+    pub dias: i64,
+}
+
+/// A próxima janela (ou a que está aberta) a partir de `hoje`. Março (1º a 31) vale
+/// para julho a dezembro; setembro (1º a 30) para janeiro a junho do ano seguinte.
+/// Em 2026 a de setembro foi até 30/10 (Resolução CGSN 194/2026). O calendário é do
+/// CGSN e pode mudar: conferir no Portal do Simples a cada semestre.
+pub fn proxima_janela(hoje: chrono::NaiveDate) -> Janela {
+    use chrono::{Datelike, NaiveDate};
+    let d = |a: i32, m: u32, dia: u32| NaiveDate::from_ymd_opt(a, m, dia).expect("data fixa válida");
+    let mut candidatas = Vec::new();
+    for a in hoje.year()..=hoje.year() + 1 {
+        candidatas.push((d(a, 3, 1), d(a, 3, 31), d(a, 7, 1), d(a, 12, 31), format!("julho a dezembro de {a}")));
+        let fim_set = if a == 2026 { d(a, 10, 30) } else { d(a, 9, 30) };
+        candidatas.push((d(a, 9, 1), fim_set, d(a + 1, 1, 1), d(a + 1, 6, 30), format!("janeiro a junho de {}", a + 1)));
+    }
+    let (abre, fecha, de, ate, desc) = candidatas.into_iter().find(|c| c.1 >= hoje).expect("sempre há uma janela adiante");
+    let aberta = hoje >= abre;
+    let dias = if aberta { (fecha - hoje).num_days() + 1 } else { (abre - hoje).num_days() };
+    Janela {
+        abre: abre.to_string(),
+        fecha: fecha.to_string(),
+        efeito_de: de.to_string(),
+        efeito_ate: ate.to_string(),
+        descricao: desc,
+        situacao: if aberta { "aberta" } else { "antes" }.into(),
+        dias,
+    }
+}
+
+/// A decisão de um cliente para o semestre da janela.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Decisao {
+    /// optar_por_fora | avaliar_com_clientes | ficar_no_das | confirmar_vendas
+    pub indicacao: String,
+    /// Economia da empresa no semestre ao optar (positivo = optar custa menos).
+    pub economia_semestre: f64,
+    /// Crédito a mais dos clientes empresa no semestre ao optar.
+    pub credito_extra_semestre: f64,
+    pub b2b_minima: f64,
+    pub b2b_estimada: f64,
+    pub b2b_maxima: f64,
+    pub resumo: String,
+    pub passos: Vec<String>,
+}
+
+/// Junta as três simulações (vendas a empresas mínima, estimada e máxima). Se a
+/// indicação muda dentro da faixa, a decisão é "confirmar as vendas a empresas":
+/// o escritório pergunta ao cliente antes de recomendar.
+pub fn decidir(vendas: &VendasPorComprador, min: &Simulacao, est: &Simulacao, max: &Simulacao, janela: &Janela) -> Decisao {
+    let (bmin, best, bmax) = vendas.faixa();
+    let economia = arred(-est.custo_extra / 2.0, 2);
+    let credito = arred(est.credito_extra / 2.0, 2);
+    let estavel = min.indicacao == est.indicacao && est.indicacao == max.indicacao;
+    let indicacao = if estavel { est.indicacao.clone() } else { "confirmar_vendas".into() };
+    let mut passos = vec![
+        format!(
+            "Vendas de 12 meses: {} a empresas, {} sem crédito (consumidor, CPF, condomínio) e {} sem identificação.",
+            brl(vendas.empresas),
+            brl(vendas.sem_credito),
+            brl(vendas.desconhecidas)
+        ),
+        if bmin == bmax {
+            format!("Parte das vendas a empresas: {} (todos os compradores identificados).", pct(best, 1))
+        } else {
+            format!("Parte das vendas a empresas: entre {} e {}; estimada em {}.", pct(bmin, 1), pct(bmax, 1), pct(best, 1))
+        },
+        format!(
+            "Com {}: no DAS {} por ano, por fora {} → diferença {} por ano, {} no semestre ({}).",
+            pct(best, 1),
+            brl(est.dentro.custo_empresa),
+            brl(est.por_fora.custo_empresa),
+            brl(est.custo_extra),
+            brl(-economia),
+            janela.descricao
+        ),
+        format!("Crédito a mais dos clientes empresa por fora: {} por ano, {} no semestre.", brl(est.credito_extra), brl(credito)),
+    ];
+    if !estavel {
+        passos.push(format!(
+            "A indicação muda dentro da faixa: com {} fica \"{}\", com {} fica \"{}\".",
+            pct(bmin, 1),
+            rotulo(&min.indicacao),
+            pct(bmax, 1),
+            rotulo(&max.indicacao)
+        ));
+    }
+    let resumo = match indicacao.as_str() {
+        "optar_por_fora" => format!("Optar por fora economiza {} no semestre e dá {} a mais de crédito aos clientes empresa.", brl(economia), brl(credito)),
+        "avaliar_com_clientes" => format!("Por fora custa {} a mais no semestre, mas os clientes empresa ganham {} de crédito: conversar sobre o preço.", brl(-economia), brl(credito)),
+        "ficar_no_das" => format!("Ficar no DAS: optar custaria {} a mais no semestre e o crédito extra ({}) não compensa.", brl(-economia), brl(credito)),
+        _ => format!("Depende de quanto das vendas vai a empresas ({} a {}): confirmar com o cliente antes de recomendar.", pct(bmin, 1), pct(bmax, 1)),
+    };
+    Decisao {
+        indicacao,
+        economia_semestre: economia,
+        credito_extra_semestre: credito,
+        b2b_minima: bmin,
+        b2b_estimada: best,
+        b2b_maxima: bmax,
+        resumo,
+        passos,
+    }
+}
+
+/// Nome da indicação em português, para os textos.
+pub fn rotulo(indicacao: &str) -> &'static str {
+    match indicacao {
+        "optar_por_fora" => "optar por fora",
+        "avaliar_com_clientes" => "avaliar com os clientes",
+        "ficar_no_das" => "ficar no DAS",
+        _ => "confirmar as vendas a empresas",
+    }
 }
 
 #[cfg(test)]
@@ -258,5 +452,68 @@ mod testes {
     fn sem_receita_ou_acima_do_limite() {
         assert!(simular(&ins("III", 0.0, 0.0, 0.0)).is_err());
         assert!(simular(&ins("III", 5_000_000.0, 0.0, 0.0)).is_err());
+    }
+    #[test]
+    fn comprador_pelo_documento_e_pelo_nome() {
+        assert_eq!(comprador(None, Some("12.345.678/0001-90")), Comprador::Empresa);
+        assert_eq!(comprador(Some("Fulano"), Some("123.456.789-00")), Comprador::SemCredito);
+        assert_eq!(comprador(Some("Mercado Bom Preço Ltda"), None), Comprador::Empresa);
+        assert_eq!(comprador(Some("Café da Esquina ME"), None), Comprador::Empresa);
+        assert_eq!(comprador(Some("Rede Farma Mais S.A."), None), Comprador::Empresa);
+        assert_eq!(comprador(Some("Rede Farma S/A"), None), Comprador::Empresa);
+        assert_eq!(comprador(Some("Consumidor final (balcão)"), None), Comprador::SemCredito);
+        assert_eq!(comprador(Some("Condomínio Jardim das Flores"), None), Comprador::SemCredito);
+        assert_eq!(comprador(Some("Restaurante Sabor & Arte"), None), Comprador::Desconhecido);
+        // "me" só como palavra: "Mercadinho" não é ME
+        assert_eq!(comprador(Some("Mercadinho São Jorge"), None), Comprador::Desconhecido);
+        assert_eq!(comprador(None, None), Comprador::Desconhecido);
+    }
+
+    #[test]
+    fn faixa_de_vendas_a_empresas() {
+        let v = VendasPorComprador { empresas: 300.0, sem_credito: 100.0, desconhecidas: 100.0 };
+        assert_eq!(v.faixa(), (0.6, 0.75, 0.8));
+        assert_eq!(VendasPorComprador { empresas: 0.0, sem_credito: 0.0, desconhecidas: 10.0 }.faixa(), (0.0, 0.5, 1.0));
+        assert_eq!(VendasPorComprador::default().faixa(), (0.0, 0.5, 1.0));
+    }
+
+    #[test]
+    fn janelas_do_calendario() {
+        let d = |s: &str| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap();
+        let j = proxima_janela(d("2026-12-25"));
+        assert_eq!((j.abre.as_str(), j.fecha.as_str(), j.situacao.as_str(), j.dias), ("2027-03-01", "2027-03-31", "antes", 66));
+        assert_eq!(j.descricao, "julho a dezembro de 2027");
+        let j = proxima_janela(d("2027-03-31"));
+        assert_eq!((j.situacao.as_str(), j.dias), ("aberta", 1));
+        let j = proxima_janela(d("2027-04-01"));
+        assert_eq!((j.abre.as_str(), j.fecha.as_str(), j.efeito_de.as_str()), ("2027-09-01", "2027-09-30", "2028-01-01"));
+        // 2026: setembro estendido até 30/10
+        let j = proxima_janela(d("2026-10-15"));
+        assert_eq!((j.fecha.as_str(), j.situacao.as_str()), ("2026-10-30", "aberta"));
+    }
+
+    #[test]
+    fn decisao_estavel_e_decisao_que_depende_das_vendas() {
+        let janela = proxima_janela(chrono::NaiveDate::from_ymd_opt(2026, 12, 25).unwrap());
+        let sim = |b2b: f64, compras: f64| simular(&ins("I", 1_000_000.0, compras, b2b)).unwrap();
+        // muitas compras com crédito: por fora vale em qualquer parte de vendas
+        let v = VendasPorComprador { empresas: 500_000.0, sem_credito: 300_000.0, desconhecidas: 200_000.0 };
+        let (a, b, c) = v.faixa();
+        let d = decidir(&v, &sim(a, 900_000.0), &sim(b, 900_000.0), &sim(c, 900_000.0), &janela);
+        assert_eq!(d.indicacao, "optar_por_fora");
+        assert!(d.economia_semestre > 0.0);
+        let s = sim(b, 900_000.0);
+        assert!((d.economia_semestre - (-s.custo_extra / 2.0)).abs() < 0.01);
+        // a indicação muda dentro da faixa: confirmar com o cliente
+        let v = VendasPorComprador { empresas: 0.0, sem_credito: 0.0, desconhecidas: 1_000_000.0 };
+        let (a, b, c) = v.faixa();
+        let (sa, sb, sc) = (sim(a, 200_000.0), sim(b, 200_000.0), sim(c, 200_000.0));
+        if sa.indicacao != sc.indicacao {
+            let d = decidir(&v, &sa, &sb, &sc, &janela);
+            assert_eq!(d.indicacao, "confirmar_vendas");
+            assert!(d.passos.iter().any(|p| p.contains("muda dentro da faixa")));
+        } else {
+            panic!("o caso de teste devia mudar de indicação entre 0% e 100% de vendas a empresas");
+        }
     }
 }

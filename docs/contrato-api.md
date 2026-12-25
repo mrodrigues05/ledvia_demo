@@ -279,7 +279,8 @@ O motor (`motor/src/reforma.rs`) compara, em 12 meses, ficar com IBS/CBS dentro 
 
 | Método | Rota | O que faz |
 |---|---|---|
-| GET | `/api/clientes/{id}/reforma?competencia=AAAA-MM&b2b=&cbs=&ibs=` | `b2b` = % das vendas a empresas (0–100, padrão 50); `cbs` e `ibs` em % (padrão 2027: 10,4 e 0,1) |
+| GET | `/api/clientes/{id}/reforma?competencia=AAAA-MM&b2b=&cbs=&ibs=` | `b2b` = % das vendas a empresas (0–100; sem ele, a parte estimada pelos compradores); `cbs` e `ibs` em % (padrão 2027: 10,4 e 0,1) |
+| GET | `/api/reforma/decisao` | a próxima janela de opção para cada cliente do Simples da carteira (ver abaixo) |
 
 Corpo: `empresa, parametros {ano, cbs, ibs}, anexo, faixa, aliquota_efetiva, fatia_cbs_ibs, fracao_b2b,
 dentro {nome, custo_empresa, credito_clientes}, por_fora {…}, custo_extra, credito_extra,
@@ -287,6 +288,22 @@ indicacao (ficar_no_das | optar_por_fora | avaliar_com_clientes), resumo, passos
 legislacao [{norma, dispositivo, resumo, link}]`. A fatia de CBS+IBS no DAS é a de Cofins + PIS/Pasep na partilha da
 LC 123/2006 (conferir com os Anexos XVIII a XXII da LC 214/2025); as alíquotas são parâmetros. Os resumos da legislação
 são nossos, com link para o texto oficial. Conferir com especialista tributário antes de recomendar.
+
+**Vendas a empresas medidas na base.** Sem `b2b`, a parte vem da receita bruta de 12 meses por comprador
+(`motor::reforma::comprador`): CNPJ ou forma jurídica no nome (Ltda, ME, EPP, S.A., Eireli, SLU) é empresa; CPF,
+consumidor final e condomínio não tomam crédito; o resto é desconhecido. Faixa: mínima (desconhecido sem crédito),
+estimada (desconhecido na proporção do que se conhece; 50% se nada se conhece) e máxima (desconhecido como empresa).
+
+**Decisão da janela** (`GET /api/reforma/decisao`, só escritório): `{janela {abre, fecha, efeito_de, efeito_ate,
+descricao, situacao (antes | aberta), dias}, parametros, itens: [{cliente_id, cliente, competencia, anexo, rbt12,
+vendas {empresas, sem_credito, desconhecidas}, decisao {indicacao (optar_por_fora | confirmar_vendas |
+avaliar_com_clientes | ficar_no_das), economia_semestre, credito_extra_semestre, b2b_minima, b2b_estimada, b2b_maxima,
+resumo, passos[]}, motivo}], totais {clientes_simples, optar_por_fora, avaliar_com_clientes, ficar_no_das,
+confirmar_vendas, sem_dados, economia_semestre}, premissas[]}`. Três simulações por cliente (vendas a empresas mínima,
+estimada e máxima); se a indicação muda dentro da faixa, fica `confirmar_vendas`. O semestre é metade da conta anual.
+Janelas (`motor::reforma::proxima_janela`): março (1º a 31) para julho a dezembro; setembro (1º a 30) para janeiro a
+junho do ano seguinte; em 2026, setembro foi até 30/10 (Resolução CGSN 194/2026). Calendário a conferir no Portal do
+Simples a cada semestre.
 
 ## Piloto (gate de 30 dias)
 Tudo contado em código; nada é estimado pela IA. Sem amostra suficiente (5 casos), o critério fica `sem_dados`, nunca

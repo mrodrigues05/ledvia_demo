@@ -119,7 +119,7 @@ export function Layout() {
 
         <nav className="nav" aria-label="Principal">
           {NAV.filter((n) => !LOCAL || !SO_SERVIDOR.has(n.para)).map((n) => (LOCAL && n.para === "/fontes" ? { ...n, rotulo: "Enviar planilha" } : n)).filter((n) => (!n.soSocio || usuario.papel === "socio") && (!n.soEscritorio || !ehCliente)).map((n) => (
-            <NavLink key={n.para} to={n.para} end={n.para === "/"} className={({ isActive }) => `nav-item${isActive ? " ativo" : ""}`}>
+            <NavLink key={n.para} to={n.para} end={n.para === "/"} onClick={() => setMenuAberto(false)} className={({ isActive }) => `nav-item${isActive ? " ativo" : ""}`}>
               <Icone nome={n.icone} />
               <span>{n.rotulo}</span>
             </NavLink>

@@ -1251,3 +1251,8 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
   .ajuste-valores { align-items: flex-start; }
   .ajuste-botoes { margin-left: 0; }
 }
+
+/* decisão do semestre (reforma) nas oportunidades */
+.reforma-decisao > p { margin: 0 0 4px; }
+.reforma-decisao .oport-lista { margin-bottom: 12px; }
+.reforma-premissas { margin: 10px 0 0; padding-left: 18px; font-size: 12.5px; display: flex; flex-direction: column; gap: 4px; }

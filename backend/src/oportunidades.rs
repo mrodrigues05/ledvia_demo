@@ -53,6 +53,14 @@ pub async fn rota_carteira(State(e): State<AppEstado>, Extension(u): Extension<U
     Ok(Json(Lista { itens, totais }))
 }
 
+/// GET /api/reforma/decisao — a próxima janela de opção do Simples (IBS/CBS por fora)
+/// para cada cliente do Simples da carteira, com a conta do motor (`motor::reforma::decidir`).
+pub async fn rota_decisao_reforma(State(e): State<AppEstado>, Extension(u): Extension<Usuario>) -> Result<Json<dados::reforma::DecisaoCarteira>, ErroApi> {
+    let ids = acesso::clientes_visiveis(&e.pool, &u).await?;
+    let hoje = chrono::Local::now().date_naive();
+    Ok(Json(dados::reforma::decisao_carteira(&e.pool, &ids, hoje).await?))
+}
+
 /// GET /api/clientes/{id}/oportunidades?competencia=AAAA-MM
 pub async fn rota_cliente(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroCompetencia>) -> Result<Json<Lista>, ErroApi> {
     validar_competencia(&f.competencia)?;

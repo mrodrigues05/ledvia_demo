@@ -6,6 +6,7 @@ import { useAssincrono } from "../hooks";
 import { moeda, qtd } from "../format";
 import { CaixaErro, Cartao, Skeleton, Vazio } from "../components/ui";
 import { OportunidadeItem } from "../components/OportunidadeItem";
+import { DecisaoReforma } from "../components/DecisaoReforma";
 
 type Filtro = "abertas" | "aceitas" | "descartadas";
 
@@ -93,6 +94,8 @@ export function Oportunidades() {
       ) : (
         t && <Totais t={t} />
       )}
+
+      <DecisaoReforma />
 
       <Cartao
         titulo={t ? `Por valor · ${qtd(t.clientes, "cliente", "clientes")}` : "Por valor"}

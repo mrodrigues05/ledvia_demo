@@ -691,6 +691,44 @@ export interface ListaOportunidades {
 // ---- Reforma tributária: IBS/CBS dentro do DAS ou por fora (o motor calcula)
 export interface CenarioReforma { nome: string; custo_empresa: number; credito_clientes: number }
 export interface ReferenciaLei { norma: string; dispositivo: string; resumo: string; link: string }
+export type IndicacaoReforma = "optar_por_fora" | "avaliar_com_clientes" | "ficar_no_das" | "confirmar_vendas";
+
+export interface DecisaoReformaCliente {
+  cliente_id: number;
+  cliente: string;
+  competencia: string;
+  anexo: string | null;
+  rbt12: number | null;
+  vendas: { empresas: number; sem_credito: number; desconhecidas: number } | null;
+  decisao: {
+    indicacao: IndicacaoReforma;
+    economia_semestre: number;
+    credito_extra_semestre: number;
+    b2b_minima: number;
+    b2b_estimada: number;
+    b2b_maxima: number;
+    resumo: string;
+    passos: string[];
+  } | null;
+  motivo: string | null;
+}
+
+export interface DecisaoReforma {
+  janela: { abre: string; fecha: string; efeito_de: string; efeito_ate: string; descricao: string; situacao: "antes" | "aberta"; dias: number };
+  parametros: { ano: number; cbs: number; ibs: number };
+  itens: DecisaoReformaCliente[];
+  totais: {
+    clientes_simples: number;
+    optar_por_fora: number;
+    avaliar_com_clientes: number;
+    ficar_no_das: number;
+    confirmar_vendas: number;
+    sem_dados: number;
+    economia_semestre: number;
+  };
+  premissas: string[];
+}
+
 export interface SimulacaoReforma {
   empresa: string;
   parametros: { ano: number; cbs: number; ibs: number };
@@ -1607,6 +1645,7 @@ export const api = {
   operacao: () => req<Operacao>("/api/operacao"),
   piloto: (de?: string, ate?: string) => req<PainelPiloto>(`/api/piloto${consulta({ de, ate })}`),
   oportunidades: () => req<ListaOportunidades>("/api/oportunidades"),
+  decisaoReforma: () => req<DecisaoReforma>("/api/reforma/decisao"),
   /** b2b, cbs e ibs em % (ex.: 80, 10.4, 0.1); vazios usam o padrão do motor. */
   reforma: (id: number, competencia: string, p: { b2b?: number | null; cbs?: number | null; ibs?: number | null }) =>
     req<SimulacaoReforma>(`/api/clientes/${id}/reforma${consulta({ competencia, b2b: p.b2b?.toString(), cbs: p.cbs?.toString(), ibs: p.ibs?.toString() })}`),

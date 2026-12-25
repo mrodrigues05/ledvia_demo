@@ -193,6 +193,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/operacao", get(operacao))
         .route("/api/saude-dados", get(saude_dados))
         .route("/api/oportunidades", get(crate::oportunidades::rota_carteira))
+        .route("/api/reforma/decisao", get(crate::oportunidades::rota_decisao_reforma))
         .route("/api/clientes/{id}/oportunidades", get(crate::oportunidades::rota_cliente))
         .route("/api/clientes/{id}/oportunidades/decisao", post(crate::oportunidades::rota_decidir))
         .route("/api/piloto", get(crate::piloto::rota_painel))
