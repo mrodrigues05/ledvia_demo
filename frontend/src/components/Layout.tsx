@@ -38,6 +38,12 @@ const NAV: { para: string; rotulo: string; icone: string; soSocio?: boolean; soE
   { para: "/equipe", rotulo: "Equipe e acesso", icone: "equipe", soSocio: true },
 ];
 
+/** Na demonstração, quem visita vê primeiro as telas que contam a história; o resto fica a um toque. */
+const VISITA: Record<"escritorio" | "cliente", string[]> = {
+  escritorio: ["/oportunidades", "/fechamento", "/fpa", "/fila", "/agentes"],
+  cliente: ["/", "/fechamento", "/fpa", "/pendencias"],
+};
+
 const PAPEL: Record<string, string> = { socio: "Sócio", analista: "Analista", cliente: "Cliente" };
 
 export function Layout() {
@@ -49,6 +55,16 @@ export function Layout() {
   // no celular o menu fica recolhido; abre pelo botão e fecha ao trocar de página
   const [menuAberto, setMenuAberto] = useState(false);
   useEffect(() => setMenuAberto(false), [local.pathname]);
+  const [todasAsTelas, setTodasAsTelas] = useState(!DEMO);
+
+  const doPapel = NAV.filter((n) => !LOCAL || !SO_SERVIDOR.has(n.para))
+    .map((n) => (LOCAL && n.para === "/fontes" ? { ...n, rotulo: "Enviar planilha" } : n))
+    .filter((n) => (!n.soSocio || usuario.papel === "socio") && (!n.soEscritorio || !ehCliente));
+  const visita = VISITA[ehCliente ? "cliente" : "escritorio"];
+  // a tela aberta continua no menu mesmo fora da lista curta
+  const itensMenu = todasAsTelas
+    ? doPapel
+    : [...visita.flatMap((p) => doPapel.filter((n) => n.para === p)), ...doPapel.filter((n) => n.para === local.pathname && !visita.includes(n.para))];
 
   let conteudo;
   if (carregandoClientes && clientes.length === 0) {
@@ -119,12 +135,17 @@ export function Layout() {
         </label>
 
         <nav className="nav" aria-label="Principal">
-          {NAV.filter((n) => !LOCAL || !SO_SERVIDOR.has(n.para)).map((n) => (LOCAL && n.para === "/fontes" ? { ...n, rotulo: "Enviar planilha" } : n)).filter((n) => (!n.soSocio || usuario.papel === "socio") && (!n.soEscritorio || !ehCliente)).map((n) => (
+          {itensMenu.map((n) => (
             <NavLink key={n.para} to={n.para} end={n.para === "/"} onClick={() => setMenuAberto(false)} className={({ isActive }) => `nav-item${isActive ? " ativo" : ""}`}>
               <Icone nome={n.icone} />
               <span>{n.rotulo}</span>
             </NavLink>
           ))}
+          {DEMO && (
+            <button type="button" className="nav-item nav-mais" aria-expanded={todasAsTelas} onClick={() => setTodasAsTelas((v) => !v)}>
+              {todasAsTelas ? "Mostrar só o principal" : `Ver as ${doPapel.length} telas`}
+            </button>
+          )}
         </nav>
 
         <div className="lateral-rodape">

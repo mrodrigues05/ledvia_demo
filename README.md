@@ -186,6 +186,11 @@ Abra http://localhost:5173. No primeiro acesso, crie o escritório e o seu usuá
 depois clique em **Carregar dados de demonstração**: 4 empresas fictícias com 12 meses de dados
 ingeridos pelo pipeline real, e a tela abre em **Oportunidades** com o total que o código encontrou em reais na carteira. Em **Equipe e acesso**, crie acessos de analista ou de cliente.
 
+**Demonstração pública (página estática):** `scripts/demo/gravar.cjs` grava as respostas do servidor com a
+carteira ampliada (`POST /api/demo?carteira=ampliada`, 16 empresas fictícias) e `scripts/demo/montar.sh`
+monta `frontend/dist-demo`. `CONTATO=https://…` liga o botão "Conversar 20 minutos". A gravação para se o
+fechamento e a explicação de qualquer mês mostrarem resultados diferentes.
+
 **Um binário só:** depois de `cd frontend && npm run build`, o `cargo run -p backend` também
 serve o front-end em http://localhost:8080.
 

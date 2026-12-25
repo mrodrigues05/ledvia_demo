@@ -14,6 +14,8 @@ use crate::fontes::Entrada;
 use crate::pipeline::{self, Cliente, ErroPipeline};
 use crate::util::{iso, normalizar_texto};
 
+mod carteira;
+
 /// Data de corte da demo: o que vence depois disso está em aberto.
 pub fn data_corte() -> NaiveDate {
     NaiveDate::from_ymd_opt(2026, 12, 15).unwrap()
@@ -88,6 +90,33 @@ struct Perfil {
     despesas: Vec<Despesa>,
     /// (comprador, competências) cujos títulos ficam em aberto
     inadimplente: (&'static str, Vec<u32>),
+}
+
+/// O que novembro traz para o escritório resolver.
+struct Novembro {
+    /// (dia, descrição, valor, contraparte): despesas pagas, sem categoria
+    sem_categoria: Vec<(u32, &'static str, f64, &'static str)>,
+    /// (dia, valor, histórico): movimentos do extrato sem lançamento
+    extrato: Vec<(u32, f64, &'static str)>,
+    /// o mesmo frete lançado duas vezes
+    frete_duplicado: bool,
+    /// nota de saída de outubro sem receita lançada
+    nota_sem_receita: bool,
+}
+
+impl Novembro {
+    fn padrao(p: &Perfil) -> Self {
+        Novembro {
+            sem_categoria: vec![
+                (9, "PIX para Carlos Henrique", 1850.0, "Carlos Henrique"),
+                (17, "Despesa diversa sem nota", 640.0, "Diversos"),
+                (23, "Reembolso de despesas", 412.3, "Sócio"),
+            ],
+            extrato: vec![(21, 1250.0, "PIX RECEBIDO - REMETENTE NAO IDENTIFICADO"), (26, -2290.0, "PAGTO BOLETO DIVERSOS")],
+            frete_duplicado: p.regime == "lucro_real",
+            nota_sem_receita: p.emite_nfe && p.regime == "lucro_real",
+        }
+    }
 }
 
 fn d(nome: &'static str, desc: &'static str, forn: &'static str, base: f64, dia: u32, pico: f64) -> Despesa {
@@ -294,7 +323,7 @@ fn dia(ano: i32, mes: u32, dia: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(ano, mes, dia.min(28)).unwrap()
 }
 
-fn gerar(p: &Perfil, semente: u64) -> ArquivosDemo {
+fn gerar(p: &Perfil, novembro: &Novembro, semente: u64) -> ArquivosDemo {
     let mut rng = Lcg(semente);
     let corte = data_corte();
     let conta = p.banco.0.to_string();
@@ -348,7 +377,7 @@ fn gerar(p: &Perfil, semente: u64) -> ArquivosDemo {
             }
         }
         // NF emitida sem lançamento de receita (Comercial Verde, outubro)
-        if p.emite_nfe && p.regime == "lucro_real" && mes == 10 {
+        if novembro.nota_sem_receita && mes == 10 {
             num_nf += 1;
             notas.push(Nota { numero: num_nf, data: dia(2026, 10, 27), valor: 18400.0, comprador: 0 });
         }
@@ -421,7 +450,7 @@ fn gerar(p: &Perfil, semente: u64) -> ArquivosDemo {
 
     // novembro: lançamentos sem categoria, sem conta, possível duplicidade e movimentos sem lançamento
     let nov = |dd| dia(2026, 11, dd);
-    for (dd, desc, valor, forn) in [(9, "PIX para Carlos Henrique", 1850.0, "Carlos Henrique"), (17, "Despesa diversa sem nota", 640.0, "Diversos"), (23, "Reembolso de despesas", 412.3, "Sócio")] {
+    for &(dd, desc, valor, forn) in &novembro.sem_categoria {
         linhas.push(Linha {
             competencia: nov(dd),
             vencimento: nov(dd),
@@ -435,7 +464,7 @@ fn gerar(p: &Perfil, semente: u64) -> ArquivosDemo {
             documento: String::new(),
         });
     }
-    if p.regime == "lucro_real" {
+    if novembro.frete_duplicado {
         // mesma conta de frete lançada duas vezes
         let dup = Linha {
             competencia: nov(12),
@@ -452,8 +481,9 @@ fn gerar(p: &Perfil, semente: u64) -> ArquivosDemo {
         linhas.push(dup.clone());
         linhas.push(dup);
     }
-    extras_ofx.push((nov(21), 1250.0, "PIX RECEBIDO - REMETENTE NAO IDENTIFICADO"));
-    extras_ofx.push((nov(26), -2290.0, "PAGTO BOLETO DIVERSOS"));
+    for &(dd, valor, memo) in &novembro.extrato {
+        extras_ofx.push((nov(dd), valor, memo));
+    }
 
     // ---- planilha CSV ----
     let mut csv = String::from(
@@ -557,8 +587,57 @@ fn gerar(p: &Perfil, semente: u64) -> ArquivosDemo {
 /// Idempotente: clientes são identificados pelo CNPJ e uma fonte que já teve
 /// ingestão com sucesso não é reingerida.
 pub async fn carregar_demo(pool: &SqlitePool, cofre: &Cofre) -> Result<Vec<Cliente>, ErroPipeline> {
+    let itens = perfis().into_iter().map(|p| (Novembro::padrao(&p), p)).collect();
+    let clientes = carregar(pool, cofre, itens, 0).await?;
+    // saldo de abertura (01/01/2026) da conta com extrato: sem ele, o saldo bancário
+    // seria só a soma do extrato do ano e duas empresas começariam no vermelho
+    for (cnpj, abertura) in [("22333444000155", 116_000.0), ("33444555000166", 318_000.0)] {
+        definir_abertura(pool, cnpj, abertura).await?;
+    }
+    // memória do escritório: a anotação que explica o pico de manutenção da padaria
+    if let Some(padaria) = clientes.first() {
+        sqlx::query(
+            "INSERT OR IGNORE INTO anotacoes (cliente_id, competencia, conta, texto, nao_recorrente, autor)
+             VALUES (?, '2026-11', 'Manutenção de equipamentos', 'Troca do compressor do forno. Não deve se repetir.', 1, 'Escritório (demonstração)')",
+        )
+        .bind(padaria.id)
+        .execute(pool)
+        .await?;
+    }
+    crate::benchmark::semear_referencia_demo(pool).await.map_err(ErroPipeline::from)?;
+    Ok(clientes)
+}
+
+/// As 4 empresas de `carregar_demo` e mais 12: a carteira da demonstração pública.
+pub async fn carregar_demo_ampliada(pool: &SqlitePool, cofre: &Cofre) -> Result<Vec<Cliente>, ErroPipeline> {
+    let mut clientes = carregar_demo(pool, cofre).await?;
+    let extras = carteira::extras();
+    let aberturas: Vec<(&str, f64)> = extras.iter().map(|e| (e.perfil.cnpj, e.abertura)).collect();
+    let itens = extras.into_iter().map(|e| (e.novembro, e.perfil)).collect();
+    clientes.extend(carregar(pool, cofre, itens, perfis().len()).await?);
+    for (cnpj, abertura) in aberturas {
+        definir_abertura(pool, cnpj, abertura).await?;
+    }
+    Ok(clientes)
+}
+
+async fn definir_abertura(pool: &SqlitePool, cnpj: &str, abertura: f64) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE contas_bancarias SET saldo_inicial = ?, data_saldo_inicial = '2026-01-01'
+         WHERE id = (SELECT b.id FROM contas_bancarias b JOIN clientes c ON c.id = b.cliente_id
+                     WHERE c.cnpj = ? ORDER BY (SELECT COUNT(*) FROM movimentos_bancarios m WHERE m.conta_bancaria_id = b.id) DESC, b.id LIMIT 1)
+           AND saldo_inicial = 0",
+    )
+    .bind(abertura)
+    .bind(cnpj)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+async fn carregar(pool: &SqlitePool, cofre: &Cofre, itens: Vec<(Novembro, Perfil)>, primeiro: usize) -> Result<Vec<Cliente>, ErroPipeline> {
     let mut clientes = Vec::new();
-    for (i, p) in perfis().iter().enumerate() {
+    for (i, (novembro, p)) in itens.iter().enumerate() {
         let existente: Option<i64> = sqlx::query_scalar("SELECT id FROM clientes WHERE cnpj = ?")
             .bind(p.cnpj)
             .fetch_optional(pool)
@@ -580,7 +659,7 @@ pub async fn carregar_demo(pool: &SqlitePool, cofre: &Cofre) -> Result<Vec<Clien
             }
         };
         sqlx::query("UPDATE clientes SET cnae = COALESCE(cnae, ?) WHERE id = ?").bind(p.cnae).bind(cliente.id).execute(pool).await?;
-        let arquivos = gerar(p, 20260 + i as u64 * 7919);
+        let arquivos = gerar(p, novembro, 20260 + (primeiro + i) as u64 * 7919);
         let slug = normalizar_texto(p.nome).replace(' ', "_");
         let mut entradas = vec![
             ("planilha", "Planilha financeira (demo)", format!("{slug}_lancamentos_2026.csv"), arquivos.csv.into_bytes()),
@@ -602,31 +681,6 @@ pub async fn carregar_demo(pool: &SqlitePool, cofre: &Cofre) -> Result<Vec<Clien
         }
         clientes.push(cliente);
     }
-    // saldo de abertura (01/01/2026) da conta com extrato: sem ele, o saldo bancário
-    // seria só a soma do extrato do ano e duas empresas começariam no vermelho
-    for (cnpj, abertura) in [("22333444000155", 116_000.0), ("33444555000166", 318_000.0)] {
-        sqlx::query(
-            "UPDATE contas_bancarias SET saldo_inicial = ?, data_saldo_inicial = '2026-01-01'
-             WHERE id = (SELECT b.id FROM contas_bancarias b JOIN clientes c ON c.id = b.cliente_id
-                         WHERE c.cnpj = ? ORDER BY (SELECT COUNT(*) FROM movimentos_bancarios m WHERE m.conta_bancaria_id = b.id) DESC, b.id LIMIT 1)
-               AND saldo_inicial = 0",
-        )
-        .bind(abertura)
-        .bind(cnpj)
-        .execute(pool)
-        .await?;
-    }
-    // memória do escritório: a anotação que explica o pico de manutenção da padaria
-    if let Some(padaria) = clientes.first() {
-        sqlx::query(
-            "INSERT OR IGNORE INTO anotacoes (cliente_id, competencia, conta, texto, nao_recorrente, autor)
-             VALUES (?, '2026-11', 'Manutenção de equipamentos', 'Troca do compressor do forno. Não deve se repetir.', 1, 'Escritório (demonstração)')",
-        )
-        .bind(padaria.id)
-        .execute(pool)
-        .await?;
-    }
-    crate::benchmark::semear_referencia_demo(pool).await.map_err(ErroPipeline::from)?;
     Ok(clientes)
 }
 
@@ -634,6 +688,24 @@ pub async fn carregar_demo(pool: &SqlitePool, cofre: &Cofre) -> Result<Vec<Clien
 mod testes {
     use super::*;
     use crate::metricas;
+
+    #[tokio::test]
+    async fn carteira_ampliada() {
+        let (pool, _d) = crate::pipeline::testes::banco().await;
+        let cofre = Cofre::com_chave(&[3; 32]);
+        let quatro = carregar_demo(&pool, &cofre).await.unwrap();
+        let antes = metricas::fechamento(&pool, quatro[0].id, "2026-11").await.unwrap().resultado;
+        let todos = carregar_demo_ampliada(&pool, &cofre).await.unwrap();
+        assert_eq!(todos.len(), 16);
+        let erros: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ingestoes WHERE status <> 'sucesso'").fetch_one(&pool).await.unwrap();
+        assert_eq!(erros, 0);
+        // as 4 primeiras não mudam
+        assert_eq!(antes, metricas::fechamento(&pool, quatro[0].id, "2026-11").await.unwrap().resultado);
+        for c in &todos[4..] {
+            let m = metricas::fechamento(&pool, c.id, "2026-11").await.unwrap();
+            assert!(m.receita > 30_000.0 && m.margem.abs() < 0.4, "{}: receita {} margem {}", c.nome, m.receita, m.margem);
+        }
+    }
 
     #[tokio::test]
     async fn demo_ponta_a_ponta() {

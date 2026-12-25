@@ -1,7 +1,11 @@
 // Grava as respostas do back-end real para a demonstração estática.
 //
 //   1. suba um back-end com banco vazio (AGENDADOR=desligado) servindo frontend/dist
-//   2. node scripts/demo/gravar.cjs http://localhost:8091 frontend/dist-demo/demo-dados.json
+//   2. node scripts/demo/gravar.cjs http://localhost:8091 pasta/demo-dados
+//      (CHROME=/caminho/do/chrome se o Playwright não tiver o próprio navegador)
+//
+// A gravação sai em uma pasta: um arquivo geral, um por empresa e um do portal do
+// cliente. O navegador baixa só o que a tela aberta precisa.
 //
 // Prepara o banco como um escritório usaria (demo, fechamentos de 6 meses,
 // revisões, uma edição de texto, pedido ao cliente respondido), varre as
@@ -12,7 +16,7 @@ const fs = require("fs");
 const { chromium } = require("playwright");
 
 const B = process.argv[2] ?? "http://localhost:8091";
-const SAIDA = process.argv[3] ?? "demo-dados.json";
+const SAIDA = process.argv[3] ?? "demo-dados";
 const MESES = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"];
 const ULTIMO = MESES[MESES.length - 1];
 
@@ -35,20 +39,17 @@ async function chamar(token, metodo, caminho, corpo) {
     body: JSON.stringify({ escritorio: "Contabilidade Horizonte", nome: "Sofia Martins", email: "sofia@horizonte.com.br", senha: "senha-da-sofia-1" }),
   });
   const socio = (await r.json()).token;
-  const demo = (await chamar(socio, "POST", "/api/demo")).b;
+  const demo = (await chamar(socio, "POST", "/api/demo?carteira=ampliada")).b;
   const clientes = demo.clientes;
   const padaria = clientes.find((c) => c.regime_tributario === "simples_nacional") ?? clientes[0];
-  for (const c of clientes) {
+  for (const [i, c] of clientes.entries()) {
     for (const m of MESES) {
+      // a fila de novembro mostra as três situações: não gerado, rascunho e revisado
+      if (m === ULTIMO && i === clientes.length - 1) continue;
       await chamar(socio, "POST", `/api/clientes/${c.id}/fechamentos`, { competencia: m });
-      if (m !== ULTIMO) await chamar(socio, "POST", `/api/clientes/${c.id}/fechamentos/${m}/revisao`, {});
+      if (m !== ULTIMO || (i >= 4 && i % 2 === 1)) await chamar(socio, "POST", `/api/clientes/${c.id}/fechamentos/${m}/revisao`, {});
     }
   }
-  // uma edição de texto (histórico) no rascunho do último mês
-  const fechs = (await chamar(socio, "GET", `/api/clientes/${padaria.id}/fechamentos`)).b;
-  const ult = fechs.find((f) => f.competencia === ULTIMO);
-  const ex = { ...ult.explicacao, resumo_executivo: ult.explicacao.resumo_executivo + "\n\nRevisado pela Sofia: o aumento de custos foi a compra antecipada de farinha para dezembro." };
-  await chamar(socio, "PUT", `/api/clientes/${padaria.id}/fechamentos/${ULTIMO}/explicacao`, ex);
   await chamar(socio, "PUT", "/api/escritorio/configuracao", { dia_fechamento_auto: 5 });
   await chamar(socio, "POST", "/api/usuarios", { nome: "Marcos Analista", email: "marcos@horizonte.com.br", senha: "senha-do-marcos-1", papel: "analista" });
   await chamar(socio, "POST", "/api/usuarios", { nome: "Caio Pereira", email: "caio@paodourado.com.br", senha: "senha-do-caio-1", papel: "cliente", cliente_id: padaria.id });
@@ -71,6 +72,21 @@ async function chamar(token, metodo, caminho, corpo) {
   const manut = aj.categorias.find((c) => c.nome.startsWith("Manutenção"));
   if (bol && manut) await chamar(socio, "POST", `/api/clientes/${padaria.id}/ajustes/propor`, { ajuste: { ...bol.ajuste, categoria_id: manut.id } });
 
+  // o ajuste aprovado mudou os números: o rascunho é gerado de novo e só então a Sofia edita o texto
+  await chamar(socio, "POST", `/api/clientes/${padaria.id}/fechamentos`, { competencia: ULTIMO });
+  const fechs = (await chamar(socio, "GET", `/api/clientes/${padaria.id}/fechamentos`)).b;
+  const ult = fechs.find((f) => f.competencia === ULTIMO);
+  const ex = { ...ult.explicacao, resumo_executivo: ult.explicacao.resumo_executivo + "\n\nNota da Sofia: a manutenção subiu pela troca do compressor do forno, que não deve se repetir." };
+  await chamar(socio, "PUT", `/api/clientes/${padaria.id}/fechamentos/${ULTIMO}/explicacao`, ex);
+  // confere antes de gravar: nenhum rascunho com números velhos e um só resultado por mês
+  for (const c of clientes) {
+    for (const f of (await chamar(socio, "GET", `/api/clientes/${c.id}/fechamentos`)).b) {
+      const p = (await chamar(socio, "GET", `/api/clientes/${c.id}/por-que-mudou?competencia=${f.competencia}`)).b;
+      if (f.desatualizado || Math.abs(f.metricas.resultado - p.resultado_atual) > 0.005)
+        throw new Error(`${c.nome} ${f.competencia}: o fechamento diz ${f.metricas.resultado} e a explicação ${p.resultado_atual}`);
+    }
+  }
+
   // ---------- varrer ----------
   const gravado = { socio: {}, cliente: {}, sim: {} };
   async function gravar(papel, token, caminho) {
@@ -89,7 +105,8 @@ async function chamar(token, metodo, caminho, corpo) {
       const base = `/api/clientes/${id}`;
       for (const p of ["/resumo", "/fpa", "/fontes", "/saude-fontes", "/ingestoes", "/fechamentos", "/plano-contas", "/avisos",
         "/sugestoes/categorias", "/sugestoes/conciliacao", "/pedidos", "/pedidos/rascunho", "/oportunidades", "/diagnostico",
-        "/caixa-13-semanas", "/benchmark", "/whatsapp", "/contabil/balancete", "/checklist"]) await gravar(papel, token, base + p);
+        "/caixa-13-semanas", "/benchmark", "/whatsapp", "/contabil/balancete", "/checklist",
+        "/arquivos", "/duplicidades", "/conferencia", "/exclusoes-origem"]) await gravar(papel, token, base + p);
       for (const m of MESES) await gravar(papel, token, `${base}/checklist?competencia=${m}`);
       await gravar(papel, token, `${base}/papeis`);
       await gravar(papel, token, `${base}/ajustes`);
@@ -148,7 +165,7 @@ async function chamar(token, metodo, caminho, corpo) {
   }
 
   // ---------- navegar pelo app de verdade (pega chamadas não previstas) ----------
-  const navegador = await chromium.launch();
+  const navegador = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ["--no-sandbox"] } : {});
   for (const [papel, token] of [["socio", socio], ["cliente", cliente]]) {
     const pagina = await navegador.newPage({ viewport: { width: 1300, height: 900 } });
     pagina.on("response", async (resp) => {
@@ -170,7 +187,8 @@ async function chamar(token, metodo, caminho, corpo) {
     const ids = papel === "socio" ? clientes.map((c) => c.id) : [padaria.id];
     for (const id of ids) {
       await pagina.evaluate((i) => localStorage.setItem("contabil-ia:cliente", String(i)), id);
-      for (const rota of rotas) {
+      const novas = papel === "socio" && ids.indexOf(id) >= 4;
+      for (const rota of novas ? rotas.filter((r) => ["/", "/fechamento", "/fpa", "/pendencias", "/agentes"].includes(r)) : rotas) {
         await pagina.goto(B + rota);
         await pagina.waitForTimeout(700);
       }
@@ -188,7 +206,22 @@ async function chamar(token, metodo, caminho, corpo) {
       }
     }
   }
-  fs.writeFileSync(SAIDA, JSON.stringify(gravado));
+  // um arquivo geral, um por empresa, um do portal do cliente
+  const arquivos = { "geral.json": {}, "cliente.json": gravado.cliente };
+  const daEmpresa = (id) => (arquivos[`empresa-${id}.json`] ??= { r: {}, sim: {} });
+  for (const [caminho, g] of Object.entries(gravado.socio)) {
+    const id = /^\/api\/clientes\/(\d+)\//.exec(caminho)?.[1];
+    (id ? daEmpresa(id).r : arquivos["geral.json"])[caminho] = g;
+  }
+  for (const [chave, g] of Object.entries(gravado.sim)) daEmpresa(chave.split("|")[0]).sim[chave] = g;
+  fs.rmSync(SAIDA, { recursive: true, force: true });
+  fs.mkdirSync(SAIDA, { recursive: true });
+  let bytes = 0;
+  for (const [nome, conteudo] of Object.entries(arquivos)) {
+    const texto = JSON.stringify(conteudo);
+    bytes += Buffer.byteLength(texto);
+    fs.writeFileSync(`${SAIDA}/${nome}`, texto);
+  }
   const n = Object.keys(gravado.socio).length + Object.keys(gravado.cliente).length;
-  console.log(`gravado: ${SAIDA} (${n} respostas, ${Object.keys(gravado.sim).length} cenários, ${(fs.statSync(SAIDA).size / 1e6).toFixed(1)} MB)`);
+  console.log(`gravado: ${SAIDA} (${n} respostas, ${Object.keys(gravado.sim).length} cenários, ${(bytes / 1e6).toFixed(1)} MB em ${Object.keys(arquivos).length} arquivos)`);
 })();
