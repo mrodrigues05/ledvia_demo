@@ -1264,3 +1264,55 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .reforma-decisao > p { margin: 0 0 4px; }
 .reforma-decisao .oport-lista { margin-bottom: 12px; }
 .reforma-premissas { margin: 10px 0 0; padding-left: 18px; font-size: 12.5px; display: flex; flex-direction: column; gap: 4px; }
+
+/* ---------- Diagnóstico do cliente (a página que o escritório leva) ---------- */
+.diag-carteira { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.diag-carteira li { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr) auto; gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--borda); }
+.diag-carteira li:first-child { border-top: 0; }
+.diag-carteira-nome { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.diag-carteira-nome .suave { font-size: 12.5px; }
+.diag-carteira-valores { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; font-variant-numeric: tabular-nums; }
+@media (max-width: 860px) { .diag-carteira li { grid-template-columns: minmax(0, 1fr); gap: 6px; } .diag-carteira li .btn { justify-self: start; } }
+.diag-avisos { background: var(--superficie); border-left: 4px solid var(--atencao, #b7791f); border-radius: var(--raio); box-shadow: var(--sombra); padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; align-items: flex-start; }
+.diag-avisos ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.diag-avisos .campo { align-self: stretch; }
+.diag-avisos textarea { font: inherit; font-size: 12.5px; padding: 8px 10px; border: 1px solid var(--borda); border-radius: var(--raio-sm); background: var(--superficie); color: var(--texto); }
+.diag-doc { background: var(--superficie); border-radius: var(--raio); box-shadow: var(--sombra); padding: 36px 40px; max-width: 900px; width: 100%; display: flex; flex-direction: column; gap: 14px; page: diagnostico; }
+.diag-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 12px; border-bottom: 2px solid var(--texto); font-size: 13px; }
+.diag-escritorio { font-weight: 800; font-size: 15px; letter-spacing: -0.01em; }
+.diag-titulo { margin: 6px 0 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; }
+.diag-sub { margin: 0; font-size: 13px; }
+.diag-destaques { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 6px 0 4px; }
+.diag-destaques > div { border: 1px solid var(--borda); border-radius: var(--raio-md); padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.diag-destaques strong { font-size: 21px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.diag-destaques .suave { font-size: 12px; }
+.diag-destaque-rotulo { font-size: 12.5px; font-weight: 600; color: var(--texto-2); }
+.diag-item { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 20px; padding-top: 16px; border-top: 1px solid var(--borda); }
+.diag-item-valor { display: flex; flex-direction: column; gap: 2px; }
+.diag-item-valor strong { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.diag-item-valor .suave { font-size: 12px; }
+.diag-item-corpo { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 14px; }
+.diag-item-corpo h3 { margin: 0; font-size: 16px; font-weight: 700; text-transform: none; letter-spacing: normal; color: var(--texto); }
+.diag-item-corpo p { margin: 0; }
+.diag-recomendacao { font-size: 14.5px; }
+.diag-conta { margin-top: 4px; padding: 8px 0 2px 12px; border-left: 2px solid var(--borda); font-size: 12.5px; color: var(--texto-2); font-variant-numeric: tabular-nums; }
+.diag-conta-rotulo { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--texto-3); }
+.diag-conta ol { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
+.diag-conta ul { margin: 6px 0 0; padding-left: 18px; color: var(--texto-3); display: flex; flex-direction: column; gap: 2px; }
+.diag-vazio { padding: 16px 0; border-top: 1px solid var(--borda); }
+.diag-rodape { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--borda); font-size: 12px; color: var(--texto-2); display: flex; flex-direction: column; gap: 4px; }
+.diag-rodape p { margin: 0; }
+@media (max-width: 640px) {
+  .diag-doc { padding: 20px 16px; }
+  .diag-titulo { font-size: 21px; }
+  .diag-item { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .diag-item-valor { flex-direction: row; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+}
+@page diagnostico { size: A4; margin: 14mm 14mm 16mm; }
+@media print {
+  .diag-pagina { gap: 0; }
+  .diag-doc { box-shadow: none; border-radius: 0; padding: 0; max-width: none; }
+  .diag-destaques, .diag-conta, .diag-rodape { break-inside: avoid; }
+  .diag-item-valor { break-after: avoid; }
+  .diag-item-corpo h3 { break-after: avoid; }
+}

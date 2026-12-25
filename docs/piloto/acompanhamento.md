@@ -54,7 +54,8 @@ Marque 45 minutos com o sócio. Leve:
 3. **Dinheiro encontrado:** Piloto → Oportunidades levadas ao cliente e Carteira → Valor
    entregue, em R$.
 4. **Decisão de março de 2027** (Oportunidades): a lista dos clientes do Simples do escritório,
-   pronta para a janela de 01 a 31/03.
+   pronta para a janela de 01 a 31/03. Para cada cliente, a página **Diagnóstico do cliente** sai
+   em PDF ou em texto, no nome do escritório, para ele levar.
 5. **Divergências:** quantas houve, quantas viraram teste, quantas seguem abertas.
 
 E faça as duas perguntas que decidem o produto:

@@ -1,6 +1,7 @@
 // Oportunidades da carteira: dinheiro que o escritório pode levar a cada cliente.
 // O servidor encontra e calcula (motor::oportunidades); aqui só se mostra e decide.
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { api, type Oportunidade, type TotaisOportunidades } from "../api";
 import { useAssincrono } from "../hooks";
 import { moeda, qtd } from "../format";
@@ -78,6 +79,9 @@ export function Oportunidades() {
             </>
           )}
         </div>
+        <Link to="/diagnostico" className="btn btn-sec btn-sm">
+          Diagnóstico por cliente
+        </Link>
       </header>
 
       {res.erro && <CaixaErro mensagem={res.erro} aoTentar={res.recarregar} />}

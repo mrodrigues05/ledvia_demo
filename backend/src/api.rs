@@ -196,6 +196,8 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/reforma/decisao", get(crate::oportunidades::rota_decisao_reforma))
         .route("/api/clientes/{id}/oportunidades", get(crate::oportunidades::rota_cliente))
         .route("/api/clientes/{id}/oportunidades/decisao", post(crate::oportunidades::rota_decidir))
+        .route("/api/diagnosticos", get(crate::diagnostico::rota_carteira))
+        .route("/api/clientes/{id}/diagnostico", get(crate::diagnostico::rota_cliente))
         .route("/api/piloto", get(crate::piloto::rota_painel))
         .route("/api/piloto/configuracao", put(crate::piloto::rota_configurar))
         .route("/api/piloto/linha-de-base", post(crate::piloto::rota_base))

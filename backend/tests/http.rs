@@ -866,6 +866,50 @@ async fn oportunidades_em_reais_com_decisao_e_piloto() {
 }
 
 #[tokio::test]
+async fn diagnostico_do_cliente_pronto_para_levar() {
+    let (est, _d) = estado(None).await;
+    let app = logado(est.clone()).await;
+    json_de(&app, "POST", "/api/demo", None).await;
+    let clientes: Vec<(i64, String)> = sqlx::query_as("SELECT id, regime_tributario FROM clientes ORDER BY id").fetch_all(&est.pool).await.unwrap();
+
+    // a carteira: uma linha por cliente, maior valor encontrado primeiro
+    let (s, c) = json_de(&app, "GET", "/api/diagnosticos", None).await;
+    assert_eq!(s, StatusCode::OK, "{c}");
+    let linhas = c["itens"].as_array().unwrap();
+    assert_eq!(linhas.len(), clientes.len(), "{c}");
+    let valores: Vec<i64> = linhas.iter().map(|l| l["encontrado_centavos"].as_i64().unwrap()).collect();
+    assert!(valores.windows(2).all(|w| w[0] >= w[1]), "{valores:?}");
+
+    // o cliente com mais oportunidades: o diagnóstico traz cada uma com a conta, e o texto para copiar
+    let cli = linhas.iter().max_by_key(|l| l["oportunidades"].as_i64().unwrap()).unwrap()["cliente_id"].as_i64().unwrap();
+    let (s, d) = json_de(&app, "GET", &format!("/api/clientes/{cli}/diagnostico"), None).await;
+    assert_eq!(s, StatusCode::OK, "{d}");
+    let n = d["oportunidades"].as_array().unwrap().len();
+    assert!(n > 0, "{d}");
+    assert_eq!(d["preparado_por"], "Sócia");
+    let texto = d["texto"].as_str().unwrap();
+    assert!(texto.starts_with(&format!("Diagnóstico de {}", d["cliente"].as_str().unwrap())), "{texto}");
+    for o in d["oportunidades"].as_array().unwrap() {
+        assert!(texto.contains(o["titulo"].as_str().unwrap()), "{texto}");
+    }
+    let simples = clientes.iter().find(|(id, _)| *id == cli).unwrap().1 == "simples_nacional";
+    assert_eq!(d["reforma"].is_object() || d["reforma_motivo"].is_string(), simples, "{d}");
+
+    // descartar tira do diagnóstico e avisa o escritório
+    let o = &d["oportunidades"][0];
+    let (s, _) = json_de(&app, "POST", &format!("/api/clientes/{cli}/oportunidades/decisao"), Some(json!({"chave": o["chave"], "decisao": "descartada"}))).await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, d2) = json_de(&app, "GET", &format!("/api/clientes/{cli}/diagnostico"), None).await;
+    assert_eq!(d2["oportunidades"].as_array().unwrap().len(), n - 1, "{d2}");
+    assert_eq!(d2["descartadas"], 1);
+    assert!(d2["avisos"].as_array().unwrap().iter().any(|a| a.as_str().unwrap().contains("descartada")), "{d2}");
+    assert!(!d2["texto"].as_str().unwrap().contains(&format!("{}\nValor:", o["titulo"].as_str().unwrap())), "{d2}");
+
+    // cliente de outro escritório ou inexistente: não encontrado
+    assert_eq!(chamar(&app, "GET", "/api/clientes/999999/diagnostico", None).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn caixa_de_13_semanas_fecha_semana_a_semana() {
     let (est, _d) = estado(None).await;
     let app = logado(est.clone()).await;

@@ -75,6 +75,11 @@ por XML, planilha ou ERP):
 O escritório leva aos clientes e pode cobrar como consultoria. O diagnóstico vira o mês zero do
 piloto, e quem pediu já mostrou dados: o lead mais qualificado possível.
 
+**No produto:** a página Diagnóstico do cliente monta, para cada cliente, a decisão da janela e as
+oportunidades em R$ com a conta, no nome do escritório. Imprime em A4, salva em PDF e copia em
+texto. O rodapé leva uma linha pequena, "Contas feitas com a Ledvia: a conta aparece": cada
+diagnóstico entregue mostra a marca a um cliente de escritório (decisão do fundador manter ou tirar).
+
 **Versão no navegador (o argumento de LGPD mais forte do mercado):** a conta roda no motor em
 WebAssembly e os dados não saem do computador do contador. Pronta em `site/decisao-de-marco/`:
 o contador solta os XML (NF-e, NFC-e, NFS-e, soltos ou em .zip), uma planilha ou digita os
@@ -162,8 +167,9 @@ custo.
 2. ~~Na página Piloto, converter os minutos poupados em **fechamentos a mais por mês com a mesma
    equipe**, calculado em código.~~ Feito: bloco no topo da página Piloto, com a conta, o
    cenário conservador (p75) e os honorários que cabem (`backend/src/piloto.rs`, `capacidade`).
-3. Exportar o diagnóstico da carteira (decisão de março + oportunidades) em uma página para o
-   escritório levar ao cliente.
+3. ~~Exportar o diagnóstico da carteira (decisão de março + oportunidades) em uma página para o
+   escritório levar ao cliente.~~ Feito: página **Diagnóstico do cliente** (uma por cliente, com a
+   conta de cada valor; imprime em A4, salva em PDF e copia em texto para e-mail ou mensagem).
 
 ## Fontes
 

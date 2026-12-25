@@ -9,7 +9,7 @@ import { competencia, data, moeda, pct, qtd } from "../format";
 import { Badge, CaixaErro, Cartao, Skeleton, type Tom } from "./ui";
 import { Icone } from "./Icone";
 
-const INDICACAO: Record<IndicacaoReforma, { rotulo: string; tom: Tom }> = {
+export const INDICACAO: Record<IndicacaoReforma, { rotulo: string; tom: Tom }> = {
   optar_por_fora: { rotulo: "Optar por fora", tom: "bom" },
   confirmar_vendas: { rotulo: "Confirmar vendas a empresas", tom: "atencao" },
   avaliar_com_clientes: { rotulo: "Avaliar com os clientes", tom: "info" },

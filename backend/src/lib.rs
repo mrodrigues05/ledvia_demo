@@ -7,6 +7,7 @@ pub mod recuperacao;
 pub mod avaliacao_leitura;
 pub mod api;
 pub mod contas;
+pub mod diagnostico;
 pub mod ia;
 pub mod importar;
 pub mod mcp;

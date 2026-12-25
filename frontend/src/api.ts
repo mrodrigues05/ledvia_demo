@@ -738,8 +738,71 @@ export interface DecisaoReformaCliente {
   motivo: string | null;
 }
 
+export interface JanelaReforma {
+  abre: string;
+  fecha: string;
+  efeito_de: string;
+  efeito_ate: string;
+  descricao: string;
+  situacao: "antes" | "aberta";
+  dias: number;
+}
+
+// ---- Diagnóstico do cliente (o servidor monta; a página só mostra e imprime)
+export interface DestaqueDiagnostico {
+  rotulo: string;
+  valor_centavos: number;
+  legenda: string;
+}
+
+export interface ReformaDiagnostico {
+  janela: JanelaReforma;
+  titulo: string;
+  indicacao: IndicacaoReforma;
+  recomendacao: string;
+  valor_centavos: number;
+  legenda: string;
+  texto: string;
+  proximo_passo: string;
+  vendas_a_empresas: string;
+  passos: string[];
+  premissas: string[];
+}
+
+export interface Diagnostico {
+  escritorio: string;
+  preparado_por: string;
+  cliente_id: number;
+  cliente: string;
+  cnpj: string | null;
+  gerado_em: string;
+  competencia: string;
+  destaques: DestaqueDiagnostico[];
+  reforma: ReformaDiagnostico | null;
+  reforma_motivo: string | null;
+  oportunidades: Oportunidade[];
+  totais: TotaisOportunidades;
+  descartadas: number;
+  /** Para o escritório, antes de entregar: não vão para o cliente. */
+  avisos: string[];
+  /** O diagnóstico inteiro em texto simples, para e-mail ou mensagem. */
+  texto: string;
+}
+
+export interface CarteiraDiagnostico {
+  janela: JanelaReforma;
+  itens: {
+    cliente_id: number;
+    cliente: string;
+    destaques: DestaqueDiagnostico[];
+    reforma_indicacao: IndicacaoReforma | null;
+    oportunidades: number;
+    encontrado_centavos: number;
+  }[];
+}
+
 export interface DecisaoReforma {
-  janela: { abre: string; fecha: string; efeito_de: string; efeito_ate: string; descricao: string; situacao: "antes" | "aberta"; dias: number };
+  janela: JanelaReforma;
   parametros: { ano: number; cbs: number; ibs: number };
   itens: DecisaoReformaCliente[];
   totais: {
@@ -1671,6 +1734,8 @@ export const api = {
   operacao: () => req<Operacao>("/api/operacao"),
   piloto: (de?: string, ate?: string) => req<PainelPiloto>(`/api/piloto${consulta({ de, ate })}`),
   oportunidades: () => req<ListaOportunidades>("/api/oportunidades"),
+  diagnosticos: () => req<CarteiraDiagnostico>("/api/diagnosticos"),
+  diagnostico: (id: number) => req<Diagnostico>(`/api/clientes/${id}/diagnostico`),
   decisaoReforma: () => req<DecisaoReforma>("/api/reforma/decisao"),
   /** b2b, cbs e ibs em % (ex.: 80, 10.4, 0.1); vazios usam o padrão do motor. */
   reforma: (id: number, competencia: string, p: { b2b?: number | null; cbs?: number | null; ibs?: number | null }) =>

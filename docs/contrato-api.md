@@ -305,6 +305,22 @@ Janelas (`motor::reforma::proxima_janela`): março (1º a 31) para julho a dezem
 junho do ano seguinte; em 2026, setembro foi até 30/10 (Resolução CGSN 194/2026). Calendário a conferir no Portal do
 Simples a cada semestre.
 
+## Diagnóstico do cliente (a página que o escritório leva)
+O servidor (`backend/src/diagnostico.rs`) junta a decisão da janela e as oportunidades já calculadas pelo motor e
+escreve os textos para o cliente; o navegador só mostra, imprime e copia. Só escritório (o papel cliente recebe 403).
+
+| Método | Rota | Descrição |
+|---|---|---|
+| GET | `/api/diagnosticos` | A carteira: `{janela, itens: [{cliente_id, cliente, destaques[], reforma_indicacao, oportunidades, encontrado_centavos}]}`, maior valor encontrado primeiro |
+| GET | `/api/clientes/{id}/diagnostico` | O diagnóstico de um cliente (ver abaixo) |
+
+`{escritorio, preparado_por, cliente_id, cliente, cnpj (formatado), gerado_em, competencia, destaques [{rotulo,
+valor_centavos, legenda}], reforma {janela, titulo, indicacao, recomendacao, valor_centavos, legenda, texto,
+proximo_passo, vendas_a_empresas, passos[], premissas[]} | null, reforma_motivo, oportunidades[], totais, descartadas,
+avisos[], texto}`. Oportunidade descartada pelo escritório fica de fora; aberta e aceita entram. Os destaques têm um
+número por unidade (economia por ano, caixa, a decisão no semestre, gastos a conferir, risco), nunca somados entre si.
+`avisos` é para o escritório antes de entregar e não entra em `texto` (a versão para e-mail ou mensagem).
+
 ## Piloto (gate de 30 dias)
 Tudo contado em código; nada é estimado pela IA. Sem amostra suficiente (5 casos), o critério fica `sem_dados`, nunca
 `atingiu`.

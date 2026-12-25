@@ -81,14 +81,14 @@ async function chamar(token, metodo, caminho, corpo) {
   }
   async function varrer(papel, token, ids) {
     for (const p of ["/api/saude", "/api/saude-dados", "/api/eu", "/api/clientes", "/api/carteira", "/api/operacao", "/api/formulas", "/api/fontes/catalogo",
-      "/api/usuarios", "/api/auditoria", "/api/escritorio/configuracao", "/api/fechamentos/fila", "/api/fechamentos/lotes", "/api/oportunidades", "/api/reforma/decisao",
+      "/api/usuarios", "/api/auditoria", "/api/escritorio/configuracao", "/api/fechamentos/fila", "/api/fechamentos/lotes", "/api/oportunidades", "/api/reforma/decisao", "/api/diagnosticos",
       "/api/memoria", "/api/preparos", "/api/rotinas", "/api/piloto", "/api/tokens-api", "/api/checklist", "/api/checklist/modelo"]) await gravar(papel, token, p);
     for (const m of MESES) await gravar(papel, token, `/api/checklist?competencia=${m}`);
     for (const m of MESES) await gravar(papel, token, `/api/fechamentos/fila?competencia=${m}`);
     for (const id of ids) {
       const base = `/api/clientes/${id}`;
       for (const p of ["/resumo", "/fpa", "/fontes", "/saude-fontes", "/ingestoes", "/fechamentos", "/plano-contas", "/avisos",
-        "/sugestoes/categorias", "/sugestoes/conciliacao", "/pedidos", "/pedidos/rascunho", "/oportunidades",
+        "/sugestoes/categorias", "/sugestoes/conciliacao", "/pedidos", "/pedidos/rascunho", "/oportunidades", "/diagnostico",
         "/caixa-13-semanas", "/benchmark", "/whatsapp", "/contabil/balancete", "/checklist"]) await gravar(papel, token, base + p);
       for (const m of MESES) await gravar(papel, token, `${base}/checklist?competencia=${m}`);
       await gravar(papel, token, `${base}/papeis`);
@@ -164,7 +164,7 @@ async function chamar(token, metodo, caminho, corpo) {
     await pagina.goto(B);
     await pagina.evaluate((t) => localStorage.setItem("ledvia:sessao", t), token);
     const rotas = papel === "socio"
-      ? ["/carteira", "/oportunidades", "/", "/fila", "/fechamento", "/fpa", "/cenarios", "/fontes", "/plano-contas", "/pendencias", "/memoria", "/agentes",
+      ? ["/carteira", "/oportunidades", "/diagnostico", "/", "/fila", "/fechamento", "/fpa", "/cenarios", "/fontes", "/plano-contas", "/pendencias", "/memoria", "/agentes",
          "/formulas", "/piloto", "/equipe", "/conta"]
       : ["/", "/fechamento", "/fpa", "/cenarios", "/fontes", "/pendencias", "/formulas", "/conta"];
     const ids = papel === "socio" ? clientes.map((c) => c.id) : [padaria.id];
