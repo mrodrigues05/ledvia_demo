@@ -35,6 +35,8 @@ const ROTULO_TIPO_PROPOSTA: Record<string, string> = {
   pedir_ao_cliente: "Pedir ao cliente",
   ignorar_duplicidade: "Ignorar duplicidade",
   gerar_fechamento: "Gerar fechamento",
+  ajuste_contabil: "Ajuste do fechamento",
+  agente_fechamento: "Agente de fechamento",
   chat: "Assistente",
   preparar_mes: "Preparar o mês",
   rotina: "Rotina",

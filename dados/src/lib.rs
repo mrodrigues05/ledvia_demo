@@ -19,6 +19,7 @@ pub mod duplicidades;
 pub mod emails;
 pub mod exclusoes;
 pub mod agenda;
+pub mod ajustes;
 pub mod agregado;
 pub mod armazem;
 pub mod avisos;

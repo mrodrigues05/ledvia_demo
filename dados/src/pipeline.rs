@@ -89,7 +89,7 @@ pub async fn criar_cliente(
 }
 
 pub async fn listar_fontes(pool: &SqlitePool, cliente_id: i64) -> Result<Vec<Fonte>, sqlx::Error> {
-    sqlx::query_as("SELECT id, tipo, nome, status, ultima_ingestao, agendamento, proxima_execucao, ultimo_erro FROM fontes WHERE cliente_id = ? ORDER BY id")
+    sqlx::query_as("SELECT id, tipo, nome, status, ultima_ingestao, agendamento, proxima_execucao, ultimo_erro FROM fontes WHERE cliente_id = ? AND tipo <> 'ajuste' ORDER BY id")
         .bind(cliente_id)
         .fetch_all(pool)
         .await
@@ -685,7 +685,8 @@ async fn gravar_padronizados(
                                                    AND x.aplicada = 1 AND x.voltou_em IS NULL AND x.desfeita_em IS NULL)
                                       THEN 'cancelado' ELSE excluded.status END,
                         categoria_id = CASE WHEN lancamentos.categoria_manual = 1 THEN lancamentos.categoria_id ELSE excluded.categoria_id END,
-                        conta_bancaria_id = excluded.conta_bancaria_id, contraparte_id = excluded.contraparte_id,
+                        conta_bancaria_id = CASE WHEN lancamentos.conta_manual = 1 THEN lancamentos.conta_bancaria_id ELSE excluded.conta_bancaria_id END,
+                        contraparte_id = excluded.contraparte_id,
                         documento = excluded.documento, bruto_id = excluded.bruto_id
                      RETURNING id",
                 )

@@ -42,6 +42,7 @@ const Fpa = pagina("/fpa", () => import("./pages/Fpa").then((m) => m.Fpa));
 const Formulas = pagina("/formulas", () => import("./pages/Formulas").then((m) => m.Formulas));
 const Equipe = pagina("/equipe", () => import("./pages/Equipe").then((m) => m.Equipe));
 const Papeis = pagina("/papeis", () => import("./pages/Papeis").then((m) => m.Papeis));
+const Ajustes = pagina("/ajustes", () => import("./pages/Ajustes").then((m) => m.Ajustes));
 const Checklist = pagina("/checklist", () => import("./pages/Checklist").then((m) => m.Checklist));
 const Contabilidade = pagina("/contabilidade", () => import("./pages/Contabilidade").then((m) => m.Contabilidade));
 const PlanoContas = pagina("/plano-contas", () => import("./pages/PlanoContas").then((m) => m.PlanoContas));
@@ -97,6 +98,7 @@ function App() {
           <Route path="contabilidade" element={<Contabilidade />} />
           <Route path="checklist" element={<Checklist />} />
           <Route path="papeis" element={<Papeis />} />
+          <Route path="ajustes" element={<Ajustes />} />
           <Route path="carteira" element={<Carteira />} />
           <Route path="oportunidades" element={<Oportunidades />} />
           <Route path="conta" element={<Conta />} />

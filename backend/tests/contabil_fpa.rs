@@ -516,3 +516,68 @@ async fn papeis_de_trabalho_conciliam_e_exigem_duas_pessoas() {
     assert_eq!(req(&app, "GET", &format!("{base}/9.9.9?competencia={comp}"), &socio, None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(req(&app, "GET", &base, &cliente, None).await.0, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn agente_de_fechamento_propoe_e_o_escritorio_aprova() {
+    let (app, _d, socio, cli, _cliente) = preparar().await;
+    let (_, b) = req(&app, "GET", &format!("/api/clientes/{cli}/contabil/balancete"), &socio, None).await;
+    let comp = b["ate"].as_str().unwrap().to_string();
+    let base = format!("/api/clientes/{cli}/ajustes");
+    let (s, p) = req(&app, "GET", &format!("{base}?competencia={comp}"), &socio, None).await;
+    assert_eq!(s, StatusCode::OK, "{p}");
+    let achar = |p: &Value, f: &dyn Fn(&Value) -> bool| p["itens"].as_array().unwrap().iter().find(|i| f(i)).cloned();
+    let tarifa = achar(&p, &|i| i["especie"] == "lancar_movimento" && i["descricao"].as_str().unwrap().contains("TARIFA")).expect("tarifa");
+    assert_eq!(tarifa["pronto"], true);
+    assert_eq!(tarifa["efeito"], -4990);
+    assert!(tarifa["proposta"].is_null());
+    let pix = achar(&p, &|i| i["pronto"] == false && i["descricao"].as_str().unwrap().contains("PIX")).expect("pix sem categoria");
+
+    // o agente propõe só o que está pronto; rodar de novo não duplica
+    let (s, r) = req(&app, "POST", &format!("{base}/agente"), &socio, Some(json!({"competencia": comp}))).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert!(r["propostas_novas"].as_u64().unwrap() >= 2, "{r}");
+    let chave = tarifa["chave"].as_str().unwrap().to_string();
+    let t = achar(&r["painel"], &|i| i["chave"] == chave.as_str()).unwrap();
+    assert_eq!(t["proposta"]["estado"], "pendente");
+    assert!(achar(&r["painel"], &|i| i["chave"] == pix["chave"]).unwrap()["proposta"].is_null());
+    let (_, r2) = req(&app, "POST", &format!("{base}/agente"), &socio, Some(json!({"competencia": comp}))).await;
+    assert_eq!(r2["propostas_novas"], 0);
+
+    // o escritório escolhe a categoria do PIX e propõe
+    let receita = r["painel"]["categorias"].as_array().unwrap().iter().find(|c| c["tipo"] == "receita").unwrap()["id"].as_i64().unwrap();
+    let mut aj = pix["ajuste"].clone();
+    aj["categoria_id"] = json!(receita);
+    let (s, prop_pix) = req(&app, "POST", &format!("{base}/propor"), &socio, Some(json!({"ajuste": aj}))).await;
+    assert_eq!(s, StatusCode::OK, "{prop_pix}");
+    // categoria errada (despesa num crédito) é recusada na troca
+    let despesa = r["painel"]["categorias"].as_array().unwrap().iter().find(|c| c["tipo"] == "despesa").unwrap()["id"].as_i64().unwrap();
+    let pid_pix = prop_pix["id"].as_i64().unwrap();
+    let (s, _) = req(&app, "PUT", &format!("{base}/propostas/{pid_pix}"), &socio, Some(json!({"categoria_id": despesa}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = req(&app, "POST", &format!("/api/acoes/{pid_pix}/recusar"), &socio, None).await;
+    assert_eq!(s, StatusCode::OK);
+
+    // aprovar a tarifa: lança, concilia e registra quem aprovou
+    let pid = t["proposta"]["id"].as_i64().unwrap();
+    let (s, a) = req(&app, "POST", &format!("/api/acoes/{pid}/aprovar"), &socio, None).await;
+    assert_eq!(s, StatusCode::OK, "{a}");
+    assert_eq!(a["estado"], "aprovada", "{a}");
+    let (_, p) = req(&app, "GET", &format!("{base}?competencia={comp}"), &socio, None).await;
+    assert!(achar(&p, &|i| i["chave"] == chave.as_str()).is_none());
+    assert_eq!(achar(&p, &|i| i["chave"] == pix["chave"]).unwrap()["proposta"]["estado"], "recusada");
+    let aplicado = p["aplicados"].as_array().unwrap().iter().find(|a| a["especie"] == "lancar_movimento").unwrap().clone();
+    assert_eq!(aplicado["centavos"], -4990);
+    assert!(p["totais"]["efeito_aplicado"].as_i64().unwrap() <= -4990);
+    // o banco do papel de trabalho continua fechando
+    let (_, papeis) = req(&app, "GET", &format!("/api/clientes/{cli}/papeis?competencia={comp}"), &socio, None).await;
+    for b in papeis["papeis"].as_array().unwrap().iter().filter(|p| p["tipo_suporte"] == "extrato") {
+        assert_eq!(b["nao_explicada"], 0, "{b}");
+    }
+    // desfazer devolve o item ao agente
+    let aid = aplicado["id"].as_i64().unwrap();
+    let (s, _) = req(&app, "POST", &format!("{base}/{aid}/desfazer"), &socio, None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, p) = req(&app, "GET", &format!("{base}?competencia={comp}"), &socio, None).await;
+    assert!(achar(&p, &|i| i["chave"] == chave.as_str()).is_some());
+    assert_eq!(req(&app, "POST", &format!("{base}/{aid}/desfazer"), &socio, None).await.0, StatusCode::BAD_REQUEST);
+}

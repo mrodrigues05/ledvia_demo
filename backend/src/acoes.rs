@@ -35,6 +35,8 @@ pub enum Acao {
     IgnorarDuplicidade { ignorar: i64, manter: i64 },
     /// Gerar (ou refazer) o rascunho do fechamento do mês.
     GerarFechamento { competencia: String },
+    /// Ajuste de fechamento achado pelo agente (lançar tarifa, provisionar...).
+    AjusteContabil { ajuste: dados::ajustes::Ajuste },
 }
 
 impl Acao {
@@ -44,6 +46,7 @@ impl Acao {
             Acao::PedirAoCliente { .. } => "pedir_ao_cliente",
             Acao::IgnorarDuplicidade { .. } => "ignorar_duplicidade",
             Acao::GerarFechamento { .. } => "gerar_fechamento",
+            Acao::AjusteContabil { .. } => "ajuste_contabil",
         }
     }
 }
@@ -156,6 +159,7 @@ pub async fn validar(pool: &SqlitePool, cliente_id: i64, acao: &Acao) -> Result<
             }
             Ok(format!("Gerar o rascunho do fechamento de {competencia} ({})", dados::util::qtd(n, "lançamento", "lançamentos")))
         }
+        Acao::AjusteContabil { ajuste } => dados::ajustes::validar(pool, cliente_id, ajuste).await.map(|p| p.resumo).map_err(|e| e.to_string()),
     }
 }
 
@@ -235,6 +239,10 @@ async fn executar(e: &AppEstado, u: &Usuario, p: &Proposta) -> Result<String, Er
         Acao::GerarFechamento { competencia } => {
             let f = crate::ia::fechamento::gerar(&e.pool, e.ia.as_ref(), id, &competencia).await?;
             Ok(format!("rascunho do fechamento de {} gerado ({})", f.competencia, f.gerado_por))
+        }
+        Acao::AjusteContabil { ajuste } => {
+            dados::ajustes::executar(&e.pool, id, &ajuste, &u.nome, Some(p.id)).await?;
+            Ok("ajuste aplicado (desfaça em Ajustes do fechamento)".into())
         }
     }
 }
@@ -322,4 +330,104 @@ pub async fn recusar(State(e): State<AppEstado>, Extension(u): Extension<Usuario
         return Err(conflito(&p.estado));
     }
     Ok(Json(obter(&e, &u, id).await?))
+}
+
+// ---------- ajustes de fechamento: o agente propõe, o escritório aprova ----------
+
+impl From<dados::ajustes::ErroAjuste> for ErroApi {
+    fn from(e: dados::ajustes::ErroAjuste) -> Self {
+        match e {
+            dados::ajustes::ErroAjuste::Invalido(m) => ErroApi::requisicao(m),
+            dados::ajustes::ErroAjuste::NaoEncontrado(m) => ErroApi::nao_encontrado(m),
+            dados::ajustes::ErroAjuste::Banco(b) => b.into(),
+        }
+    }
+}
+
+/// Propõe os ajustes prontos do mês que ainda não têm proposta (recusados não voltam).
+/// Devolve quantas propostas novas e os ajustes que não deu para propor.
+pub async fn propor_ajustes(pool: &SqlitePool, o: &Origem<'_>, cliente_id: i64, competencia: &str, hoje: chrono::NaiveDate) -> Result<(Vec<Proposta>, Vec<String>), dados::ajustes::ErroAjuste> {
+    let painel = dados::ajustes::painel(pool, cliente_id, competencia, hoje).await?;
+    let mut novas = Vec::new();
+    let mut erros = Vec::new();
+    for it in painel.itens.into_iter().filter(|i| i.candidato.pronto && i.proposta.as_ref().is_none_or(|p| p.estado == "falhou")).take(50) {
+        match propor(pool, o, cliente_id, &Acao::AjusteContabil { ajuste: it.candidato.ajuste }, Some(&it.candidato.motivo)).await {
+            Ok(p) => novas.push(p),
+            Err(m) => erros.push(format!("{}: {m}", it.candidato.descricao)),
+        }
+    }
+    Ok((novas, erros))
+}
+
+/// `GET /api/clientes/:id/ajustes?competencia=`: o que o agente acha, as propostas e o que já foi aplicado.
+pub(crate) async fn ajustes_painel(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<crate::api::FiltroChecklist>) -> Result<Json<dados::ajustes::Painel>, ErroApi> {
+    crate::api::exigir_cliente(&e.pool, id).await?;
+    let comp = crate::api::competencia_checklist(f.competencia)?;
+    Ok(Json(dados::ajustes::painel(&e.pool, id, &comp, chrono::Local::now().date_naive()).await?))
+}
+
+#[derive(Deserialize)]
+pub struct PedidoAgente {
+    pub competencia: Option<String>,
+}
+
+/// `POST /api/clientes/:id/ajustes/agente`: roda o agente e propõe os ajustes prontos.
+pub async fn ajustes_agente(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Path(id): Path<i64>, Json(p): Json<PedidoAgente>) -> Result<Json<Value>, ErroApi> {
+    crate::api::exigir_cliente(&e.pool, id).await?;
+    let comp = crate::api::competencia_checklist(p.competencia)?;
+    let hoje = chrono::Local::now().date_naive();
+    let o = Origem { escritorio_id: u.escritorio_id, origem: "agente_fechamento", referencia: Some(format!("ajustes:{comp}")), criada_por: Some(&u.nome) };
+    let (novas, erros) = propor_ajustes(&e.pool, &o, id, &comp, hoje).await?;
+    let painel = dados::ajustes::painel(&e.pool, id, &comp, hoje).await?;
+    Ok(Json(json!({ "propostas_novas": novas.len(), "nao_propostos": erros, "painel": painel })))
+}
+
+#[derive(Deserialize)]
+pub struct PedidoAjuste {
+    pub ajuste: dados::ajustes::Ajuste,
+}
+
+/// `POST /api/clientes/:id/ajustes/propor`: o escritório propõe um ajuste (p.ex. com a categoria que escolheu).
+pub async fn ajustes_propor(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Path(id): Path<i64>, Json(p): Json<PedidoAjuste>) -> Result<Json<Proposta>, ErroApi> {
+    crate::api::exigir_cliente(&e.pool, id).await?;
+    let o = Origem { escritorio_id: u.escritorio_id, origem: "escritorio", referencia: None, criada_por: Some(&u.nome) };
+    Ok(Json(propor(&e.pool, &o, id, &Acao::AjusteContabil { ajuste: p.ajuste }, None).await.map_err(ErroApi::requisicao)?))
+}
+
+#[derive(Deserialize)]
+pub struct PedidoCategoria {
+    pub categoria_id: Option<i64>,
+}
+
+/// `PUT /api/clientes/:id/ajustes/propostas/:proposta`: troca a categoria de uma proposta pendente.
+pub async fn ajustes_categoria(
+    State(e): State<AppEstado>,
+    Extension(u): Extension<Usuario>,
+    Path((id, pid)): Path<(i64, i64)>,
+    Json(p): Json<PedidoCategoria>,
+) -> Result<Json<Proposta>, ErroApi> {
+    let prop = obter(&e, &u, pid).await?;
+    if prop.cliente_id != id || prop.tipo != "ajuste_contabil" {
+        return Err(ErroApi::nao_encontrado("proposta não encontrada"));
+    }
+    if prop.estado != "pendente" {
+        return Err(conflito(&prop.estado));
+    }
+    let Acao::AjusteContabil { ajuste } = acao_de(&prop)? else { return Err(ErroApi::requisicao("não é ajuste")) };
+    let novo = ajuste.com_categoria(p.categoria_id)?;
+    let previa = dados::ajustes::validar(&e.pool, id, &novo).await?;
+    sqlx::query("UPDATE acoes_propostas SET parametros = ?, resumo = ? WHERE id = ? AND estado = 'pendente'")
+        .bind(json!({ "ajuste": novo }).to_string())
+        .bind(&previa.resumo)
+        .bind(pid)
+        .execute(&e.pool)
+        .await?;
+    Ok(Json(obter(&e, &u, pid).await?))
+}
+
+/// `POST /api/clientes/:id/ajustes/:ajuste/desfazer`
+pub async fn ajustes_desfazer(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Path((id, aid)): Path<(i64, i64)>) -> Result<StatusCode, ErroApi> {
+    crate::api::exigir_cliente(&e.pool, id).await?;
+    dados::ajustes::desfazer(&e.pool, id, aid, &u.nome).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

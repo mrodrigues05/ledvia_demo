@@ -226,7 +226,7 @@ A IA nunca altera a base. No assistente (usuários do escritório), ela tem quat
 `propor_reclassificacao`, `propor_pedido_ao_cliente`, `propor_ignorar_duplicidade`, `propor_gerar_fechamento`.
 O código valida os parâmetros contra a base, monta o resumo e grava a proposta pendente; o evento `passo` traz `proposta`.
 - `GET /api/acoes?estado=pendente&cliente_id=` → `[{id, cliente_id, cliente, tipo, parametros, resumo, motivo, origem
-  (chat | preparar_mes | rotina), referencia, estado (pendente | executando | aprovada | recusada | falhou), criada_por,
+  (chat | preparar_mes | rotina | agente_fechamento | escritorio), referencia, estado (pendente | executando | aprovada | recusada | falhou), criada_por,
   decidida_por, decidida_em, resultado, erro, criada_em}]` (clientes visíveis ao usuário; acesso de cliente não tem).
 - `POST /api/acoes/:id/aprovar` → revalida (a base pode ter mudado) e executa pelas mesmas funções das telas
   (plano de contas, duplicidades, pedidos em rascunho, fechamento). Devolve a proposta `aprovada` ou `falhou` com o erro.
@@ -238,7 +238,7 @@ O código valida os parâmetros contra a base, monta o resumo e grava a proposta
   criado_em, clientes: [{cliente_id, cliente, situacao (travado | aguardando_aprovacao | revisar_fechamento | pronto),
   itens: [{tipo (bloqueio | aviso | proposta | ok), texto}], propostas: [id]}]}`. Confere em código, por cliente visível:
   lançamentos do mês, saúde das fontes, duplicidades do mês, contas sem grupo (classificador do motor), pendências que só
-  o cliente resolve (o mesmo rascunho de `pedidos/rascunho`) e o fechamento. O que der para resolver vira proposta
+  o cliente resolve (o mesmo rascunho de `pedidos/rascunho`), os ajustes do fechamento prontos e o fechamento. O que der para resolver vira proposta
   (`origem: preparar_mes`, `referencia: preparo:<id>`); nada é executado. Rodar de novo não duplica propostas.
 - `GET /api/preparos` → os 10 mais recentes com a contagem por situação; `GET /api/preparos/:id`.
 - Automático: `dia_preparo_auto` (1 a 28) em `PUT /api/escritorio/configuracao` faz o agendador preparar o mês anterior
@@ -389,6 +389,36 @@ Tudo é calculado em SQL/Rust, de forma determinística; a IA só explica (ferra
 - Contas bancárias: a mesma conta com nomes diferentes (ERP e extrato) vira uma só quando ao menos 3 e 80% dos movimentos
   conciliados de uma caem nos títulos da outra; o saldo inicial é o do cadastro mais antigo com saldo ou data. Vale para
   o balancete, o razão e o diário.
+
+**Ajustes do fechamento** (escritório). Sem `competencia`, o mês que o escritório está fechando. O agente acha e calcula
+em código; nada muda sem aprovação (as propostas são `acoes` do tipo `ajuste_contabil`).
+- `GET /api/clientes/:id/ajustes?competencia` → `{competencia, itens: [{ajuste, chave, especie, data, descricao, conta,
+  centavos, efeito, categoria, tipo_lancamento, motivo, calculo: [texto], pronto, proposta: {id, estado, erro}|null}],
+  avisos: [texto], bloqueio: texto|null, aplicados: [{id, especie, descricao, centavos, lancamento_id, aprovado_por,
+  aprovado_em, desfeito_por, desfeito_em}], categorias: [{id, nome, tipo, grupo}], totais: {encontrados, prontos,
+  pendentes, efeito_a_decidir, aplicados, efeito_aplicado}}`. `centavos` é o valor do item; `efeito`, o efeito no
+  resultado do mês (+ aumenta, − reduz; conta fora da DRE: 0).
+- Espécies (`ajuste.especie`):
+  - `lancar_movimento {movimento_id, categoria_id?, nova_categoria?: {nome, grupo}}`: movimento do mês sem lançamento vira
+    lançamento quitado na conta da contabilidade (a do ERP quando o extrato tem outro nome), já conciliado. Categoria: a mais
+    frequente entre lançamentos de descrição parecida nos últimos 12 meses (60% e 2 ou mais); senão palavras do extrato
+    (tarifa, IOF, juros, rendimento) e, sem conta para isso, `nova_categoria`. Sem categoria: `pronto: false`.
+  - `conciliar {movimento_id, lancamento_id}`: há título pago compatível (pontuação da conciliação assistida; `pronto`
+    com 80 pontos ou mais).
+  - `definir_conta {lancamento_id, conta_bancaria_id}`: título pago sem conta cujo movimento conciliado está no extrato.
+    A conta fica marcada como manual (a sincronização não desfaz).
+  - `provisionar {competencia, contraparte_id, centavos, categoria_id?}`: despesa da contraparte nos 3 meses anteriores e
+    nenhuma no mês; valor = mediana dos 3; só com o mês encerrado e com lançamentos no mês; contas fora da DRE ficam de fora.
+    Vira título em aberto com o dia e o prazo da última despesa.
+  - `estornar_provisao {lancamento_id}`: a provisão do escritório e a despesa real da mesma contraparte no mesmo mês.
+  - Crédito e débito de mesmo valor em contas diferentes a até 3 dias: transferência, vai para `avisos`.
+- `POST /api/clientes/:id/ajustes/agente` `{competencia?}` → `{propostas_novas, nao_propostos: [texto], painel}`. Propõe os
+  itens `pronto` sem proposta (`origem: agente_fechamento`); recusados não voltam; rodar de novo não duplica.
+- `POST /api/clientes/:id/ajustes/propor` `{ajuste}` → proposta (`origem: escritorio`), p.ex. com a categoria escolhida.
+- `PUT /api/clientes/:id/ajustes/propostas/:proposta` `{categoria_id}` → troca a categoria de uma proposta pendente.
+- Aprovar e recusar: `POST /api/acoes/:id/aprovar|recusar`. Ao aprovar, o ajuste é aplicado e registrado.
+- `POST /api/clientes/:id/ajustes/:ajuste/desfazer` → 204 (lançamento criado sai; conciliação volta e o par fica recusado;
+  conta volta a vazia; provisão estornada reabre). Mês com fechamento revisado não recebe nem desfaz ajuste (400).
 
 **Checklist de fechamento** (escritório). Sem `competencia`, o mês que o escritório está fechando.
 - `GET /api/clientes/:id/checklist?competencia` → `{cliente_id, competencia, itens: [{id, titulo, descricao,

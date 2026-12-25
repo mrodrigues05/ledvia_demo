@@ -61,6 +61,15 @@ async function chamar(token, metodo, caminho, corpo) {
   await chamar(cliente, "POST", `/api/clientes/${padaria.id}/pedidos/${ped.id}/resposta`, {
     resposta: "O PIX de R$ 1.250,00 do dia 21/11 foi um aporte meu (sócio). O boleto de R$ 2.290,00 é a manutenção do forno. As tarifas são do pacote do banco.",
   });
+  // agente de fechamento no último mês: propõe os ajustes; a Sofia aprova a tarifa da padaria
+  // e, com a resposta do cliente, propõe o boleto como manutenção
+  for (const c of clientes) await chamar(socio, "POST", `/api/clientes/${c.id}/ajustes/agente`, { competencia: ULTIMO });
+  const aj = (await chamar(socio, "GET", `/api/clientes/${padaria.id}/ajustes?competencia=${ULTIMO}`)).b;
+  const tar = aj.itens.find((i) => i.especie === "lancar_movimento" && i.descricao.includes("TARIFA") && i.proposta?.estado === "pendente");
+  if (tar) await chamar(socio, "POST", `/api/acoes/${tar.proposta.id}/aprovar`);
+  const bol = aj.itens.find((i) => i.descricao.includes("BOLETO") && !i.proposta);
+  const manut = aj.categorias.find((c) => c.nome.startsWith("Manutenção"));
+  if (bol && manut) await chamar(socio, "POST", `/api/clientes/${padaria.id}/ajustes/propor`, { ajuste: { ...bol.ajuste, categoria_id: manut.id } });
 
   // ---------- varrer ----------
   const gravado = { socio: {}, cliente: {}, sim: {} };
@@ -83,6 +92,8 @@ async function chamar(token, metodo, caminho, corpo) {
         "/caixa-13-semanas", "/benchmark", "/whatsapp", "/contabil/balancete", "/checklist"]) await gravar(papel, token, base + p);
       for (const m of MESES) await gravar(papel, token, `${base}/checklist?competencia=${m}`);
       await gravar(papel, token, `${base}/papeis`);
+      await gravar(papel, token, `${base}/ajustes`);
+      for (const m of MESES) await gravar(papel, token, `${base}/ajustes?competencia=${m}`);
       for (const m of MESES) {
         const pp = await gravar(papel, token, `${base}/papeis?competencia=${m}`);
         if (pp.s === 200) for (const x of pp.b.papeis) await gravar(papel, token, `${base}/papeis/${x.conta}?competencia=${m}`);

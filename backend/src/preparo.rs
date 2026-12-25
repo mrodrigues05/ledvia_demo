@@ -7,6 +7,8 @@
 //! - duplicidades suspeitas no mês → proposta de tirar o lado sugerido pela regra;
 //! - contas sem grupo com movimento no mês → proposta pelo classificador do motor;
 //! - movimentos sem lançamento → proposta de pedido ao cliente (rascunho já existente);
+//! - ajustes de fechamento prontos (tarifa sem lançamento, título sem conta,
+//!   provisão de despesa recorrente, estorno de provisão) → propostas (`dados::ajustes`);
 //! - fechamento do mês: sem fechamento → proposta de gerar; rascunho → revisar.
 //!
 //! Nada é executado aqui: só propostas, que o contador aprova na página Agentes.
@@ -125,7 +127,21 @@ pub async fn preparar_cliente(pool: &SqlitePool, origem: &acoes::Origem<'_>, esc
         propor(&mut itens, Acao::PedirAoCliente { assunto: r.assunto, corpo: r.corpo, itens: r.itens }, motivo).await;
     }
 
-    // 6. fechamento
+    // 6. ajustes de fechamento que o agente acha (os recusados não voltam)
+    match crate::acoes::propor_ajustes(pool, origem, cliente_id, competencia, dados::agenda::agora().date()).await {
+        Ok((novas, erros)) => {
+            for p in novas {
+                itens.push(item("proposta", p.resumo));
+            }
+            for m in erros {
+                itens.push(item("aviso", format!("não deu para propor: {m}")));
+            }
+        }
+        Err(dados::ajustes::ErroAjuste::Banco(e)) => return Err(e),
+        Err(e) => itens.push(item("aviso", format!("ajustes de fechamento: {e}"))),
+    }
+
+    // 7. fechamento
     let status: Option<String> = sqlx::query_scalar("SELECT status FROM fechamentos WHERE cliente_id = ? AND competencia = ?")
         .bind(cliente_id)
         .bind(competencia)

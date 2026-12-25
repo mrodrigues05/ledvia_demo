@@ -46,7 +46,7 @@ pub fn chave_descricao(d: &str) -> Option<String> {
 }
 
 /// A categoria mais frequente de um histórico, se passar dos limites.
-fn melhor(contagem: &HashMap<i64, i64>) -> Option<(i64, f64, i64)> {
+pub(crate) fn melhor(contagem: &HashMap<i64, i64>) -> Option<(i64, f64, i64)> {
     let total: i64 = contagem.values().sum();
     let (&cat, &n) = contagem.iter().max_by_key(|(c, n)| (**n, -**c))?;
     let conf = n as f64 / total as f64;
@@ -238,6 +238,42 @@ pub fn pontuar(valor_mov: f64, valor_lanc: f64, dias: i64, nome_na_descricao: bo
 /// Pontuação mínima para aparecer como sugestão.
 pub const PONTOS_MINIMOS: i64 = 50;
 
+/// Até 3 lançamentos que podem ser o par de um movimento sem conciliação (pontuação ≥ mínima).
+pub async fn candidatos_do_movimento(pool: &SqlitePool, cliente_id: i64, mid: i64, data: &str, tipo: &str, valor: f64, descricao: Option<&str>) -> Result<Vec<Candidato>, sqlx::Error> {
+    let tipo_lanc = if tipo == "credito" { "receita" } else { "despesa" };
+    let candidatos: Vec<LinhaCandidato> = sqlx::query_as(
+        "SELECT l.id, l.descricao, cp.nome, COALESCE(l.valor_pago, l.valor), l.data_pagamento,
+                CAST(ABS(julianday(l.data_pagamento) - julianday(?2)) AS INTEGER)
+         FROM lancamentos l LEFT JOIN contrapartes cp ON cp.id = l.contraparte_id
+         WHERE l.cliente_id = ?1 AND l.tipo = ?3 AND l.status = 'quitado' AND l.data_pagamento IS NOT NULL
+           AND l.data_pagamento BETWEEN date(?2, '-30 days') AND date(?2, '+30 days')
+           AND ABS(COALESCE(l.valor_pago, l.valor) - ?4) <= ?4 * 0.05 + 0.005
+           AND NOT EXISTS (SELECT 1 FROM movimentos_bancarios m2 WHERE m2.lancamento_id = l.id)
+           AND NOT EXISTS (SELECT 1 FROM conciliacoes_rejeitadas r WHERE r.movimento_id = ?5 AND r.lancamento_id = l.id)
+         LIMIT 50",
+    )
+    .bind(cliente_id)
+    .bind(data)
+    .bind(tipo_lanc)
+    .bind(valor)
+    .bind(mid)
+    .fetch_all(pool)
+    .await?;
+    let desc_norm = descricao.map(normalizar_texto).unwrap_or_default();
+    let mut c: Vec<Candidato> = candidatos
+        .into_iter()
+        .map(|(lid, d, cp, v, dp, dias)| {
+            let nome_na_desc = cp.as_deref().map(normalizar_texto).and_then(|n| n.split_whitespace().find(|p| p.len() >= 4).map(String::from)).is_some_and(|p| desc_norm.contains(&p));
+            let (pontos, motivos) = pontuar(valor, v, dias, nome_na_desc);
+            Candidato { lancamento_id: lid, descricao: d, contraparte: cp, valor: v, data_pagamento: dp, pontos, motivos }
+        })
+        .filter(|c| c.pontos >= PONTOS_MINIMOS)
+        .collect();
+    c.sort_by_key(|c| (-c.pontos, c.lancamento_id));
+    c.truncate(3);
+    Ok(c)
+}
+
 pub async fn sugestoes_conciliacao(pool: &SqlitePool, cliente_id: i64, limite: usize) -> Result<Vec<SugestaoConciliacao>, sqlx::Error> {
     let movimentos: Vec<(i64, String, String, f64, Option<String>)> = sqlx::query_as(
         "SELECT id, data, tipo, valor, descricao FROM movimentos_bancarios
@@ -248,37 +284,7 @@ pub async fn sugestoes_conciliacao(pool: &SqlitePool, cliente_id: i64, limite: u
     .await?;
     let mut saida = Vec::new();
     for (mid, data, tipo, valor, descricao) in movimentos {
-        let tipo_lanc = if tipo == "credito" { "receita" } else { "despesa" };
-        let candidatos: Vec<LinhaCandidato> = sqlx::query_as(
-            "SELECT l.id, l.descricao, cp.nome, COALESCE(l.valor_pago, l.valor), l.data_pagamento,
-                    CAST(ABS(julianday(l.data_pagamento) - julianday(?2)) AS INTEGER)
-             FROM lancamentos l LEFT JOIN contrapartes cp ON cp.id = l.contraparte_id
-             WHERE l.cliente_id = ?1 AND l.tipo = ?3 AND l.status = 'quitado' AND l.data_pagamento IS NOT NULL
-               AND l.data_pagamento BETWEEN date(?2, '-30 days') AND date(?2, '+30 days')
-               AND ABS(COALESCE(l.valor_pago, l.valor) - ?4) <= ?4 * 0.05 + 0.005
-               AND NOT EXISTS (SELECT 1 FROM movimentos_bancarios m2 WHERE m2.lancamento_id = l.id)
-               AND NOT EXISTS (SELECT 1 FROM conciliacoes_rejeitadas r WHERE r.movimento_id = ?5 AND r.lancamento_id = l.id)
-             LIMIT 50",
-        )
-        .bind(cliente_id)
-        .bind(&data)
-        .bind(tipo_lanc)
-        .bind(valor)
-        .bind(mid)
-        .fetch_all(pool)
-        .await?;
-        let desc_norm = descricao.as_deref().map(normalizar_texto).unwrap_or_default();
-        let mut c: Vec<Candidato> = candidatos
-            .into_iter()
-            .map(|(lid, d, cp, v, dp, dias)| {
-                let nome_na_desc = cp.as_deref().map(normalizar_texto).and_then(|n| n.split_whitespace().find(|p| p.len() >= 4).map(String::from)).is_some_and(|p| desc_norm.contains(&p));
-                let (pontos, motivos) = pontuar(valor, v, dias, nome_na_desc);
-                Candidato { lancamento_id: lid, descricao: d, contraparte: cp, valor: v, data_pagamento: dp, pontos, motivos }
-            })
-            .filter(|c| c.pontos >= PONTOS_MINIMOS)
-            .collect();
-        c.sort_by_key(|c| (-c.pontos, c.lancamento_id));
-        c.truncate(3);
+        let c = candidatos_do_movimento(pool, cliente_id, mid, &data, &tipo, valor, descricao.as_deref()).await?;
         if !c.is_empty() {
             saida.push(SugestaoConciliacao { movimento_id: mid, data, tipo, valor, descricao, candidatos: c });
             if saida.len() >= limite {

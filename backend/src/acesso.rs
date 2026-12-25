@@ -624,6 +624,9 @@ mod testes {
         assert!(!p("cliente", Method::GET, "/api/clientes/3/checklist"));
         assert!(!p("cliente", Method::GET, "/api/clientes/3/papeis"));
         assert!(p("analista", Method::POST, "/api/clientes/3/papeis/1.1.2.01/assinar"));
+        assert!(!p("cliente", Method::GET, "/api/clientes/3/ajustes"));
+        assert!(!p("cliente", Method::POST, "/api/clientes/3/ajustes/agente"));
+        assert!(p("analista", Method::POST, "/api/clientes/3/ajustes/agente"));
         assert!(p("analista", Method::PATCH, "/api/clientes/3/checklist/9"));
         assert!(p("analista", Method::GET, "/api/checklist/modelo"));
         assert!(!p("analista", Method::PUT, "/api/checklist/modelo"));

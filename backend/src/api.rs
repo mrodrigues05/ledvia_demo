@@ -115,7 +115,7 @@ impl From<ErroPipeline> for ErroApi {
 
 type Resultado<T> = Result<Json<T>, ErroApi>;
 
-async fn exigir_cliente(pool: &SqlitePool, id: i64) -> Result<pipeline::Cliente, ErroApi> {
+pub(crate) async fn exigir_cliente(pool: &SqlitePool, id: i64) -> Result<pipeline::Cliente, ErroApi> {
     pipeline::obter_cliente(pool, id).await?.ok_or_else(|| ErroApi::nao_encontrado(format!("cliente {id} não encontrado")))
 }
 
@@ -230,6 +230,11 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/papeis/{conta}/itens", post(papel_item))
         .route("/api/clientes/{id}/papeis/{conta}/itens/{item}", delete(papel_remover_item))
         .route("/api/clientes/{id}/papeis/{conta}/assinar", post(papel_assinar))
+        .route("/api/clientes/{id}/ajustes", get(crate::acoes::ajustes_painel))
+        .route("/api/clientes/{id}/ajustes/agente", post(crate::acoes::ajustes_agente))
+        .route("/api/clientes/{id}/ajustes/propor", post(crate::acoes::ajustes_propor))
+        .route("/api/clientes/{id}/ajustes/propostas/{proposta}", put(crate::acoes::ajustes_categoria))
+        .route("/api/clientes/{id}/ajustes/{ajuste}/desfazer", post(crate::acoes::ajustes_desfazer))
         .route("/api/checklist/modelo", get(checklist_modelo).put(checklist_salvar_modelo))
         .route("/api/clientes/{id}/por-que-mudou", get(por_que_mudou))
         .route("/api/clientes/{id}/caixa-13-semanas", get(caixa_13_semanas))
@@ -648,12 +653,12 @@ async fn papel_assinar(
 // ---------- checklist de fechamento ----------
 
 #[derive(Deserialize)]
-struct FiltroChecklist {
-    competencia: Option<String>,
+pub(crate) struct FiltroChecklist {
+    pub(crate) competencia: Option<String>,
 }
 
 /// Competência pedida, ou o mês que o escritório está fechando agora.
-fn competencia_checklist(c: Option<String>) -> Result<String, ErroApi> {
+pub(crate) fn competencia_checklist(c: Option<String>) -> Result<String, ErroApi> {
     match c.filter(|c| !c.trim().is_empty()) {
         Some(c) if dados::util::parse_competencia(&c).is_none() => Err(ErroApi::requisicao("competência inválida; use AAAA-MM")),
         Some(c) => Ok(c),
@@ -1373,7 +1378,7 @@ async fn operacao(
         async move { sqlx::query_scalar::<_, i64>(sql).bind(lista).fetch_one(&pool).await }
     };
     let lancamentos = conta("SELECT COUNT(*) FROM lancamentos WHERE cliente_id IN (SELECT value FROM json_each(?))").await?;
-    let fontes = conta("SELECT COUNT(*) FROM fontes WHERE cliente_id IN (SELECT value FROM json_each(?))").await?;
+    let fontes = conta("SELECT COUNT(*) FROM fontes WHERE tipo <> 'ajuste' AND cliente_id IN (SELECT value FROM json_each(?))").await?;
     let fontes_erro = conta("SELECT COUNT(*) FROM fontes WHERE status = 'erro' AND cliente_id IN (SELECT value FROM json_each(?))").await?;
     let agendadas = conta("SELECT COUNT(*) FROM fontes WHERE agendamento <> 'manual' AND cliente_id IN (SELECT value FROM json_each(?))").await?;
     let ing_ok = conta(

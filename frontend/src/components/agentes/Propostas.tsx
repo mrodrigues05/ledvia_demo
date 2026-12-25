@@ -21,6 +21,8 @@ const ORIGEM: Record<string, string> = {
   chat: "proposta pela IA no assistente",
   preparar_mes: "proposta pelas conferências do preparo do mês",
   rotina: "proposta por uma rotina",
+  agente_fechamento: "proposta pelo agente de fechamento (conferências em código)",
+  escritorio: "proposta pela equipe do escritório",
 };
 
 export function CartaoProposta({ inicial, mostrarCliente = false, aoMudar }: { inicial: Proposta; mostrarCliente?: boolean; aoMudar?: (p: Proposta) => void }) {

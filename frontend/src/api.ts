@@ -518,7 +518,7 @@ export interface Proposta {
   id: number;
   cliente_id: number;
   cliente: string;
-  tipo: "reclassificar_conta" | "pedir_ao_cliente" | "ignorar_duplicidade" | "gerar_fechamento";
+  tipo: "reclassificar_conta" | "pedir_ao_cliente" | "ignorar_duplicidade" | "gerar_fechamento" | "ajuste_contabil";
   parametros: Record<string, unknown>;
   resumo: string;
   motivo: string | null;
@@ -929,6 +929,50 @@ export interface DetalhePapel {
   contrapartes: FaixaPapel[];
   contas_do_extrato: string[];
   equipe_unica: boolean;
+}
+
+// ── Ajustes de fechamento (o agente acha, o escritório aprova) ──
+
+export type EspecieAjuste = "lancar_movimento" | "conciliar" | "definir_conta" | "provisionar" | "estornar_provisao";
+/** Parâmetros do ajuste, devolvidos como vieram ao propor. */
+export type Ajuste = { especie: EspecieAjuste; categoria_id?: number | null; [k: string]: unknown };
+export interface ItemAjuste {
+  ajuste: Ajuste;
+  chave: string;
+  especie: EspecieAjuste;
+  data: string;
+  descricao: string;
+  conta: string | null;
+  /** Valor do item, em centavos (positivo). */
+  centavos: number;
+  /** Efeito no resultado do mês, em centavos. */
+  efeito: number;
+  categoria: string | null;
+  tipo_lancamento: "receita" | "despesa" | null;
+  motivo: string;
+  calculo: string[];
+  pronto: boolean;
+  proposta: { id: number; estado: EstadoProposta; erro: string | null } | null;
+}
+export interface AjusteAplicado {
+  id: number;
+  especie: EspecieAjuste;
+  descricao: string;
+  centavos: number;
+  lancamento_id: number | null;
+  aprovado_por: string;
+  aprovado_em: string;
+  desfeito_por: string | null;
+  desfeito_em: string | null;
+}
+export interface PainelAjustes {
+  competencia: string;
+  itens: ItemAjuste[];
+  avisos: string[];
+  bloqueio: string | null;
+  aplicados: AjusteAplicado[];
+  categorias: { id: number; nome: string; tipo: "receita" | "despesa"; grupo: string }[];
+  totais: { encontrados: number; prontos: number; pendentes: number; efeito_a_decidir: number; aplicados: number; efeito_aplicado: number };
 }
 
 // ── Checklist de fechamento ──
@@ -1606,6 +1650,13 @@ export const api = {
     req<DetalhePapel>(`/api/clientes/${id}/papeis/${conta}/itens/${item}${consulta({ competencia })}`, { method: "DELETE" }),
   assinarPapel: (id: number, conta: string, competencia: string, acao: "preparar" | "revisar" | "reabrir") =>
     req<DetalhePapel>(`/api/clientes/${id}/papeis/${conta}/assinar`, json("POST", { competencia, acao })),
+  ajustes: (id: number, competencia?: string) => req<PainelAjustes>(`/api/clientes/${id}/ajustes${consulta({ competencia })}`),
+  rodarAgenteAjustes: (id: number, competencia: string) =>
+    req<{ propostas_novas: number; nao_propostos: string[]; painel: PainelAjustes }>(`/api/clientes/${id}/ajustes/agente`, json("POST", { competencia })),
+  proporAjuste: (id: number, ajuste: Ajuste) => req<Proposta>(`/api/clientes/${id}/ajustes/propor`, json("POST", { ajuste })),
+  categoriaAjuste: (id: number, proposta: number, categoria_id: number | null) =>
+    req<Proposta>(`/api/clientes/${id}/ajustes/propostas/${proposta}`, json("PUT", { categoria_id })),
+  desfazerAjuste: (id: number, ajuste: number) => req<void>(`/api/clientes/${id}/ajustes/${ajuste}/desfazer`, { method: "POST" }),
   checklist: (id: number, competencia?: string) => req<Checklist>(`/api/clientes/${id}/checklist${consulta({ competencia })}`),
   alterarChecklist: (id: number, item: number, mudanca: { status?: string; responsavel_id?: number | null; nota?: string }) =>
     req<Checklist>(`/api/clientes/${id}/checklist/${item}`, json("PATCH", mudanca)),

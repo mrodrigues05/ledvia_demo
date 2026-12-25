@@ -1225,3 +1225,29 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .papel-imprimir-so { display: none; }
 @media (max-width: 760px) { .papel-duas { grid-template-columns: 1fr; } .papel-equacao > b { display: none; } }
 @media print { .papel-imprimir-so { display: block; } .papel-equacao > div.falta strong { color: #000; } }
+
+/* ajustes do fechamento */
+.tile-sub { font-size: 12px; }
+.ajustes-aviso { margin: 0 0 14px; padding: 10px 14px; border-radius: var(--raio-sm); background: var(--superficie-2); font-size: 13.5px; }
+.ajustes-lista { list-style: none; margin: 0; padding: 0; }
+.ajuste-item { padding: 14px 0; border-top: 1px solid var(--borda); }
+.ajuste-item:first-child { border-top: 0; padding-top: 0; }
+.ajuste-cab { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+.ajuste-cab > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.ajuste-especie { display: block; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--texto-2); font-weight: 700; margin-bottom: 2px; }
+.ajuste-valores { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ajuste-valores > span:first-child { font-weight: 700; font-size: 15px; }
+.ajuste-valores > span:last-child { font-size: 12.5px; }
+.ajuste-motivo { font-size: 13px; color: var(--texto-2); margin: 6px 0 0; }
+.ajuste-calculo { margin: 6px 0 0; padding-left: 18px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--texto-2); }
+.ajuste-acoes { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.ajuste-categoria { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.ajuste-categoria select { font: inherit; color: var(--texto); padding: 5px 8px; border: 1px solid var(--borda); border-radius: 8px; background: var(--superficie); max-width: 260px; }
+.ajuste-botoes { display: flex; gap: 8px; margin-left: auto; }
+.ajustes-avisos { margin: 0; padding-left: 18px; font-size: 13.5px; }
+.ajuste-desfeito td { opacity: 0.55; }
+@media (max-width: 760px) {
+  .ajuste-cab { flex-direction: column; gap: 6px; }
+  .ajuste-valores { align-items: flex-start; }
+  .ajuste-botoes { margin-left: 0; }
+}
