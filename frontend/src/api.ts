@@ -1170,6 +1170,17 @@ export interface ItemChecklist {
   concluido_em: string | null;
   nota: string | null;
   verificacao: VerificacaoChecklist | null;
+  /** Item da transição da reforma (dezembro de 2026): a chave. */
+  transicao: string | null;
+  /** O valor em jogo num item da transição, com a conta (calculado no motor). */
+  estimativa: EstimativaChecklist | null;
+}
+
+export interface EstimativaChecklist {
+  centavos: number;
+  legenda: string;
+  passos: string[];
+  premissas: string[];
 }
 
 export interface ProgressoChecklist {

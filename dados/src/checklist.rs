@@ -184,6 +184,10 @@ pub struct Item {
     pub concluido_em: Option<String>,
     pub nota: Option<String>,
     pub verificacao: Option<Verificacao>,
+    /// Item da transição da reforma (dezembro de 2026): a chave.
+    pub transicao: Option<String>,
+    /// O valor em jogo num item da transição, com a conta (calculado no motor).
+    pub estimativa: Option<motor::transicao::Estimativa>,
 }
 
 #[derive(Debug, Clone, Serialize, Default, PartialEq)]
@@ -391,7 +395,7 @@ async fn escritorio_do_cliente(pool: &SqlitePool, cliente_id: i64) -> Result<Opt
 }
 
 /// Cria os itens do modelo que faltam no mês do cliente e acerta os pendentes.
-pub async fn materializar(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<(), ErroChecklist> {
+pub async fn materializar(pool: &SqlitePool, cliente_id: i64, competencia: &str, hoje: NaiveDate) -> Result<(), ErroChecklist> {
     let Some(esc) = escritorio_do_cliente(pool, cliente_id).await? else { return Ok(()) };
     let modelo = modelo(pool, esc).await?;
     let mut tx = pool.begin().await?;
@@ -428,8 +432,124 @@ pub async fn materializar(pool: &SqlitePool, cliente_id: i64, competencia: &str)
             .await?;
         }
     }
+    // transição da reforma: itens criados pelo código, antes do fechamento
+    let itens_transicao = match base_transicao(pool, cliente_id, competencia, hoje).await? {
+        Some(b) => motor::transicao::itens(&b),
+        None => vec![],
+    };
+    if !itens_transicao.is_empty() {
+        let ordem_fechamento: Option<i64> = sqlx::query_scalar("SELECT ordem FROM checklist_itens WHERE cliente_id = ? AND competencia = ? AND automatica = 'fechamento_gerado'")
+            .bind(cliente_id)
+            .bind(competencia)
+            .fetch_optional(&mut *tx)
+            .await?;
+        let inicio = ordem_fechamento.map(|o| o - 9).unwrap_or(1000);
+        for (k, it) in itens_transicao.iter().enumerate() {
+            let prazo = prazo_dia_util(competencia, it.dia_util).ok_or_else(|| ErroChecklist::Invalido("competência inválida; use AAAA-MM".into()))?.to_string();
+            sqlx::query(
+                "INSERT INTO checklist_itens (cliente_id, competencia, titulo, descricao, prazo, ordem, transicao)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)
+                 ON CONFLICT (cliente_id, competencia, transicao) WHERE transicao IS NOT NULL DO UPDATE SET
+                   titulo = excluded.titulo, descricao = excluded.descricao, prazo = excluded.prazo, ordem = excluded.ordem
+                 WHERE checklist_itens.status = 'pendente'",
+            )
+            .bind(cliente_id)
+            .bind(competencia)
+            .bind(&it.titulo)
+            .bind(&it.descricao)
+            .bind(prazo)
+            .bind(inicio + k as i64)
+            .bind(it.chave)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+    // item da transição que deixou de valer (mudou o regime, a receita de serviços zerou): sai se ninguém mexeu
+    let chaves: Vec<&str> = itens_transicao.iter().map(|i| i.chave).collect();
+    sqlx::query(
+        "DELETE FROM checklist_itens WHERE cliente_id = ? AND competencia = ? AND transicao IS NOT NULL
+           AND transicao NOT IN (SELECT value FROM json_each(?))
+           AND status = 'pendente' AND nota IS NULL AND responsavel_id IS NULL",
+    )
+    .bind(cliente_id)
+    .bind(competencia)
+    .bind(serde_json::to_string(&chaves).unwrap_or_else(|_| "[]".into()))
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(())
+}
+
+/// Os números do mês para os itens da transição (só dezembro de 2026, Lucro Presumido ou Real).
+/// Receita, serviços e compras com crédito do próprio mês, depois que ele termina; antes disso
+/// (mês pela metade) ou sem receita nele, a média dos 3 meses anteriores com receita.
+pub async fn base_transicao(pool: &SqlitePool, cliente_id: i64, competencia: &str, hoje: NaiveDate) -> Result<Option<motor::transicao::Base>, sqlx::Error> {
+    let regime: Option<String> = sqlx::query_scalar::<_, Option<String>>("SELECT regime_tributario FROM clientes WHERE id = ?").bind(cliente_id).fetch_optional(pool).await?.flatten();
+    if !motor::transicao::aplica(competencia, regime.as_deref()) {
+        return Ok(None);
+    }
+    // por mês: receita bruta, receita de serviços e compras com crédito (sem folha), em centavos
+    let linhas: Vec<(String, String, String, String, i64)> = sqlx::query_as(
+        "SELECT a.competencia, a.tipo, c.grupo_dre, c.nome, SUM(a.centavos) FROM agregado_mensal a JOIN categorias c ON c.id = a.categoria_id
+         WHERE a.cliente_id = ? AND a.competencia <= ? AND a.qtd > 0
+           AND ((a.tipo = 'receita' AND c.grupo_dre = 'receita_bruta')
+             OR (a.tipo = 'despesa' AND c.grupo_dre IN ('custos', 'despesas_operacionais', 'outras_despesas')))
+         GROUP BY a.competencia, a.tipo, c.grupo_dre, c.nome",
+    )
+    .bind(cliente_id)
+    .bind(competencia)
+    .fetch_all(pool)
+    .await?;
+    let mut meses: std::collections::BTreeMap<String, (i64, i64, i64)> = std::collections::BTreeMap::new();
+    for (mes, tipo, _grupo, nome, c) in linhas {
+        let e = meses.entry(mes).or_default();
+        if tipo == "receita" {
+            e.0 += c.abs();
+            if nome.to_lowercase().contains("servi") {
+                e.1 += c.abs();
+            }
+        } else if !motor::simples::e_folha(&nome) {
+            e.2 += c.abs();
+        }
+    }
+    let terminou = crate::util::somar_meses(competencia, 1)
+        .and_then(|m| NaiveDate::parse_from_str(&format!("{m}-01"), "%Y-%m-%d").ok())
+        .is_some_and(|inicio_seguinte| hoje >= inicio_seguinte);
+    let por_que = if terminou { "ainda sem receita" } else { "ainda em andamento" };
+    let (usados, origem): (Vec<(i64, i64, i64)>, String) = match meses.get(competencia) {
+        Some(m) if m.0 > 0 && terminou => (vec![*m], motor::transicao::mes_extenso(competencia)),
+        _ => {
+            let antes: Vec<(&String, &(i64, i64, i64))> = meses.iter().filter(|(m, v)| m.as_str() < competencia && v.0 > 0).collect();
+            let ultimos: Vec<_> = antes.iter().rev().take(3).rev().collect();
+            if ultimos.is_empty() {
+                return Ok(None);
+            }
+            let ate = motor::transicao::mes_extenso(ultimos[ultimos.len() - 1].0);
+            let mut de = motor::transicao::mes_extenso(ultimos[0].0);
+            // mesmo ano: "setembro a novembro de 2026"
+            if let Some(ano) = ate.rsplit(' ').next()
+                && de.ends_with(&format!(" de {ano}"))
+            {
+                de.truncate(de.len() - ano.len() - 4);
+            }
+            let rotulo = if ultimos.len() == 1 {
+                format!("{de} ({} {por_que})", motor::transicao::mes_extenso(competencia))
+            } else {
+                format!("média de {de} a {ate} ({} {por_que})", motor::transicao::mes_extenso(competencia))
+            };
+            (ultimos.iter().map(|(_, v)| **v).collect(), rotulo)
+        }
+    };
+    let n = usados.len() as f64;
+    let media = |f: fn(&(i64, i64, i64)) -> i64| (usados.iter().map(f).sum::<i64>() as f64 / n).round() / 100.0;
+    Ok(Some(motor::transicao::Base {
+        regime: regime.unwrap_or_default(),
+        receita: media(|v| v.0),
+        servicos: media(|v| v.1),
+        compras_credito: media(|v| v.2),
+        origem,
+        parametros: motor::reforma::Parametros::default(),
+    }))
 }
 
 /// Mede, na base, o que as conferências automáticas precisam saber do mês.
@@ -523,16 +643,17 @@ pub async fn medir(pool: &SqlitePool, cliente_id: i64, competencia: &str, agora:
     Ok(m)
 }
 
-type LinhaItem = (i64, String, Option<String>, Option<String>, String, i64, Option<i64>, i64, Option<String>, String, Option<String>, Option<String>, Option<String>);
+type LinhaItem = (i64, String, Option<String>, Option<String>, String, i64, Option<i64>, i64, Option<String>, String, Option<String>, Option<String>, Option<String>, Option<String>);
 
 /// Checklist do mês do cliente, com as conferências automáticas recalculadas.
 pub async fn obter(pool: &SqlitePool, cliente_id: i64, competencia: &str, agora: NaiveDateTime) -> Result<Checklist, ErroChecklist> {
-    materializar(pool, cliente_id, competencia).await?;
+    materializar(pool, cliente_id, competencia, agora.date()).await?;
     let medidas = medir(pool, cliente_id, competencia, agora).await?;
+    let transicao = base_transicao(pool, cliente_id, competencia, agora.date()).await?.map(|b| motor::transicao::itens(&b)).unwrap_or_default();
     let hoje = agora.date();
     let linhas: Vec<LinhaItem> = sqlx::query_as(
-        "SELECT i.id, i.titulo, i.descricao, i.automatica, i.prazo, i.ordem, i.responsavel_id, i.modelo_id IS NULL, u.nome, i.status,
-                i.concluido_por, i.concluido_em, i.nota
+        "SELECT i.id, i.titulo, i.descricao, i.automatica, i.prazo, i.ordem, i.responsavel_id, i.modelo_id IS NULL AND i.transicao IS NULL, u.nome, i.status,
+                i.concluido_por, i.concluido_em, i.nota, i.transicao
          FROM checklist_itens i LEFT JOIN usuarios u ON u.id = i.responsavel_id
          WHERE i.cliente_id = ? AND i.competencia = ? ORDER BY i.ordem, i.id",
     )
@@ -542,13 +663,33 @@ pub async fn obter(pool: &SqlitePool, cliente_id: i64, competencia: &str, agora:
     .await?;
     let itens: Vec<Item> = linhas
         .into_iter()
-        .map(|(id, titulo, descricao, automatica, prazo, ordem, responsavel_id, avulso, responsavel, status, concluido_por, concluido_em, nota)| {
+        .map(|(id, titulo, descricao, automatica, prazo, ordem, responsavel_id, avulso, responsavel, status, concluido_por, concluido_em, nota, chave_transicao)| {
             let verificacao = automatica.as_deref().and_then(|k| avaliar(k, &medidas));
             let sit = situacao(&status, verificacao.as_ref());
             let atrasado = sit == "pendente" && NaiveDate::parse_from_str(&prazo, "%Y-%m-%d").is_ok_and(|p| hoje > p);
             // conferência automática que passou: a Ledvia conclui, sem precisar de clique
             let (concluido_por, concluido_em) = if sit == "feito" && status == "pendente" { (Some("Ledvia (conferência automática)".into()), None) } else { (concluido_por, concluido_em) };
-            Item { id, titulo, descricao, automatica, prazo, ordem, avulso: avulso == 1, responsavel_id, responsavel, status, situacao: sit, atrasado, concluido_por, concluido_em, nota, verificacao }
+            let estimativa = chave_transicao.as_deref().and_then(|k| transicao.iter().find(|t| t.chave == k)).and_then(|t| t.estimativa.clone());
+            Item {
+                id,
+                titulo,
+                descricao,
+                automatica,
+                prazo,
+                ordem,
+                avulso: avulso == 1,
+                responsavel_id,
+                responsavel,
+                status,
+                situacao: sit,
+                atrasado,
+                concluido_por,
+                concluido_em,
+                nota,
+                verificacao,
+                transicao: chave_transicao,
+                estimativa,
+            }
         })
         .collect();
     let progresso = progresso(&itens);
@@ -649,7 +790,7 @@ pub async fn criar_avulso(pool: &SqlitePool, cliente_id: i64, competencia: &str,
         Some(p) => NaiveDate::parse_from_str(p.trim(), "%Y-%m-%d").map_err(|_| ErroChecklist::Invalido("prazo inválido; use AAAA-MM-DD".into()))?,
         None => prazo_dia_util(competencia, 5).ok_or_else(|| ErroChecklist::Invalido("competência inválida; use AAAA-MM".into()))?,
     };
-    materializar(pool, cliente_id, competencia).await?;
+    materializar(pool, cliente_id, competencia, chrono::Local::now().date_naive()).await?;
     let ordem: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(ordem), 0) + 10 FROM checklist_itens WHERE cliente_id = ? AND competencia = ?")
         .bind(cliente_id)
         .bind(competencia)
@@ -667,7 +808,7 @@ pub async fn criar_avulso(pool: &SqlitePool, cliente_id: i64, competencia: &str,
 
 /// Apaga um item avulso (os do modelo não se apagam: diga que não se aplica).
 pub async fn remover_avulso(pool: &SqlitePool, cliente_id: i64, item_id: i64) -> Result<(), ErroChecklist> {
-    let r = sqlx::query("DELETE FROM checklist_itens WHERE id = ? AND cliente_id = ? AND modelo_id IS NULL").bind(item_id).bind(cliente_id).execute(pool).await?;
+    let r = sqlx::query("DELETE FROM checklist_itens WHERE id = ? AND cliente_id = ? AND modelo_id IS NULL AND transicao IS NULL").bind(item_id).bind(cliente_id).execute(pool).await?;
     if r.rows_affected() == 0 {
         return Err(ErroChecklist::Invalido("só itens avulsos podem ser apagados; nos do modelo, use \"não se aplica\"".into()));
     }

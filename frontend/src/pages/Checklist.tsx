@@ -264,8 +264,31 @@ function LinhaItem({
         <strong>{i.titulo}</strong>
         {i.automatica && <span className="checklist-auto">automático</span>}
         {i.avulso && <span className="checklist-auto">só este mês</span>}
+        {i.transicao && <span className="checklist-auto checklist-transicao">transição da reforma</span>}
       </div>
       {i.descricao && <p className="suave checklist-desc">{i.descricao}</p>}
+      {i.estimativa && (
+        <div className="checklist-estimativa">
+          <p>
+            <strong>{reais(i.estimativa.centavos)}</strong> {i.estimativa.legenda}
+          </p>
+          <details>
+            <summary>Ver a conta</summary>
+            <ol>
+              {i.estimativa.passos.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ol>
+            {i.estimativa.premissas.length > 0 && (
+              <ul>
+                {i.estimativa.premissas.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            )}
+          </details>
+        </div>
+      )}
       {v && (
         <p className={`checklist-verificacao ${v.ok ? "ok" : "falha"}`}>
           {v.detalhe}

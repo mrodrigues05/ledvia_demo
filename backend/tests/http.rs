@@ -919,6 +919,64 @@ async fn diagnostico_do_cliente_pronto_para_levar() {
 }
 
 #[tokio::test]
+async fn checklist_de_dezembro_traz_a_transicao_da_reforma() {
+    let (est, _d) = estado(None).await;
+    let app = logado(est.clone()).await;
+    json_de(&app, "POST", "/api/demo", None).await;
+    let por_regime = |r: &str| {
+        let pool = est.pool.clone();
+        let r = r.to_string();
+        async move { sqlx::query_scalar::<_, i64>("SELECT id FROM clientes WHERE regime_tributario = ? ORDER BY id LIMIT 1").bind(r).fetch_one(&pool).await.unwrap() }
+    };
+    let (presumido, real, simples) = (por_regime("lucro_presumido").await, por_regime("lucro_real").await, por_regime("simples_nacional").await);
+    let transicao = |ch: &Value| ch["itens"].as_array().unwrap().iter().filter(|i| i["transicao"].is_string()).cloned().collect::<Vec<_>>();
+
+    // Lucro Presumido de serviços: último PIS/Cofins, retenção e CBS, cada um com o valor e a conta
+    let (s, ch) = json_de(&app, "GET", &format!("/api/clientes/{presumido}/checklist?competencia=2026-12"), None).await;
+    assert_eq!(s, StatusCode::OK, "{ch}");
+    let t = transicao(&ch);
+    let chaves: Vec<&str> = t.iter().map(|i| i["transicao"].as_str().unwrap()).collect();
+    assert_eq!(chaves, vec!["ultimo_pis_cofins", "retencao_servicos", "cbs_janeiro"], "{ch}");
+    for i in &t {
+        assert!(i["estimativa"]["centavos"].as_i64().unwrap() > 0, "{i}");
+        assert!(!i["estimativa"]["passos"].as_array().unwrap().is_empty());
+        assert_eq!(i["avulso"], false);
+    }
+    assert!(t[0]["estimativa"]["premissas"][0].as_str().unwrap().contains("dezembro de 2026"), "{}", t[0]["estimativa"]);
+    // a base: com dezembro em andamento, a média dos 3 meses anteriores (o mês pela metade engana); depois, o próprio mês
+    let dia = |a, m, d| chrono::NaiveDate::from_ymd_opt(a, m, d).unwrap();
+    let durante = dados::checklist::base_transicao(&est.pool, presumido, "2026-12", dia(2026, 12, 25)).await.unwrap().unwrap();
+    assert_eq!(durante.origem, "média de setembro a novembro de 2026 (dezembro de 2026 ainda em andamento)");
+    let depois = dados::checklist::base_transicao(&est.pool, presumido, "2026-12", dia(2027, 1, 8)).await.unwrap().unwrap();
+    assert_eq!(depois.origem, "dezembro de 2026");
+    assert!(durante.receita > depois.receita, "a demo tem só parte de dezembro: {} × {}", durante.receita, depois.receita);
+    assert!(durante.servicos > 0.0 && durante.servicos <= durante.receita);
+    // entram antes do fechamento
+    let ordem = |ch: &Value, f: &dyn Fn(&Value) -> bool| ch["itens"].as_array().unwrap().iter().position(f).unwrap();
+    assert!(ordem(&ch, &|i| i["transicao"] == "cbs_janeiro") < ordem(&ch, &|i| i["automatica"] == "fechamento_gerado"));
+    // concluir é manual, e o item não pode ser apagado como um avulso
+    let id = t[0]["id"].as_i64().unwrap();
+    let (s, v) = json_de(&app, "PATCH", &format!("/api/clientes/{presumido}/checklist/{id}"), Some(json!({"status": "feito"}))).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(transicao(&v)[0]["situacao"], "feito");
+    assert_eq!(chamar(&app, "DELETE", &format!("/api/clientes/{presumido}/checklist/{id}"), None).await.0, StatusCode::BAD_REQUEST);
+    // ler de novo não duplica
+    let (_, ch) = json_de(&app, "GET", &format!("/api/clientes/{presumido}/checklist?competencia=2026-12"), None).await;
+    assert_eq!(transicao(&ch).len(), 3);
+
+    // Lucro Real de mercadorias: sem retenção de serviços, com o saldo credor
+    let (_, ch) = json_de(&app, "GET", &format!("/api/clientes/{real}/checklist?competencia=2026-12"), None).await;
+    let chaves: Vec<String> = transicao(&ch).iter().map(|i| i["transicao"].as_str().unwrap().to_string()).collect();
+    assert_eq!(chaves, vec!["ultimo_pis_cofins", "saldo_credor", "cbs_janeiro"], "{ch}");
+
+    // Simples e outros meses: nada da transição
+    let (_, ch) = json_de(&app, "GET", &format!("/api/clientes/{simples}/checklist?competencia=2026-12"), None).await;
+    assert!(transicao(&ch).is_empty());
+    let (_, ch) = json_de(&app, "GET", &format!("/api/clientes/{presumido}/checklist?competencia=2026-11"), None).await;
+    assert!(transicao(&ch).is_empty());
+}
+
+#[tokio::test]
 async fn caixa_de_13_semanas_fecha_semana_a_semana() {
     let (est, _d) = estado(None).await;
     let app = logado(est.clone()).await;

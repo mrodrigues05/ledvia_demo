@@ -467,10 +467,15 @@ em código; nada muda sem aprovação (as propostas são `acoes` do tipo `ajuste
 - `GET /api/clientes/:id/checklist?competencia` → `{cliente_id, competencia, itens: [{id, titulo, descricao,
   automatica, prazo, ordem, avulso, responsavel_id, responsavel, status: "pendente"|"feito"|"nao_se_aplica",
   situacao: "feito"|"pendente"|"nao_se_aplica"|"ressalva", atrasado, concluido_por, concluido_em, nota,
-  verificacao: {ok, qtd, centavos, detalhe, link} | null}], progresso: {total, concluidos, atrasados,
+  verificacao: {ok, qtd, centavos, detalhe, link} | null, transicao: string | null, estimativa: {centavos, legenda,
+  passos[], premissas[]} | null}], progresso: {total, concluidos, atrasados,
   centavos_em_aberto, proximo_prazo}, equipe: [{id, nome}]}`. Itens do modelo criados na primeira leitura do mês.
   Automáticos (`automatica`: fontes, duplicidades, categorias, plano_contas, conciliacao, qualidade, contabil, papeis, pedidos,
   fechamento_gerado, fechamento_revisado) são recalculados a cada leitura e ficam "feito" sozinhos quando passam.
+- **Transição da reforma** (só `competencia` 2026-12, clientes do Lucro Presumido e do Real): o código cria itens com
+  `transicao` (ultimo_pis_cofins, saldo_credor só no Real, retencao_servicos se há receita de serviços, cbs_janeiro),
+  antes do fechamento, com o valor em jogo em `estimativa` (`motor/src/transicao.rs`). Concluir é manual; não se
+  apagam como avulsos. Base: o próprio mês depois que ele termina; antes disso, a média dos 3 meses anteriores.
 - `PATCH /api/clientes/:id/checklist/:item` `{status?, responsavel_id?, nota?}` → checklist do mês. `nao_se_aplica`
   exige nota; `feito` num automático que falha exige nota (vira `ressalva`). Responsável: sócio ou analista do escritório.
 - `POST /api/clientes/:id/checklist` `{competencia?, titulo, prazo?}` → 201, item avulso só deste mês (prazo padrão:

@@ -45,8 +45,9 @@ regras conferidas por contador.
 2. **Decisão de março de 2027 na carteira:** em Oportunidades, os clientes do Simples com
    vendas relevantes a empresas, a diferença em R$ entre ficar no DAS e recolher por fora, e o
    prazo de 31/03. O motor já calcula por cliente; falta juntar na carteira.
-3. **Fechamento de dezembro de 2026 como transição:** item no checklist para Lucro Presumido
-   e Real (último mês de PIS/Cofins, créditos acumulados, retenções de 2027).
+3. ~~**Fechamento de dezembro de 2026 como transição:** item no checklist para Lucro Presumido
+   e Real (último mês de PIS/Cofins, créditos acumulados, retenções de 2027).~~ Feito: o checklist
+   de dezembro ganha os itens da transição com o valor de cada um (`motor/src/transicao.rs`).
 4. **Preço por cliente fechado**, abaixo do adicional por cliente das plataformas e com o
    Piloto mostrando as horas poupadas. A Digits já cobra por resultado.
 5. Depois: integração com o Domínio e outros sistemas contábeis (exportar os lançamentos

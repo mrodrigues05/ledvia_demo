@@ -28,6 +28,7 @@ pub mod respostas;
 pub mod simples;
 pub mod oportunidades;
 pub mod simulacao;
+pub mod transicao;
 pub mod util;
 pub mod verificador;
 
