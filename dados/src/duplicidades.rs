@@ -84,15 +84,22 @@ pub async fn listar(pool: &SqlitePool, cliente_id: i64, limite: i64) -> Result<V
     if duas_fontes.is_none() {
         return Ok(Vec::new());
     }
+    // Parte das fontes menores: cada par tem ao menos um lado fora da maior fonte, então
+    // não precisa varrer os 200 mil lançamentos da planilha principal (0,9 s → 30 ms).
+    // CROSS JOIN fixa `a` (as fontes menores) por fora; sem ele o SQLite pode inverter.
     let pares: Vec<(i64, i64, String)> = sqlx::query_as(
-        "SELECT a.id, b.id, a.tipo FROM lancamentos a
-         JOIN lancamentos b ON b.cliente_id = a.cliente_id AND b.id > a.id AND b.fonte_id <> a.fonte_id AND b.tipo = a.tipo
+        "WITH maior AS (SELECT f.id FROM fontes f WHERE f.cliente_id = ?1
+                        ORDER BY (SELECT COUNT(*) FROM lancamentos l WHERE l.fonte_id = f.id) DESC, f.id LIMIT 1)
+         SELECT MIN(a.id, b.id), MAX(a.id, b.id), a.tipo FROM lancamentos a
+         CROSS JOIN lancamentos b ON b.cliente_id = a.cliente_id AND b.fonte_id <> a.fonte_id AND b.tipo = a.tipo
               AND CAST(ROUND(b.valor * 100) AS INTEGER) = CAST(ROUND(a.valor * 100) AS INTEGER)
-              AND ABS(julianday(b.data_competencia) - julianday(a.data_competencia)) <= ?2
-         WHERE a.cliente_id = ?1 AND a.status <> 'cancelado' AND b.status <> 'cancelado'
+              AND b.data_competencia BETWEEN date(a.data_competencia, '-' || ?2 || ' days') AND date(a.data_competencia, '+' || ?2 || ' days')
+              AND (b.fonte_id = (SELECT id FROM maior) OR b.id > a.id)
+         WHERE a.cliente_id = ?1 AND a.fonte_id <> (SELECT id FROM maior)
+           AND a.status <> 'cancelado' AND b.status <> 'cancelado'
            AND NOT EXISTS (SELECT 1 FROM duplicidades d
                            WHERE (d.lancamento_id = a.id AND d.outro_id = b.id) OR (d.lancamento_id = b.id AND d.outro_id = a.id))
-         ORDER BY a.data_competencia DESC, a.id LIMIT ?3",
+         ORDER BY MAX(a.data_competencia, b.data_competencia) DESC, 1 LIMIT ?3",
     )
     .bind(cliente_id)
     .bind(DIAS_DE_TOLERANCIA)

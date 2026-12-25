@@ -393,7 +393,12 @@ pub async fn ingerir(pool: &SqlitePool, cofre: &Cofre, fonte_id: i64, entrada: E
             avisos.push(format!("{} que não estão mais no arquivo {} dos meses enviados (o histórico fica na camada bruta)", crate::util::qtd(removidos, "lançamento", "lançamentos"), if removidos == 1 { "foi removido" } else { "foram removidos" }));
         }
     }
-    processar(pool, ingestao_id, fonte_id, &fonte, lote, avisos, removidos).await
+    let r = processar(pool, ingestao_id, fonte_id, &fonte, lote, avisos, removidos).await?;
+    // chave das descrições novas agora, na importação, e não na primeira tela que pedir
+    if let Err(e) = crate::higiene::preencher_chaves(pool, fonte.cliente_id).await {
+        tracing::warn!(fonte_id, erro = %e, "chaves de descrição não preenchidas; serão na próxima leitura");
+    }
+    Ok(r)
 }
 
 /// Envio que substitui meses: remove os lançamentos da fonte nesses meses

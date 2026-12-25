@@ -57,6 +57,24 @@ pub fn iniciar_fila_de_importacoes(estado: AppEstado) {
     importar::segundo_plano::iniciar(estado);
 }
 
+/// Calcula em segundo plano a chave das descrições que ainda não a têm (base que veio
+/// de antes da migração 0049): a primeira tela de sugestões não espera por isso.
+pub fn iniciar_chaves_de_descricao(estado: AppEstado) {
+    tokio::spawn(async move {
+        let clientes: Vec<i64> = match sqlx::query_scalar("SELECT DISTINCT cliente_id FROM lancamentos WHERE chave_descricao IS NULL").fetch_all(&estado.pool).await {
+            Ok(c) => c,
+            Err(e) => return tracing::warn!(erro = %e, "chaves de descrição: não consegui listar os clientes"),
+        };
+        for c in clientes {
+            match dados::higiene::preencher_chaves(&estado.pool, c).await {
+                Ok(n) if n > 0 => tracing::info!(cliente = c, n, "chaves de descrição calculadas"),
+                Ok(_) => {}
+                Err(e) => tracing::warn!(cliente = c, erro = %e, "chaves de descrição não calculadas"),
+            }
+        }
+    });
+}
+
 /// Agendador das sincronizações: a cada minuto, executa as fontes cuja hora
 /// chegou. Desligue com `AGENDADOR=desligado` (por exemplo, com várias
 /// instâncias e um processo de agendamento separado).

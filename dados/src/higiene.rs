@@ -8,7 +8,7 @@
 //! aplicado sem o clique de alguém do escritório; a categoria aceita fica
 //! marcada como manual (a próxima sincronização não a desfaz).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
@@ -45,6 +45,66 @@ pub fn chave_descricao(d: &str) -> Option<String> {
     (!palavras.is_empty()).then(|| palavras.join(" "))
 }
 
+/// Calcula a chave das descrições que ainda não a têm (lançamentos novos ou com a
+/// descrição trocada: o gatilho da migração 0049 apaga a chave). Em lotes, para não
+/// prender o banco; depois da primeira vez só pega o que mudou.
+pub async fn preencher_chaves(pool: &SqlitePool, cliente_id: i64) -> Result<u64, sqlx::Error> {
+    let mut total = 0;
+    loop {
+        let lote: Vec<(i64, Option<String>)> =
+            sqlx::query_as("SELECT id, descricao FROM lancamentos WHERE cliente_id = ? AND chave_descricao IS NULL LIMIT 5000")
+                .bind(cliente_id)
+                .fetch_all(pool)
+                .await?;
+        if lote.is_empty() {
+            return Ok(total);
+        }
+        let pares: Vec<(i64, String)> = lote.iter().map(|(id, d)| (*id, d.as_deref().and_then(chave_descricao).unwrap_or_default())).collect();
+        sqlx::query(
+            "UPDATE lancamentos SET chave_descricao = j.value ->> '$[1]'
+             FROM json_each(?) j WHERE lancamentos.id = j.value ->> '$[0]'",
+        )
+        .bind(serde_json::to_string(&pares).unwrap_or_default())
+        .execute(pool)
+        .await?;
+        total += pares.len() as u64;
+        if lote.len() < 5000 {
+            return Ok(total);
+        }
+    }
+}
+
+/// Histórico de categorias por (tipo, chave da descrição), só das chaves pedidas;
+/// `desde` (AAAA-MM-DD) limita pela competência.
+pub async fn historico_por_chave(
+    pool: &SqlitePool,
+    cliente_id: i64,
+    chaves: &[String],
+    desde: Option<&str>,
+) -> Result<HashMap<(String, String), HashMap<i64, i64>>, sqlx::Error> {
+    let mut h: HashMap<(String, String), HashMap<i64, i64>> = HashMap::new();
+    let unicas: HashSet<&String> = chaves.iter().filter(|c| !c.is_empty()).collect();
+    if unicas.is_empty() {
+        return Ok(h);
+    }
+    preencher_chaves(pool, cliente_id).await?;
+    let linhas: Vec<(String, String, i64, i64)> = sqlx::query_as(
+        "SELECT tipo, chave_descricao, categoria_id, COUNT(*) FROM lancamentos
+         WHERE cliente_id = ?1 AND chave_descricao IN (SELECT value FROM json_each(?2))
+           AND categoria_id IS NOT NULL AND status <> 'cancelado' AND (?3 IS NULL OR data_competencia >= ?3)
+         GROUP BY 1, 2, 3",
+    )
+    .bind(cliente_id)
+    .bind(serde_json::to_string(&unicas).unwrap_or_default())
+    .bind(desde)
+    .fetch_all(pool)
+    .await?;
+    for (tipo, k, cat, n) in linhas {
+        *h.entry((tipo, k)).or_default().entry(cat).or_default() += n;
+    }
+    Ok(h)
+}
+
 /// A categoria mais frequente de um histórico, se passar dos limites.
 pub(crate) fn melhor(contagem: &HashMap<i64, i64>) -> Option<(i64, f64, i64)> {
     let total: i64 = contagem.values().sum();
@@ -72,23 +132,24 @@ pub async fn sugestoes_categoria(pool: &SqlitePool, cliente_id: i64, limite: usi
     if pendentes.is_empty() {
         return Ok(Vec::new());
     }
-    // histórico por contraparte e por descrição (agrupado no banco: poucas linhas)
-    let por_contraparte: Vec<(String, i64, i64, i64)> = sqlx::query_as(
-        "SELECT tipo, contraparte_id, categoria_id, COUNT(*) FROM lancamentos
-         WHERE cliente_id = ? AND categoria_id IS NOT NULL AND contraparte_id IS NOT NULL AND status <> 'cancelado'
-         GROUP BY 1, 2, 3",
-    )
-    .bind(cliente_id)
-    .fetch_all(pool)
-    .await?;
-    let por_descricao: Vec<(String, String, i64, i64)> = sqlx::query_as(
-        "SELECT tipo, descricao, categoria_id, COUNT(*) FROM lancamentos
-         WHERE cliente_id = ? AND categoria_id IS NOT NULL AND descricao IS NOT NULL AND status <> 'cancelado'
-         GROUP BY 1, 2, 3",
-    )
-    .bind(cliente_id)
-    .fetch_all(pool)
-    .await?;
+    // histórico só das contrapartes e das chaves de descrição dos pendentes (agrupado no banco)
+    let cps: Vec<i64> = pendentes.iter().filter_map(|p| p.4).collect::<HashSet<_>>().into_iter().collect();
+    let por_contraparte: Vec<(String, i64, i64, i64)> = if cps.is_empty() {
+        Vec::new()
+    } else {
+        sqlx::query_as(
+            "SELECT tipo, contraparte_id, categoria_id, COUNT(*) FROM lancamentos
+             WHERE cliente_id = ? AND contraparte_id IN (SELECT value FROM json_each(?))
+               AND categoria_id IS NOT NULL AND status <> 'cancelado'
+             GROUP BY 1, 2, 3",
+        )
+        .bind(cliente_id)
+        .bind(serde_json::to_string(&cps).unwrap_or_default())
+        .fetch_all(pool)
+        .await?
+    };
+    let chaves: Vec<String> = pendentes.iter().filter_map(|p| p.3.as_deref().and_then(chave_descricao)).collect();
+    let hist_desc = historico_por_chave(pool, cliente_id, &chaves, None).await?;
     let nomes: HashMap<i64, String> = sqlx::query_as::<_, (i64, String)>("SELECT id, nome FROM categorias WHERE cliente_id = ?")
         .bind(cliente_id)
         .fetch_all(pool)
@@ -98,12 +159,6 @@ pub async fn sugestoes_categoria(pool: &SqlitePool, cliente_id: i64, limite: usi
     let mut hist_cp: HashMap<(String, i64), HashMap<i64, i64>> = HashMap::new();
     for (tipo, cp, cat, n) in por_contraparte {
         *hist_cp.entry((tipo, cp)).or_default().entry(cat).or_default() += n;
-    }
-    let mut hist_desc: HashMap<(String, String), HashMap<i64, i64>> = HashMap::new();
-    for (tipo, d, cat, n) in por_descricao {
-        if let Some(k) = chave_descricao(&d) {
-            *hist_desc.entry((tipo, k)).or_default().entry(cat).or_default() += n;
-        }
     }
 
     let mut saida = Vec::new();
@@ -353,6 +408,32 @@ mod testes {
         assert_eq!(pontuar(100.0, 100.5, 7, true).0, 70);
         assert_eq!(pontuar(100.0, 104.0, 25, false).0, 15);
         assert!(pontuar(100.0, 120.0, 40, true).0 < PONTOS_MINIMOS);
+    }
+
+    #[tokio::test]
+    async fn chave_guardada_acompanha_a_descricao() {
+        let (pool, _d) = crate::pipeline::testes::banco().await;
+        let cofre = crate::cofre::Cofre::com_chave(&[3; 32]);
+        let c = crate::demo::carregar_demo(&pool, &cofre).await.unwrap()[0].id;
+        // a importação já deixa todas calculadas, iguais às de chave_descricao
+        let faltando: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM lancamentos WHERE cliente_id = ? AND chave_descricao IS NULL")
+            .bind(c).fetch_one(&pool).await.unwrap();
+        assert_eq!(faltando, 0);
+        let todas: Vec<(Option<String>, String)> = sqlx::query_as("SELECT descricao, chave_descricao FROM lancamentos WHERE cliente_id = ?")
+            .bind(c).fetch_all(&pool).await.unwrap();
+        for (d, k) in &todas {
+            assert_eq!(d.as_deref().and_then(chave_descricao).unwrap_or_default(), *k, "{d:?}");
+        }
+        // trocar a descrição apaga a chave; a próxima leitura recalcula
+        let id: i64 = sqlx::query_scalar("SELECT id FROM lancamentos WHERE cliente_id = ? LIMIT 1").bind(c).fetch_one(&pool).await.unwrap();
+        sqlx::query("UPDATE lancamentos SET descricao = 'Energia Elétrica loja 2' WHERE id = ?").bind(id).execute(&pool).await.unwrap();
+        let k: Option<String> = sqlx::query_scalar("SELECT chave_descricao FROM lancamentos WHERE id = ?").bind(id).fetch_one(&pool).await.unwrap();
+        assert_eq!(k, None);
+        assert_eq!(preencher_chaves(&pool, c).await.unwrap(), 1);
+        let k: Option<String> = sqlx::query_scalar("SELECT chave_descricao FROM lancamentos WHERE id = ?").bind(id).fetch_one(&pool).await.unwrap();
+        assert_eq!(k.as_deref(), Some("energia eletrica"));
+        let h = historico_por_chave(&pool, c, &["energia eletrica".into()], None).await.unwrap();
+        assert!(h.keys().all(|(_, k)| k == "energia eletrica"));
     }
 
     #[tokio::test]

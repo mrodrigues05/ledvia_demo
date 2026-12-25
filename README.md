@@ -365,8 +365,8 @@ no cliente da demo e num cliente com 200 mil lançamentos):
 
 | Rota (200 mil lançamentos) | Antes | Depois | O que mudou |
 |---|---|---|---|
-| Duplicidades entre fontes | **travava** (O(n²)) | 30 ms | índice pelo valor em centavos; com uma fonte só, nem cruza |
-| Sugestões de categoria / rascunho de pedido | 3,3 s | 3 ms | só lê o histórico quando há lançamento sem categoria; índice de cobertura |
+| Duplicidades entre fontes | **travava** (O(n²)) | 30 ms (uma fonte), 75 ms (duas) | índice pelo valor em centavos; com uma fonte só, nem cruza; com mais, parte das fontes menores (`CROSS JOIN` fixa a ordem: sem ele, 0,9 s) |
+| Sugestões de categoria / rascunho de pedido | 3,3 s (1,9 s com um lançamento sem categoria) | 3 ms | histórico só das contrapartes e das chaves de descrição pendentes; a chave fica guardada (`chave_descricao`, calculada na importação) |
 | Plano de contas | 0,48 s (já na demo) | 3 ms | soma pelo agregado mensal em vez de subconsulta por categoria |
 | Caixa de 13 semanas | 1,2 s, 5,4 MB | 0,17 s, 36 KB | títulos lidos em lote; 40 maiores por semana e o resto somado |
 | Oportunidades do cliente (mês atual) | 1,4 s | 0,22 s | títulos lidos em lote |

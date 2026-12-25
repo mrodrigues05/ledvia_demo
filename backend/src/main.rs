@@ -42,6 +42,7 @@ async fn servir() -> anyhow::Result<()> {
     backend::iniciar_fila_de_importacoes(estado.clone());
     backend::iniciar_arrumacao_de_arquivos(estado.clone());
     backend::iniciar_agendador(estado.clone());
+    backend::iniciar_chaves_de_descricao(estado.clone());
     backend::iniciar_caixa_de_saida(estado.clone());
     let app = backend::rotas(estado);
     let ouvinte = tokio::net::TcpListener::bind(("0.0.0.0", porta)).await?;

@@ -345,12 +345,13 @@ pub async fn validar(pool: &SqlitePool, cliente_id: i64, a: &Ajuste) -> Result<P
             if status != "quitado" {
                 return Err(invalido("o lançamento não está pago"));
             }
-            let nome: Option<String> = sqlx::query_scalar("SELECT nome FROM contas_bancarias WHERE id = ? AND cliente_id = ?")
+            let existe: Option<i64> = sqlx::query_scalar("SELECT id FROM contas_bancarias WHERE id = ? AND cliente_id = ?")
                 .bind(conta_bancaria_id)
                 .bind(cliente_id)
                 .fetch_optional(pool)
                 .await?;
-            let nome = nome.ok_or_else(|| invalido("a conta bancária não é deste cliente"))?;
+            existe.ok_or_else(|| invalido("a conta bancária não é deste cliente"))?;
+            let (_, nome) = conta_do_livro(pool, cliente_id, *conta_bancaria_id).await?;
             let quando = pag.unwrap_or(comp);
             Previa {
                 competencia: quando[..7].to_string(),
@@ -787,6 +788,7 @@ pub async fn candidatos(pool: &SqlitePool, cliente_id: i64, competencia: &str, h
     let (transf, avisos) = transferencias(&para_transf);
     saida.avisos.extend(avisos);
     let mut historico: Option<HashMap<(String, String), HashMap<i64, i64>>> = None;
+    let chaves_movs: Vec<String> = movs.iter().filter_map(|m| m.4.as_deref().and_then(crate::higiene::chave_descricao)).collect();
     for (mid, data, tipo, cent, desc, conta) in movs {
         if transf.contains(&mid) {
             continue;
@@ -823,7 +825,7 @@ pub async fn candidatos(pool: &SqlitePool, cliente_id: i64, competencia: &str, h
         // categoria: histórico do cliente com descrição parecida; senão palavras-chave
         let chave = crate::higiene::chave_descricao(&descricao);
         if historico.is_none() {
-            historico = Some(historico_por_descricao(pool, cliente_id, competencia).await?);
+            historico = Some(historico_por_descricao(pool, cliente_id, competencia, &chaves_movs).await?);
         }
         let por_hist = chave
             .as_ref()
@@ -876,8 +878,9 @@ pub async fn candidatos(pool: &SqlitePool, cliente_id: i64, competencia: &str, h
     .bind(&fim)
     .fetch_all(pool)
     .await?;
-    for (lid, desc, data, cent, conta_id, conta) in sem_conta {
-        let final_ = bancos.nome(&conta).to_string();
+    for (lid, desc, data, cent, conta_id, _) in sem_conta {
+        // a conta do livro, não a do extrato: mantém de pé a regra que une as duas
+        let (conta_id, final_) = conta_do_livro(pool, cliente_id, conta_id).await?;
         saida.itens.push(Candidato {
             ajuste: Ajuste::DefinirConta { lancamento_id: lid, conta_bancaria_id: conta_id },
             chave: format!("definir_conta:{lid}"),
@@ -995,24 +998,14 @@ pub async fn candidatos(pool: &SqlitePool, cliente_id: i64, competencia: &str, h
 }
 
 /// Histórico de categorias por (tipo, chave da descrição), nos 12 meses até a competência.
-async fn historico_por_descricao(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<HashMap<(String, String), HashMap<i64, i64>>, sqlx::Error> {
+async fn historico_por_descricao(
+    pool: &SqlitePool,
+    cliente_id: i64,
+    competencia: &str,
+    chaves: &[String],
+) -> Result<HashMap<(String, String), HashMap<i64, i64>>, sqlx::Error> {
     let desde = crate::util::somar_meses(competencia, -12).map(|m| format!("{m}-01")).unwrap_or_default();
-    let linhas: Vec<(String, String, i64, i64)> = sqlx::query_as(
-        "SELECT tipo, descricao, categoria_id, COUNT(*) FROM lancamentos
-         WHERE cliente_id = ? AND categoria_id IS NOT NULL AND descricao IS NOT NULL AND status <> 'cancelado' AND data_competencia >= ?
-         GROUP BY 1, 2, 3",
-    )
-    .bind(cliente_id)
-    .bind(desde)
-    .fetch_all(pool)
-    .await?;
-    let mut h: HashMap<(String, String), HashMap<i64, i64>> = HashMap::new();
-    for (tipo, d, cat, n) in linhas {
-        if let Some(k) = crate::higiene::chave_descricao(&d) {
-            *h.entry((tipo, k)).or_default().entry(cat).or_default() += n;
-        }
-    }
-    Ok(h)
+    crate::higiene::historico_por_chave(pool, cliente_id, chaves, Some(&desde)).await
 }
 
 // ---------- painel: candidatos + propostas + aplicados ----------
