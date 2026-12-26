@@ -672,7 +672,7 @@ todo. Uma por cliente, mês e conta (gravar de novo substitui). Só o escritóri
 - `GET /api/memoria?busca=` → anotações dos clientes visíveis, mais recentes primeiro (busca em texto, conta e cliente)
 - IA: a ferramenta `explicar_variacao` (escritório) e a explicação do fechamento recebem as anotações como contexto
 - `GET /api/clientes/:id/simples?competencia=&folha=` → `{rbt12, meses_base, faixa, anexo_configurado, anexo_aplicado,
-  aliquota_nominal, parcela_deduzir, aliquota_efetiva, receita_mes, das_estimado, fator_r, passos, avisos}`;
+  aliquota_nominal, parcela_deduzir, aliquota_efetiva, receita_mes (já sem as devoluções), devolucoes_mes, das_estimado, fator_r, passos, avisos}`;
   400 se o anexo não foi informado
 - `GET /api/clientes/:id/simples/separado?competencia=` (escritório) → `null` sem nota com itens, ou `{mes, historico}`, em
   centavos: `mes` = `{classes: [{rotulo, anexo, receita_centavos, cheio_centavos, fora: [{tributo, centavos, quem_devolve}],

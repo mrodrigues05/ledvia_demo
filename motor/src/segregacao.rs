@@ -242,7 +242,11 @@ pub fn separar(i: &Insumos) -> Separacao {
     }
     grupos.retain(|_, g| g.0 > 0);
     let com_itens: i64 = grupos.values().map(|g| g.0).sum();
-    let lancada = (est.receita_mes * 100.0).round() as i64;
+    // a devolução que só está nas notas também abate: sem isso, voltaria como "receita sem nota"
+    let devolvido_notas: i64 = -i.itens.iter().map(|it| it.centavos.min(0)).sum::<i64>();
+    let devolvido_lancado = (est.devolucoes_mes * 100.0).round() as i64;
+    let so_nas_notas = (devolvido_notas - devolvido_lancado).max(0);
+    let lancada = ((est.receita_mes * 100.0).round() as i64 - so_nas_notas).max(0);
     let sem_itens = (lancada - com_itens).max(0);
     let receita = com_itens + sem_itens;
 
@@ -251,10 +255,17 @@ pub fn separar(i: &Insumos) -> Separacao {
         (faixa, ef, partilha(anexo, faixa, ef).unwrap_or([0.0; 8]))
     };
     let mut passos = Vec::new();
+    let abatido = if com_itens > lancada { devolvido_notas } else { devolvido_notas.max(devolvido_lancado) };
+    if abatido > 0 {
+        passos.push(format!("Devoluções de venda do mês, já abatidas da receita: {}.", brl(abatido as f64 / 100.0)));
+    }
     if com_itens > lancada {
-        passos.push(format!("As notas do mês somam {}, mais que a receita lançada ({}): a base é a das notas. Veja a diferença em Notas fiscais.", brl(com_itens as f64 / 100.0), brl(est.receita_mes)));
+        passos.push(format!("As notas do mês somam {}, mais que a receita lançada ({}): a base é a das notas. Veja a diferença em Notas fiscais.", brl(com_itens as f64 / 100.0), brl(lancada as f64 / 100.0)));
+        if devolvido_lancado > devolvido_notas {
+            avisos.push("Há devolução lançada sem a nota de devolução: ela não abate a conta separada, que segue as notas.".into());
+        }
     } else {
-        passos.push(format!("Receita do mês: {}. Notas com itens classificam {}; o resto ({}) segue sem separar.", brl(est.receita_mes), brl(com_itens as f64 / 100.0), brl(sem_itens as f64 / 100.0)));
+        passos.push(format!("Receita do mês: {}. Notas com itens classificam {}; o resto ({}) segue sem separar.", brl(lancada as f64 / 100.0), brl(com_itens as f64 / 100.0), brl(sem_itens as f64 / 100.0)));
     }
     if sem_itens > 0 {
         grupos.entry((principal.into(), "Receita sem nota com itens")).or_insert((0, vec![])).0 += sem_itens;
@@ -532,7 +543,7 @@ mod testes {
     fn est(anexo: &str, comp: &str, receita_mes_c: i64) -> EstimativaDas {
         let (a, m) = crate::util::parse_competencia(comp).unwrap();
         let meses: Vec<(String, i64)> = (1..=12).map(|k| (crate::util::somar_meses(&format!("{a:04}-{m:02}"), -k).unwrap(), if k == 1 { 8_333_337 } else { 8_333_333 })).collect();
-        calcular(&InsumosDas { competencia: comp, anexo: Some(anexo), regime: Some("simples_nacional"), receitas_12m_c: &meses, receita_mes_c, folha: None }).unwrap()
+        calcular(&InsumosDas { competencia: comp, anexo: Some(anexo), regime: Some("simples_nacional"), receitas_12m_c: &meses, receita_mes_c, devolucoes_12m_c: &[], devolucao_mes_c: 0, folha: None }).unwrap()
     }
 
     fn v(cfop: &str, ncm: &str, icms: &str, pis: &str, reais: i64) -> VendaItem {
@@ -632,6 +643,21 @@ mod testes {
         assert!(s.avisos.iter().any(|a| a.contains("CBS")));
         // notas acima da receita lançada: a base é a das notas
         assert_eq!(sep(&est("I", "2026-11", 1_000_000), &[v("5102", "", "102", "49", 30_000)], None).receita_centavos, 3_000_000);
+    }
+
+    #[test]
+    fn devolucao_nao_volta_como_receita_sem_nota() {
+        // venda de R$ 100.000 e devolução de R$ 5.000, as duas com nota: base de R$ 95.000
+        let itens = [v("5102", "19059090", "102", "49", 100_000), v("1202", "19059090", "102", "49", -5_000)];
+        let confere = |e: &EstimativaDas| {
+            let s = sep(e, &itens, None);
+            assert_eq!((s.receita_centavos, s.cheio_centavos), (9_500_000, 802_750), "{:?}", s.passos);
+            assert!(s.classes.iter().all(|c| c.rotulo != "Receita sem nota com itens"));
+        };
+        // devolução só na nota
+        confere(&est("I", "2026-11", 10_000_000));
+        // na nota e no lançamento: abate uma vez só
+        confere(&EstimativaDas { receita_mes: 95_000.0, devolucoes_mes: 5_000.0, ..est("I", "2026-11", 10_000_000) });
     }
 
     #[test]

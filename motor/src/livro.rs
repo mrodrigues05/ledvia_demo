@@ -23,7 +23,7 @@ use crate::metricas::{
     linhas_dre, variacao,
 };
 use crate::ponte::Ponte;
-use crate::simples::{EstimativaDas, InsumosDas, e_folha, janela_12m};
+use crate::simples::{EstimativaDas, InsumosDas, e_devolucao_de_venda, e_folha, janela_12m};
 use crate::simulacao::{Cenario, Simulacao};
 use crate::util::{arred2, competencia_anterior, fim_do_mes, parse_competencia, somar_meses};
 
@@ -504,10 +504,29 @@ impl Livro {
         m.into_iter().collect()
     }
 
+    /// Devoluções de venda por mês (despesas do grupo "deduções"), em centavos.
+    fn devolucoes_meses(&self, de: &str, ate: &str) -> Vec<(String, i64)> {
+        let mut m: BTreeMap<String, i64> = BTreeMap::new();
+        for l in self.ativos().filter(|l| l.tipo == "despesa") {
+            let c = competencia(&l.data_competencia);
+            if let Some(cat) = l.categoria.as_deref()
+                && c >= de
+                && c <= ate
+                && e_devolucao_de_venda(cat)
+                && self.grupo_da_categoria(Some(cat), "despesa") == "deducoes"
+            {
+                *m.entry(c.to_string()).or_default() += l.centavos;
+            }
+        }
+        m.into_iter().collect()
+    }
+
     pub fn simples(&self, comp: &str, folha_informada: Option<f64>) -> Result<EstimativaDas, String> {
         let Some((ini12, fim12)) = janela_12m(comp) else { return Err("competência inválida; use AAAA-MM".into()) };
         let meses = self.receita_bruta_meses(&ini12, &fim12);
         let receita_mes_c = self.receita_bruta_meses(comp, comp).first().map(|(_, c)| *c).unwrap_or(0);
+        let devolucoes = self.devolucoes_meses(&ini12, &fim12);
+        let devolucao_mes_c = self.devolucoes_meses(comp, comp).first().map(|(_, c)| *c).unwrap_or(0);
         let folha = self.empresa.fator_r.then(|| match folha_informada {
             Some(f) => (f, vec![], true),
             None => {
@@ -531,6 +550,8 @@ impl Livro {
             regime: self.empresa.regime_tributario.as_deref(),
             receitas_12m_c: &meses,
             receita_mes_c,
+            devolucoes_12m_c: &devolucoes,
+            devolucao_mes_c,
             folha,
         })
     }

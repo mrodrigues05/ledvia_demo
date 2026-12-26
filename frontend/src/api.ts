@@ -1546,7 +1546,9 @@ export interface EstimativaDas {
   aliquota_nominal: number;
   parcela_deduzir: number;
   aliquota_efetiva: number;
+  /** Receita bruta do mês, já sem as devoluções de venda. */
   receita_mes: number;
+  devolucoes_mes?: number;
   das_estimado: number;
   fator_r: { folha_12m: number; razao: number; categorias_folha: string[]; informada: boolean } | null;
   passos: string[];

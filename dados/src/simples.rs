@@ -33,6 +33,8 @@ pub struct Base {
     pub nome: String,
     /// Receita bruta (grupo receita_bruta da DRE) por mês, em centavos.
     receitas: BTreeMap<String, i64>,
+    /// Devoluções de venda por mês, em centavos (positivas).
+    devolucoes: BTreeMap<String, i64>,
     /// (mês, categoria, centavos) das despesas de folha; só com fator R.
     folha: Vec<(String, String, i64)>,
 }
@@ -58,6 +60,21 @@ impl Base {
         .bind(ate)
         .fetch_all(pool)
         .await?;
+        let linhas: Vec<(String, String, i64)> = sqlx::query_as(
+            "SELECT a.competencia, c.nome, SUM(a.centavos) FROM agregado_mensal a JOIN categorias c ON c.id = a.categoria_id
+             WHERE a.cliente_id = ? AND a.competencia >= ? AND a.competencia <= ? AND a.qtd > 0
+               AND a.tipo = 'despesa' AND c.grupo_dre = 'deducoes'
+             GROUP BY a.competencia, c.nome",
+        )
+        .bind(cliente_id)
+        .bind(&ini12)
+        .bind(ate)
+        .fetch_all(pool)
+        .await?;
+        let mut devolucoes: BTreeMap<String, i64> = BTreeMap::new();
+        for (mes, _, c) in linhas.into_iter().filter(|(_, nome, _)| e_devolucao_de_venda(nome)) {
+            *devolucoes.entry(mes).or_default() += c;
+        }
         let mut folha: Vec<(String, String, i64)> = Vec::new();
         if sujeito == 1 {
             folha = sqlx::query_as(
@@ -72,7 +89,7 @@ impl Base {
             .await?;
             folha.retain(|(_, n, _)| e_folha(n));
         }
-        Ok(Base { regime, anexo, sujeito_fator_r: sujeito == 1, cnae, nome, receitas: receitas.into_iter().collect(), folha })
+        Ok(Base { regime, anexo, sujeito_fator_r: sujeito == 1, cnae, nome, receitas: receitas.into_iter().collect(), devolucoes, folha })
     }
 
     /// Estima o DAS de um mês. `folha_informada` substitui a folha somada das categorias.
@@ -80,7 +97,8 @@ impl Base {
         let Some((ini12, fim12)) = janela_12m(competencia) else {
             return Err(ErroSimples::Invalido("competência inválida; use AAAA-MM".into()));
         };
-        let meses: Vec<(String, i64)> = self.receitas.range(ini12.clone()..=fim12.clone()).map(|(m, c)| (m.clone(), *c)).collect();
+        let nos_12m = |v: &BTreeMap<String, i64>| -> Vec<(String, i64)> { v.range(ini12.clone()..=fim12.clone()).map(|(m, c)| (m.clone(), *c)).collect() };
+        let (meses, devolucoes) = (nos_12m(&self.receitas), nos_12m(&self.devolucoes));
         let folha = self.sujeito_fator_r.then(|| match folha_informada {
             Some(f) => (f, vec![], true),
             None => {
@@ -97,6 +115,8 @@ impl Base {
             regime: self.regime.as_deref(),
             receitas_12m_c: &meses,
             receita_mes_c: self.receitas.get(competencia).copied().unwrap_or(0),
+            devolucoes_12m_c: &devolucoes,
+            devolucao_mes_c: self.devolucoes.get(competencia).copied().unwrap_or(0),
             folha,
         })
         .map_err(ErroSimples::Invalido)
@@ -145,5 +165,34 @@ mod testes {
         assert_eq!(baixa.anexo_aplicado, "V");
         assert!(baixa.das_estimado > alta.das_estimado);
         assert!(configurar(&pool, c, Some("VII"), false).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn devolucao_lancada_abate_o_mes_e_o_rbt12() {
+        let (pool, _d) = crate::pipeline::testes::banco().await;
+        let cofre = crate::cofre::Cofre::com_chave(&[3; 32]);
+        let c = crate::demo::carregar_demo(&pool, &cofre).await.unwrap()[0].id;
+        let antes = estimar(&pool, c, "2026-11", None).await.unwrap();
+        let separado = |p: crate::segregacao::Painel| p.mes.unwrap();
+        let sep_antes = separado(crate::segregacao::painel(&pool, c, "2026-11").await.unwrap().unwrap());
+        let fonte: i64 = sqlx::query_scalar("SELECT MIN(id) FROM fontes WHERE cliente_id = ?").bind(c).fetch_one(&pool).await.unwrap();
+        for (id, nome) in [(9001, "Devolução de vendas"), (9002, "Devolução de compra")] {
+            sqlx::query("INSERT INTO categorias (id, cliente_id, nome, tipo, grupo_dre, fonte_id, id_externo) VALUES (?, ?, ?, 'despesa', 'deducoes', ?, ?)")
+                .bind(id).bind(c).bind(nome).bind(fonte).bind(nome).execute(&pool).await.unwrap();
+            for (mes, valor) in [("2026-11", 5_000.0), ("2026-10", 10_000.0)] {
+                sqlx::query("INSERT INTO lancamentos (cliente_id, tipo, valor, data_competencia, status, categoria_id, fonte_id, id_externo) VALUES (?, 'despesa', ?, ?, 'quitado', ?, ?, ?)")
+                    .bind(c).bind(valor).bind(format!("{mes}-10")).bind(id).bind(fonte).bind(format!("{nome}{mes}")).execute(&pool).await.unwrap();
+            }
+        }
+        let e = estimar(&pool, c, "2026-11", None).await.unwrap();
+        assert_eq!(arred(antes.receita_mes - e.receita_mes, 2), 5_000.0);
+        // a demo tem 10 meses antes de novembro: 10.000 ÷ 10 × 12
+        assert_eq!(arred(antes.rbt12 - e.rbt12, 2), 12_000.0);
+        // a página, que calcula com o livro, dá o mesmo
+        let livro = crate::livro::exportar(&pool, c).await.unwrap().unwrap();
+        assert_eq!(livro.simples("2026-11", None).unwrap().das_estimado, e.das_estimado);
+        // na conta separada a devolução não volta como receita sem nota
+        let sep = separado(crate::segregacao::painel(&pool, c, "2026-11").await.unwrap().unwrap());
+        assert!(sep.cheio_centavos <= sep_antes.cheio_centavos, "{} {}", sep.cheio_centavos, sep_antes.cheio_centavos);
     }
 }
