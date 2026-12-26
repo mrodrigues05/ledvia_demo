@@ -16,6 +16,7 @@ pub mod calendario;
 pub mod causas;
 pub mod classificar;
 pub mod contabil;
+pub mod diario;
 pub mod dominio;
 pub mod explicacao;
 pub mod fiscal;

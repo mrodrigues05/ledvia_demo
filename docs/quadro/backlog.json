@@ -33,18 +33,18 @@
    "id": "F3",
    "titulo": "Resultado por dia, semana, quinzena e mês",
    "area": "backend",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "O dono sabe no meio do mês se vai ter lucro",
-   "pronto": "Conta no motor, projeção com erro medido e a data até onde o dado vai"
+   "pronto": "Conta no motor, projeção com erro medido e a data até onde o dado vai",
+   "entrega": "Conta do resultado por dia, semana, quinzena e mês, com projeção e o erro medido. A tela vem na P1"
   },
   {
    "id": "P1",
    "titulo": "Tela da visão diária e semanal",
    "area": "frontend",
-   "estado": "proximo",
+   "estado": "fazendo",
    "valor": "Leva o resultado do dia e da semana ao contador e ao cliente",
-   "pronto": "Tela no app e na demo, com \"Ver a conta\"",
-   "depende": "A conta diária (em andamento) ficar pronta"
+   "pronto": "Tela no app e na demo, com \"Ver a conta\""
   },
   {
    "id": "P6",

@@ -76,7 +76,7 @@ async fn sem_login_so_o_publico() {
     assert_eq!(s, StatusCode::OK);
     assert_eq!(v["acesso_configurado"], false);
     assert_eq!(req(&app, "GET", "/api/formulas", None, None).await.0, StatusCode::OK);
-    for (m, u) in [("GET", "/api/clientes"), ("POST", "/api/demo"), ("GET", "/api/clientes/1/fpa"), ("POST", "/api/chat"), ("GET", "/api/usuarios")] {
+    for (m, u) in [("GET", "/api/clientes"), ("GET", "/api/clientes/1/resultado-por-dia"), ("POST", "/api/demo"), ("GET", "/api/clientes/1/fpa"), ("POST", "/api/chat"), ("GET", "/api/usuarios")] {
         assert_eq!(req(&app, m, u, None, None).await.0, StatusCode::UNAUTHORIZED, "{m} {u}");
     }
     assert_eq!(req(&app, "GET", "/api/clientes", Some(&"0".repeat(64)), None).await.0, StatusCode::UNAUTHORIZED);
@@ -117,6 +117,7 @@ async fn escritorios_nao_se_enxergam() {
     for (m, u) in [
         ("GET", format!("/api/clientes/{cli_a}/fpa")),
         ("GET", format!("/api/clientes/{cli_a}/resumo")),
+        ("GET", format!("/api/clientes/{cli_a}/resultado-por-dia?competencia=2026-11")),
         ("POST", format!("/api/clientes/{cli_a}/fechamentos")),
         ("GET", "/api/fontes/1/agendamento".to_string()),
         ("POST", "/api/fontes/1/sincronizar".to_string()),
@@ -182,6 +183,10 @@ async fn papel_cliente_ve_so_a_propria_empresa() {
     ] {
         assert_eq!(req(&app, m, &u, Some(&c), Some(json!({"competencia": "2026-11", "nome": "x"}))).await.0, StatusCode::FORBIDDEN, "{m} {u}");
     }
+    // resultado por dia: só o da própria empresa
+    let (s, r) = req(&app, "GET", &format!("/api/clientes/{c1}/resultado-por-dia?competencia=2026-11&periodo=quinzena"), Some(&c), None).await;
+    assert_eq!((s, r["periodos"].as_array().map(Vec::len)), (StatusCode::OK, Some(2)), "{r}");
+    assert_eq!(req(&app, "GET", &format!("/api/clientes/{c2}/resultado-por-dia?competencia=2026-11"), Some(&c), None).await.0, StatusCode::NOT_FOUND);
     // comparação por CNAE: o cliente vê só os agregados do grupo
     let (s, bm) = req(&app, "GET", &format!("/api/clientes/{c1}/benchmark"), Some(&c), None).await;
     assert_eq!(s, StatusCode::OK, "{bm}");

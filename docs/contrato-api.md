@@ -15,7 +15,7 @@ inexistente, para não revelar o que existe).
 |---|---|
 | `socio` | tudo, inclusive equipe, auditoria, operação, exportar e excluir cliente |
 | `analista` | tudo da operação do escritório, menos equipe, auditoria, operação, exportar e excluir |
-| `cliente` | só a própria empresa: painel, FP&A, saúde das fontes, ingestões, fontes, fechamentos **revisados**, orçamento (editar e importar), enviar arquivos, chat, recibo/ponte/Simples/simulação, pedidos de pendência (ler e responder), segundo fator |
+| `cliente` | só a própria empresa: painel, FP&A, saúde das fontes, ingestões, fontes, fechamentos **revisados**, orçamento (editar e importar), enviar arquivos, chat, recibo/ponte/Simples/simulação, resultado por dia, pedidos de pendência (ler e responder), segundo fator |
 
 - `POST /api/configuracao-inicial` `{escritorio, nome, email, senha}` → `Sessao` (só quando não há usuário; depois 409)
 - `POST /api/login` `{email, senha, codigo?}` → `Sessao`. 401 se não confere; **429** após 5 falhas (15 min).
@@ -632,6 +632,24 @@ ficam fora. **Conferir o leiaute na primeira importação real (regras-para-vali
 - Oportunidades: `falta_de_caixa` (natureza `risco`, valor = falta) quando a previsão fica no vermelho; só no mês atual.
 - Agente: ferramenta `prever_caixa`; sem IA, "vai faltar caixa?" é respondida pelo motor (`passo` `prever_caixa`,
   `origem: "motor"`), também no modo navegador (operações `caixa_13_semanas` e `responder_caixa`).
+
+## Resultado por dia, semana, quinzena e mês
+- `GET /api/clientes/:id/resultado-por-dia?competencia=&periodo=dia|semana|quinzena|mes` (também o papel cliente) →
+  `{competencia, periodo, previa, situacao: "completo"|"em_curso"|"faltam_dados", dado_ate, fontes: [{nome, tipo, alimenta:
+  "resultado"|"extrato"|"notas", ate, dias_atras}], total: VALORES, acumulado_ate_o_dado, periodos: [{inicio, fim, estado:
+  "com_dado"|"sem_lancamento"|"parcial"|"previsto", dias_com_dado, dias_previstos, ...VALORES, acumulado, passos}],
+  projecao: {resultado, minimo, maximo, erro_mediano, sem_faixa, testes: [{competencia, dia, projetado, realizado, erro}]} | null,
+  sem_projecao, equilibrio: {estado: "ja_se_pagou"|"previsto"|"nao_se_paga"|"sem_base", data, falta_vender, a_cobrir, texto},
+  mudanca: {data, data_anterior, acumulado_anterior, acumulado, projecao_anterior, projecao, variacao, causas: [{rotulo, efeito}],
+  lancamentos: [{descricao, conta, tipo, valor}]} | null, custos_fixos: [{conta, estado: "chegou"|"parcial"|"previsto"|"nao_chegou",
+  previsto, lancado, usado}], fora_do_padrao: [{conta, data, valor, motivo}], contas: [{chave, titulo, valor, passos, premissas}],
+  avisos}`. `VALORES` = `receita, custo_variavel, custo_fixo, fora_do_padrao, imposto, resultado`. Valores em reais.
+- Σ `periodos` == `total`, ao centavo. Mês completo: `total.resultado` == resultado da DRE. Mês em curso: `total` é a projeção e os
+  dias depois de `dado_ate` são previstos. Sem 2 meses anteriores: só o lançado, até `dado_ate`, com o motivo em `sem_projecao`.
+- `minimo`, `maximo` e `erro_mediano` são null quando não há 3 testes (`sem_faixa` diz por quê). `mudanca` só existe com projeção.
+- `previa` só é false no mês aprovado cujo resultado ainda é o da base. Sem `competencia`: o último mês com lançamento, inclusive o
+  em curso; sem `periodo`: dia. Semana = segunda a domingo, cortada no mês; quinzena = 1 a 15 e 16 ao fim.
+- 400 com período ou competência inválidos ou mês que não começou; 404 sem lançamentos. Calculado em `motor::diario::montar`.
 
 ## Comparação com empresas do mesmo CNAE
 - `GET /api/clientes/:id/benchmark` (também o papel cliente) → `{cnae, cnae_formatado, de, ate, rede, nivel:

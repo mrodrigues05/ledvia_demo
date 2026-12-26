@@ -215,9 +215,13 @@ fn permitido(u: &Usuario, metodo: &Method, partes: &[&str]) -> Result<(), &'stat
         // a partir daqui: papel cliente
         ["api", "clientes", _, "resumo" | "fpa" | "saude-fontes" | "ingestoes" | "fontes"] if *metodo == Method::GET => Ok(()),
         ["api", "clientes", _, "fechamentos"] if *metodo == Method::GET => Ok(()),
+<<<<<<< HEAD
         // o relatório em Excel do cliente final só sai de mês revisado (conferido na rota)
         ["api", "clientes", _, "fechamentos", _, "exportar"] if *metodo == Method::GET => Ok(()),
         ["api", "clientes", _, "recibo" | "ponte" | "por-que-mudou" | "caixa-13-semanas" | "simples" | "benchmark"] if *metodo == Method::GET => Ok(()),
+=======
+        ["api", "clientes", _, "recibo" | "ponte" | "por-que-mudou" | "caixa-13-semanas" | "resultado-por-dia" | "simples" | "benchmark"] if *metodo == Method::GET => Ok(()),
+>>>>>>> f3-diario
         ["api", "clientes", _, "lancamentos", _, "origem"] if *metodo == Method::GET => Ok(()),
         ["api", "clientes", _, "simulacao"] if *metodo == Method::POST => Ok(()),
         ["api", "clientes", _, "pedidos"] if *metodo == Method::GET => Ok(()),

@@ -246,6 +246,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/por-que-mudou", get(por_que_mudou))
         .route("/api/clientes/{id}/notas", get(notas_do_mes))
         .route("/api/clientes/{id}/caixa-13-semanas", get(caixa_13_semanas))
+        .route("/api/clientes/{id}/resultado-por-dia", get(resultado_por_dia))
         .route("/api/clientes/{id}/benchmark", get(benchmark))
         .route("/api/clientes/{id}/cnae", put(definir_cnae))
         .route("/api/clientes/{id}/anotacoes", post(crate::memoria::rota_salvar))
@@ -1142,6 +1143,33 @@ async fn caixa_13_semanas(State(e): State<AppEstado>, Path(id): Path<i64>) -> Re
         .await?
         .map(Json)
         .ok_or_else(|| ErroApi::nao_encontrado("sem extrato nem pagamentos lançados: não há base para prever o caixa"))
+}
+
+#[derive(Deserialize)]
+struct FiltroDiario {
+    competencia: Option<String>,
+    periodo: Option<String>,
+}
+
+/// Resultado por dia, semana, quinzena ou mês, com a projeção do fim do mês (prévia até a aprovação).
+async fn resultado_por_dia(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroDiario>) -> Resultado<dados::diario::Resultado> {
+    use dados::diario::{Periodo, competencia_padrao, resultado};
+    exigir_cliente(&e.pool, id).await?;
+    let hoje = Local::now().date_naive();
+    let periodo = match f.periodo.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+        Some(p) => Periodo::ler(p).ok_or_else(|| ErroApi::requisicao("período inválido; use dia, semana, quinzena ou mes"))?,
+        None => Periodo::Dia,
+    };
+    let competencia = match f.competencia.map(|c| c.trim().to_string()).filter(|c| !c.is_empty()) {
+        Some(c) if dados::util::parse_competencia(&c).is_none() => return Err(ErroApi::requisicao("competência inválida; use AAAA-MM")),
+        Some(c) if c > dados::util::competencia_de(hoje) => return Err(ErroApi::requisicao("este mês ainda não começou")),
+        Some(c) => c,
+        None => competencia_padrao(&e.pool, id, hoje).await?,
+    };
+    resultado(&e.pool, id, &competencia, hoje, periodo)
+        .await?
+        .map(Json)
+        .ok_or_else(|| ErroApi::nao_encontrado("sem lançamentos neste mês nem nos anteriores"))
 }
 
 async fn ponte(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroCompetencia>) -> Resultado<dados::recibo::Ponte> {
