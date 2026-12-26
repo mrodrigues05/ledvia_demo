@@ -1160,6 +1160,30 @@ async fn caixa_de_13_semanas_fecha_semana_a_semana() {
 }
 
 #[tokio::test]
+async fn resultado_por_dia_fecha_com_o_painel() {
+    let (est, _d) = estado(None).await;
+    let app = logado(est.clone()).await;
+    json_de(&app, "POST", "/api/demo", None).await;
+    let (_, clientes) = json_de(&app, "GET", "/api/clientes", None).await;
+    let id = clientes[0]["id"].as_i64().unwrap();
+    let base = format!("/api/clientes/{id}/resultado-por-dia");
+    let (_, painel) = json_de(&app, "GET", &format!("/api/clientes/{id}/resumo?competencia=2026-10"), None).await;
+    for (p, n) in [("dia", 31), ("semana", 5), ("quinzena", 2), ("mes", 1)] {
+        let (s, r) = json_de(&app, "GET", &format!("{base}?competencia=2026-10&periodo={p}"), None).await;
+        assert_eq!(s, StatusCode::OK, "{r}");
+        let periodos = r["periodos"].as_array().unwrap();
+        assert_eq!((periodos.len(), &r["periodo"]), (n, &json!(p)));
+        assert_eq!(periodos[n - 1]["acumulado"], painel["resultado"], "{p}");
+        assert!(r["contas"].as_array().unwrap().iter().all(|c| !c["passos"].as_array().unwrap().is_empty()));
+    }
+    for ruim in ["?periodo=ano", "?competencia=2026-13", "?competencia=2999-01"] {
+        assert_eq!(json_de(&app, "GET", &format!("{base}{ruim}"), None).await.0, StatusCode::BAD_REQUEST, "{ruim}");
+    }
+    assert_eq!(json_de(&app, "GET", &format!("{base}?competencia=2020-01"), None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(json_de(&app, "GET", "/api/clientes/999/resultado-por-dia", None).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn comparacao_por_cnae() {
     let (est, _d) = estado(None).await;
     let app = logado(est.clone()).await;
