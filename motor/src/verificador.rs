@@ -111,12 +111,30 @@ pub fn conferir(texto: &str, refs: &Referencias) -> Conferencia {
     Conferencia { total: citados.len(), verificados: citados.len() - nao_verificados_total, nao_verificados: nao }
 }
 
+/// Um CNPJ com pontuação (numérico ou alfanumérico) começa em `i`.
+fn cnpj_escrito(c: &[char], i: usize) -> bool {
+    const FORMA: &[u8] = b"AA.AAA.AAA/AAAA-99";
+    c.len() >= i + FORMA.len()
+        && (i == 0 || !c[i - 1].is_alphanumeric())
+        && c.get(i + FORMA.len()).is_none_or(|d| !d.is_alphanumeric())
+        && FORMA.iter().zip(&c[i..]).all(|(f, x)| match f {
+            b'A' => x.is_ascii_alphanumeric(),
+            b'9' => x.is_ascii_digit(),
+            f => *x == char::from(*f),
+        })
+}
+
 /// Extrai números citados. `todos` = inclui inteiros sem unidade (para referências).
 pub fn extrair(texto: &str, todos: bool) -> Vec<Citado> {
     let c: Vec<char> = texto.chars().collect();
     let mut out = Vec::new();
     let mut i = 0;
     while i < c.len() {
+        // "00.000.000/E08G-12": o pedaço em dígitos de um CNPJ com letras não é um valor
+        if cnpj_escrito(&c, i) {
+            i += 18;
+            continue;
+        }
         if !c[i].is_ascii_digit() || (i > 0 && (c[i - 1].is_alphanumeric() || c[i - 1] == '_')) {
             i += 1;
             continue;
@@ -221,6 +239,13 @@ mod testes {
         let mut r = Referencias::default();
         r.adicionar_json(json);
         r
+    }
+
+    #[test]
+    fn cnpj_com_letras_nao_vira_valor() {
+        assert!(extrair("A filial 00.000.000/E08G-12 e a 12.ABC.345/01DE-35 venderam", false).is_empty());
+        let v = extrair("CNPJ 00.000.000/E08G-12: vendeu R$ 1.500,00.", false);
+        assert_eq!(v.iter().map(|c| c.valor).collect::<Vec<_>>(), vec![1500.0]);
     }
 
     #[test]

@@ -3,7 +3,7 @@ import { Navigate } from "react-router-dom";
 import { api, textoErro, type Balancete, type LinhaBalancete, type PreparoDominio } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
-import { competenciaLonga, data, dataHora, inteiro, moeda } from "../format";
+import { competenciaLonga, data, dataHora, documentoFiscal, inteiro, moeda } from "../format";
 import { useAcesso } from "../components/Acesso";
 import { PrecisaCliente } from "../components/PrecisaCliente";
 import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Spinner, Vazio } from "../components/ui";
@@ -420,7 +420,7 @@ function PainelDominio({ cliente, competencia }: { cliente: number; competencia:
     setOcupado("baixar");
     setErro(null);
     try {
-      const cnpj = (d.cnpj ?? "").replace(/\D/g, "");
+      const cnpj = documentoFiscal(d.cnpj);
       await api.exportarDominio(cliente, competencia, `dominio-${cnpj}-${competencia}.txt`);
       p.recarregar();
     } catch (e) {

@@ -17,7 +17,10 @@ static PADROES: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
         (r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "[e-mail]"),
         (r"(?i)(token|senha|password|secret|chave|key|code)=[^&\s]+", "$1=[oculto]"),
         (r"(?i)bearer\s+[A-Za-z0-9._~+/=-]+", "Bearer [oculto]"),
-        (r"\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b", "[cnpj]"),
+        // chave de acesso (NF-e 44, NFS-e 50): leva o CNPJ do emitente dentro
+        (r"(?i)\b(NFe|NFS)?\d{6}[0-9A-Z]{12,18}\d{26}\b", "[chave]"),
+        // numérico ou alfanumérico (letras nas 12 primeiras posições, desde jul/2026)
+        (r"(?i)\b[0-9A-Z]{2}\.?[0-9A-Z]{3}\.?[0-9A-Z]{3}/?[0-9A-Z]{4}-?\d{2}\b", "[cnpj]"),
         (r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b", "[cpf]"),
         (r"\+?\b55\s?\(?\d{2}\)?\s?9?\d{4}-?\d{4}\b|\(\d{2}\)\s?9?\d{4}-?\d{4}", "[telefone]"),
         (r"R\$\s?-?[\d.]+(,\d{1,2})?", "R$ [valor]"),
@@ -164,6 +167,10 @@ mod testes {
              link https://app/redefinir?token=[oculto]&x=1 Authorization: Bearer [oculto]"
         );
         assert_eq!(limpar("CNPJ 11222333000181 e 12345678909"), "CNPJ [cnpj] e [cpf]");
+        assert_eq!(limpar("CNPJ 12.ABC.345/01DE-35 e 12ABC34501DE35"), "CNPJ [cnpj] e [cnpj]");
+        assert_eq!(limpar("nota 35260812ABC34501DE35550010000000011000000019 recusada"), "nota [chave] recusada");
+        // mensagem comum continua legível
+        assert_eq!(limpar("tempo esgotado depois de 30 segundos na fonte 12"), "tempo esgotado depois de 30 segundos na fonte 12");
         // números técnicos (ids, portas, contagens) ficam
         assert_eq!(limpar("fonte_id=12 HTTP 503 em 2026-12-24, 5000 linhas"), "fonte_id=12 HTTP 503 em 2026-12-24, 5000 linhas");
     }

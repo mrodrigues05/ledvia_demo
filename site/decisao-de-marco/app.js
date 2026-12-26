@@ -15,7 +15,7 @@ const pct = (v) => (v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 
 const mesAno = (c) => (c ? `${c.slice(5, 7)}/${c.slice(0, 4)}` : "");
 const dataBR = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 const doc = (d) =>
-  d?.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5") : d?.length === 11 ? d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4") : d || "";
+  d?.length === 14 ? d.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, "$1.$2.$3/$4-$5") : d?.length === 11 ? d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4") : d || "";
 const idDe = (k) => k.replace(/[^A-Za-z0-9]/g, "_");
 const plural = (n, um, varios) => `${n.toLocaleString("pt-BR")} ${n === 1 ? um : varios}`;
 function hoje() {

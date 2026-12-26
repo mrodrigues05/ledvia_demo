@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use super::{Entrada, ErroFonte, Extracao, Extrator};
 use crate::modelo::{Contexto, Contraparte, NotaFiscal, Padronizado, RegistroBruto};
-use crate::util::{arred2, decodificar_texto, iso, parse_data, parse_valor, so_digitos};
+use crate::util::{arred2, chave_fiscal, decodificar_texto, doc_fiscal, iso, parse_data, parse_valor};
 
 pub struct ExtratorNfe;
 
@@ -100,7 +100,7 @@ pub fn extrair_nfe(nome_arquivo: &str, xml: &str) -> Result<Extracao, ErroFonte>
         let chave = nota
             .get("chave")
             .cloned()
-            .or_else(|| nota.get("id").map(|i| so_digitos(i)))
+            .or_else(|| nota.get("id").map(|i| chave_fiscal(i)))
             .filter(|c| !c.is_empty());
         let id_externo = match chave {
             Some(c) => c,
@@ -128,8 +128,8 @@ pub fn extrair_nfe(nome_arquivo: &str, xml: &str) -> Result<Extracao, ErroFonte>
 pub fn normalizar(r: &RegistroBruto, ctx: &Contexto) -> Result<Vec<Padronizado>, String> {
     let c = r.payload.get("campos").ok_or("NF-e sem campos")?;
     let s = |k: &str| c.get(k).and_then(|v| v.as_str()).map(str::to_string);
-    let emit = s("emit_documento").map(|d| so_digitos(&d));
-    let cliente = ctx.cliente_cnpj.as_deref().map(so_digitos);
+    let emit = s("emit_documento").map(|d| doc_fiscal(&d));
+    let cliente = ctx.cliente_cnpj.as_deref().map(doc_fiscal);
     let saida = match (&emit, &cliente) {
         (Some(e), Some(c)) if !c.is_empty() => e == c,
         // Sem CNPJ do cliente cadastrado, cai no tpNF (1 = saída) do próprio XML.
@@ -141,7 +141,7 @@ pub fn normalizar(r: &RegistroBruto, ctx: &Contexto) -> Result<Vec<Padronizado>,
         (s("emit_documento"), s("emit_nome"))
     };
     let mut saida_vec = Vec::new();
-    let contraparte = match (doc_outro.map(|d| so_digitos(&d)), nome_outro) {
+    let contraparte = match (doc_outro.map(|d| doc_fiscal(&d)), nome_outro) {
         (None, None) => None,
         (doc, nome) => {
             let id = format!("doc:{}", doc.clone().unwrap_or_else(|| nome.clone().unwrap_or_default()));
@@ -218,6 +218,21 @@ mod testes {
         assert_eq!(nf.tipo, "entrada");
         let Padronizado::Contraparte(cp) = &p[0] else { panic!() };
         assert_eq!(cp.documento.as_deref(), Some("12345678000190"));
+    }
+
+    #[test]
+    fn cnpj_com_letras_na_nota_e_na_chave() {
+        let xml = exemplo().replace("12345678000190", "12ABC34501DE35");
+        let ext = extrair_nfe("nova.xml", &xml).unwrap();
+        assert_eq!(ext.registros[0].id_externo, "35261112ABC34501DE35550010000010211000010210");
+        // o cliente digitado com pontuação e em minúsculas é o emitente: saída
+        let ctx = Contexto { cliente_cnpj: Some("12.abc.345/01de-35".into()) };
+        let Padronizado::NotaFiscal(nf) = &normalizar(&ext.registros[0], &ctx).unwrap()[1] else { panic!() };
+        assert_eq!(nf.tipo, "saida");
+        let ctx = Contexto { cliente_cnpj: Some("98765432000110".into()) };
+        let p = normalizar(&ext.registros[0], &ctx).unwrap();
+        let Padronizado::Contraparte(cp) = &p[0] else { panic!() };
+        assert_eq!(cp.documento.as_deref(), Some("12ABC34501DE35"));
     }
 
     #[test]

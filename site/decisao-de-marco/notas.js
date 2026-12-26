@@ -3,6 +3,17 @@
 // tributária é toda do motor (decisao.wasm). Nada sai do computador.
 
 const so = (s) => String(s ?? "").replace(/\D/g, "");
+const alfa = (s) => String(s ?? "").replace(/[^0-9A-Za-z]/g, "").toUpperCase();
+/** CPF ou CNPJ sem pontuação. Desde jul/2026 o CNPJ novo tem letras: apagá-las juntaria empresas
+ *  diferentes. Mesma regra de `motor::util::doc_fiscal`. */
+export const documento = (s) => {
+  const d = alfa(s);
+  if (/^\d*$/.test(d) || /^[0-9A-Z]{12}\d{2}$/.test(d)) return d;
+  const n = so(d);
+  return [0, 11, 14].includes(n.length) ? n : d;
+};
+/** Chave de acesso sem o prefixo do Id ("NFe…", "NFS…"); leva o CNPJ do emitente, então tem letras. */
+const chaveDe = (s) => alfa(s).replace(/^[A-Z]+/, "");
 
 /** Valor digitado ou de planilha: "1.234,56", "1234.56", "R$ 1.500", "(10,00)". */
 export function valorBR(t) {
@@ -307,7 +318,7 @@ const numeroNota = (t) => so(t).replace(/^0+(?=\d)/, "");
 /** O primeiro documento preenchido: há leiaute com <Cpf>123</Cpf><Cnpj></Cnpj>. */
 const docDe = (el, ...docs) => {
   for (const d of docs) {
-    const v = so(txt(el, d));
+    const v = documento(txt(el, d));
     if (v) return v;
   }
   return "";
@@ -317,8 +328,8 @@ const parte = (el, ...docs) => ({ doc: docDe(el, ...docs), nome: txt(el, "xNome"
 function lerNFe(doc, inf) {
   const ide = um(inf, "ide");
   const dest = um(inf, "dest");
-  const chave = so(atributo(inf, "Id"));
-  const prot = todos(doc, "infProt").find((p) => !chave || so(txt(p, "chNFe")) === chave);
+  const chave = chaveDe(atributo(inf, "Id"));
+  const prot = todos(doc, "infProt").find((p) => !chave || chaveDe(txt(p, "chNFe")) === chave);
   const itens = todos(inf, "det").map((det) => {
     const p = um(det, "prod");
     const v = (k) => num(txt(p, k));
@@ -362,9 +373,9 @@ function lerNFSe(el, canceladas) {
     if (!p.nome) p.nome = txt(c, "xNome", "RazaoSocial", "NomeRazaoSocial");
   }
   const toma = um(el, "toma", "TomadorServico", "Tomador", "IdentificacaoTomador");
-  const id = so(atributo(um(el, "infNFSe"), "Id"));
+  const id = chaveDe(atributo(um(el, "infNFSe"), "Id"));
   const numero = numeroNota(txtFilho(inf, "nNFSe", "Numero"));
-  const substitui = so(txt(el, "chSubstda"));
+  const substitui = chaveDe(txt(el, "chSubstda"));
   if (substitui) canceladas.push("nfse:" + substitui);
   const substituida = numeroNota(txtFilho(inf, "NfseSubstituida"));
   if (p.doc && substituida && substituida !== "0") canceladas.push(`nfse:${p.doc}:${substituida}`);
@@ -385,7 +396,7 @@ function lerNFSe(el, canceladas) {
 }
 
 /** Chave nacional (50 dígitos) quando a prefeitura informa: a mesma nota baixada no portal nacional não conta duas vezes. */
-const chaveMunicipal = (nacional, doc, numero) => (so(nacional).length === 50 ? "nfse:" + so(nacional) : doc && numero ? `nfse:${doc}:${numero}` : null);
+const chaveMunicipal = (nacional, doc, numero) => (chaveDe(nacional).length === 50 ? "nfse:" + chaveDe(nacional) : doc && numero ? `nfse:${doc}:${numero}` : null);
 
 /** NFS-e de São Paulo (e leiautes parecidos, como Bauru): NFe com ChaveNFe. */
 function lerNFSeSP(nf) {
@@ -408,7 +419,7 @@ function lerNFSeSP(nf) {
 function lerNFSeIPM(r) {
   const nf = filho(r, "nf");
   const prest = filho(r, "prestador"), toma = filho(r, "tomador");
-  const emit = { doc: so(txtFilho(prest, "cpfcnpj")), nome: txtFilho(prest, "nome_razao_social") };
+  const emit = { doc: documento(txtFilho(prest, "cpfcnpj")), nome: txtFilho(prest, "nome_razao_social") };
   const situacao = txtFilho(nf, "situacao_descricao_nfse");
   return {
     tipo: "nfse",
@@ -418,7 +429,7 @@ function lerNFSeIPM(r) {
     cancelada: /cancel|substitu/i.test(situacao) || (!situacao && !["", "1"].includes(txtFilho(nf, "situacao_codigo_nfse"))),
     homologacao: false,
     emit,
-    dest: { doc: so(txtFilho(toma, "cpfcnpj")), nome: txtFilho(toma, "nome_razao_social") },
+    dest: { doc: documento(txtFilho(toma, "cpfcnpj")), nome: txtFilho(toma, "nome_razao_social") },
     valor: filho(nf, "valor_total") ? numNFSe(txtFilho(nf, "valor_total")) - numNFSe(txtFilho(nf, "valor_desconto")) : null,
   };
 }
@@ -471,10 +482,10 @@ export function lerXML(xml, dentro = false) {
   for (const inf of todos(doc, "infNFe")) if (filho(inf, "ide")) notas.push(lerNFe(doc, inf));
   if (!notas.length) {
     // cancelamento (110111) e cancelamento por substituição da NFC-e (110112)
-    for (const ev of todos(doc, "infEvento")) if (["110111", "110112"].includes(txt(ev, "tpEvento"))) canceladas.push("nfe:" + so(txt(ev, "chNFe")));
-    for (const c of todos(doc, "infCanc")) canceladas.push("nfe:" + so(txt(c, "chNFe")));
+    for (const ev of todos(doc, "infEvento")) if (["110111", "110112"].includes(txt(ev, "tpEvento"))) canceladas.push("nfe:" + chaveDe(txt(ev, "chNFe")));
+    for (const c of todos(doc, "infCanc")) canceladas.push("nfe:" + chaveDe(txt(c, "chNFe")));
     // NFS-e nacional: cancelamento (101101) e cancelamento por substituição (105102)
-    if (um(doc, "e101101", "e105102") && txt(doc, "chNFSe")) canceladas.push("nfse:" + so(txt(doc, "chNFSe")));
+    if (um(doc, "e101101", "e105102") && txt(doc, "chNFSe")) canceladas.push("nfse:" + chaveDe(txt(doc, "chNFSe")));
     // outro evento (carta de correção, ciência): reconhecido, sem efeito na conta
     if (!canceladas.length && (todos(doc, "infEvento").length || todos(doc, "infPedReg").length)) return { notas, canceladas };
     if (!canceladas.length) {
@@ -522,8 +533,8 @@ export function lerCSV(texto) {
     const valor = valorBR(c[i.valor]);
     const tipo = (c[i.tipo] || "").toLowerCase();
     if (!Number.isFinite(valor) || !["venda", "compra"].includes(tipo)) continue;
-    const empresa = { doc: so(c[i.cnpj]), nome: c[i.empresa] || "" };
-    const outro = { doc: so(c[i.doc]), nome: c[i.nome] || "" };
+    const empresa = { doc: documento(c[i.cnpj]), nome: c[i.empresa] || "" };
+    const outro = { doc: documento(c[i.doc]), nome: c[i.nome] || "" };
     notas.push({ tipo: "linha", operacao: tipo, data: dataISO(c[i.data]), empresa, outro, valor });
   }
   return { notas };

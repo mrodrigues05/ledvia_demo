@@ -29,7 +29,7 @@ Os números da Ledvia são calculados por código (SQL e Rust), com fórmulas fi
 Convenções: valores monetários são SEMPRE POSITIVOS; o sentido vem de `tipo`. Toda tabela de dados tem `cliente_id`.
 
 ## clientes — empresas atendidas
-id, nome, cnpj (só dígitos), regime_tributario (simples_nacional | lucro_presumido | lucro_real | mei), segmento.
+id, nome, cnpj (14 posições sem pontuação; pode ter letras maiúsculas), regime_tributario (simples_nacional | lucro_presumido | lucro_real | mei), segmento.
 
 ## lancamentos — títulos financeiros (contas a receber e a pagar)
 id, cliente_id, tipo ('receita' | 'despesa'), descricao, valor (valor do título), valor_pago (efetivamente pago/recebido, pode ser NULL = igual ao valor), data_competencia, data_vencimento, data_pagamento (NULL = em aberto), status ('aberto' | 'quitado' | 'cancelado'), categoria_id → categorias, conta_bancaria_id → contas_bancarias, contraparte_id → contrapartes, documento.
@@ -40,7 +40,7 @@ id, cliente_id, nome, tipo ('receita' | 'despesa'), grupo_dre, grupo_dre_manual 
 grupo_dre: receita_bruta | deducoes (impostos sobre venda: DAS, ICMS, ISS, PIS, COFINS, devoluções) | custos (CMV, insumos, mercadorias, subcontratados) | despesas_operacionais | receitas_financeiras | despesas_financeiras (juros, tarifas, IOF) | impostos_sobre_lucro (IRPJ, CSLL) | outras_receitas | outras_despesas | nao_operacional (transferências, aportes, empréstimos — fora da DRE) | nao_classificado.
 
 ## contrapartes — clientes e fornecedores da empresa
-id, cliente_id, nome, documento (CPF/CNPJ).
+id, cliente_id, nome, documento (CPF ou CNPJ sem pontuação; o CNPJ pode ter letras maiúsculas).
 
 ## contas_bancarias
 id, cliente_id, nome, banco, agencia, numero, saldo_inicial, data_saldo_inicial.

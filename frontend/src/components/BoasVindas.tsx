@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api, textoErro } from "../api";
+import { avisoCnpj } from "../format";
 import { useEstado } from "../estado";
 import { CaixaErro, Spinner } from "./ui";
 import { Simbolo } from "./Marca";
@@ -88,7 +89,15 @@ export function BoasVindas() {
           </label>
           <label className="campo">
             <span>CNPJ</span>
-            <input value={cnpj} onChange={(e) => setCnpj(e.target.value)} placeholder="00.000.000/0001-00" inputMode="numeric" />
+            <input
+              value={cnpj}
+              onChange={(e) => setCnpj(e.target.value)}
+              placeholder="00.000.000/0001-00"
+              autoCapitalize="characters"
+              autoComplete="off"
+              aria-describedby={avisoCnpj(cnpj) ? "bv-cnpj" : undefined}
+            />
+            {avisoCnpj(cnpj) && <small id="bv-cnpj" className="suave">{avisoCnpj(cnpj)}</small>}
           </label>
           <label className="campo">
             <span>Regime tributário</span>

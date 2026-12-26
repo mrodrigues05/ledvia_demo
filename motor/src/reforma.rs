@@ -229,11 +229,12 @@ pub enum Comprador {
 /// Classifica o comprador pelo documento e, sem ele, pelo nome. Regra conservadora:
 /// na dúvida fica "desconhecido", e a decisão mostra a faixa entre os extremos.
 pub fn comprador(nome: Option<&str>, documento: Option<&str>) -> Comprador {
-    let digitos: String = documento.unwrap_or_default().chars().filter(|c| c.is_ascii_digit()).collect();
-    match digitos.len() {
-        14 => return Comprador::Empresa,
-        11 => return Comprador::SemCredito,
-        _ => {}
+    let doc = crate::util::doc_fiscal(documento.unwrap_or_default());
+    if crate::util::e_cnpj(&doc) {
+        return Comprador::Empresa;
+    }
+    if doc.len() == 11 && doc.bytes().all(|b| b.is_ascii_digit()) {
+        return Comprador::SemCredito;
     }
     let n = crate::util::normalizar_texto(nome.unwrap_or_default());
     // "s.a." e "s/a" viram "s a" na normalização
@@ -726,6 +727,10 @@ mod testes {
     fn comprador_pelo_documento_e_pelo_nome() {
         assert_eq!(comprador(None, Some("12.345.678/0001-90")), Comprador::Empresa);
         assert_eq!(comprador(Some("Fulano"), Some("123.456.789-00")), Comprador::SemCredito);
+        // CNPJ com letras: sem elas sobrariam 9 ou 11 posições (e 11 parecia CPF)
+        assert_eq!(comprador(Some("Nova Empresa"), Some("12.ABC.345/01DE-35")), Comprador::Empresa);
+        assert_eq!(comprador(Some("Nova Empresa"), Some("12.345.67A/0B01-35")), Comprador::Empresa);
+        assert_eq!(comprador(Some("Nova Empresa"), Some("1A.345.67B/0C01-35")), Comprador::Empresa);
         assert_eq!(comprador(Some("Mercado Bom Preço Ltda"), None), Comprador::Empresa);
         assert_eq!(comprador(Some("Café da Esquina ME"), None), Comprador::Empresa);
         assert_eq!(comprador(Some("Rede Farma Mais S.A."), None), Comprador::Empresa);

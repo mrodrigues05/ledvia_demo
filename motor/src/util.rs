@@ -33,6 +33,63 @@ pub fn normalizar_texto(s: &str) -> String {
     saida
 }
 
+/// CPF ou CNPJ sem pontuação, em maiúsculas. Desde 31/07/2026 a Receita emite CNPJ
+/// **alfanumérico** (12 letras ou números + 2 dígitos verificadores): apagar as letras juntaria
+/// empresas diferentes no mesmo documento. "12.abc.345/01de-35" → "12ABC34501DE35".
+/// Texto em volta ("CNPJ 12.345.678/0001-90") sai quando o que sobra em dígitos é um CPF ou CNPJ.
+pub fn doc_fiscal(s: &str) -> String {
+    let doc: String = s.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_uppercase()).collect();
+    if e_cnpj(&doc) || doc.bytes().all(|b| b.is_ascii_digit()) {
+        return doc;
+    }
+    let digitos: String = doc.chars().filter(char::is_ascii_digit).collect();
+    // sem dígito nenhum é texto no lugar do documento ("ISENTO", campo de modelo não preenchido)
+    if matches!(digitos.len(), 0 | 11 | 14) { digitos } else { doc }
+}
+
+/// Tem a forma de um CNPJ (numérico ou alfanumérico), já sem pontuação. Não confere os dígitos
+/// verificadores: ver [`cnpj_confere`].
+pub fn e_cnpj(doc: &str) -> bool {
+    let b = doc.as_bytes();
+    b.len() == 14 && b[..12].iter().all(|c| c.is_ascii_digit() || c.is_ascii_uppercase()) && b[12..].iter().all(u8::is_ascii_digit)
+}
+
+/// Os dois dígitos verificadores batem (módulo 11 com o valor ASCII − 48 de cada posição, a regra
+/// que a Receita definiu para as letras; para números dá o cálculo de sempre).
+pub fn cnpj_confere(doc: &str) -> bool {
+    if !e_cnpj(doc) {
+        return false;
+    }
+    let v: Vec<u32> = doc.bytes().map(|c| u32::from(c - 48)).collect();
+    let dv = |n: usize| {
+        let soma: u32 = v[..n].iter().rev().enumerate().map(|(i, x)| x * (2 + (i as u32 % 8))).sum();
+        match soma % 11 {
+            0 | 1 => 0,
+            r => 11 - r,
+        }
+    };
+    dv(12) == v[12] && dv(13) == v[13]
+}
+
+/// Chave de acesso (NF-e, 44 posições; NFS-e nacional, 50) sem o prefixo do atributo `Id`
+/// ("NFe…", "NFS…"). A chave leva o CNPJ do emitente, então também tem letras.
+pub fn chave_fiscal(s: &str) -> String {
+    let c: String = s.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_uppercase()).collect();
+    c.trim_start_matches(|c: char| c.is_ascii_uppercase()).to_string()
+}
+
+/// "12ABC34501DE35" → "12.ABC.345/01DE-35"; 11 dígitos → CPF; outro tamanho fica como veio.
+pub fn formatar_documento(d: &str) -> String {
+    let n = doc_fiscal(d);
+    if e_cnpj(&n) {
+        format!("{}.{}.{}/{}-{}", &n[0..2], &n[2..5], &n[5..8], &n[8..12], &n[12..14])
+    } else if n.len() == 11 && n.bytes().all(|b| b.is_ascii_digit()) {
+        format!("{}.{}.{}-{}", &n[0..3], &n[3..6], &n[6..9], &n[9..11])
+    } else {
+        d.to_string()
+    }
+}
+
 /// Converte valores em formato brasileiro (ou internacional) para f64.
 /// Aceita "R$ 1.234,56", "1234,56", "1234.56", "1,234.56", "(300,00)",
 /// "-300,00", "300,00-", "300,00 D" (débito) e "300,00 C".
@@ -266,6 +323,35 @@ fn milhar(n: &str) -> String {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn cnpj_alfanumerico_nao_perde_as_letras() {
+        // o exemplo do manual da Receita, com e sem pontuação
+        assert_eq!(doc_fiscal("12.ABC.345/01DE-35"), "12ABC34501DE35");
+        assert_eq!(doc_fiscal("12.abc.345/01de-35"), "12ABC34501DE35");
+        assert!(cnpj_confere("12ABC34501DE35") && !cnpj_confere("12ABC34501DE36"));
+        assert_ne!(doc_fiscal("12.ABC.345/01DE-35"), doc_fiscal("12.XYZ.345/01KW-35"));
+        // os de sempre continuam iguais
+        assert_eq!(doc_fiscal("12.345.678/0001-90"), "12345678000190");
+        assert_eq!(doc_fiscal("CNPJ: 12.345.678/0001-90"), "12345678000190");
+        assert_eq!(doc_fiscal(" 123.456.789-09 "), "12345678909");
+        assert_eq!(doc_fiscal("Consumidor"), "");
+        assert_eq!(doc_fiscal("12.ABC.345/01D"), "12ABC34501D", "digitado pela metade: não perde as letras");
+        assert_eq!(doc_fiscal(""), "");
+        assert!(cnpj_confere("00000000000191") && !cnpj_confere("12345678000190"));
+        // letra nos dígitos verificadores ou tamanho errado não é CNPJ
+        assert!(!e_cnpj("12ABC34501DEA5") && !e_cnpj("12ABC34501DE3") && !e_cnpj("12abc34501de35"));
+        assert_eq!(formatar_documento("12ABC34501DE35"), "12.ABC.345/01DE-35");
+    }
+
+    #[test]
+    fn chave_de_acesso_com_letras() {
+        let chave = "3526081 2ABC34501DE35550010000000011000000019".replace(' ', "");
+        assert_eq!(chave.len(), 44);
+        assert_eq!(chave_fiscal(&format!("NFe{chave}")), chave);
+        assert_eq!(chave_fiscal("NFS35503082123"), "35503082123");
+        assert_eq!(chave_fiscal("3526 0812 ABC3"), "35260812ABC3");
+    }
 
     #[test]
     fn data_com_acento_nao_derruba() {

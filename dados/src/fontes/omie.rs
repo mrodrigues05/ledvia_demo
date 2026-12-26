@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use super::http::{cfg_obrigatorio, cfg_texto, cliente_http};
 use super::{Entrada, ErroFonte, Extracao, Extrator, data, numero, texto};
 use crate::modelo::{Categoria, ContaBancaria, Contexto, Contraparte, Lancamento, Padronizado, RegistroBruto};
-use crate::util::{arred2, so_digitos};
+use crate::util::{arred2, doc_fiscal};
 
 const BASE_PADRAO: &str = "https://app.omie.com.br/api/v1";
 const POR_PAGINA: u32 = 100;
@@ -144,7 +144,7 @@ pub fn normalizar(r: &RegistroBruto, _ctx: &Contexto) -> Result<Vec<Padronizado>
         "cliente" => vec![Padronizado::Contraparte(Contraparte {
             id_externo: id.clone(),
             nome: texto(p, &["razao_social", "nome_fantasia"]).unwrap_or_else(|| format!("Cliente {id}")),
-            documento: texto(p, &["cnpj_cpf"]).map(|d| so_digitos(&d)),
+            documento: texto(p, &["cnpj_cpf"]).map(|d| doc_fiscal(&d)),
         })],
         "conta_receber" | "conta_pagar" => {
             let tipo = if r.entidade == "conta_receber" { "receita" } else { "despesa" };

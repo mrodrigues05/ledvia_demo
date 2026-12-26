@@ -211,12 +211,12 @@ pub fn exportar(cnpj: &str, diario: &[LancamentoContabil], depara: &HashMap<Stri
         contas: contas.into_iter().map(|(conta, (d, c))| ContaExportada { codigo_dominio: depara.get(&conta).cloned(), conta, debitos: d, creditos: c }).collect(),
         sem_codigo,
     };
-    let cnpj_digitos: String = cnpj.chars().filter(|c| c.is_ascii_digit()).collect();
+    let cnpj = crate::util::doc_fiscal(cnpj);
     if let Some(p) = problema {
         return Err((p, resumo));
     }
-    if cnpj_digitos.len() != 14 {
-        return Err(("cadastre o CNPJ da empresa (14 dígitos): ele identifica a empresa no arquivo".into(), resumo));
+    if !crate::util::e_cnpj(&cnpj) {
+        return Err(("cadastre o CNPJ da empresa (14 posições): ele identifica a empresa no arquivo".into(), resumo));
     }
     if !resumo.sem_codigo.is_empty() {
         return Err((format!("informe o código reduzido do Domínio de {} conta(s)", resumo.sem_codigo.len()), resumo));
@@ -224,7 +224,7 @@ pub fn exportar(cnpj: &str, diario: &[LancamentoContabil], depara: &HashMap<Stri
     if resumo.lotes == 0 {
         return Err(("nenhum lançamento no período".into(), resumo));
     }
-    let mut conteudo = format!("|0000|{cnpj_digitos}|\r\n");
+    let mut conteudo = format!("|0000|{cnpj}|\r\n");
     for l in &linhas {
         conteudo.push_str(l);
         conteudo.push_str("\r\n");
@@ -291,6 +291,8 @@ mod testes {
              |6000|X||||\r\n|6100|20/11/2026|5|301|28,76||Recebimento: NF 12||||\r\n"
         );
         assert!(a.conteudo.is_ascii());
+        // empresa aberta depois de jul/2026: o CNPJ com letras sai inteiro
+        assert!(exportar("12.ABC.345/01DE-35", &diario, &depara).unwrap().conteudo.starts_with("|0000|12ABC34501DE35|\r\n"));
         let r = &a.resumo;
         assert_eq!((r.lancamentos, r.lotes, r.total_centavos, r.abertura_fora), (2, 3, 557124 + 557124 + 2876, 1));
         let clientes = r.contas.iter().find(|c| c.conta == "clientes").unwrap();

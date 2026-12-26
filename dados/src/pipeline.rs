@@ -75,7 +75,7 @@ pub async fn criar_cliente(
     if nome.trim().is_empty() {
         return Err(ErroPipeline::Invalido("o nome do cliente é obrigatório".into()));
     }
-    let cnpj = cnpj.map(crate::util::so_digitos).filter(|c| !c.is_empty());
+    let cnpj = cnpj.map(crate::util::doc_fiscal).filter(|c| !c.is_empty());
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO clientes (nome, cnpj, regime_tributario, segmento) VALUES (?, ?, ?, ?) RETURNING id",
     )

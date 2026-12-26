@@ -64,7 +64,7 @@ pub async fn rota_exportar(State(e): State<AppEstado>, Extension(u): Extension<U
         return Err(ErroApi::requisicao(format!("o arquivo ainda não pode sair: {}", p.pendencias.join("; "))));
     };
     dados::dominio::registrar(&e.pool, id, &p, &conteudo, &u.nome).await?;
-    let cnpj = p.cnpj.as_deref().unwrap_or("").chars().filter(|c| c.is_ascii_digit()).collect::<String>();
+    let cnpj = motor::util::doc_fiscal(p.cnpj.as_deref().unwrap_or(""));
     let nome = format!("attachment; filename=\"dominio-{cnpj}-{c}.txt\"");
     Ok(([(header::CONTENT_TYPE, "text/plain; charset=us-ascii".to_string()), (header::CONTENT_DISPOSITION, nome)], conteudo).into_response())
 }

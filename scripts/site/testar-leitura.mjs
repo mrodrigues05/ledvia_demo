@@ -3,7 +3,7 @@
 // de vários provedores, São Paulo, IPM, Nota Carioca por SOAP, CT-e, pedidos sem nota).
 // Os dados são fictícios: CNPJ e CPF com dígito verificador errado de propósito.
 // Uso: node scripts/site/testar-leitura.mjs
-import { lerXML, lerLote, montarEmpresas } from "../../site/decisao-de-marco/notas.js";
+import { documento, lerCSV, lerXML, lerLote, montarEmpresas } from "../../site/decisao-de-marco/notas.js";
 
 let falhas = 0, casos = 0;
 function conferir(ok, msg) {
@@ -174,6 +174,21 @@ ${k ? `<chave_acesso_nfse_nacional>${k}</chave_acesso_nfse_nacional>` : ""}<valo
     { nome: "nota.xml", metodo: 0, dados: enc(abrasf2()) },
   ]);
   igual([r.notas.length, r.desconhecidos, r.nao_contam], [1, 0, { pedido: 1, cte: 1 }], "lote: pedido e CT-e contados à parte");
+}
+// 16. CNPJ alfanumérico (emitido desde jul/2026): as letras ficam, na nota, na chave e no CSV
+{
+  const A = "12ABC34501DE36", B = "12XYZ34501KW36"; // dígitos verificadores errados de propósito
+  const nota = (emit, dest, n) => `<nfeProc><NFe><infNFe Id="NFe352608${emit}55001${String(n).padStart(9, "0")}1000000019"><ide><mod>55</mod><dhEmi>2026-11-03</dhEmi><tpAmb>1</tpAmb></ide>
+<emit><CNPJ>${emit}</CNPJ><xNome>EMITENTE ${n}</xNome></emit><dest><CNPJ>${dest}</CNPJ><xNome>COMPRADOR</xNome></dest><det><prod><CFOP>5102</CFOP><vProd>100.00</vProd></prod></det></infNFe></NFe></nfeProc>`;
+  const a = lerXML(nota(A, T, 1)).notas[0], b = lerXML(nota(B, T, 1)).notas[0];
+  igual([a.emit.doc, b.emit.doc], [A, B], "CNPJ com letras inteiro");
+  igual(montarEmpresas([a, b], []).empresas.length, 2, "dois CNPJ que só diferem nas letras são duas empresas");
+  conferir(a.chave !== b.chave && a.chave === `nfe:352608${A}550010000000011000000019`, "a chave leva as letras: " + a.chave);
+  const canc = lerXML(`<procEventoNFe><evento><infEvento Id="ID1101111"><chNFe>352608${A}550010000000011000000019</chNFe><tpEvento>110111</tpEvento></infEvento></evento></procEventoNFe>`).canceladas;
+  igual(montarEmpresas([a, b], canc).fora.canceladas, 1, "o cancelamento acha a nota certa");
+  igual(montarEmpresas([lerXML(nota(P, A, 3)).notas[0]], []).empresas[0].vendas[0].documento, A, "comprador com letras");
+  igual(["12.abc.345/01de-36", "CNPJ " + P, "", "123.456.789-01"].map(documento), [A, P, "", "12345678901"], "documento digitado");
+  igual(lerCSV(`cnpj_empresa;nome_empresa;tipo;data;documento;nome;valor\n12.ABC.345/01DE-36;NOVA;venda;2026-11-01;12.XYZ.345/01KW-36;OUTRA;10,00`).notas.map((n) => [n.empresa.doc, n.outro.doc]), [[A, B]], "CSV");
 }
 
 console.log(`${casos - falhas} de ${casos} conferências ok`);

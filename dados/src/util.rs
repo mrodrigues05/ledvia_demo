@@ -5,12 +5,6 @@ use sha2::{Digest, Sha256};
 
 pub use motor::util::*;
 
-
-/// Mantém só os dígitos (CPF/CNPJ).
-pub fn so_digitos(s: &str) -> String {
-    s.chars().filter(|c| c.is_ascii_digit()).collect()
-}
-
 /// sha256 em hexadecimal.
 pub fn sha256_hex(dados: &[u8]) -> String {
     hex::encode(Sha256::digest(dados))

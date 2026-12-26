@@ -148,15 +148,7 @@ pub fn data_br(d: &str) -> String {
     }
 }
 
-/// Só dígitos, 14 → "12.345.678/0001-90"; 11 → CPF; outro tamanho fica como veio.
-pub fn documento(d: &str) -> String {
-    let n: String = d.chars().filter(|c| c.is_ascii_digit()).collect();
-    match n.len() {
-        14 => format!("{}.{}.{}/{}-{}", &n[0..2], &n[2..5], &n[5..8], &n[8..12], &n[12..14]),
-        11 => format!("{}.{}.{}-{}", &n[0..3], &n[3..6], &n[6..9], &n[9..11]),
-        _ => d.to_string(),
-    }
-}
+pub use motor::util::formatar_documento as documento;
 
 fn centavos(v: f64) -> i64 {
     (v * 100.0).round() as i64

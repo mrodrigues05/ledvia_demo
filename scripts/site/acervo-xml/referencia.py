@@ -16,6 +16,12 @@ def tx(e, *nomes):
     x = um(e, *nomes)
     return (''.join(x.itertext()).strip() if x is not None else '')
 def so(s): return re.sub(r'\D', '', s or '')
+def alfa(s): return re.sub(r'[^0-9A-Z]', '', (s or '').upper())
+def dc(s):
+    # CPF ou CNPJ; o CNPJ emitido desde jul/2026 tem letras nas 12 primeiras posições
+    a, n = alfa(s), so(s)
+    return a if re.fullmatch(r'[0-9A-Z]{12}\d\d', a) or len(n) not in (0, 11, 14) else n
+def chv(s): return re.sub(r'^[A-Z]+', '', alfa(s))
 def f(s):
     try: return float(s)
     except: return 0.0
@@ -51,10 +57,10 @@ def nfe(raiz):
     saida = []
     for inf in [i for i in filhos(raiz, 'infNFe') if any(loc(c.tag) == 'ide' for c in i)]:
         ide, emit, dest, tot = um(inf, 'ide'), um(inf, 'emit'), um(inf, 'dest'), um(inf, 'ICMSTot')
-        chave = so(inf.get('Id', ''))
+        chave = chv(inf.get('Id', ''))
         cstat = ''
         for p in filhos(raiz, 'infProt'):
-            if not chave or so(tx(p, 'chNFe')) == chave: cstat = tx(p, 'cStat'); break
+            if not chave or chv(tx(p, 'chNFe')) == chave: cstat = tx(p, 'cStat'); break
         itens = []
         for det in [d for d in inf if loc(d.tag) == 'det']:
             p = um(det, 'prod')
@@ -64,7 +70,7 @@ def nfe(raiz):
         saida.append({
             'tipo': 'nfce' if tx(ide, 'mod') == '65' else 'nfe', 'chave': 'nfe:' + chave if chave else None,
             'data': data(tx(ide, 'dhEmi', 'dEmi')), 'homologacao': tx(ide, 'tpAmb') == '2', 'cStat': cstat,
-            'emit': so(tx(emit, 'CNPJ', 'CPF')), 'dest': so(tx(dest, 'CNPJ', 'CPF', 'idEstrangeiro')) if dest is not None else '',
+            'emit': dc(tx(emit, 'CNPJ', 'CPF')), 'dest': dc(tx(dest, 'CNPJ', 'CPF', 'idEstrangeiro')) if dest is not None else '',
             'itens': itens, 'soma_itens': round(sum(i[1] for i in itens), 2),
             'total_bloco': round(t('vProd') - t('vDesc') + t('vFrete') + t('vSeg') + t('vOutro'), 2), 'vNF': t('vNF'),
         })
@@ -73,10 +79,10 @@ def nfe(raiz):
 def evento(raiz):
     canc = []
     for ev in filhos(raiz, 'infEvento'):
-        if tx(ev, 'tpEvento') == '110111': canc.append('nfe:' + so(tx(ev, 'chNFe')))
-    for c in filhos(raiz, 'infCanc'): canc.append('nfe:' + so(tx(c, 'chNFe')))
+        if tx(ev, 'tpEvento') == '110111': canc.append('nfe:' + chv(tx(ev, 'chNFe')))
+    for c in filhos(raiz, 'infCanc'): canc.append('nfe:' + chv(tx(c, 'chNFe')))
     for ped in filhos(raiz, 'infPedReg'):
-        if um(ped, 'e101101', 'e105102') is not None: canc.append('nfse:' + so(tx(ped, 'chNFSe')))
+        if um(ped, 'e101101', 'e105102') is not None: canc.append('nfse:' + chv(tx(ped, 'chNFSe')))
     return canc
 
 def ch(e, *caminhos):
@@ -106,10 +112,10 @@ def nfse_nacional(raiz):
     for nf in [x for x in raiz.iter() if loc(x.tag) == 'infNFSe']:
         dps = ch(nf, 'DPS/infDPS')
         notas.append({'leiaute': 'nacional', 'numero': ct(nf, 'nNFSe'), 'data': data(ct(dps, 'dhEmi')),
-            'emit': so(ct(dps, 'prest/CNPJ|CPF')) or so(ct(nf, 'emit/CNPJ|CPF')),
-            'dest': so(ct(dps, 'toma/CNPJ|CPF|NIF')),
+            'emit': dc(ct(dps, 'prest/CNPJ|CPF')) or dc(ct(nf, 'emit/CNPJ|CPF')),
+            'dest': dc(ct(dps, 'toma/CNPJ|CPF|NIF')),
             'valor': round(vbr(ct(dps, 'valores/vServPrest/vServ')) - vbr(ct(dps, 'valores/vDescCondIncond/vDescIncond')), 2),
-            'cancelada': False, 'id': so(nf.get('Id', ''))})
+            'cancelada': False, 'id': chv(nf.get('Id', ''))})
     return notas
 
 def nfse_abrasf(raiz):
@@ -123,8 +129,8 @@ def nfse_abrasf(raiz):
         v2 = ch(decl, 'Servico/Valores')
         val = v1 if v1 is not None else v2
         notas.append({'leiaute': 'abrasf2' if decl is not None else 'abrasf1', 'numero': ct(inf, 'Numero'), 'data': data(ct(inf, 'DataEmissao')),
-            'emit': so(ct(inf, f'PrestadorServico/IdentificacaoPrestador/CpfCnpj/{DOC}', f'PrestadorServico/IdentificacaoPrestador/{DOC}')) or so(ct(decl, f'Prestador/CpfCnpj/{DOC}', f'Prestador/IdentificacaoPrestador/CpfCnpj/{DOC}', f'Prestador/{DOC}')),
-            'dest': so(ct(inf, f'TomadorServico/IdentificacaoTomador/CpfCnpj/{DOC}')) or so(ct(decl, f'Tomador|TomadorServico/IdentificacaoTomador/CpfCnpj/{DOC}')),
+            'emit': dc(ct(inf, f'PrestadorServico/IdentificacaoPrestador/CpfCnpj/{DOC}', f'PrestadorServico/IdentificacaoPrestador/{DOC}')) or dc(ct(decl, f'Prestador/CpfCnpj/{DOC}', f'Prestador/IdentificacaoPrestador/CpfCnpj/{DOC}', f'Prestador/{DOC}')),
+            'dest': dc(ct(inf, f'TomadorServico/IdentificacaoTomador/CpfCnpj/{DOC}')) or dc(ct(decl, f'Tomador|TomadorServico/IdentificacaoTomador/CpfCnpj/{DOC}')),
             'valor': round(vbr(ct(val, 'ValorServicos')) - vbr(ct(val, 'DescontoIncondicionado')), 2),
             'cancelada': comp is not None and ch(comp, 'NfseCancelamento') is not None,
             'substituida': comp is not None and ch(comp, 'NfseSubstituicao') is not None})
@@ -134,7 +140,7 @@ def nfse_sp(raiz):
     notas = []
     for nf in [x for x in raiz.iter() if loc(x.tag) == 'NFe' and ch(x, 'ChaveNFe') is not None]:
         notas.append({'leiaute': 'sp', 'numero': ct(nf, 'ChaveNFe/NumeroNFe'), 'data': data(ct(nf, 'DataEmissaoNFe', 'ChaveNFe/DataEmissaoNFe')),
-            'emit': so(ct(nf, 'CPFCNPJPrestador/CNPJ|CPF')), 'dest': so(ct(nf, 'CPFCNPJTomador/CNPJ|CPF')),
+            'emit': dc(ct(nf, 'CPFCNPJPrestador/CNPJ|CPF')), 'dest': dc(ct(nf, 'CPFCNPJTomador/CNPJ|CPF')),
             'valor': round(vbr(ct(nf, 'ValorServicos')), 2), 'cancelada': ct(nf, 'StatusNFe')[:1].upper() == 'C'})
     return notas
 
@@ -143,7 +149,7 @@ def nfse_ipm(raiz):
     for r in [x for x in raiz.iter() if loc(x.tag) == 'nfse' and ch(x, 'nf/numero_nfse') is not None]:
         desc = ct(r, 'nf/situacao_descricao_nfse')
         notas.append({'leiaute': 'ipm', 'numero': ct(r, 'nf/numero_nfse'), 'data': data(ct(r, 'nf/data_nfse')),
-            'emit': so(ct(r, 'prestador/cpfcnpj')), 'dest': so(ct(r, 'tomador/cpfcnpj')),
+            'emit': dc(ct(r, 'prestador/cpfcnpj')), 'dest': dc(ct(r, 'tomador/cpfcnpj')),
             'valor': round(vbr(ct(r, 'nf/valor_total')) - vbr(ct(r, 'nf/valor_desconto')), 2),
             'cancelada': ('cancel' in desc.lower() or 'substitu' in desc.lower())})
     return notas

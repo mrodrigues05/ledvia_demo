@@ -1,9 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
-  celula, competencia, competenciaAnterior, paraCentavos, competenciaLonga, data, moeda, nomeFerramenta, pct, rotuloModelo, variacao,
+  avisoCnpj, celula, competencia, competenciaAnterior, paraCentavos, competenciaLonga, data, documentoFiscal, moeda, nomeFerramenta, pct, rotuloModelo, variacao,
 } from "./format";
 
 describe("format", () => {
+  it("CNPJ com letras", () => {
+    expect(documentoFiscal("12.abc.345/01DE-35")).toBe("12ABC34501DE35");
+    expect(documentoFiscal("CNPJ 12.345.678/0001-90")).toBe("12345678000190");
+    expect(documentoFiscal(null)).toBe("");
+    expect(avisoCnpj("")).toBe("");
+    expect(avisoCnpj("12.ABC.345/01DE-35")).toBe("");
+    expect(avisoCnpj("00.000.000/0001-91")).toBe("");
+    expect(avisoCnpj("12.ABC.345/01DE-36")).toContain("dígito verificador");
+    expect(avisoCnpj("12.ABC.345/01D")).toContain("14 posições");
+  });
+
   it("moeda em BRL", () => {
     expect(moeda(1234.5)).toBe("R$ 1.234,50");
     expect(moeda(-10)).toBe("-R$ 10,00");

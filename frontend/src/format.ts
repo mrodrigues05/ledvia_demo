@@ -178,3 +178,25 @@ export function paraCentavos(t: string): number | null {
   const n = Number(normal);
   return Number.isFinite(n) ? Math.round(n * 100) : null;
 }
+
+/** CPF ou CNPJ sem pontuação (mesma regra de `motor::util::doc_fiscal`): o CNPJ emitido desde
+ *  jul/2026 tem letras nas 12 primeiras posições. */
+export function documentoFiscal(d: string | null | undefined): string {
+  const t = (d ?? "").replace(/[^0-9A-Za-z]/g, "").toUpperCase();
+  if (/^\d*$/.test(t) || /^[0-9A-Z]{12}\d{2}$/.test(t)) return t;
+  const n = t.replace(/\D/g, "");
+  return [0, 11, 14].includes(n.length) ? n : t;
+}
+
+/** O que há de errado com o CNPJ digitado (aviso, não impede salvar); vazio quando está certo. */
+export function avisoCnpj(digitado: string): string {
+  const d = documentoFiscal(digitado);
+  if (!d) return "";
+  if (!/^[0-9A-Z]{12}\d{2}$/.test(d)) return "O CNPJ tem 14 posições: 12 letras ou números e 2 dígitos.";
+  const v = [...d].map((c) => c.charCodeAt(0) - 48);
+  const dv = (n: number) => {
+    const r = v.slice(0, n).reverse().reduce((s, x, i) => s + x * (2 + (i % 8)), 0) % 11;
+    return r < 2 ? 0 : 11 - r;
+  };
+  return dv(12) === v[12] && dv(13) === v[13] ? "" : "O dígito verificador não bate: confira o CNPJ.";
+}

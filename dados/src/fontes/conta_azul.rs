@@ -11,7 +11,7 @@ use serde_json::Value;
 use super::http::{OAuth, cfg_texto, cliente_http};
 use super::{Entrada, ErroFonte, Extracao, Extrator, data, numero, texto};
 use crate::modelo::{Categoria, ContaBancaria, Contexto, Contraparte, Lancamento, Padronizado, RegistroBruto};
-use crate::util::{arred2, so_digitos};
+use crate::util::{arred2, doc_fiscal};
 
 const BASE_PADRAO: &str = "https://api-v2.contaazul.com";
 const TOKEN_PADRAO: &str = "https://auth.contaazul.com/oauth2/token";
@@ -130,7 +130,7 @@ pub fn normalizar(r: &RegistroBruto, _ctx: &Contexto) -> Result<Vec<Padronizado>
         "pessoa" => vec![Padronizado::Contraparte(Contraparte {
             id_externo: id.clone(),
             nome: texto(p, &["nome", "razao_social"]).unwrap_or(id),
-            documento: texto(p, &["documento", "cpf_cnpj", "cnpj", "cpf"]).map(|d| so_digitos(&d)),
+            documento: texto(p, &["documento", "cpf_cnpj", "cnpj", "cpf"]).map(|d| doc_fiscal(&d)),
         })],
         "conta_receber" | "conta_pagar" => {
             let tipo = if r.entidade == "conta_receber" { "receita" } else { "despesa" };

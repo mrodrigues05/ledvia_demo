@@ -52,6 +52,10 @@ O que mudou no leitor:
 - `DescricaoCancelamento` preenchida (Centi) marca a nota como cancelada; nota sem o campo do
   valor do serviço fica de fora com aviso, em vez de entrar como R$ 0.
 
+CNPJ alfanumérico: a primeira conferência não viu que as duas leituras apagavam as letras (a
+referência repetia o erro). O acervo tem 5 NF-e de exemplo com emitente assim; hoje o CNPJ, a
+chave e o dígito verificador das 5 conferem, e os dois leitores usam a regra da Receita.
+
 O que sobra, de propósito:
 
 - 2 NFS-e nacionais de exemplo trazem o desconto incondicionado fora do lugar do leiaute; a
