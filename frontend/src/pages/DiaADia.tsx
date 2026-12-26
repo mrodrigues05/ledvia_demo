@@ -84,7 +84,7 @@ function Numeros({ r, dono, ver }: { r: ResultadoDiario; dono: boolean; ver: Ver
         <Numero rotulo="O mês se pagou em" valor={diaMes(e.data)} aoVer={verEquilibrio}>As vendas cobriram {moeda(e.a_cobrir)} de gastos fixos e fora do padrão.</Numero>
       )}
       {e.estado === "previsto" && (
-        <Numero rotulo="O mês deve se pagar em" valor={diaMes(e.data)} aoVer={verEquilibrio}>Falta vender {moeda(e.falta_vender)}. O mês inteiro tem {moeda(e.a_cobrir)} de gastos fixos e fora do padrão para cobrir.</Numero>
+        <Numero rotulo="O mês deve se pagar em" valor={diaMes(e.data)} aoVer={verEquilibrio}>Falta vender {moeda(e.falta_vender)}. Aqui contam os gastos fixos e fora do padrão do mês inteiro ({moeda(e.a_cobrir)}), não só a parte até {ate}.</Numero>
       )}
       {e.estado === "nao_se_paga" && (
         <Numero rotulo="Quando o mês se paga" valor={completo ? "Não se pagou" : "Não se paga neste ritmo"} aoVer={verEquilibrio}>

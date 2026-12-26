@@ -43,9 +43,10 @@
    "id": "P1",
    "titulo": "Tela da visão diária e semanal",
    "area": "frontend",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Leva o resultado do dia e da semana ao contador e ao cliente",
-   "pronto": "Tela no app e na demo, com \"Ver a conta\""
+   "pronto": "Tela no app e na demo, com \"Ver a conta\"",
+   "entrega": "Tela Dia a dia para o contador e para o cliente: como o mês está, onde deve terminar e quando se paga"
   },
   {
    "id": "P6",
@@ -245,7 +246,7 @@
    "area": "backend",
    "valor": "Resposta com número sem origem não chega ao contador",
    "pronto": "Cinco ou seis regras escritas e checadas nas respostas gravadas, sem gastar com IA",
-   "estado": "proximo"
+   "estado": "fazendo"
   },
   {
    "id": "P12",
@@ -262,6 +263,54 @@
    "valor": "Cliente criado pela planilha fica sem regime e sem a decisão de março",
    "pronto": "Tela e rota de edição, com registro na auditoria",
    "estado": "fazendo"
+  },
+  {
+   "id": "P14",
+   "titulo": "Relatório com a marca do escritório",
+   "area": "design",
+   "valor": "O cliente recebe o PDF e o Excel como trabalho do escritório, não da Ledvia",
+   "pronto": "Logo e nome do escritório saem nos dois arquivos",
+   "estado": "proximo"
+  },
+  {
+   "id": "P15",
+   "titulo": "Avisos no meio do mês",
+   "area": "contabil",
+   "valor": "Problema visto a tempo de corrigir: conta que faltou, gasto fora do padrão, venda sem nota",
+   "pronto": "Três avisos, cada um com valor em R$ e a conta",
+   "estado": "proximo"
+  },
+  {
+   "id": "P16",
+   "titulo": "Dois níveis de preço para testar",
+   "area": "produto",
+   "valor": "Barato para olhar a carteira toda, maior para o cliente com relatório",
+   "pronto": "Hipótese com a conta feita e perguntas para três escritórios",
+   "estado": "proximo"
+  },
+  {
+   "id": "P17",
+   "titulo": "O que a nossa IA não faz, e como os dados são protegidos",
+   "area": "marketing",
+   "valor": "Responde à desconfiança antes da reunião",
+   "pronto": "Página em rascunho, só com o que já é verdade hoje",
+   "estado": "proximo"
+  },
+  {
+   "id": "P18",
+   "titulo": "Perfil e mensagens para 20 escritórios",
+   "area": "aquisicao",
+   "valor": "Começa as conversas pela decisão de março",
+   "pronto": "Critérios de escolha e mensagens prontas para o fundador enviar",
+   "estado": "proximo"
+  },
+  {
+   "id": "P19",
+   "titulo": "Um escritório, um cliente, um mês de verdade",
+   "area": "sucesso",
+   "valor": "Mede o tempo antes e depois; é a prova que falta",
+   "pronto": "Mês fechado com o tempo anotado. Espera o contato de um escritório",
+   "estado": "espera"
   }
  ]
 }
