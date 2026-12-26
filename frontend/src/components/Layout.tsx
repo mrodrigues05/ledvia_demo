@@ -67,6 +67,12 @@ const SECOES: { titulo: string; itens: ItemMenu[] }[] = [
   },
 ];
 
+/** Na demonstração, quem visita vê primeiro as telas que contam a história; o resto fica a um toque. */
+const VISITA: Record<"escritorio" | "cliente", string[]> = {
+  escritorio: ["/oportunidades", "/fechamento", "/fpa", "/fila", "/agentes"],
+  cliente: ["/", "/fechamento", "/fpa", "/pendencias"],
+};
+
 const PAPEL: Record<string, string> = { socio: "Sócio", analista: "Analista", cliente: "Cliente" };
 
 export function Layout() {
@@ -78,12 +84,19 @@ export function Layout() {
   // no celular o menu fica recolhido; abre pelo botão e fecha ao trocar de página
   const [menuAberto, setMenuAberto] = useState(false);
   useEffect(() => setMenuAberto(false), [local.pathname]);
+  const [todasAsTelas, setTodasAsTelas] = useState(!DEMO);
 
-  // o cliente final vê poucas telas: a lista vai sem os títulos das seções
   const secoes = SECOES.map((sec) => ({
     ...sec,
     itens: sec.itens.filter((n) => (!LOCAL || !SO_SERVIDOR.has(n.para)) && (!n.soSocio || usuario.papel === "socio") && (!n.soEscritorio || !ehCliente)),
   })).filter((sec) => sec.itens.length > 0);
+  const doPapel = secoes.flatMap((sec) => sec.itens);
+  const visita = VISITA[ehCliente ? "cliente" : "escritorio"];
+  // a tela aberta continua no menu mesmo fora da lista curta
+  const curta = [...visita.flatMap((p) => doPapel.filter((n) => n.para === p)), ...doPapel.filter((n) => n.para === local.pathname && !visita.includes(n.para))];
+  // o cliente final e a lista curta da demonstração têm poucas telas: vão sem os títulos das seções
+  const comTitulo = todasAsTelas && !ehCliente;
+  const menu = todasAsTelas ? secoes : [{ titulo: "", itens: curta }];
 
   let conteudo;
   if (carregandoClientes && clientes.length === 0) {
@@ -154,9 +167,9 @@ export function Layout() {
         </label>
 
         <nav className="nav" aria-label="Principal">
-          {secoes.map((sec) => (
-            <div key={sec.titulo} className="nav-secao" {...(ehCliente ? {} : { role: "group", "aria-label": sec.titulo })}>
-              {!ehCliente && <span className="nav-titulo" aria-hidden="true">{sec.titulo}</span>}
+          {menu.map((sec) => (
+            <div key={sec.titulo} className="nav-secao" {...(!comTitulo ? {} : { role: "group", "aria-label": sec.titulo })}>
+              {comTitulo && <span className="nav-titulo" aria-hidden="true">{sec.titulo}</span>}
               {sec.itens.map((n) => (
                 <NavLink key={n.para} to={n.para} end={n.para === "/"} onClick={() => setMenuAberto(false)} className={({ isActive }) => `nav-item${isActive ? " ativo" : ""}`}>
                   <Icone nome={n.icone} />
@@ -165,6 +178,11 @@ export function Layout() {
               ))}
             </div>
           ))}
+          {DEMO && (
+            <button type="button" className="nav-item nav-mais" aria-expanded={todasAsTelas} onClick={() => setTodasAsTelas((v) => !v)}>
+              {todasAsTelas ? "Mostrar só o principal" : `Ver as ${doPapel.length} telas`}
+            </button>
+          )}
         </nav>
 
         <div className="lateral-rodape">

@@ -168,6 +168,21 @@ function Revisao({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Cliente
     );
   }
   if (ehCliente) return null;
+  if (f.desatualizado) {
+    return (
+      <div className="revisao rascunho desatualizado nao-imprimir" role="alert">
+        <Icone nome="alerta" tamanho={16} />
+        <div>
+          <strong>Os lançamentos mudaram depois deste rascunho.</strong> Os números e o texto abaixo são de {dataHora(f.gerado_em)}.
+          Gere de novo para conferir os valores de agora; até lá, o mês não pode ser marcado como revisado.
+        </div>
+        <button type="button" className="btn btn-pri btn-sm" disabled={ocupado} onClick={() => executar(() => api.gerarFechamento(cliente.id, f.competencia))}>
+          {ocupado ? <Spinner rotulo="Gerando…" /> : "Gerar de novo"}
+        </button>
+        {erro && <CaixaErro mensagem={erro} />}
+      </div>
+    );
+  }
   return (
     <div className="revisao rascunho nao-imprimir">
       <Icone nome="info" tamanho={16} />

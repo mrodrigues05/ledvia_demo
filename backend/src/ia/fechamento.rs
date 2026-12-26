@@ -28,6 +28,28 @@ pub struct Fechamento {
     pub revisado_por: Option<String>,
     pub revisado_em: Option<String>,
     pub nota_revisao: Option<String>,
+    /// Rascunho cujos números já não batem com os lançamentos (um ajuste entrou
+    /// ou uma fonte foi atualizada depois): precisa ser gerado de novo.
+    pub desatualizado: bool,
+}
+
+/// Compara, ao centavo, o que foi gravado no rascunho com o que o motor calcula agora.
+async fn numeros_mudaram(pool: &SqlitePool, cliente_id: i64, competencia: &str, gravadas: &serde_json::Value) -> Result<bool, sqlx::Error> {
+    let centavos = |v: f64| (v * 100.0).round() as i64;
+    let valor = |v: &serde_json::Value| centavos(v.as_f64().unwrap_or(0.0));
+    let mut velha: Vec<(String, i64)> = gravadas["dre"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|l| (l["grupo"].as_str().unwrap_or_default().to_string(), valor(&l["valor"])))
+        .filter(|(_, v)| *v != 0)
+        .collect();
+    velha.sort();
+    let agora = dados::metricas::numeros_do_mes(pool, cliente_id, competencia).await?;
+    let mut nova: Vec<(String, i64)> = agora.dre.into_iter().map(|(g, v)| (g, centavos(v))).filter(|(_, v)| *v != 0).collect();
+    nova.sort();
+    Ok((valor(&gravadas["resultado"]), valor(&gravadas["caixa"]["entradas"]), valor(&gravadas["caixa"]["saidas"]), velha)
+        != (centavos(agora.resultado), centavos(agora.entradas), centavos(agora.saidas), nova))
 }
 
 /// Lê o fechamento do mês anterior, se houver.
@@ -239,7 +261,7 @@ pub async fn listar_filtrado(pool: &SqlitePool, cliente_id: i64, so_revisados: b
     .bind(so_revisados)
     .fetch_all(pool)
     .await?;
-    Ok(linhas
+    let mut fechamentos: Vec<Fechamento> = linhas
         .iter()
         .map(|r| Fechamento {
             id: r.get(0),
@@ -253,8 +275,13 @@ pub async fn listar_filtrado(pool: &SqlitePool, cliente_id: i64, so_revisados: b
             revisado_por: r.get(8),
             revisado_em: r.get(9),
             nota_revisao: r.get(10),
+            desatualizado: false,
         })
-        .collect())
+        .collect();
+    for f in fechamentos.iter_mut().filter(|f| f.status == "rascunho") {
+        f.desatualizado = numeros_mudaram(pool, cliente_id, &f.competencia, &f.metricas).await?;
+    }
+    Ok(fechamentos)
 }
 
 /// Marca o fechamento como revisado (congela) ou o reabre como rascunho.
@@ -264,6 +291,13 @@ pub async fn definir_revisao(
     competencia: &str,
     revisor: Option<(&str, Option<&str>)>,
 ) -> Result<Fechamento, crate::api::ErroApi> {
+    // um rascunho com números velhos não pode virar o número oficial
+    if revisor.is_some() && listar(pool, cliente_id).await?.iter().any(|f| f.competencia == competencia && f.desatualizado) {
+        return Err(crate::api::ErroApi {
+            status: axum::http::StatusCode::CONFLICT,
+            mensagem: "os lançamentos mudaram depois deste rascunho; gere o fechamento de novo antes de revisar".into(),
+        });
+    }
     let afetadas = match revisor {
         Some((nome, nota)) => sqlx::query(
             "UPDATE fechamentos SET status = 'revisado', revisado_por = ?, revisado_em = datetime('now'), nota_revisao = ?

@@ -83,10 +83,11 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
   useEffect(() => (LOCAL ? aoMudar(() => void api.clientes().then(setClientes, () => undefined)) : undefined), []);
 
   // Seleção inválida (cliente removido) ou vazia → primeiro cliente.
+  // Na demonstração, a primeira empresa cadastrada: é a que tem a história completa.
   useEffect(() => {
     if (carregandoClientes || clientes.length === 0) return;
     if (selecao === "todos") return;
-    if (selecao === null || !clientes.some((c) => c.id === selecao)) selecionar(clientes[0].id);
+    if (selecao === null || !clientes.some((c) => c.id === selecao)) selecionar(import.meta.env.VITE_DEMO === "1" ? Math.min(...clientes.map((c) => c.id)) : clientes[0].id);
   }, [clientes, carregandoClientes, selecao, selecionar]);
 
   const cliente = useMemo(

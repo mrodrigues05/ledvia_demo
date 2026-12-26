@@ -581,3 +581,44 @@ async fn agente_de_fechamento_propoe_e_o_escritorio_aprova() {
     assert!(achar(&p, &|i| i["chave"] == chave.as_str()).is_some());
     assert_eq!(req(&app, "POST", &format!("{base}/{aid}/desfazer"), &socio, None).await.0, StatusCode::BAD_REQUEST);
 }
+
+/// Um ajuste aprovado depois do rascunho muda os números: o rascunho velho não pode
+/// virar o número oficial, e gerar de novo resolve.
+#[tokio::test]
+async fn rascunho_com_numeros_velhos_nao_e_revisado() {
+    let (app, _d, socio, cli, _) = preparar().await;
+    let base = format!("/api/clientes/{cli}");
+    let comp = json!({"competencia": "2026-11"});
+    let rascunho = async || {
+        let (_, l) = req(&app, "GET", &format!("{base}/fechamentos"), &socio, None).await;
+        l.as_array().unwrap().iter().find(|f| f["competencia"] == "2026-11").unwrap().clone()
+    };
+    req(&app, "POST", &format!("{base}/fechamentos"), &socio, Some(comp.clone())).await;
+    assert_eq!(rascunho().await["desatualizado"], false);
+
+    req(&app, "POST", &format!("{base}/ajustes/agente"), &socio, Some(comp.clone())).await;
+    let (_, aj) = req(&app, "GET", &format!("{base}/ajustes?competencia=2026-11"), &socio, None).await;
+    let acao = aj["itens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["descricao"].as_str().is_some_and(|d| d.contains("TARIFA")) && i["proposta"]["estado"] == "pendente")
+        .expect("a tarifa do banco é proposta")["proposta"]["id"]
+        .as_i64()
+        .unwrap();
+    let (s, _) = req(&app, "POST", &format!("/api/acoes/{acao}/aprovar"), &socio, None).await;
+    assert_eq!(s, StatusCode::OK);
+
+    assert_eq!(rascunho().await["desatualizado"], true);
+    let revisar = format!("{base}/fechamentos/2026-11/revisao");
+    let (s, e) = req(&app, "POST", &revisar, &socio, Some(json!({}))).await;
+    assert_eq!(s, StatusCode::CONFLICT, "{e}");
+
+    req(&app, "POST", &format!("{base}/fechamentos"), &socio, Some(comp)).await;
+    let novo = rascunho().await;
+    assert_eq!(novo["desatualizado"], false);
+    let (_, causas) = req(&app, "GET", &format!("{base}/por-que-mudou?competencia=2026-11"), &socio, None).await;
+    assert_eq!(novo["metricas"]["resultado"], causas["resultado_atual"]);
+    let (s, _) = req(&app, "POST", &revisar, &socio, Some(json!({}))).await;
+    assert_eq!(s, StatusCode::OK);
+}

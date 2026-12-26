@@ -1,8 +1,8 @@
 // Demonstração estática da v1 (build com VITE_DEMO=1).
 //
 // O front-end é o mesmo; as chamadas a /api são respondidas com respostas
-// gravadas do back-end real (scripts/demo/gravar.cjs), carregadas de
-// demo-dados.json. Nada é gravado: ações que mudam dados devolvem um aviso.
+// gravadas do back-end real (scripts/demo/gravar.cjs), carregadas da pasta
+// demo-dados: um arquivo geral e um por empresa, baixado quando ela é aberta. Nada é gravado: ações que mudam dados devolvem um aviso.
 import { guardarToken } from "../sessao";
 
 export const DEMO = import.meta.env.VITE_DEMO === "1";
@@ -12,11 +12,14 @@ interface Gravada {
   s: number;
   b: unknown;
 }
-interface Dados {
-  socio: Record<string, Gravada>;
-  cliente: Record<string, Gravada>;
+type Respostas = Record<string, Gravada>;
+interface Empresa {
+  r: Respostas;
   sim: Record<string, unknown>;
 }
+
+/** Página de conversa (WhatsApp, agenda ou e-mail). Vazio: o convite não aparece. */
+const CONTATO = (import.meta.env.VITE_DEMO_CONTATO as string | undefined) ?? "";
 
 let papel: Papel = "socio";
 export function papelDemo(): Papel {
@@ -48,12 +51,26 @@ function chaveSimulacao(caminho: string, corpo: string | undefined): string | nu
 
 if (DEMO) {
   const original = window.fetch.bind(window);
-  const carregado: Promise<Dados> = original(new URL("demo-dados.json", document.baseURI)).then((r) => r.json());
+  const baixados = new Map<string, Promise<unknown>>();
+  const baixar = <T,>(nome: string): Promise<T> => {
+    let p = baixados.get(nome);
+    if (!p) {
+      p = original(new URL(`demo-dados/${nome}.json`, document.baseURI)).then((r) => {
+        if (!r.ok) throw new Error(`demo-dados/${nome}.json: ${r.status}`);
+        return r.json();
+      });
+      // falha de rede não fica guardada: a próxima tentativa baixa de novo
+      p.catch(() => baixados.delete(nome));
+      baixados.set(nome, p);
+    }
+    return p as Promise<T>;
+  };
+  const empresaDe = (url: string) => /^\/api\/clientes\/(\d+)\//.exec(url)?.[1];
+  void baixar("geral").catch(() => undefined);
   guardarToken("demonstracao");
   window.fetch = async (entrada: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof entrada === "string" ? entrada : entrada instanceof URL ? entrada.href : entrada.url;
     if (!url.startsWith("/api/")) return original(entrada, init);
-    const d = await carregado;
     const metodo = (init?.method ?? "GET").toUpperCase();
     await new Promise((r) => setTimeout(r, 80));
     if (url === "/api/chat") {
@@ -61,14 +78,15 @@ if (DEMO) {
     }
     if (metodo === "POST" && url.endsWith("/simulacao")) {
       const k = chaveSimulacao(url, typeof init?.body === "string" ? init.body : undefined);
-      const r = k ? d.sim[k] : undefined;
+      const r = k ? (await baixar<Empresa>(`empresa-${empresaDe(url)}`)).sim[k] : undefined;
       return r
         ? resposta(200, r)
         : resposta(409, { erro: "Na demonstração foram gravados cenários com um controle por vez (os outros em 0%) e sem nova despesa. Clique em Zerar e mova um controle." });
     }
     if (metodo === "POST" && url === "/api/logout") return resposta(204, undefined);
     if (metodo !== "GET") return resposta(409, { erro: SOMENTE_LEITURA });
-    const g = d[papel][url];
+    const id = empresaDe(url);
+    const g = papel === "cliente" ? (await baixar<Respostas>("cliente"))[url] : id ? (await baixar<Empresa>(`empresa-${id}`)).r[url] : (await baixar<Respostas>("geral"))[url];
     if (g) return resposta(g.s, g.b);
     return resposta(404, { erro: "Esta combinação não foi gravada na demonstração (tente outro mês ou outra tela)." });
   };
@@ -83,16 +101,21 @@ export function BarraDemo({ papel: atual, aoTrocar }: { papel: Papel; aoTrocar: 
   return (
     <div className="barra-demo" role="note">
       <span>
-        <strong>Demonstração da v1</strong> · dados fictícios gravados do sistema real · nada é salvo
+        <strong>Demonstração</strong> com dados fictícios
       </span>
       <span className="barra-demo-papeis" role="group" aria-label="Ver como">
         <button type="button" className={atual === "socio" ? "ativo" : ""} aria-pressed={atual === "socio"} onClick={() => trocar("socio")}>
-          Escritório (sócia)
+          Escritório
         </button>
         <button type="button" className={atual === "cliente" ? "ativo" : ""} aria-pressed={atual === "cliente"} onClick={() => trocar("cliente")}>
-          Cliente final
+          Cliente
         </button>
       </span>
+      {CONTATO && (
+        <a className="barra-demo-contato" href={CONTATO} target="_blank" rel="noreferrer">
+          Conversar 20 minutos
+        </a>
+      )}
     </div>
   );
 }

@@ -371,6 +371,7 @@ Tudo contado em código; nada é estimado pela IA. Sem amostra suficiente (5 cas
 - `POST /api/clientes/:id/fechamentos/:competencia/revisao` `{nota?, minutos?}` → `Fechamento` + `avisos_enfileirados`:
   marca como revisado (congela). Avisa por e-mail (caixa de saída) cada acesso de cliente da empresa.
 - `DELETE /api/clientes/:id/fechamentos/:competencia/revisao` → reabre como rascunho.
+- `Fechamento.desatualizado`: os lançamentos mudaram depois do rascunho. Revisar devolve `409`; gere de novo antes.
 - Gerar de novo um fechamento revisado → **409** (reabra antes).
 - `GET /api/clientes/:id/avisos` (escritório) → `[{id, canal, destino, assunto, corpo, status: "pendente"|"enviado"|"falhou", criado_em, enviado_em, erro}]`
 

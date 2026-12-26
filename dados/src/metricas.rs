@@ -215,6 +215,25 @@ async fn despesas_por_categoria(pool: &SqlitePool, cliente_id: i64, competencia:
     .await
 }
 
+/// Os números que decidem se um rascunho ainda vale: resultado, caixa e DRE, sem o resto do
+/// fechamento (vencidos, maiores despesas, concentração), que custa caro em cliente grande.
+pub struct NumerosDoMes {
+    pub resultado: f64,
+    pub entradas: f64,
+    pub saidas: f64,
+    pub dre: Vec<(String, f64)>,
+}
+
+pub async fn numeros_do_mes(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<NumerosDoMes, sqlx::Error> {
+    let (receita, despesa) = receita_despesa(pool, cliente_id, competencia).await?;
+    let (entradas, saidas) = caixa(pool, cliente_id, competencia).await?;
+    // só as linhas que o fechamento mostra, para comparar a mesma coisa
+    let linhas = linhas_dre();
+    let mut dre = dre_mes(pool, cliente_id, competencia).await?;
+    dre.retain(|(g, _)| linhas.iter().any(|(l, _)| l == g));
+    Ok(NumerosDoMes { resultado: arred2(receita - despesa), entradas, saidas, dre })
+}
+
 /// Métricas do fechamento mensal (formato do contrato da API).
 pub async fn fechamento(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<MetricasFechamento, sqlx::Error> {
     let _ = parse_competencia(competencia);

@@ -97,7 +97,7 @@ export function FilaFechamentos() {
         {fila.erro && <CaixaErro mensagem={fila.erro} aoTentar={fila.recarregar} />}
         {fila.carregando && !fila.dados && <Skeleton altura={120} />}
         {fila.dados && (
-          <table className="tabela">
+          <table className="tabela tabela-fila">
             <thead><tr><th>Cliente</th><th>Situação</th><th>Conferência</th><th className="num">Alertas</th><th className="num">Edições</th><th /></tr></thead>
             <tbody>
               {itens.map((i) => {

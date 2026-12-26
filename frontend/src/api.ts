@@ -373,6 +373,8 @@ export interface Fechamento {
   revisado_por: string | null;
   revisado_em: string | null;
   nota_revisao: string | null;
+  /** Rascunho cujos lançamentos mudaram depois de gerado: precisa ser gerado de novo. */
+  desatualizado?: boolean;
   metricas: {
     dre: LinhaDre[];
     resultado: number;

@@ -373,8 +373,18 @@ async fn criar_cliente(
     Ok((StatusCode::CREATED, Json(cli)))
 }
 
-async fn demo(State(e): State<AppEstado>, Extension(u): Extension<Usuario>) -> Resultado<Value> {
-    let clientes = dados::demo::carregar_demo(&e.pool, &e.cofre).await?;
+#[derive(Deserialize)]
+struct PedidoDemo {
+    /// `?carteira=ampliada` carrega 16 empresas em vez de 4.
+    carteira: Option<String>,
+}
+
+async fn demo(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Query(p): Query<PedidoDemo>) -> Resultado<Value> {
+    let clientes = if p.carteira.as_deref() == Some("ampliada") {
+        dados::demo::carregar_demo_ampliada(&e.pool, &e.cofre).await?
+    } else {
+        dados::demo::carregar_demo(&e.pool, &e.cofre).await?
+    };
     for c in &clientes {
         atribuir_escritorio(&e.pool, c.id, u.escritorio_id).await?;
     }
