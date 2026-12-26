@@ -1516,7 +1516,7 @@ export interface SeparacaoDas {
   conferir: { motivo: string; receita_centavos: number; centavos: number }[];
   conferir_centavos: number;
   lancado_centavos: number | null;
-  situacao: "nada_a_separar" | "sem_das_lancado" | "ja_separado" | "pago_a_mais" | "das_nao_bate";
+  situacao: "nada_a_separar" | "sem_das_lancado" | "guia_sem_mes" | "ja_separado" | "pago_a_mais" | "das_nao_bate";
   a_mais_centavos: number;
   meses_base: number;
   passos: string[];
@@ -1531,6 +1531,8 @@ export interface PainelDas {
     por_tributo: TributoFora[];
     sem_das_centavos: number;
     meses_nao_bate: number;
+    /** Meses com guia que não diz o mês de apuração: a conferir, fora do valor. */
+    meses_guia_sem_mes?: number;
     meses_rbt12_parcial: number;
     conferir_centavos: number;
   };

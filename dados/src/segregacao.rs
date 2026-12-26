@@ -33,22 +33,63 @@ fn e_das(categoria: &str, descricao: &str) -> bool {
     (guia(&c) || guia(&d)) && !outra(&c) && !outra(&d)
 }
 
-/// Mês de apuração escrito na descrição ("DAS 10/2026"), se houver.
-fn mes_na_descricao(t: &str) -> Option<String> {
-    let b = t.as_bytes();
-    (0..b.len().saturating_sub(6)).find_map(|i| {
-        let digito = |k: usize| b.get(k).is_some_and(u8::is_ascii_digit);
-        let solto = (i == 0 || !matches!(b[i - 1], b'0'..=b'9' | b'/')) && !digito(i + 7);
-        if !(solto && digito(i) && digito(i + 1) && b[i + 2] == b'/' && (3..7).all(|k| digito(i + k))) {
-            return None;
-        }
-        let (m, a): (u32, i32) = (t[i..i + 2].parse().ok()?, t[i + 3..i + 7].parse().ok()?);
-        ((1..=12).contains(&m) && (2018..2100).contains(&a)).then(|| format!("{a:04}-{m:02}"))
-    })
+const MESES: [&str; 12] = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+
+/// O texto antes da data diz que ela é de pagamento ou vencimento ("pago em", "venc.")?
+fn e_data_de_pagamento(antes: &str) -> bool {
+    let n = normalizar_texto(antes);
+    n.split(' ')
+        .rev()
+        .find(|p| !matches!(*p, "em" | "no" | "dia" | "de" | "ate"))
+        .is_some_and(|p| ["pag", "pgto", "venc", "quit"].iter().any(|x| p.starts_with(x)))
 }
 
-/// DAS lançado por mês de apuração, em centavos.
-async fn das_lancado(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str) -> Result<BTreeMap<String, i64>, sqlx::Error> {
+/// Mês de apuração escrito na descrição ("DAS 10/2026", "DAS outubro de 2026"), se houver um só.
+fn mes_na_descricao(t: &str) -> Option<String> {
+    let mut achados: Vec<String> = Vec::new();
+    let mut achou = |a: i32, m: u32| {
+        if (1..=12).contains(&m) && (2018..2100).contains(&a) {
+            achados.push(format!("{a:04}-{m:02}"));
+        }
+    };
+    let b = t.as_bytes();
+    for i in 0..b.len().saturating_sub(6) {
+        let digito = |k: usize| b.get(k).is_some_and(u8::is_ascii_digit);
+        let solto = (i == 0 || !matches!(b[i - 1], b'0'..=b'9' | b'/')) && !digito(i + 7);
+        if solto && digito(i) && digito(i + 1) && b[i + 2] == b'/' && (3..7).all(|k| digito(i + k)) && !e_data_de_pagamento(&t[..i]) {
+            achou(t[i + 3..i + 7].parse().unwrap_or(0), t[i..i + 2].parse().unwrap_or(0));
+        }
+    }
+    let n = normalizar_texto(t);
+    let p: Vec<&str> = n.split(' ').collect();
+    for (i, palavra) in p.iter().enumerate() {
+        let Some(m) = MESES.iter().position(|m| m == palavra || (palavra.len() == 3 && m.starts_with(palavra))) else { continue };
+        let ano = p[i + 1..].iter().find(|x| **x != "de").filter(|x| x.len() == 4).and_then(|x| x.parse().ok());
+        if let Some(a) = ano
+            && !e_data_de_pagamento(&p[..i].join(" "))
+        {
+            achou(a, m as u32 + 1);
+        }
+    }
+    achados.sort();
+    achados.dedup();
+    match achados.as_slice() {
+        [um] => Some(um.clone()),
+        _ => None,
+    }
+}
+
+/// O DAS lançado de um mês, em centavos.
+#[derive(Debug, Default, Clone, Copy)]
+struct Lancado {
+    /// Guias com o mês de apuração na descrição.
+    do_mes: Option<i64>,
+    /// Guias sem o mês, pelo mês do lançamento: podem ser do mês anterior.
+    sem_mes: Option<i64>,
+}
+
+/// DAS lançado por mês de apuração (ou do lançamento, quando a descrição não diz o mês).
+async fn das_lancado(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str) -> Result<BTreeMap<String, Lancado>, sqlx::Error> {
     // a guia de um mês pode ter sido lançada no mês seguinte, com o mês escrito na descrição
     let fim = somar_meses(ate, 2).unwrap_or_else(|| ate.to_string());
     let lote: Option<String> = sqlx::query_scalar(
@@ -63,10 +104,13 @@ async fn das_lancado(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str) ->
     .fetch_one(pool)
     .await?;
     let linhas: Vec<(String, String, String, i64)> = de_json_em_lote(lote)?;
-    let mut por: BTreeMap<String, i64> = BTreeMap::new();
+    let mut por: BTreeMap<String, Lancado> = BTreeMap::new();
     for (mes, cat, desc, centavos) in linhas {
         if e_das(&cat, &desc) {
-            *por.entry(mes_na_descricao(&desc).unwrap_or(mes)).or_default() += centavos;
+            match mes_na_descricao(&desc) {
+                Some(m) => *por.entry(m).or_default().do_mes.get_or_insert(0) += centavos,
+                None => *por.entry(mes).or_default().sem_mes.get_or_insert(0) += centavos,
+            }
         }
     }
     Ok(por)
@@ -126,7 +170,14 @@ async fn meses(pool: &SqlitePool, cliente_id: i64, ate: &str) -> Result<Option<V
             Err(e) if base.anexo.is_none() => return Err(e),
             Err(_) => continue,
         };
-        v.push(separar(&Insumos { estimativa: &estimativa, itens: lista, cnae: base.cnae.as_deref(), das_lancado_centavos: das.get(mes).copied() }));
+        let l = das.get(mes).copied().unwrap_or_default();
+        v.push(separar(&Insumos {
+            estimativa: &estimativa,
+            itens: lista,
+            cnae: base.cnae.as_deref(),
+            das_lancado_centavos: l.do_mes,
+            das_sem_mes_centavos: l.sem_mes,
+        }));
     }
     Ok(Some(v))
 }
@@ -159,6 +210,74 @@ mod testes {
         assert_eq!(mes_na_descricao("pago em 20/11/2026"), None);
         assert_eq!(mes_na_descricao("parcela 13/2026"), None);
         assert_eq!(mes_na_descricao("ref. março 03/2025 - açúcar").as_deref(), Some("2025-03"));
+    }
+
+    #[test]
+    fn mes_da_guia_por_extenso_e_o_que_nao_e_mes_de_apuracao() {
+        for (t, m) in [
+            ("DAS outubro/2026", Some("2026-10")),
+            ("DAS out/2026", Some("2026-10")),
+            ("Simples Nacional - março de 2026", Some("2026-03")),
+            ("DAS 09/2026 e 10/2026", None),
+            ("DAS vencimento 11/2026", None),
+            ("DAS pago em 11/2026", None),
+            ("DAS 10/2026 pago em 11/2026", Some("2026-10")),
+            ("DAS - Simples Nacional", None),
+            ("DAS do mês", None),
+        ] {
+            assert_eq!(mes_na_descricao(t).as_deref(), m, "{t}");
+        }
+    }
+
+    /// Anexo I, RBT12 de R$ 1.000.000 em outubro e em novembro, 30% da venda com ST e monofásico.
+    async fn cliente_que_ja_separa(pool: &SqlitePool, descricao: &str) {
+        sqlx::query("INSERT INTO clientes (id, nome, regime_tributario, anexo_simples) VALUES (1, 'Mercado', 'simples_nacional', 'I')").execute(pool).await.unwrap();
+        sqlx::query("INSERT INTO fontes (id, cliente_id, tipo, nome) VALUES (1, 1, 'omie', 'ERP')").execute(pool).await.unwrap();
+        sqlx::query("INSERT INTO categorias (id, cliente_id, nome, tipo, grupo_dre, fonte_id, id_externo) VALUES (1, 1, 'Vendas', 'receita', 'receita_bruta', 1, 'v'), (2, 1, 'Impostos', 'despesa', 'deducoes', 1, 'i')")
+            .execute(pool).await.unwrap();
+        // out/2025 repete a venda de out/2026, para o RBT12 ser o mesmo nos dois meses
+        let mut vendas = vec![("2025-10".to_string(), 120_000.0), ("2026-10".to_string(), 120_000.0), ("2026-11".to_string(), 100_000.0)];
+        vendas.extend((1..=11).map(|k| (somar_meses("2025-10", k).unwrap(), 80_000.0)));
+        let lancar = |tipo: &'static str, desc: String, valor: f64, data: String, cat: i64| {
+            sqlx::query("INSERT INTO lancamentos (cliente_id, tipo, descricao, valor, data_competencia, status, categoria_id, fonte_id, id_externo) VALUES (1, ?, ?, ?, ?, 'quitado', ?, 1, ?)")
+                .bind(tipo).bind(desc).bind(valor).bind(data.clone()).bind(cat).bind(format!("{tipo}{data}")).execute(pool)
+        };
+        for (m, v) in &vendas {
+            lancar("receita", "venda".into(), *v, format!("{m}-10"), 1).await.unwrap();
+        }
+        lancar("despesa", descricao.into(), 8_649.42, "2026-11-20".into(), 2).await.unwrap();
+        for (id, mes, total) in [(1, "2026-10", 12_000_000), (2, "2026-11", 10_000_000)] {
+            sqlx::query("INSERT INTO notas_fiscais (id, cliente_id, tipo, data_emissao, valor_total, situacao, chave, fonte_id, id_externo) VALUES (?, 1, 'saida', ?, ?, 'autorizada', ?, 1, ?)")
+                .bind(id).bind(format!("{mes}-10")).bind(total as f64 / 100.0).bind(format!("ch{id}")).bind(format!("n{id}")).execute(pool).await.unwrap();
+            for (cfop, ncm, icms, pis, c) in [("5405", "22021000", "500", "04", total * 3 / 10), ("5102", "19059090", "102", "49", total * 7 / 10)] {
+                sqlx::query("INSERT INTO notas_itens (nota_id, cliente_id, cfop, ncm, icms, pis, iss_retido, centavos) VALUES (?, 1, ?, ?, ?, ?, 0, ?)")
+                    .bind(id).bind(cfop).bind(ncm).bind(icms).bind(pis).bind(c).execute(pool).await.unwrap();
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn guia_sem_o_mes_fica_a_conferir() {
+        let (pool, _d) = crate::pipeline::testes::banco().await;
+        cliente_que_ja_separa(&pool, "DAS - Simples Nacional").await;
+        let p = painel(&pool, 1, "2026-11").await.unwrap().unwrap();
+        let m = p.mes.unwrap();
+        assert_eq!((m.separado_centavos, m.lancado_centavos), (720_785, Some(864_942)));
+        assert_eq!((m.situacao.as_str(), m.a_mais_centavos, p.historico.a_mais_centavos), ("guia_sem_mes", 0, 0));
+        assert_eq!(p.historico.meses_guia_sem_mes, 1);
+        assert!(crate::oportunidades::do_cliente(&pool, 1, Some("2026-11")).await.unwrap().iter().all(|o| o.oportunidade.tipo != "das_a_mais"));
+    }
+
+    #[tokio::test]
+    async fn guia_com_o_mes_e_comparada_com_o_mes_dela() {
+        let (pool, _d) = crate::pipeline::testes::banco().await;
+        cliente_que_ja_separa(&pool, "DAS outubro/2026").await;
+        let p = painel(&pool, 1, "2026-10").await.unwrap().unwrap();
+        let m = p.mes.unwrap();
+        assert_eq!((m.separado_centavos, m.situacao.as_str(), m.a_mais_centavos), (864_942, "ja_separado", 0));
+        // novembro ficou sem guia
+        let m = painel(&pool, 1, "2026-11").await.unwrap().unwrap().mes.unwrap();
+        assert_eq!(m.situacao, "sem_das_lancado");
     }
 
     #[tokio::test]

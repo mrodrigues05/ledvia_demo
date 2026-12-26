@@ -677,8 +677,9 @@ todo. Uma por cliente, mês e conta (gravar de novo substitui). Só o escritóri
 - `GET /api/clientes/:id/simples/separado?competencia=` (escritório) → `null` sem nota com itens, ou `{mes, historico}`, em
   centavos: `mes` = `{classes: [{rotulo, anexo, receita_centavos, cheio_centavos, fora: [{tributo, centavos, quem_devolve}],
   das_centavos}], cheio_centavos, fora_centavos, separado_centavos, conferir, lancado_centavos, situacao (nada_a_separar |
-  sem_das_lancado | ja_separado | pago_a_mais | das_nao_bate), a_mais_centavos, passos, avisos}`; `historico` = os meses com nota nos cinco
-  anos até a competência, `a_mais_centavos` e `por_tributo`
+  sem_das_lancado | guia_sem_mes | ja_separado | pago_a_mais | das_nao_bate), a_mais_centavos, passos, avisos}`; `historico` = os meses com nota nos cinco
+  anos até a competência, `a_mais_centavos`, `por_tributo` e `meses_guia_sem_mes`. `guia_sem_mes`: a descrição da guia não diz o mês de
+  apuração; `lancado_centavos` mostra o valor, mas `a_mais_centavos` é 0
 - `GET /api/clientes/:id/notas?competencia=` (escritório) → notas × receita lançada: `{competencia, meses, resumo, fora,
   compras_centavos, notas, lancamentos}`. `resumo.conta` soma `diferenca_centavos` ao centavo
 - `POST /api/clientes/:id/arquivos` aceita vários campos `arquivo` quando são XML de notas, ou um `.zip` (até 60 MB por envio)
