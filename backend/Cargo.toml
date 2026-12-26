@@ -32,6 +32,7 @@ sentry = { version = "0.49.6", default-features = false, features = ["backtrace"
 regex = "1"
 
 [dev-dependencies]
+calamine = "0.40.0"
 anthropic = { version = "0.3", features = ["test-util"] }
 http-body-util = "0.1.5"
 tempfile = "3.27.0"

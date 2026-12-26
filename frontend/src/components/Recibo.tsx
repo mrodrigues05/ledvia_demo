@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, textoErro, type Anotacao, type LinhaRecibo, type Ponte as TPonte, type PorQueMudou as TPorQue } from "../api";
 import { useAssincrono } from "../hooks";
 import { competencia, data, dataHora, inteiro, moeda, qtd } from "../format";
@@ -141,8 +141,11 @@ export function PonteResultado({ cliente, comp }: { cliente: number; comp: strin
 
 /** Por que o resultado mudou: as causas em reais (cascata), a conta de cada uma e
  * a memória do escritório (anotações; resultado sem o que não se repete). */
-export function PorQueMudou({ cliente, comp }: { cliente: number; comp: string }) {
+export function PorQueMudou({ cliente, comp, aoCarregar }: { cliente: number; comp: string; aoCarregar?: (d: TPorQue) => void }) {
   const r = useAssincrono(() => api.porQueMudou(cliente, comp), [cliente, comp]);
+  useEffect(() => {
+    if (r.dados) aoCarregar?.(r.dados);
+  }, [r.dados, aoCarregar]);
   const [aberta, setAberta] = useState<number | null>(null);
   const [copiado, setCopiado] = useState(false);
   const [todas, setTodas] = useState(false);

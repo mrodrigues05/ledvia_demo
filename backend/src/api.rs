@@ -214,6 +214,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/escritorio/configuracao", get(obter_configuracao).put(salvar_configuracao))
         .route("/api/clientes/{id}/fechamentos/{competencia}/explicacao", put(editar_explicacao))
         .route("/api/clientes/{id}/fechamentos/{competencia}/edicoes", get(listar_edicoes))
+        .route("/api/clientes/{id}/fechamentos/{competencia}/exportar", get(crate::relatorio::rota_exportar))
         .route("/api/clientes/{id}/sugestoes/categorias", get(sugestoes_categoria))
         .route("/api/clientes/{id}/sugestoes/categorias/aceitar", post(aceitar_categorias))
         .route("/api/clientes/{id}/sugestoes/conciliacao", get(sugestoes_conciliacao))

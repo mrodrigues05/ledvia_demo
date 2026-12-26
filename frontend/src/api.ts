@@ -1946,6 +1946,20 @@ export const api = {
     a.click();
     URL.revokeObjectURL(url);
   },
+  /** Relatório do mês em Excel; o nome do arquivo vem do servidor. */
+  exportarFechamento: async (id: number, competencia: string) => {
+    const headers = new Headers();
+    const t = token();
+    if (t) headers.set("Authorization", `Bearer ${t}`);
+    const res = await fetch(`/api/clientes/${id}/fechamentos/${competencia}/exportar`, { headers });
+    if (!res.ok) throw new ErroApi(await mensagemDeErro(res), res.status);
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? `fechamento-${competencia}.xlsx`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
   exportarPiloto: async (de?: string, ate?: string) => {
     const headers = new Headers();
     const t = token();

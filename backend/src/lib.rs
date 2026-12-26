@@ -16,6 +16,7 @@ pub mod memoria;
 pub mod oportunidades;
 pub mod piloto;
 pub mod preparo;
+pub mod relatorio;
 pub mod rotinas;
 pub mod tokens_api;
 pub mod totp;
