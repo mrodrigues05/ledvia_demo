@@ -1,0 +1,90 @@
+# Testes a cada push: motor e servidor (Rust), telas (TypeScript) e calculadora pública.
+# Não usa segredo nenhum nem chama a IA: nada aqui tem custo além dos minutos do GitHub.
+name: Testes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# um push novo cancela o anterior: poupa minutos do plano grátis
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_TERM_COLOR: always
+  RUST: "1.97"
+
+jobs:
+  rust:
+    name: Motor e servidor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST" --profile minimal --component clippy && rustup default "$RUST"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Testes
+        run: cargo test --workspace --locked
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  telas:
+    name: Telas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Tipos e build
+        run: npm run build
+
+  calculadora:
+    name: Calculadora pública
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PLAYWRIGHT: "1.63.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+      - run: rustup toolchain install "$RUST" --profile minimal --target wasm32-unknown-unknown && rustup default "$RUST"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Leitura das notas
+        run: |
+          node scripts/site/testar-leitura.mjs
+          node scripts/site/testar-inflar.mjs
+      - name: Monta a página
+        run: bash scripts/site/montar-decisao.sh
+      - name: Navegador
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save "playwright@$PLAYWRIGHT"
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps --only-shell chromium
+      - name: Página no navegador
+        run: |
+          python3 scripts/site/gerar-notas-teste.py "$RUNNER_TEMP/notas"
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node scripts/site/testar-decisao.cjs "$RUNNER_TEMP/notas"

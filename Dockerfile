@@ -19,6 +19,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY motor/ motor/
 COPY dados/ dados/
 COPY backend/ backend/
+COPY decisao/ decisao/
 RUN cargo build --release -p backend
 
 # Litestream: versão fixa, conferida pelo SHA-256 publicado na release
