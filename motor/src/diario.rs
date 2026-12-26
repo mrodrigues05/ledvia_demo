@@ -842,7 +842,12 @@ fn equilibrio(e: &Estimativa, competencia: &str, tem_base: bool) -> Equilibrio {
     if let Some(d) = dia.filter(|d| *d <= e.corte) {
         return Equilibrio {
             estado: "ja_se_pagou",
-            texto: format!("O mês se pagou em {}: o que sobrou das vendas cobriu {} de custo fixo.", data_br(&format!("{competencia}-{d:02}")), rs(a_cobrir)),
+            texto: format!(
+                "O mês se pagou em {}: o que sobrou das vendas cobriu {} de custo fixo{}.",
+                data_br(&format!("{competencia}-{d:02}")),
+                rs(a_cobrir),
+                if t.fora_do_padrao > 0 { " e gastos fora do padrão" } else { "" }
+            ),
             data,
             falta_vender: Some(0),
             a_cobrir,
