@@ -3,7 +3,7 @@
 Pesquisa de 26/12/2026, a partir do que fundadores e equipes disseram em podcast, artigo, webinar e entrevista.
 
 **Como ler.** "Lido inteiro" quer dizer que lemos o texto ou a transcrição completa. "Só localizado" quer dizer que
-o conteúdo existe, mas não assistimos nem lemos. Números de ganho de tempo e de clientes são **da própria empresa**,
+o conteúdo existe, mas não lemos. **Não assistimos a nenhum vídeo**: eles vieram da busca, pelo título e pela descrição. Números de ganho de tempo e de clientes são **da própria empresa**,
 sem auditoria. As ideias para a Ledvia são interpretação nossa.
 
 ## Resumo
@@ -50,10 +50,21 @@ até o resultado cumprir a promessa (resumo do episódio do Upstarts; não ouvim
 
 **Dizem de si:** até 30% de economia de tempo; a fatia dos 25 maiores escritórios dos EUA que usa a Basis muda conforme a data da página (30%, 40%, 68%).
 
-**Fontes:** [podcast MAD, com transcrição](https://www.mattturck.com/podcast/how-to-build-long-horizon-ai-agents-mitch-troyanovsky-basis) ·
-[OpenAI sobre a Basis](https://openai.com/index/basis/) · [página para escritórios](https://www.getbasis.ai/accounting-firms) ·
-só localizados: [Upstarts com Matt Harpe](https://www.upstartsmedia.com/p/podcast-basis-matt-harpe),
-[vídeo do The Information](https://www.youtube.com/watch?v=AxIopceYmNA)
+### Vídeos
+
+- [How to Build Autonomous, Long-Horizon AI Agents](https://www.youtube.com/watch?v=54pwkcp48Lg): Mitch Troyanovsky, cofundador, no podcast MAD; o mesmo episódio que lemos em texto
+- [Solving Accounting's Staffing Crisis With AI Agents](https://www.youtube.com/watch?v=cGHQ3Hkk1To): Matt Harpe, CEO, no Upstarts
+- [Will AI Turn Accountants Into Managers of Agents?](https://www.youtube.com/watch?v=WRj5xoLkEPg): Mitch Troyanovsky
+- [How AI Agents are Automating Accounting](https://www.youtube.com/watch?v=AxIopceYmNA): The Information
+- [Canal da Basis no YouTube](https://www.youtube.com/channel/UCJcRDvlXBRFquYPrZW5ipsg): da empresa
+
+### Matérias e páginas
+
+- [Podcast MAD, página com transcrição](https://www.mattturck.com/podcast/how-to-build-long-horizon-ai-agents-mitch-troyanovsky-basis): lido inteiro
+- [OpenAI sobre a Basis](https://openai.com/index/basis/): lido inteiro
+- [Upstarts: resumo da entrevista com Matt Harpe](https://www.upstartsmedia.com/p/podcast-basis-matt-harpe): só localizado
+- [Página para escritórios](https://www.getbasis.ai/accounting-firms): lida
+- [Imprensa sobre a Basis](https://www.getbasis.ai/resources/press): só localizada
 
 ---
 
@@ -76,9 +87,20 @@ e a página de um webinar da empresa na Finance Alliance.
 
 **Dizem de si:** fechamento 30% a 50% mais curto; mais de 100 equipes e escritórios.
 
-**Fontes:** [podcast](https://www.thesuccessfulbookkeeper.com/podcast/alex-lee-the-future-is-still-you-why-ai-makes-bookkeepers-more-valuable) ·
-[webinar](https://www.financealliance.io/automate-the-close-before-2027-where-finance-teams-should-start/) ·
-só localizados: [vídeo com Alex Lee](https://www.youtube.com/watch?v=Z3m9_mc6wjs), [podcast Tech Finance](https://open.spotify.com/episode/0XaS0d7evqmKgdOQ2M5gBA)
+### Vídeos
+
+- [How AI Agents are Replacing Manual Accounting Work](https://www.youtube.com/watch?v=b_57WxMgnB4): Alex Lee, CEO, no Turpentine Finance
+- [Entrevista com Alex Lee](https://www.youtube.com/watch?v=Z3m9_mc6wjs): Alex Lee, no Tech Scenes
+- [Truewind becomes Sage Intacct Marketplace Partner](https://www.youtube.com/watch?v=W5dKFSzHNI8): da empresa
+- [Canal da Truewind no YouTube](https://www.youtube.com/@TruewindAccountant): da empresa
+
+### Matérias e páginas
+
+- [The Successful Bookkeeper: The Future Is Still You](https://www.thesuccessfulbookkeeper.com/podcast/alex-lee-the-future-is-still-you-why-ai-makes-bookkeepers-more-valuable): transcrição parcial lida
+- [Finance Alliance: Automate the close before 2027](https://www.financealliance.io/automate-the-close-before-2027-where-finance-teams-should-start/): lido inteiro
+- [Webinar com JPMorgan Chase e Attivo](https://www.truewind.ai/blog/truewind-collabs-with-jpmorganchase-and-attivo-partners): só localizado
+- [Podcast Tech Finance](https://open.spotify.com/episode/0XaS0d7evqmKgdOQ2M5gBA): só localizado
+- [Página de webinars da empresa](https://www.truewind.ai/webinars): só localizada
 
 ---
 
@@ -105,9 +127,22 @@ só localizados: [vídeo com Alex Lee](https://www.youtube.com/watch?v=Z3m9_mc6w
 
 **Para onde vai:** começou com uma lista de tarefas do fechamento. Depois vieram relatórios, caixa (2025) e faturamento. Hoje a página já oferece substituir o NetSuite.
 
-**Fontes:** [FP&A Tomorrow](https://www.thefpandaguy.com/fpa-unlocked-podcast/how-finance-teams-can-eliminate-data-errors-and-automate-accounting-with-ai-parker-gilbert) ·
-[10x Finance](https://www.getaleph.com/podcasts/how-to-close-your-books-faster) · [Angel Nest, episódio 68](https://theangelnest.com/2025/10/how-rooled-and-numeric-use-ai-to-drive-efficiency/) ·
-[artigo da rodada](https://www.numeric.io/blog/numeric-raises-51m-series-b) · [site e preços](https://www.numeric.io)
+### Vídeos
+
+- [How Finance Teams Can Eliminate Data Errors and Automate Accounting with AI](https://www.youtube.com/watch?v=EQ8LVBAnbuI): Parker Gilbert, CEO, no FP&A Tomorrow; o mesmo episódio que lemos em texto
+- [What is Numeric?](https://www.youtube.com/shorts/Uj1kQNaDZCo): Parker Gilbert; vídeo curto
+- [Building AI-Powered Accounting Automation](https://www.youtube.com/watch?v=118MOAVNQjI): Andrew Bihl, chefe de tecnologia
+- [AI DemoDay Summit 2025: Numeric](https://www.youtube.com/watch?v=bURU6jPv3UY): demonstração do produto
+- [How Numeric's AI is Transforming Financial Close Processes](https://www.youtube.com/watch?v=DXdKVVDnb1Q): sobre o produto
+
+### Matérias e páginas
+
+- [FP&A Tomorrow, com transcrição](https://www.thefpandaguy.com/fpa-unlocked-podcast/how-finance-teams-can-eliminate-data-errors-and-automate-accounting-with-ai-parker-gilbert): lido inteiro
+- [10x Finance: How to close your books faster](https://www.getaleph.com/podcasts/how-to-close-your-books-faster): lido inteiro
+- [Angel Nest, episódio 68](https://theangelnest.com/2025/10/how-rooled-and-numeric-use-ai-to-drive-efficiency/): lido inteiro
+- [Artigo da rodada de US$ 51 milhões](https://www.numeric.io/blog/numeric-raises-51m-series-b): lido inteiro
+- [TechCrunch: rodada de US$ 28 milhões, 2024](https://techcrunch.com/2024/10/10/numeric-grabs-28m-series-a-for-automating-accounting-with-ai/): só localizado
+- [Site e preços](https://www.numeric.io): lido
 
 ---
 
@@ -135,10 +170,23 @@ Atenção: existe outra Fathom, de anotação de reuniões, que não tem relaç�
 **Preço (público, em dólar por mês):** 25 empresas por 450 no plano completo; 100 empresas por 67 no plano de acompanhamento da carteira.
 É barato olhar todos e caro aprofundar em poucos.
 
-**Fontes:** [IA calcula ou explica?](https://www.fathomhq.com/blog/can-you-trust-ai-with-multi-entity-financial-data-how-to-get-reliable-numbers) ·
-[Commentary Writer](https://www.fathomhq.com/features/evo/commentary-writer) · [preços](https://www.fathomhq.com/pricing) ·
-só localizados: [webinar de produto, out/2026](https://www.fathomhq.com/webinars/quarterly-product-webinar-october-2026),
-[webinar do comentário com IA](https://www.fathomhq.com/webinars/ai-commentary-writer)
+### Vídeos
+
+- [Fathom Reporting: forecasts, reports and dashboards](https://www.youtube.com/watch?v=fGgqpacmFq8): apresentação do produto
+- [Forecasting for clients with Fathom](https://www.youtube.com/watch?v=AeHquKuKRtU): aula para escritórios
+- [Getting Started With Fathom Cash Flow Forecasts](https://www.youtube.com/watch?v=EXAA8dBud7Q): passo a passo do caixa projetado
+- [The New Guide to Consolidations in Fathom](https://www.youtube.com/watch?v=BXdpZArDf5U): consolidação de empresas
+- [Webinar de produto, outubro de 2026](https://www.fathomhq.com/webinars/quarterly-product-webinar-october-2026): Luke, chefe de produto; no site da empresa
+- [Webinar do comentário com IA](https://www.fathomhq.com/webinars/ai-commentary-writer): da empresa; no site da empresa
+
+### Matérias e páginas
+
+- [A IA calcula ou explica?](https://www.fathomhq.com/blog/can-you-trust-ai-with-multi-entity-financial-data-how-to-get-reliable-numbers): lido inteiro
+- [Commentary Writer: como funciona](https://www.fathomhq.com/features/evo/commentary-writer): lido inteiro
+- [Preços](https://www.fathomhq.com/pricing): lido
+- [AccountingWEB: a venda para a Access, com David Watson](https://www.accountingweb.co.uk/tech/accounting-software/access-fathom-deal-an-insiders-view): só localizado
+- [Cloud Stories, episódio 16, com David Watson](https://cloud-stories.com/ep16-david-watson-fathom-helping-you-understand-whats-happening-in-your-business-and-how-to-improve-your-businesss-performance/): só localizado
+- [Quem fundou a empresa](https://www.fathomhq.com/about): só localizado
 
 ---
 
@@ -163,8 +211,19 @@ só localizados: [webinar de produto, out/2026](https://www.fathomhq.com/webinar
 
 **Ao redor dela:** a Jettax lançou no mesmo evento um conector que deixa ChatGPT e Claude lerem os dados fiscais já processados.
 
-**Fontes:** [Capital Digital](https://capitaldigital.com.br/thomson-reuters-lanca-dominio-ia-para-automatizar-rotinas-fiscais-e-contabeis/) · [Portal Contábeis](https://www.contabeis.com.br/noticias/80116/ia-automatiza-tarefas-e-apoia-analise-contabil/) · [Jettax](https://www.jettax.com.br/blog/jettax-no-synergy-2026-integracao-com-a-dominio-e-ia-na-rotina-fiscal/) ·
-**ao vivo e gratuito:** [DomínioCast, quinta, 14 de janeiro, 15h](https://www.dominiosistemas.com.br/dominiocast/), aberto a quem não é cliente
+### Vídeos
+
+- [DomínioCast ao vivo, quinta, 14 de janeiro, 15h](https://www.dominiosistemas.com.br/dominiocast/): da empresa; gratuito, aberto a quem não é cliente
+- [Canal oficial Soluções Domínio Thomson Reuters](https://www.youtube.com/channel/UCAhFjmyqcWVqrf-BijNFiXw): da empresa; não achamos nele um vídeo só da Domínio IA
+
+### Matérias e páginas
+
+- [Portal Contábeis: entrevista com Marcondes de Borba](https://www.contabeis.com.br/noticias/80116/ia-automatiza-tarefas-e-apoia-analise-contabil/): lido inteiro
+- [Capital Digital: lançamento da Domínio IA](https://capitaldigital.com.br/thomson-reuters-lanca-dominio-ia-para-automatizar-rotinas-fiscais-e-contabeis/): lido inteiro
+- [Portal ERP: lançamento da Domínio IA](https://portalerp.com/br/noticia/thomson-reuters-lanca-dominio-ia-para-automatizar-rotinas-e-analisar-dados-contabeis): só localizado
+- [Jettax: conector no Synergy 2026](https://www.jettax.com.br/blog/jettax-no-synergy-2026-integracao-com-a-dominio-e-ia-na-rotina-fiscal/): lido
+- [Jettax: como usar as duas juntas](https://www.jettax.com.br/blog/dominio-ia-e-mcp-da-jettax-como-as-duas-se-complementam-na-rotina-do-escritorio/): só localizado
+- [Programação do Synergy 2026](https://www.dominiosistemas.com.br/synergy-2026/programacao/): só localizada
 
 ---
 
