@@ -291,7 +291,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/usuarios", get(acesso::listar_equipe).post(acesso::criar_usuario))
         .route("/api/usuarios/{id}", patch(acesso::alterar_ativo))
         .route("/api/auditoria", get(acesso::listar_auditoria))
-        .route("/api/clientes/{id}", delete(excluir_cliente))
+        .route("/api/clientes/{id}", delete(excluir_cliente).patch(editar_cliente))
         .route("/api/clientes/{id}/exportar", get(exportar_cliente))
         .fallback(|| async { ErroApi::nao_encontrado("rota não encontrada") })
         .layer(DefaultBodyLimit::max(25 * 1024 * 1024))
@@ -373,6 +373,35 @@ async fn criar_cliente(
     let cli = pipeline::criar_cliente(&e.pool, &c.nome, c.cnpj.as_deref(), c.regime_tributario.as_deref(), c.segmento.as_deref()).await?;
     atribuir_escritorio(&e.pool, cli.id, u.escritorio_id).await?;
     Ok((StatusCode::CREATED, Json(cli)))
+}
+
+/// Campo ausente não muda; texto vazio apaga (menos o nome).
+#[derive(Deserialize)]
+struct EdicaoCliente {
+    nome: Option<String>,
+    cnpj: Option<String>,
+    regime_tributario: Option<String>,
+    segmento: Option<String>,
+    /// Quem edita viu o efeito nas notas e nos meses aprovados.
+    #[serde(default)]
+    confirmar: bool,
+}
+
+/// `PATCH /api/clientes/:id`: sócio e analista do escritório (ver `acesso::permitido`). Troca que
+/// afeta nota já lida ou mês aprovado volta 409 com o `efeito`, sem gravar, até vir `confirmar`.
+async fn editar_cliente(State(e): State<AppEstado>, Path(id): Path<i64>, Json(c): Json<EdicaoCliente>) -> Result<Response, ErroApi> {
+    let edicao = dados::cadastro::Edicao { nome: c.nome, cnpj: c.cnpj, regime_tributario: c.regime_tributario, segmento: c.segmento };
+    Ok(match dados::cadastro::editar(&e.pool, id, &edicao, c.confirmar).await? {
+        dados::cadastro::Resultado::Confirmar(efeito) => {
+            let erro = "a troca muda notas já lidas ou contas de meses aprovados; confirme para salvar";
+            (StatusCode::CONFLICT, Json(json!({"erro": erro, "efeito": efeito}))).into_response()
+        }
+        dados::cadastro::Resultado::Salvo { cliente, detalhe } => {
+            let mut r = Json(cliente).into_response();
+            r.extensions_mut().insert(acesso::DetalheAuditoria(detalhe));
+            r
+        }
+    })
 }
 
 #[derive(Deserialize)]

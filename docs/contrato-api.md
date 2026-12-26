@@ -24,7 +24,8 @@ inexistente, para não revelar o que existe).
 - `POST /api/logout` → 204 · `GET /api/eu` → `Usuario`
 - `GET /api/usuarios` (sócio) → equipe · `POST /api/usuarios` `{nome, email, senha, papel, cliente_id?}` → 201 ·
   `PATCH /api/usuarios/:id` `{ativo}` (desativar derruba as sessões)
-- `GET /api/auditoria` (sócio) → últimas 500 ações `{usuario_email, metodo, caminho, cliente_id, status, em}`
+- `GET /api/auditoria` (sócio) → últimas 500 ações `{usuario_email, metodo, caminho, cliente_id, status, detalhe, em}`.
+  `detalhe` = o que mudou, de → para (hoje, na edição do cliente); `null` nas outras ações. Excluir o cliente apaga o detalhe
 - `GET /api/clientes/:id/exportar` (sócio, LGPD) → todos os dados do cliente em JSON, sem segredos
 - `DELETE /api/clientes/:id` (sócio, LGPD) → 204; apaga todas as camadas do cliente
 
@@ -61,7 +62,16 @@ Prioridade = 3 × críticos + 1 × atenção (regras em `dados/src/carteira.rs::
 
 ## Clientes (empresas atendidas pelo escritório)
 - `GET /api/clientes` → `[Cliente]`
-- `POST /api/clientes` `{nome, cnpj?, regime_tributario?, segmento?}` → `Cliente`
+- `POST /api/clientes` `{nome, cnpj?, regime_tributario?, segmento?}` → `Cliente`. 400: nome vazio, regime fora de
+  `simples_nacional | lucro_presumido | lucro_real | mei` ou CNPJ sem número nenhum. O CNPJ é gravado sem pontuação e
+  pode ter letras; dígito verificador errado e CNPJ repetido são avisos da tela, não recusa
+- `PATCH /api/clientes/:id` `{nome?, cnpj?, regime_tributario?, segmento?, confirmar?}` (sócio e analista) → `Cliente`.
+  Mesma validação da criação. Campo ausente não muda; texto vazio apaga (menos o nome). Trocar o CNPJ relê as notas em
+  XML já recebidas, na mesma transação. Se a troca muda alguma nota ou alcança mês aprovado e não veio
+  `confirmar: true`, nada é gravado: **409** `{erro, efeito: {muda_regime, meses_aprovados: ["AAAA-MM"], notas: {lidas,
+  mudam, de_outras_antes, de_outras_depois, vendas_antes_centavos, vendas_depois_centavos, meses} | null}}`. O
+  fechamento aprovado guarda os próprios números e não muda; o rascunho afetado fica `desatualizado`. O que mudou vai
+  para a auditoria em `detalhe`. 400 se há notas sendo lidas naquele momento
 - `POST /api/demo` → cria clientes de demonstração com 12 meses de dados ingeridos
   pelo pipeline real (planilha + extrato OFX + XML de NF-e) → `{"clientes": [Cliente]}`. Idempotente.
 
@@ -374,7 +384,7 @@ Tudo contado em código; nada é estimado pela IA. Sem amostra suficiente (5 cas
 - `GET /api/clientes/:id/fechamentos/:competencia/exportar` → o relatório do mês em `.xlsx` (abas Resumo, DRE, O que mudou e
   Lançamentos; totais em fórmula). Mês não revisado sai marcado como prévia em todas as abas e com `-previa` no nome;
   para o papel `cliente`, mês não revisado → **404**. Rascunho desatualizado → **409**. Cada download fica na auditoria.
-- `Fechamento.desatualizado`: os lançamentos mudaram depois do rascunho. Revisar devolve `409`; gere de novo antes.
+- `Fechamento.desatualizado`: os lançamentos (ou as notas fiscais de venda do mês) mudaram depois do rascunho. Revisar devolve `409`; gere de novo antes.
 - Gerar de novo um fechamento revisado → **409** (reabra antes).
 - `GET /api/clientes/:id/avisos` (escritório) → `[{id, canal, destino, assunto, corpo, status: "pendente"|"enviado"|"falhou", criado_em, enviado_em, erro}]`
 
