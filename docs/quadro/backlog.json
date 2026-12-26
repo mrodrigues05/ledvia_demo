@@ -11,6 +11,15 @@
    "depende": "Julgamento do Plenário do STF, que ainda pode mudar a data"
   },
   {
+   "id": "U2",
+   "titulo": "Corrigir os erros de cálculo da revisão contábil",
+   "area": "backend",
+   "estado": "fazendo",
+   "valor": "Nenhum valor inflado chega ao contador",
+   "pronto": "Cada erro confirmado tem um teste que falhava e agora passa",
+   "depende": "Contador, para a janela do RBT12 em 2027 e as empresas com meses sem venda"
+  },
+  {
    "id": "F2",
    "titulo": "Relatório do fechamento em Excel e PDF",
    "area": "backend",
@@ -48,9 +57,10 @@
    "id": "P7",
    "titulo": "Revisar as regras de cálculo com olhar de contador",
    "area": "contabil",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Acha o número arriscado antes do cliente",
-   "pronto": "Regras em ordem de risco, cada uma com a fonte legal"
+   "pronto": "Regras em ordem de risco, cada uma com a fonte legal",
+   "entrega": "33 regras revisadas, 9 erros com caso de teste e 8 perguntas ao contador"
   },
   {
    "id": "P8",
