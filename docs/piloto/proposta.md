@@ -13,13 +13,13 @@ Exemplo da decisão de março de 2027 com duas empresas fictícias da demonstra�
 
 | Empresa | Indicação | Valor no semestre (julho a dezembro de 2027) |
 |---|---|---|
-| Padaria Pão Dourado (Simples, Anexo I, 41% das vendas a empresas) | Ficar no DAS | R$ 22.056,40 a mais de imposto se recolher por fora; o crédito extra aos compradores não compensa |
-| Traço Fino Projetos (Simples, Anexo V, 84% das vendas a empresas) | Conversar sobre o preço | R$ 26.829,90 de crédito a mais para os clientes empresa, contra R$ 23.311,23 a mais de imposto |
+| Padaria Pão Dourado (Simples, Anexo I, até 44% das vendas a empresas) | Ficar no DAS | R$ 22.056,40 a mais de imposto se recolher por fora; o crédito extra aos compradores, no máximo R$ 21.660,86, não compensa |
+| Traço Fino Projetos (Simples, Anexo V, até 84% das vendas a empresas) | Confirmar os compradores | R$ 23.311,23 a mais de imposto, contra um crédito aos clientes que vai de R$ 0,00 a R$ 26.829,90: depende de quantos deles estão no Simples, que não toma crédito cheio |
 
 A conta da padaria:
-1. Vendas de 12 meses: R$ 347.661,91 a empresas, R$ 496.531,18 sem crédito (consumidor, CPF) e
-   R$ 46.106,57 sem identificação.
-2. Parte das vendas a empresas: entre 39,1% e 44,2%; estimada em 41,2%.
+1. Vendas de 12 meses: R$ 496.531,18 sem crédito (consumidor, CPF) e R$ 393.768,48 a confirmar
+   (empresa de regime desconhecido ou comprador sem identificação).
+2. Parte das vendas a empresas que tomam crédito: entre 0% e 44,2%. A indicação é a mesma nas duas pontas.
 3. No DAS, R$ 91.814,82 por ano; por fora, R$ 135.927,62. Diferença: R$ 44.112,80 por ano,
    R$ 22.056,40 no semestre.
 

@@ -125,7 +125,7 @@ pub struct Separacao {
     pub conferir_centavos: i64,
     /// DAS lançado como despesa no mês.
     pub lancado_centavos: Option<i64>,
-    /// nada_a_separar | sem_das_lancado | ja_separado | pago_a_mais | das_nao_bate
+    /// nada_a_separar | sem_das_lancado | guia_sem_mes | ja_separado | pago_a_mais | das_nao_bate
     pub situacao: String,
     /// Quanto o DAS lançado passa do separado, limitado ao que saiu da conta.
     pub a_mais_centavos: i64,
@@ -141,7 +141,11 @@ pub struct Insumos<'a> {
     pub itens: &'a [VendaItem],
     /// CNAE da empresa, para a produção própria (ver [`prepara_no_local`]).
     pub cnae: Option<&'a str>,
+    /// DAS lançado com o mês de apuração na descrição.
     pub das_lancado_centavos: Option<i64>,
+    /// DAS lançado neste mês sem dizer de que mês é: pode ser a guia do mês anterior. Nunca
+    /// vira valor a recuperar.
+    pub das_sem_mes_centavos: Option<i64>,
 }
 
 fn quem_devolve(t: usize) -> &'static str {
@@ -241,7 +245,11 @@ pub fn separar(i: &Insumos) -> Separacao {
     }
     grupos.retain(|_, g| g.0 > 0);
     let com_itens: i64 = grupos.values().map(|g| g.0).sum();
-    let lancada = (est.receita_mes * 100.0).round() as i64;
+    // a devolução que só está nas notas também abate: sem isso, voltaria como "receita sem nota"
+    let devolvido_notas: i64 = -i.itens.iter().map(|it| it.centavos.min(0)).sum::<i64>();
+    let devolvido_lancado = (est.devolucoes_mes * 100.0).round() as i64;
+    let so_nas_notas = (devolvido_notas - devolvido_lancado).max(0);
+    let lancada = ((est.receita_mes * 100.0).round() as i64 - so_nas_notas).max(0);
     let sem_itens = (lancada - com_itens).max(0);
     let receita = com_itens + sem_itens;
 
@@ -250,10 +258,17 @@ pub fn separar(i: &Insumos) -> Separacao {
         (faixa, ef, partilha(anexo, faixa, ef).unwrap_or([0.0; 8]))
     };
     let mut passos = Vec::new();
+    let abatido = if com_itens > lancada { devolvido_notas } else { devolvido_notas.max(devolvido_lancado) };
+    if abatido > 0 {
+        passos.push(format!("Devoluções de venda do mês, já abatidas da receita: {}.", brl(abatido as f64 / 100.0)));
+    }
     if com_itens > lancada {
-        passos.push(format!("As notas do mês somam {}, mais que a receita lançada ({}): a base é a das notas. Veja a diferença em Notas fiscais.", brl(com_itens as f64 / 100.0), brl(est.receita_mes)));
+        passos.push(format!("As notas do mês somam {}, mais que a receita lançada ({}): a base é a das notas. Veja a diferença em Notas fiscais.", brl(com_itens as f64 / 100.0), brl(lancada as f64 / 100.0)));
+        if devolvido_lancado > devolvido_notas {
+            avisos.push("Há devolução lançada sem a nota de devolução: ela não abate a conta separada, que segue as notas.".into());
+        }
     } else {
-        passos.push(format!("Receita do mês: {}. Notas com itens classificam {}; o resto ({}) segue sem separar.", brl(est.receita_mes), brl(com_itens as f64 / 100.0), brl(sem_itens as f64 / 100.0)));
+        passos.push(format!("Receita do mês: {}. Notas com itens classificam {}; o resto ({}) segue sem separar.", brl(lancada as f64 / 100.0), brl(com_itens as f64 / 100.0), brl(sem_itens as f64 / 100.0)));
     }
     if sem_itens > 0 {
         grupos.entry((principal.into(), "Receita sem nota com itens")).or_insert((0, vec![])).0 += sem_itens;
@@ -312,6 +327,7 @@ pub fn separar(i: &Insumos) -> Separacao {
     let limite = cheio + (cheio as f64 * ACIMA_DO_CHEIO).round() as i64;
     let (situacao, a_mais) = match i.das_lancado_centavos {
         _ if fora == 0 => ("nada_a_separar", 0),
+        None if i.das_sem_mes_centavos.is_some() => ("guia_sem_mes", 0),
         None => ("sem_das_lancado", 0),
         Some(d) if d <= separado + folga => ("ja_separado", 0),
         Some(d) if d > limite => ("das_nao_bate", 0),
@@ -337,6 +353,15 @@ pub fn separar(i: &Insumos) -> Separacao {
         });
     }
 
+    if let Some(d) = i.das_sem_mes_centavos.filter(|_| fora > 0) {
+        let d = brl(d as f64 / 100.0);
+        passos.push(if situacao == "guia_sem_mes" {
+            format!("DAS lançado no mês: {d}, sem o mês de apuração na descrição. Pode ser a guia do mês anterior, paga neste mês: nada a recuperar até conferir.")
+        } else {
+            format!("Outra guia lançada no mês, {d}, não diz de que mês é e ficou fora da conta.")
+        });
+        avisos.push("Escreva o mês de apuração na descrição da guia (\"DAS 10/2026\") para comparar com o mês certo.".into());
+    }
     if est.meses_base < 12 {
         avisos.push(format!("Há receita lançada em só {} dos 12 meses anteriores: a RBT12 é proporcional, e a alíquota pode mudar com o histórico completo.", est.meses_base));
     }
@@ -372,7 +397,7 @@ pub fn separar(i: &Insumos) -> Separacao {
         fora: listar(&por_tributo),
         conferir_centavos: conferir.iter().map(|c| c.centavos).sum(),
         conferir,
-        lancado_centavos: i.das_lancado_centavos,
+        lancado_centavos: i.das_lancado_centavos.or(i.das_sem_mes_centavos),
         situacao: situacao.into(),
         a_mais_centavos: a_mais,
         meses_base: est.meses_base as usize,
@@ -409,6 +434,9 @@ pub struct Historico {
     pub sem_das_centavos: i64,
     /// Meses com DAS lançado muito acima da conta cheia, fora do valor.
     pub meses_nao_bate: usize,
+    /// Meses com guia que não diz o mês de apuração, fora do valor.
+    #[serde(default)]
+    pub meses_guia_sem_mes: usize,
     /// Meses do valor com RBT12 proporcional (menos de 12 meses de receita antes).
     pub meses_rbt12_parcial: usize,
     pub conferir_centavos: i64,
@@ -430,6 +458,7 @@ pub fn historico(meses: &[Separacao]) -> Historico {
         por_tributo: listar(&por_tributo),
         sem_das_centavos: meses.iter().filter(|m| m.situacao == "sem_das_lancado").map(|m| m.fora_centavos).sum(),
         meses_nao_bate: meses.iter().filter(|m| m.situacao == "das_nao_bate").count(),
+        meses_guia_sem_mes: meses.iter().filter(|m| m.situacao == "guia_sem_mes").count(),
         meses_rbt12_parcial: meses.iter().filter(|m| m.a_mais_centavos > 0 && m.meses_base < 12).count(),
         conferir_centavos: meses.iter().map(|m| m.conferir_centavos).sum(),
         meses: meses
@@ -488,7 +517,7 @@ pub fn oportunidade(empresa: &str, h: &Historico) -> Option<Oportunidade> {
     passos.push(format!("Soma: {valor}, sendo {}.", por_quem(&h.por_tributo)));
     let mut premissas = vec![
         "Regra: LC 123/2006, art. 18, e Resolução CGSN 140/2018, art. 25. Validar com contador ou tributarista antes de retificar.".to_string(),
-        "O DAS lançado em cada mês é tomado como o daquele mês de receita. Quem apura pelo regime de caixa paga sobre o recebido: confira mês a mês.".into(),
+        "O mês de cada guia é o que está na descrição dela; guia sem o mês não entra no valor. Quem apura pelo regime de caixa paga sobre o recebido: confira mês a mês.".into(),
         "Só entra o que a nota prova: CSOSN 500 (ICMS-ST) e CST 04 ou 05 do PIS, mais o CST 06 nas bebidas frias do varejo.".into(),
         format!("PIS e Cofins entram na conta até {}. O prazo para pedir de volta é de cinco anos.", mes_extenso(ULTIMA_COMPETENCIA)),
         "Quem declara produto comum como monofásico é cobrado pela Receita: confira o NCM antes.".into(),
@@ -499,6 +528,9 @@ pub fn oportunidade(empresa: &str, h: &Historico) -> Option<Oportunidade> {
     if h.meses_nao_bate > 0 {
         premissas.push(format!("Fora do valor: {} com DAS lançado mais de 10% acima da conta cheia, a conferir.", if h.meses_nao_bate == 1 { "1 mês".into() } else { format!("{} meses", h.meses_nao_bate) }));
     }
+    if h.meses_guia_sem_mes > 0 {
+        premissas.push(format!("Fora do valor: {} com guia sem o mês de apuração na descrição, a conferir.", if h.meses_guia_sem_mes == 1 { "1 mês".into() } else { format!("{} meses", h.meses_guia_sem_mes) }));
+    }
     if h.conferir_centavos > 0 {
         premissas.push(format!("Fora do valor: mais {} se confirmados os produtos com NCM da lista e CST comum na nota.", real(h.conferir_centavos)));
     }
@@ -508,6 +540,7 @@ pub fn oportunidade(empresa: &str, h: &Historico) -> Option<Oportunidade> {
         titulo: "DAS possivelmente pago a mais".into(),
         natureza: "imposto_a_recuperar".into(),
         valor_centavos: h.a_mais_centavos,
+        ressalva: None,
         resumo: format!("Pelas notas, o DAS pode ter cobrado de novo tributos já recolhidos antes: {valor} {periodo}."),
         passos,
         premissas,
@@ -533,7 +566,7 @@ mod testes {
     fn est(anexo: &str, comp: &str, receita_mes_c: i64) -> EstimativaDas {
         let (a, m) = crate::util::parse_competencia(comp).unwrap();
         let meses: Vec<(String, i64)> = (1..=12).map(|k| (crate::util::somar_meses(&format!("{a:04}-{m:02}"), -k).unwrap(), if k == 1 { 8_333_337 } else { 8_333_333 })).collect();
-        calcular(&InsumosDas { competencia: comp, anexo: Some(anexo), regime: Some("simples_nacional"), receitas_12m_c: &meses, receita_mes_c, folha: None }).unwrap()
+        calcular(&InsumosDas { competencia: comp, anexo: Some(anexo), regime: Some("simples_nacional"), receitas_12m_c: &meses, receita_mes_c, devolucoes_12m_c: &[], devolucao_mes_c: 0, folha: None }).unwrap()
     }
 
     fn v(cfop: &str, ncm: &str, icms: &str, pis: &str, reais: i64) -> VendaItem {
@@ -541,7 +574,7 @@ mod testes {
     }
 
     fn sep(e: &EstimativaDas, itens: &[VendaItem], das: Option<i64>) -> Separacao {
-        let s = separar(&Insumos { estimativa: e, itens, cnae: None, das_lancado_centavos: das });
+        let s = separar(&Insumos { estimativa: e, itens, cnae: None, das_lancado_centavos: das, das_sem_mes_centavos: None });
         // as contas fecham ao centavo
         assert_eq!(s.classes.iter().map(|c| c.receita_centavos).sum::<i64>(), s.receita_centavos);
         assert_eq!(s.cheio_centavos - s.fora_centavos, s.separado_centavos);
@@ -608,7 +641,7 @@ mod testes {
         assert_eq!((c("Exportação").anexo.as_str(), c("Exportação").fora_centavos), ("I", 41_405));
         assert_eq!(s.avisos.len(), 3, "{:?}", s.avisos);
         // padaria que vende o que faz: produção no Anexo I
-        let p = separar(&Insumos { estimativa: &e, itens: &[v("5101", "", "102", "49", 20_000)], cnae: Some("1091102"), das_lancado_centavos: None });
+        let p = separar(&Insumos { estimativa: &e, itens: &[v("5101", "", "102", "49", 20_000)], cnae: Some("1091102"), das_lancado_centavos: None, das_sem_mes_centavos: None });
         assert!(p.classes.iter().all(|c| c.anexo == "I"));
         // empresa de serviço no Anexo V: o serviço usa o anexo dela, a peça vendida vai para o I
         let v5 = sep(&est("V", "2026-11", 3_000_000), &[servico, v("5102", "87083090", "102", "04", 10_000)], None);
@@ -640,6 +673,35 @@ mod testes {
         assert!(s.avisos.iter().any(|a| a.contains("A CBS substitui PIS e Cofins")), "{:?}", s.avisos);
         // notas acima da receita lançada: a base é a das notas
         assert_eq!(sep(&est("I", "2026-11", 1_000_000), &[v("5102", "", "102", "49", 30_000)], None).receita_centavos, 3_000_000);
+    }
+
+    #[test]
+    fn devolucao_nao_volta_como_receita_sem_nota() {
+        // venda de R$ 100.000 e devolução de R$ 5.000, as duas com nota: base de R$ 95.000
+        let itens = [v("5102", "19059090", "102", "49", 100_000), v("1202", "19059090", "102", "49", -5_000)];
+        let confere = |e: &EstimativaDas| {
+            let s = sep(e, &itens, None);
+            assert_eq!((s.receita_centavos, s.cheio_centavos), (9_500_000, 802_750), "{:?}", s.passos);
+            assert!(s.classes.iter().all(|c| c.rotulo != "Receita sem nota com itens"));
+        };
+        // devolução só na nota
+        confere(&est("I", "2026-11", 10_000_000));
+        // na nota e no lançamento: abate uma vez só
+        confere(&EstimativaDas { receita_mes: 95_000.0, devolucoes_mes: 5_000.0, ..est("I", "2026-11", 10_000_000) });
+    }
+
+    #[test]
+    fn guia_sem_o_mes_nao_vira_valor() {
+        let e = est("I", "2026-11", 10_000_000);
+        let itens = [v("5405", "22021000", "500", "04", 30_000), v("5102", "19059090", "102", "49", 70_000)];
+        let com = |das, sem_mes| separar(&Insumos { estimativa: &e, itens: &itens, cnae: None, das_lancado_centavos: das, das_sem_mes_centavos: sem_mes });
+        let s = com(None, Some(864_942));
+        assert_eq!((s.situacao.as_str(), s.a_mais_centavos, s.lancado_centavos), ("guia_sem_mes", 0, Some(864_942)));
+        assert!(s.passos.last().unwrap().contains("nada a recuperar até conferir"), "{:?}", s.passos);
+        assert!(oportunidade("X", &historico(&[s])).is_none());
+        // com a guia do mês identificada, a solta não soma nem atrapalha
+        let s = com(Some(845_000), Some(864_942));
+        assert_eq!((s.situacao.as_str(), s.a_mais_centavos, s.lancado_centavos), ("pago_a_mais", 124_215, Some(845_000)));
     }
 
     #[test]

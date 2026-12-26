@@ -103,7 +103,12 @@ mod testes {
         let r = executar(entrada.to_string().as_bytes());
         assert_eq!(r["ok"], true, "{r}");
         let l = &r["valor"]["itens"][0];
-        assert_eq!(l["vendas"]["empresas"], 400000.0);
+        // CNPJ sem o regime não conta como quem toma crédito; o contador diz a parte
+        assert_eq!((&l["vendas"]["empresas"], &l["vendas"]["desconhecidas"], &l["a_confirmar"]), (&json!(0.0), &json!(400000.0), &json!(400000.0)));
+        let mut confirmada = entrada.clone();
+        confirmada["empresas"][0]["parte_com_credito"] = json!(0.25);
+        let c = executar(confirmada.to_string().as_bytes());
+        assert_eq!(c["valor"]["itens"][0]["vendas"], json!({"empresas": 100000.0, "sem_credito": 500000.0, "desconhecidas": 0.0}));
         assert_eq!(l["rbt12_origem"], "notas_anualizado");
         assert!(l["decisao"]["indicacao"].is_string());
         assert_eq!(r["valor"]["totais"]["clientes_simples"], 1);

@@ -355,7 +355,7 @@ pub const FORMULAS: &[Formula] = &[
         id: "reforma_das_ou_por_fora",
         grupo: "Reforma tributária",
         nome: "IBS/CBS no DAS ou por fora",
-        formula: "Por fora = DAS × (1 − fatia CBS+IBS) + (receita − compras com crédito) × (CBS + IBS); crédito dos clientes = vendas a empresas × (fatia no DAS ou alíquota cheia)",
+        formula: "Por fora = DAS × (1 − fatia CBS+IBS) + (receita − compras com crédito) × (CBS + IBS); crédito dos clientes = vendas a empresas que tomam crédito × (fatia no DAS ou alíquota cheia)",
         detalhes: "LC 214/2025, art. 41, § 3º (opção), art. 47, § 9º (crédito limitado ao pago no DAS) e art. 519 (CBS/IBS no lugar de PIS/Cofins na partilha). Fatia = Cofins + PIS/Pasep da partilha da LC 123/2006; alíquotas são parâmetros. Conferir com especialista tributário.",
         codigo: "motor/src/reforma.rs::simular",
     },

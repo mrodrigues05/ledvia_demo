@@ -82,6 +82,7 @@ pub async fn conectar(url: &str) -> anyhow::Result<SqlitePool> {
         .connect_with(opcoes)
         .await?;
     MIGRATOR.run(&pool).await?;
+    plano_contas::atualizar_automaticas(&pool).await?;
     Ok(pool)
 }
 

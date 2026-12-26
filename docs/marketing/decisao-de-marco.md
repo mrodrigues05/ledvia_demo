@@ -32,7 +32,7 @@
 
 > Vale a pena recolher CBS e IBS fora do DAS? Um exemplo, com a conta aberta.
 >
-> **A empresa é fictícia:** um escritório de projetos do Simples, Anexo V, com receita de R$ 923.609,35 em 12 meses e R$ 165.452,56 em compras com crédito. Cerca de 84% das vendas vão para empresas, e supomos que todas elas tomam crédito.
+> **A empresa é fictícia:** um escritório de projetos do Simples, Anexo V, com receita de R$ 923.609,35 em 12 meses e R$ 165.452,56 em compras com crédito. Cerca de 84% das vendas vão para empresas, e o crédito delas depende do regime de cada uma: comprador do Simples não toma crédito cheio. Abaixo, o caso máximo, com todas tomando crédito.
 >
 > **Ficando no DAS, em 12 meses**
 > DAS: R$ 172.240,21
@@ -46,9 +46,9 @@
 >
 > **A diferença**
 > Por fora custa R$ 46.622,46 a mais no ano, ou R$ 23.311,23 no semestre.
-> Os clientes empresa ganham R$ 53.659,79 a mais de crédito no ano, ou R$ 26.829,90 no semestre.
+> Os clientes empresa ganham **no máximo** R$ 53.659,79 a mais de crédito no ano, ou R$ 26.829,90 no semestre. Se todos forem do Simples, o ganho é zero.
 >
-> **Como ler:** sozinha, a empresa perde. A opção só faz sentido se os clientes aceitarem um preço que cubra os R$ 23.311,23. Como o crédito a mais deles é maior, há espaço para conversar, mas é pouco: R$ 3.518,67 no semestre. Se parte desses clientes não tomar crédito, esse espaço some.
+> **Como ler:** sozinha, a empresa perde. A opção só faz sentido se os clientes aceitarem um preço que cubra os R$ 23.311,23. Como o crédito a mais deles é maior, há espaço para conversar, mas é pouco: no máximo R$ 3.518,67 no semestre. O crédito só cobre o custo se mais de 72,9% das vendas forem a empresas que tomam crédito. O primeiro passo é confirmar o regime dos compradores.
 >
 > A resposta muda com o anexo, as compras e quem compra. Por isso a conta é cliente a cliente.
 >

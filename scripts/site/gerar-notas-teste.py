@@ -241,7 +241,7 @@ def main():
         ALFA[1]: {
             "documento": ALFA[0],
             "de": "2025-12", "ate": "2026-11",
-            "vendas": {"empresas": 10050 * 12 - 1000 + 1200, "sem_credito": 5000 * 12, "desconhecidas": 0},
+            "vendas": {"empresas": 0, "sem_credito": 5000 * 12, "desconhecidas": 10050 * 12 - 1000 + 1200},
             "rbt12": 10050 * 12 - 1000 + 1200 + 5000 * 12,
             "compras": 4000 * 12 - 500,
         },
@@ -252,7 +252,7 @@ def main():
             "compras": None,
         },
         "Loja Zeta Ltda": {
-            "vendas": {"empresas": 60000, "sem_credito": 30000, "desconhecidas": 0},
+            "vendas": {"empresas": 0, "sem_credito": 30000, "desconhecidas": 60000},
             "rbt12": 90000,
             "compras": 36000,
         },
@@ -274,11 +274,11 @@ def volume(destino):
     totais = {}
     with zipfile.ZipFile(destino, "w", zipfile.ZIP_DEFLATED) as z:
         for e in empresas:
-            cent = {"empresas": 0, "sem_credito": 0}
+            cent = {"empresas": 0, "sem_credito": 0, "desconhecidas": 0}  # Ltda: regime a confirmar
             for k in range(500):
                 dest = rnd.choice(compradores)
                 itens = [("5102", rnd.randint(10000, 500000) / 100, 0, 0) for _ in range(rnd.randint(1, 4))]
-                cent["empresas" if len(dest[0]) == 14 else "sem_credito"] += sum(round(v * 100) for _, v, _, _ in itens)
+                cent["desconhecidas" if len(dest[0]) == 14 else "sem_credito"] += sum(round(v * 100) for _, v, _, _ in itens)
                 z.writestr(f"{e[1]}/{k}.xml", nfe(e, dest, f"{lista[k % 12]}-{1 + k % 28:02d}", itens)[1])
             totais[e[1]] = {k: v / 100 for k, v in cent.items()}
     return {"arquivo": destino.name, "notas": 20000, "empresas": 40, "amostra": {n: totais[n] for n in ("Cliente Volume 0 Ltda", "Cliente Volume 39 Ltda")}}

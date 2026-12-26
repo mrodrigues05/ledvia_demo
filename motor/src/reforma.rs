@@ -118,7 +118,8 @@ pub struct Simulacao {
     pub custo_extra: f64,
     /// Crédito a mais que os clientes empresa ganham com a opção.
     pub credito_extra: f64,
-    /// ficar_no_das | optar_por_fora | avaliar_com_clientes
+    /// ficar_no_das | optar_por_fora | avaliar_com_clientes | confirmar_vendas (só em
+    /// [`simular_faixa`], quando a indicação muda conforme os compradores a confirmar)
     pub indicacao: String,
     pub resumo: String,
     pub passos: Vec<String>,
@@ -208,40 +209,52 @@ pub fn simular(i: &Insumos) -> Result<Simulacao, String> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Comprador {
-    /// CNPJ, ou forma jurídica no nome (Ltda, ME, EPP, S.A., Eireli, SLU).
+    /// Toma crédito cheio: sociedade anônima, que a lei não deixa entrar no Simples
+    /// (LC 123/2006, art. 3º, § 4º, X).
     Empresa,
     /// CPF, consumidor final ou condomínio: não toma crédito. (O condomínio edilício
     /// pode optar por ser contribuinte, LC 214/2025, art. 26: conferir caso a caso.)
     SemCredito,
-    /// Sem documento e sem pista no nome.
+    /// A confirmar: CNPJ de regime desconhecido (Ltda, ME e EPP podem estar no Simples, que
+    /// não toma crédito cheio) ou comprador sem documento e sem pista no nome.
     Desconhecido,
 }
 
-/// Classifica o comprador pelo documento e, sem ele, pelo nome. Regra conservadora:
-/// na dúvida fica "desconhecido", e a decisão mostra a faixa entre os extremos.
+/// "S.A." ou "S/A" escrito no nome, ou "S A" no fim. "SA" junto não vale: pode ser sigla ou sobrenome.
+fn e_sociedade_anonima(nome: &str) -> bool {
+    let n = nome.trim().to_lowercase();
+    let palavras: Vec<&str> = n.split_whitespace().collect();
+    let escrito = palavras.iter().skip(1).any(|p| matches!(p.trim_matches(|c: char| matches!(c, ',' | '-' | '(' | ')')), "s.a" | "s.a." | "s/a" | "s/a."));
+    escrito || (palavras.len() >= 3 && palavras.ends_with(&["s", "a"]))
+}
+
+/// Classifica o comprador pelo documento e pelo nome. Regra conservadora: na dúvida fica
+/// "desconhecido", e a decisão mostra a faixa entre os extremos e pede para confirmar.
 pub fn comprador(nome: Option<&str>, documento: Option<&str>) -> Comprador {
     let doc = crate::util::doc_fiscal(documento.unwrap_or_default());
-    if crate::util::e_cnpj(&doc) {
-        return Comprador::Empresa;
-    }
     if doc.len() == 11 && doc.bytes().all(|b| b.is_ascii_digit()) {
         return Comprador::SemCredito;
     }
-    let n = crate::util::normalizar_texto(nome.unwrap_or_default());
-    // "s.a." e "s/a" viram "s a" na normalização
+    let nome = nome.unwrap_or_default();
+    let n = crate::util::normalizar_texto(nome);
     let palavras: Vec<&str> = n.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).collect();
-    let tem = |p: &str| palavras.contains(&p);
-    let termina_em_sa = palavras.len() >= 2 && palavras[palavras.len() - 2] == "s" && palavras[palavras.len() - 1] == "a";
-    if ["consumidor", "balcao", "condominio"].iter().any(|p| tem(p)) || n.contains("pessoa fisica") {
-        return Comprador::SemCredito;
+    let tem = |ps: &[&str]| ps.iter().any(|p| palavras.contains(p));
+    // "Administradora de Condomínio Ltda" é empresa; o condomínio tem CNPJ e não toma crédito
+    if tem(&["ltda", "me", "epp", "eireli", "slu"]) {
+        return Comprador::Desconhecido;
     }
-    if ["ltda", "me", "epp", "eireli", "slu", "sa"].iter().any(|p| tem(p)) || termina_em_sa || n.contains(" s a ") {
+    if e_sociedade_anonima(nome) {
         return Comprador::Empresa;
+    }
+    let consumidor = tem(&["consumidor", "balcao"]) || n.contains("pessoa fisica");
+    if tem(&["condominio"]) || (consumidor && !crate::util::e_cnpj(&doc)) {
+        return Comprador::SemCredito;
     }
     Comprador::Desconhecido
 }
 
-/// Receita de 12 meses por tipo de comprador, em reais.
+/// Receita de 12 meses por tipo de comprador, em reais. `empresas` são só as que tomam
+/// crédito cheio; `desconhecidas`, as vendas a confirmar.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct VendasPorComprador {
     pub empresas: f64,
@@ -254,18 +267,25 @@ impl VendasPorComprador {
         self.empresas + self.sem_credito + self.desconhecidas
     }
     /// Parte das vendas a empresas: (mínima, estimada, máxima). Mínima conta o
-    /// desconhecido como sem crédito; máxima, como empresa; a estimada reparte o
-    /// desconhecido na proporção do que se conhece (50% se nada se conhece).
+    /// desconhecido como sem crédito; máxima, como empresa; a estimada é o meio da faixa,
+    /// porque os compradores conhecidos não dizem o regime dos outros.
     pub fn faixa(&self) -> (f64, f64, f64) {
         let t = self.total();
         if t <= 0.0 {
             return (0.0, FRACAO_B2B_SEM_DADOS, 1.0);
         }
-        let conhecidas = self.empresas + self.sem_credito;
-        let est = if conhecidas > 0.0 { self.empresas / conhecidas } else { FRACAO_B2B_SEM_DADOS };
-        (arred(self.empresas / t, 4), arred(est, 4), arred((self.empresas + self.desconhecidas) / t, 4))
+        let (min, max) = (self.empresas / t, (self.empresas + self.desconhecidas) / t);
+        (arred(min, 4), arred((min + max) / 2.0, 4), arred(max, 4))
+    }
+    /// Reparte as vendas a confirmar: `parte` (0 a 1) vai a quem toma crédito, o resto não.
+    pub fn confirmar(&self, parte: f64) -> Self {
+        let com = arred(self.desconhecidas * parte.clamp(0.0, 1.0), 2);
+        VendasPorComprador { empresas: arred(self.empresas + com, 2), sem_credito: arred(self.sem_credito + self.desconhecidas - com, 2), desconhecidas: 0.0 }
     }
 }
+
+/// Como os compradores foram separados, para as premissas das telas.
+pub const PREMISSA_COMPRADORES: &str = "Compradores: só a S.A. conta como quem toma crédito cheio, porque a lei não a deixa entrar no Simples; CPF, consumidor final e condomínio não tomam crédito (o condomínio pode optar por ser contribuinte: conferir); os outros CNPJs, inclusive Ltda, ME e EPP, e os sem identificação ficam a confirmar e entram como faixa.";
 
 /// Parte das vendas a empresas quando nada se sabe dos compradores.
 pub const FRACAO_B2B_SEM_DADOS: f64 = 0.5;
@@ -321,6 +341,11 @@ pub struct Decisao {
     pub economia_semestre: f64,
     /// Crédito a mais dos clientes empresa no semestre ao optar.
     pub credito_extra_semestre: f64,
+    /// O mesmo crédito nos extremos da faixa: só o mínimo é certo.
+    #[serde(default)]
+    pub credito_minimo_semestre: f64,
+    #[serde(default)]
+    pub credito_maximo_semestre: f64,
     pub b2b_minima: f64,
     pub b2b_estimada: f64,
     pub b2b_maxima: f64,
@@ -333,6 +358,32 @@ pub struct Decisao {
     pub custo_por_fora_ano: f64,
 }
 
+/// O texto da indicação quando os compradores deixam o crédito numa faixa (`cmin` a `cmax`):
+/// o que se promete é só o mínimo.
+fn resumo_da_faixa(indicacao: &str, economia: f64, cmin: f64, cmax: f64, b: (f64, f64), periodo: &str) -> String {
+    let fixo = cmin == cmax;
+    match indicacao {
+        "optar_por_fora" => {
+            let credito = if fixo { brl(cmin) } else { format!("entre {} e {}", brl(cmin), brl(cmax)) };
+            format!("Optar por fora economiza {} {periodo} e dá {credito} a mais de crédito aos clientes empresa.", brl(economia))
+        }
+        "avaliar_com_clientes" => {
+            format!("Por fora custa {} a mais {periodo}, mas os clientes empresa ganham {}{} de crédito: conversar sobre o preço.", brl(-economia), if fixo { "" } else { "pelo menos " }, brl(cmin))
+        }
+        "ficar_no_das" => {
+            format!("Ficar no DAS: optar custaria {} a mais {periodo} e o crédito extra ({}{}) não compensa.", brl(-economia), if fixo { "" } else { "no máximo " }, brl(cmax))
+        }
+        _ => format!(
+            "Depende de quanto das vendas vai a empresas que tomam crédito ({} a {}): por fora custa {} a mais {periodo} e o crédito dos clientes fica entre {} e {}. Confirmar o regime dos compradores antes de recomendar.",
+            pct(b.0, 1),
+            pct(b.1, 1),
+            brl(-economia),
+            brl(cmin),
+            brl(cmax)
+        ),
+    }
+}
+
 /// Junta as três simulações (vendas a empresas mínima, estimada e máxima). Se a
 /// indicação muda dentro da faixa, a decisão é "confirmar as vendas a empresas":
 /// o escritório pergunta ao cliente antes de recomendar.
@@ -340,19 +391,20 @@ pub fn decidir(vendas: &VendasPorComprador, min: &Simulacao, est: &Simulacao, ma
     let (bmin, best, bmax) = vendas.faixa();
     let economia = arred(-est.custo_extra / 2.0, 2);
     let credito = arred(est.credito_extra / 2.0, 2);
+    let (cmin, cmax) = (arred(min.credito_extra / 2.0, 2), arred(max.credito_extra / 2.0, 2));
     let estavel = min.indicacao == est.indicacao && est.indicacao == max.indicacao;
     let indicacao = if estavel { est.indicacao.clone() } else { "confirmar_vendas".into() };
     let mut passos = vec![
         format!(
-            "Vendas de 12 meses: {} a empresas, {} sem crédito (consumidor, CPF, condomínio) e {} sem identificação.",
+            "Vendas de 12 meses: {} a empresas que tomam crédito, {} sem crédito e {} a confirmar (CNPJ de regime desconhecido ou comprador sem identificação).",
             brl(vendas.empresas),
             brl(vendas.sem_credito),
             brl(vendas.desconhecidas)
         ),
         if bmin == bmax {
-            format!("Parte das vendas a empresas: {} (todos os compradores identificados).", pct(best, 1))
+            format!("Parte das vendas a empresas que tomam crédito: {} (nenhum comprador a confirmar).", pct(best, 1))
         } else {
-            format!("Parte das vendas a empresas: entre {} e {}; estimada em {}.", pct(bmin, 1), pct(bmax, 1), pct(best, 1))
+            format!("Parte das vendas a empresas que tomam crédito: entre {} e {}; a conta abaixo usa o meio, {}.", pct(bmin, 1), pct(bmax, 1), pct(best, 1))
         },
         format!(
             "Com {}: no DAS {} por ano, por fora {} → diferença {} por ano, {} no semestre ({}).",
@@ -363,8 +415,22 @@ pub fn decidir(vendas: &VendasPorComprador, min: &Simulacao, est: &Simulacao, ma
             brl(-economia),
             janela.descricao
         ),
-        format!("Crédito a mais dos clientes empresa por fora: {} por ano, {} no semestre.", brl(est.credito_extra), brl(credito)),
+        if bmin == bmax {
+            format!("Crédito a mais dos clientes empresa por fora: {} por ano, {} no semestre.", brl(est.credito_extra), brl(credito))
+        } else {
+            format!("Crédito a mais dos clientes empresa por fora, no semestre: entre {} e {}, conforme os compradores a confirmar.", brl(cmin), brl(cmax))
+        },
     ];
+    if !estavel && bmax > 0.0 && max.credito_extra > 0.0 {
+        // o crédito cresce na proporção das vendas a quem toma crédito
+        let cheio = max.credito_extra / bmax;
+        passos.push(format!(
+            "O crédito só cobre o custo se mais de {} das vendas forem a empresas que tomam crédito: {} ÷ {} por ano.",
+            pct(est.custo_extra / cheio, 1),
+            brl(est.custo_extra),
+            brl(cheio)
+        ));
+    }
     if !estavel {
         passos.push(format!(
             "A indicação muda dentro da faixa: com {} fica \"{}\", com {} fica \"{}\".",
@@ -374,16 +440,13 @@ pub fn decidir(vendas: &VendasPorComprador, min: &Simulacao, est: &Simulacao, ma
             rotulo(&max.indicacao)
         ));
     }
-    let resumo = match indicacao.as_str() {
-        "optar_por_fora" => format!("Optar por fora economiza {} no semestre e dá {} a mais de crédito aos clientes empresa.", brl(economia), brl(credito)),
-        "avaliar_com_clientes" => format!("Por fora custa {} a mais no semestre, mas os clientes empresa ganham {} de crédito: conversar sobre o preço.", brl(-economia), brl(credito)),
-        "ficar_no_das" => format!("Ficar no DAS: optar custaria {} a mais no semestre e o crédito extra ({}) não compensa.", brl(-economia), brl(credito)),
-        _ => format!("Depende de quanto das vendas vai a empresas ({} a {}): confirmar com o cliente antes de recomendar.", pct(bmin, 1), pct(bmax, 1)),
-    };
+    let resumo = resumo_da_faixa(&indicacao, economia, cmin, cmax, (bmin, bmax), "no semestre");
     Decisao {
         indicacao,
         economia_semestre: economia,
         credito_extra_semestre: credito,
+        credito_minimo_semestre: cmin,
+        credito_maximo_semestre: cmax,
         b2b_minima: bmin,
         b2b_estimada: best,
         b2b_maxima: bmax,
@@ -400,8 +463,23 @@ pub fn rotulo(indicacao: &str) -> &'static str {
         "optar_por_fora" => "optar por fora",
         "avaliar_com_clientes" => "avaliar com os clientes",
         "ficar_no_das" => "ficar no DAS",
-        _ => "confirmar as vendas a empresas",
+        _ => "confirmar os compradores",
     }
+}
+
+/// As simulações com a parte mínima, estimada e máxima de vendas a quem toma crédito. Se há
+/// comprador a confirmar, a estimada diz a faixa; se a indicação muda nela, pede para confirmar.
+pub fn simular_faixa(i: &Insumos, vendas: &VendasPorComprador) -> Result<(Simulacao, Simulacao, Simulacao), String> {
+    let (bmin, best, bmax) = vendas.faixa();
+    let sim = |b2b: f64| simular(&Insumos { fracao_b2b: b2b, ..i.clone() });
+    let (min, mut est, max) = (sim(bmin)?, sim(best)?, sim(bmax)?);
+    if bmin < bmax {
+        if min.indicacao != max.indicacao || min.indicacao != est.indicacao {
+            est.indicacao = "confirmar_vendas".into();
+        }
+        est.resumo = resumo_da_faixa(&est.indicacao, -est.custo_extra, min.credito_extra, max.credito_extra, (bmin, bmax), "por ano");
+    }
+    Ok((min, est, max))
 }
 
 /// As três simulações (vendas a empresas mínima, estimada e máxima) e a decisão do
@@ -415,9 +493,7 @@ pub fn decidir_semestre(
     parametros: Parametros,
     janela: &Janela,
 ) -> Result<(Decisao, Simulacao), String> {
-    let (bmin, best, bmax) = vendas.faixa();
-    let sim = |b2b: f64| simular(&Insumos { empresa, anexo, rbt12, compras_creditaveis: compras, fracao_b2b: b2b, parametros });
-    let (a, b, c) = (sim(bmin)?, sim(best)?, sim(bmax)?);
+    let (a, b, c) = simular_faixa(&Insumos { empresa, anexo, rbt12, compras_creditaveis: compras, fracao_b2b: 0.0, parametros }, vendas)?;
     Ok((decidir(vendas, &a, &b, &c, janela), b))
 }
 
@@ -504,6 +580,9 @@ pub struct EmpresaCalculadora {
     /// Vendas já separadas por comprador (digitadas), quando não há notas.
     #[serde(default)]
     pub vendas_por_comprador: Option<VendasPorComprador>,
+    /// Parte (0 a 1) das vendas a confirmar que vai a quem toma crédito, dita pelo contador.
+    #[serde(default)]
+    pub parte_com_credito: Option<f64>,
 }
 
 /// O resultado de uma empresa, com a origem de cada número.
@@ -524,7 +603,11 @@ pub struct LinhaCalculadora {
     /// Primeiro e último mês da janela de 12 meses (AAAA-MM), quando as notas têm data.
     pub de: Option<String>,
     pub ate: Option<String>,
+    /// Já com a parte que o contador confirmou, se ele confirmou.
     pub vendas: VendasPorComprador,
+    /// Vendas a comprador de regime desconhecido, antes de o contador confirmar.
+    #[serde(default)]
+    pub a_confirmar: f64,
     pub decisao: Option<Decisao>,
     /// A simulação com a parte estimada de vendas a empresas: a conta do ano.
     pub simulacao: Option<Simulacao>,
@@ -559,7 +642,7 @@ pub fn calcular_carteira(empresas: &[EmpresaCalculadora], hoje: chrono::NaiveDat
         format!("CBS {} e IBS {} em {} (LC 214/2025; referência da CBS em 10,5%, fixada pelo Senado em dez/2026).", pct(parametros.cbs, 2), pct(parametros.ibs, 2), parametros.ano),
         "RBT12: o do último PGDAS-D, quando informado; senão, a soma das notas de venda dos 12 meses até o último mês com nota (média × 12 se houver menos meses).".into(),
         "Receita e compras dos próximos 12 meses iguais às dos últimos 12; o semestre é metade do ano.".into(),
-        "Vendas a empresas: comprador com CNPJ ou forma jurídica no nome (Ltda, ME, EPP, S.A., Eireli); CPF, consumidor final e condomínio não tomam crédito (o condomínio pode optar por ser contribuinte: conferir); os demais entram como faixa.".into(),
+        PREMISSA_COMPRADORES.into(),
         "Compras com crédito: as informadas ou a soma das notas de compra. Serviços, aluguel e energia sem nota eletrônica precisam ser somados à mão.".into(),
         "Se a empresa já optou na janela anterior, conferir no Portal do Simples se a opção continua valendo.".into(),
         "Calendário das janelas do CGSN e alíquotas a conferir a cada semestre; recomendar só depois de um especialista tributário revisar.".into(),
@@ -599,6 +682,10 @@ fn linha_calculadora(e: &EmpresaCalculadora, parametros: Parametros, janela: &Ja
         vendas = e.vendas_por_comprador.unwrap_or_default();
     }
     vendas = VendasPorComprador { empresas: arred(vendas.empresas, 2), sem_credito: arred(vendas.sem_credito, 2), desconhecidas: arred(vendas.desconhecidas, 2) };
+    let a_confirmar = vendas.desconhecidas;
+    if let Some(parte) = e.parte_com_credito.filter(|p| p.is_finite()) {
+        vendas = vendas.confirmar(parte);
+    }
     let soma = arred(vendas.total(), 2);
     // menos de 12 meses de notas: anualiza receita e compras (média × 12)
     let fator = if !digitado && (1..12).contains(&meses) { 12.0 / meses as f64 } else { 1.0 };
@@ -636,6 +723,7 @@ fn linha_calculadora(e: &EmpresaCalculadora, parametros: Parametros, janela: &Ja
         de: inicio,
         ate: ultimo,
         vendas,
+        a_confirmar,
         decisao: None,
         simulacao: None,
         motivo: None,
@@ -716,30 +804,67 @@ mod testes {
     }
     #[test]
     fn comprador_pelo_documento_e_pelo_nome() {
-        assert_eq!(comprador(None, Some("12.345.678/0001-90")), Comprador::Empresa);
+        // CNPJ sem regime conhecido, ME, EPP e Ltda podem estar no Simples: não se sabe se tomam crédito
+        assert_eq!(comprador(None, Some("12.345.678/0001-90")), Comprador::Desconhecido);
+        assert_eq!(comprador(Some("Padaria Sol ME"), None), Comprador::Desconhecido);
+        assert_eq!(comprador(Some("Padaria Sol EPP"), Some("12345678000190")), Comprador::Desconhecido);
+        assert_eq!(comprador(Some("Mercado Bom Preço Ltda"), None), Comprador::Desconhecido);
+        // sociedade anônima não pode estar no Simples: toma crédito, com ou sem o CNPJ
+        for n in ["Rede Farma Mais S.A.", "Rede Farma S/A", "REDE FARMA S.A. FILIAL 3", "REDE FARMA S A"] {
+            assert_eq!(comprador(Some(n), Some("12345678000190")), Comprador::Empresa, "{n}");
+            assert_eq!(comprador(Some(n), None), Comprador::Empresa, "{n}");
+        }
+        // sobrenome e sigla parecidos não provam nada
+        for n in ["Padaria do Sá", "PADARIA SA", "A.S.A. Comércio", "Loja S A Ferreira"] {
+            assert_eq!(comprador(Some(n), Some("12345678000190")), Comprador::Desconhecido, "{n}");
+        }
         assert_eq!(comprador(Some("Fulano"), Some("123.456.789-00")), Comprador::SemCredito);
         // CNPJ com letras: sem elas sobrariam 9 ou 11 posições (e 11 parecia CPF)
-        assert_eq!(comprador(Some("Nova Empresa"), Some("12.ABC.345/01DE-35")), Comprador::Empresa);
-        assert_eq!(comprador(Some("Nova Empresa"), Some("12.345.67A/0B01-35")), Comprador::Empresa);
-        assert_eq!(comprador(Some("Nova Empresa"), Some("1A.345.67B/0C01-35")), Comprador::Empresa);
-        assert_eq!(comprador(Some("Mercado Bom Preço Ltda"), None), Comprador::Empresa);
-        assert_eq!(comprador(Some("Café da Esquina ME"), None), Comprador::Empresa);
-        assert_eq!(comprador(Some("Rede Farma Mais S.A."), None), Comprador::Empresa);
-        assert_eq!(comprador(Some("Rede Farma S/A"), None), Comprador::Empresa);
+        for d in ["12.ABC.345/01DE-35", "12.345.67A/0B01-35", "1A.345.67B/0C01-35"] {
+            assert_eq!(comprador(Some("Nova Empresa"), Some(d)), Comprador::Desconhecido, "{d}");
+        }
         assert_eq!(comprador(Some("Consumidor final (balcão)"), None), Comprador::SemCredito);
         assert_eq!(comprador(Some("Condomínio Jardim das Flores"), None), Comprador::SemCredito);
+        assert_eq!(comprador(Some("Condomínio Jardim das Flores"), Some("34343434000134")), Comprador::SemCredito);
         assert_eq!(comprador(Some("Restaurante Sabor & Arte"), None), Comprador::Desconhecido);
-        // "me" só como palavra: "Mercadinho" não é ME
-        assert_eq!(comprador(Some("Mercadinho São Jorge"), None), Comprador::Desconhecido);
         assert_eq!(comprador(None, None), Comprador::Desconhecido);
     }
 
     #[test]
     fn faixa_de_vendas_a_empresas() {
+        // a estimada é o meio da faixa: os conhecidos não dizem nada do regime dos outros
         let v = VendasPorComprador { empresas: 300.0, sem_credito: 100.0, desconhecidas: 100.0 };
-        assert_eq!(v.faixa(), (0.6, 0.75, 0.8));
+        assert_eq!(v.faixa(), (0.6, 0.7, 0.8));
+        assert_eq!(VendasPorComprador { empresas: 0.0, sem_credito: 50.0, desconhecidas: 50.0 }.faixa(), (0.0, 0.25, 0.5));
         assert_eq!(VendasPorComprador { empresas: 0.0, sem_credito: 0.0, desconhecidas: 10.0 }.faixa(), (0.0, 0.5, 1.0));
+        assert_eq!(VendasPorComprador { empresas: 30.0, sem_credito: 10.0, desconhecidas: 0.0 }.faixa(), (0.75, 0.75, 0.75));
         assert_eq!(VendasPorComprador::default().faixa(), (0.0, 0.5, 1.0));
+    }
+
+    /// O caso da revisão: Anexo I, RBT12 de R$ 1 milhão, compras de R$ 600.000, tudo vendido a CNPJ.
+    #[test]
+    fn cnpj_sem_regime_pede_para_confirmar() {
+        let e = EmpresaCalculadora { chave: "x".into(), nome: "Atacado".into(), anexo: "I".into(), rbt12: Some(1_000_000.0), compras: Some(600_000.0), vendas: vec![nota("2026-11-05", "12345678000190", "Mercado Sol ME", 1_000_000.0)], ..Default::default() };
+        let l = calcular_carteira(std::slice::from_ref(&e), hoje(), Parametros::default()).itens.remove(0);
+        let d = l.decisao.unwrap();
+        assert_eq!((d.indicacao.as_str(), d.b2b_minima, d.b2b_maxima), ("confirmar_vendas", 0.0, 1.0));
+        assert_eq!((d.economia_semestre, d.credito_minimo_semestre, d.credito_maximo_semestre), (-14_451.25, 0.0, 45_951.25));
+        assert_eq!(l.a_confirmar, 1_000_000.0);
+        // 14.451,25 ÷ 45.951,25 = 31,4%: abaixo disso, o crédito não cobre o custo
+        assert!(d.passos.iter().any(|p| p.contains("31,4%")), "{:?}", d.passos);
+        // e a simulação também não promete o crédito
+        assert_eq!(l.simulacao.unwrap().indicacao, "confirmar_vendas");
+        // 70% dos compradores são do Simples: ficar no DAS
+        let com = |parte| {
+            let e = EmpresaCalculadora { parte_com_credito: Some(parte), ..e.clone() };
+            calcular_carteira(&[e], hoje(), Parametros::default()).itens.remove(0)
+        };
+        let l = com(0.3);
+        assert_eq!(l.vendas, VendasPorComprador { empresas: 300_000.0, sem_credito: 700_000.0, desconhecidas: 0.0 });
+        assert_eq!(l.a_confirmar, 1_000_000.0);
+        let d = l.decisao.unwrap();
+        assert_eq!((d.indicacao.as_str(), d.credito_extra_semestre), ("ficar_no_das", 13_785.38));
+        assert_eq!(com(1.0).decisao.unwrap().indicacao, "avaliar_com_clientes");
     }
 
     #[test]
@@ -795,7 +920,7 @@ mod testes {
         let mut vendas = Vec::new();
         for k in 0..14 {
             let mes = crate::util::somar_meses("2025-10", k).unwrap();
-            vendas.push(nota(&format!("{mes}-10"), "12.345.678/0001-90", "Cliente Empresa", 30_000.0));
+            vendas.push(nota(&format!("{mes}-10"), "12.345.678/0001-90", "Cliente Empresa S.A.", 30_000.0));
             vendas.push(nota(&format!("{mes}-15"), "123.456.789-00", "Fulano", 20_000.0));
             vendas.push(nota(&format!("{mes}-20"), "", "Restaurante Sabor", 10_000.0));
         }
@@ -805,11 +930,12 @@ mod testes {
         let l = &c.itens[0];
         assert_eq!((l.de.as_deref(), l.ate.as_deref(), l.meses, l.notas), (Some("2025-12"), Some("2026-11"), 12, 36));
         assert_eq!(l.vendas, VendasPorComprador { empresas: 360_000.0, sem_credito: 240_000.0, desconhecidas: 120_000.0 });
+        assert_eq!(l.a_confirmar, 120_000.0);
         assert_eq!((l.rbt12, l.rbt12_origem.as_str()), (720_000.0, "notas"));
         assert_eq!((l.compras, l.compras_origem.as_str()), (120_000.0, "notas"));
         assert!(l.avisos.iter().any(|a| a.contains("6 nota(s)") && a.contains("12/2025")), "{:?}", l.avisos);
         let d = l.decisao.as_ref().unwrap();
-        assert_eq!((d.b2b_minima, d.b2b_estimada, d.b2b_maxima), (0.5, 0.6, 0.6667));
+        assert_eq!((d.b2b_minima, d.b2b_estimada, d.b2b_maxima), (0.5, 0.5833, 0.6667));
         // a decisão é a mesma de decidir_semestre com os números lidos
         let (d2, s2) = decidir_semestre("Loja", "I", 720_000.0, 120_000.0, &l.vendas, Parametros::default(), &c.janela).unwrap();
         assert_eq!(d, &d2);
@@ -832,7 +958,7 @@ mod testes {
         let e = EmpresaCalculadora { rbt12: Some(900_000.0), compras: Some(0.0), ..base };
         let l = calcular_carteira(&[e], hoje(), Parametros::default()).itens.remove(0);
         assert_eq!((l.rbt12, l.rbt12_origem.as_str(), l.compras, l.compras_origem.as_str()), (900_000.0, "informado", 0.0, "informado"));
-        assert_eq!(l.vendas.empresas, 100_000.0);
+        assert_eq!(l.vendas.desconhecidas, 100_000.0);
     }
 
     #[test]
@@ -872,6 +998,6 @@ mod testes {
         let l = calcular_carteira(&[e], hoje(), Parametros::default()).itens.remove(0);
         // a nota sem data válida entra (sem janela) e não conta como mês
         assert_eq!((l.notas, l.meses), (2, 1));
-        assert_eq!(l.vendas.desconhecidas, 50.0);
+        assert_eq!(l.vendas.desconhecidas, 150.0);
     }
 }

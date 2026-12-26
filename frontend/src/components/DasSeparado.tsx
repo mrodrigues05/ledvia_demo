@@ -17,6 +17,8 @@ function Situacao({ m }: { m: SeparacaoDas }) {
       return <Badge tom="bom">Já separado</Badge>;
     case "das_nao_bate":
       return <Badge tom="atencao">DAS lançado não bate</Badge>;
+    case "guia_sem_mes":
+      return <Badge tom="atencao">A conferir: guia sem o mês</Badge>;
     case "sem_das_lancado":
       return <Badge tom="neutro">DAS não lançado</Badge>;
     default:
@@ -59,7 +61,7 @@ export function DasSeparado({ id, comp }: { id: number; comp: string }) {
             <p className="suave">
               {h.sem_das_centavos > 0
                 ? `As notas têm ${reais(h.sem_das_centavos)} de tributo já recolhido antes. Lance o DAS pago em cada mês para comparar.`
-                : h.meses_nao_bate > 0
+                : h.meses_nao_bate > 0 || (h.meses_guia_sem_mes ?? 0) > 0
                   ? "Nenhum valor a recuperar com o que está lançado."
                   : "O DAS lançado não passa da conta com as receitas separadas."}
             </p>
@@ -135,6 +137,7 @@ export function DasSeparado({ id, comp }: { id: number; comp: string }) {
           <ul className="das-avisos">
             <li><Icone nome="info" tamanho={13} /> Conta pela LC 123/2006 e pela Resolução CGSN 140/2018, art. 25. Confira o PGDAS-D declarado e valide com um contador antes de retificar.</li>
             {h.meses_nao_bate > 0 && <li><Icone nome="alerta" tamanho={13} /> Fora do valor: {qtd(h.meses_nao_bate, "mês", "meses")} com DAS lançado mais de 10% acima da conta cheia. Confira se há guia em dobro ou receita que falta.</li>}
+            {(h.meses_guia_sem_mes ?? 0) > 0 && <li><Icone nome="alerta" tamanho={13} /> A conferir, fora do valor: {qtd(h.meses_guia_sem_mes ?? 0, "mês", "meses")} com guia que não diz o mês de apuração. Ela pode ser do mês anterior.</li>}
             {m?.avisos.map((a) => <li key={a}><Icone nome="info" tamanho={13} /> {a}</li>)}
           </ul>
         </div>

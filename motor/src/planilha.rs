@@ -636,7 +636,7 @@ pub fn tipo_pela_regra(nome: &str) -> &'static str {
         "receita_bruta" => "receita",
         // "tarifas e juros bancários": juros pode ser dos dois lados; tarifa/IOF/multa/pago decide
         "receitas_financeiras"
-            if ["tarifa", "iof", "multa", "bancari", "pago", "despesa", "taxa"].iter().any(|t| n.contains(t)) =>
+            if ["tarifa", "iof", "multa", "bancari", "pago", "despesa", "taxa", "emprestimo", "financiamento"].iter().any(|t| n.contains(t)) =>
         {
             "despesa"
         }
@@ -1033,6 +1033,7 @@ mod testes {
         assert_eq!((r.receita, r.despesa), (12000.0, 2000.0), "regras: faturamento é receita, aluguel despesa");
         assert_eq!(tipo_pela_regra("Tarifas e juros bancários"), "despesa");
         assert_eq!(tipo_pela_regra("Juros recebidos"), "receita");
+        assert_eq!(tipo_pela_regra("Juros de empréstimo"), "despesa");
         assert_eq!(tipo_pela_regra("Vendas de mercadorias"), "receita");
     }
 

@@ -173,13 +173,27 @@ pub fn aliquota_efetiva(anexo: &str, rbt12: f64) -> Option<(usize, f64, f64, f64
     Some((i + 1, nominal, parcela, arred(efetiva, 6)))
 }
 
-/// Categorias de despesa que contam como folha no fator R (salários,
-/// pró-labore, encargos, férias, 13º, FGTS, INSS patronal).
+/// Categorias de despesa que contam como folha no fator R (salários, pró-labore, encargos
+/// sociais, férias, 13º, FGTS, INSS patronal). Juros e multa nunca são folha, e "encargos" só
+/// conta sozinho ou quando o nome diz que é de pessoal ("Encargos financeiros" não é).
 pub fn e_folha(nome_categoria: &str) -> bool {
     let n = format!(" {} ", normalizar_texto(nome_categoria));
-    [" salari", " folha", " pro labore", " prolabore", " pro-labore", " encargos", " fgts", " inss", " ferias", " 13 ", " decimo terceiro", " ordenado"]
-        .iter()
-        .any(|k| n.contains(k))
+    let tem = |chaves: &[&str]| chaves.iter().any(|k| n.contains(k));
+    if tem(&[" juros", " multa"]) {
+        return false;
+    }
+    if tem(&[" salari", " folha", " pro labore", " prolabore", " fgts", " inss", " ferias", " 13 ", " decimo terceiro", " ordenado"]) {
+        return true;
+    }
+    n == " encargos " || (n.contains(" encargos ") && tem(&[" socia", " trabalhista", " previdencia", " patrona", " pessoal", " funcionario"]))
+}
+
+/// A categoria é devolução (ou cancelamento) de venda? Ela abate a receita bruta. Devolução de
+/// compra não. Quem chama já escolheu as despesas do grupo "deduções".
+pub fn e_devolucao_de_venda(nome_categoria: &str) -> bool {
+    let n = format!(" {} ", normalizar_texto(nome_categoria));
+    let tem = |chaves: &[&str]| chaves.iter().any(|k| n.contains(k));
+    (tem(&[" devoluc"]) && !tem(&[" compra", " fornecedor"])) || (tem(&[" venda"]) && tem(&[" cancelad", " cancelament"]))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -204,7 +218,11 @@ pub struct EstimativaDas {
     pub aliquota_nominal: f64,
     pub parcela_deduzir: f64,
     pub aliquota_efetiva: f64,
+    /// Receita bruta do mês, já sem as devoluções de venda: a base do DAS.
     pub receita_mes: f64,
+    /// Devoluções de venda lançadas no mês.
+    #[serde(default)]
+    pub devolucoes_mes: f64,
     pub das_estimado: f64,
     pub fator_r: Option<FatorR>,
     /// A conta inteira, em português, com os números.
@@ -245,6 +263,9 @@ pub struct InsumosDas<'a> {
     /// Receita bruta (grupo receita_bruta) dos meses COM receita nos 12 anteriores, em centavos.
     pub receitas_12m_c: &'a [(String, i64)],
     pub receita_mes_c: i64,
+    /// Devoluções de venda (positivas) nos 12 meses anteriores e no mês, em centavos.
+    pub devolucoes_12m_c: &'a [(String, i64)],
+    pub devolucao_mes_c: i64,
     /// Só se a atividade está sujeita ao fator R: (folha de 12 meses, categorias somadas, informada pelo usuário).
     pub folha: Option<(f64, Vec<String>, bool)>,
 }
@@ -263,10 +284,24 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
         return Err("competência inválida; use AAAA-MM".into());
     };
     let meses = i.receitas_12m_c;
-    let receita_mes_c = i.receita_mes_c;
-    let soma12_c: i64 = meses.iter().map(|(_, c)| c).sum();
-    let meses_base = meses.len() as i64;
     let mut passos = Vec::new();
+    // a devolução abate a receita no mês em que acontece (Res. CGSN 140/2018, art. 17)
+    let receita_mes_c = (i.receita_mes_c - i.devolucao_mes_c).max(0);
+    if i.devolucao_mes_c > i.receita_mes_c {
+        avisos.push(format!("As devoluções do mês ({}) passaram das vendas ({}): a sobra abate os meses seguintes e não entrou nesta conta.", brl(i.devolucao_mes_c as f64 / 100.0), brl(i.receita_mes_c as f64 / 100.0)));
+    }
+    let vendas12_c: i64 = meses.iter().map(|(_, c)| c).sum();
+    let devolvido12_c: i64 = i.devolucoes_12m_c.iter().map(|(_, c)| c).sum();
+    let soma12_c = (vendas12_c - devolvido12_c).max(0);
+    if devolvido12_c > 0 {
+        passos.push(format!(
+            "Receita dos 12 meses anteriores: vendas de {} − devoluções de {} = {}.",
+            brl(vendas12_c as f64 / 100.0),
+            brl(devolvido12_c as f64 / 100.0),
+            brl(soma12_c as f64 / 100.0)
+        ));
+    }
+    let meses_base = meses.len() as i64;
     // início de atividade (LC 123, art. 18, §§ 1º-2º): média dos meses × 12
     let rbt12 = if meses_base == 0 {
         avisos.push("Primeiro mês de atividade: o RBT12 usa a receita do próprio mês × 12.".into());
@@ -274,6 +309,10 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
     } else if meses_base < 12 {
         let r = soma12_c as f64 / 100.0 / meses_base as f64 * 12.0;
         passos.push(format!("Há receita em só {meses_base} dos 12 meses anteriores: RBT12 proporcional = {} ÷ {meses_base} × 12 = {}.", brl(soma12_c as f64 / 100.0), brl(r)));
+        avisos.push(format!(
+            "A conta supõe início de atividade: média dos {meses_base} meses com receita × 12. Se a empresa é antiga e só não vendeu nos outros meses, o RBT12 é a soma dos 12 meses ({}): confira no PGDAS-D.",
+            brl(soma12_c as f64 / 100.0)
+        ));
         r
     } else {
         soma12_c as f64 / 100.0
@@ -333,6 +372,15 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
     }
     let receita_mes = receita_mes_c as f64 / 100.0;
     let das = arred(receita_mes * efetiva, 2);
+    if i.devolucao_mes_c > 0 {
+        passos.push(format!(
+            "Receita de {}: vendas de {} − devoluções de {} = {}.",
+            mes_br(competencia),
+            brl(i.receita_mes_c as f64 / 100.0),
+            brl(i.devolucao_mes_c as f64 / 100.0),
+            brl(receita_mes)
+        ));
+    }
     passos.push(format!("DAS estimado = receita bruta de {} ({}) × {} = {}.", mes_br(competencia), brl(receita_mes), pct(efetiva, 4), brl(das)));
     Ok(EstimativaDas {
         competencia: competencia.to_string(),
@@ -346,6 +394,7 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
         parcela_deduzir: parcela,
         aliquota_efetiva: efetiva,
         receita_mes,
+        devolucoes_mes: i.devolucao_mes_c as f64 / 100.0,
         das_estimado: das,
         fator_r: fator,
         passos,
@@ -400,5 +449,55 @@ mod testes {
         assert!(e_folha("Salários e ordenados") && e_folha("Pró-labore") && e_folha("FGTS") && e_folha("13º salário"));
         assert!(!e_folha("Aluguel") && !e_folha("Energia elétrica"));
         assert_eq!(brl(1234567.8), "R$ 1.234.567,80");
+    }
+
+    /// 12 meses de R$ 50.000 (RBT12 de R$ 600.000).
+    fn meses_de_50_mil() -> Vec<(String, i64)> {
+        (1..=12).map(|k| (somar_meses("2026-11", -k).unwrap(), 5_000_000)).collect()
+    }
+
+    #[test]
+    fn devolucao_abate_o_mes_e_o_rbt12() {
+        let vendas: Vec<(String, i64)> = (1..=12).map(|k| (somar_meses("2026-11", -k).unwrap(), if k == 1 { 8_333_337 } else { 8_333_333 })).collect();
+        let base = InsumosDas { competencia: "2026-11", anexo: Some("I"), regime: Some("simples_nacional"), receitas_12m_c: &vendas, receita_mes_c: 10_000_000, devolucoes_12m_c: &[], devolucao_mes_c: 500_000, folha: None };
+        // RBT12 de R$ 1.000.000, venda de R$ 100.000 e devolução de R$ 5.000: 95.000 × 8,45%
+        let e = calcular(&base).unwrap();
+        assert_eq!((e.receita_mes, e.devolucoes_mes, e.das_estimado), (95_000.0, 5_000.0, 8_027.5));
+        assert!(e.passos.iter().any(|p| p.contains("vendas de R$ 100.000,00 − devoluções de R$ 5.000,00 = R$ 95.000,00")), "{:?}", e.passos);
+        // a devolução dos 12 meses abate o RBT12; mês só com devolução não vira mês com receita
+        let dev = [("2026-05".to_string(), 10_000_000)];
+        let e = calcular(&InsumosDas { devolucoes_12m_c: &dev, devolucao_mes_c: 0, ..base.clone() }).unwrap();
+        assert_eq!((e.rbt12, e.meses_base, e.receita_mes), (900_000.0, 12, 100_000.0));
+        // devolução maior que a venda: a receita do mês não fica negativa, e avisa
+        let e = calcular(&InsumosDas { receita_mes_c: 100_000, ..base }).unwrap();
+        assert_eq!((e.receita_mes, e.das_estimado), (0.0, 0.0));
+        assert!(e.avisos.iter().any(|a| a.contains("passaram das vendas")), "{:?}", e.avisos);
+        assert!(e_devolucao_de_venda("Devoluções de vendas") && e_devolucao_de_venda("Devolução de mercadorias") && e_devolucao_de_venda("Vendas canceladas"));
+        assert!(!e_devolucao_de_venda("Devolução de compra") && !e_devolucao_de_venda("ICMS sobre vendas"));
+    }
+
+    #[test]
+    fn juros_nao_e_folha() {
+        for sim in ["Encargos sociais", "Encargos", "Encargos trabalhistas", "Folha e encargos", "Encargos sobre salários", "INSS patronal"] {
+            assert!(e_folha(sim), "{sim}");
+        }
+        for nao in ["Juros e encargos", "Encargos financeiros", "Encargos bancários", "Encargos de mora", "Encargos sobre empréstimo", "Juros sobre FGTS em atraso"] {
+            assert!(!e_folha(nao), "{nao}");
+        }
+        // RBT12 de R$ 600.000: salários de R$ 150.000 dão 25% (Anexo V). Com os R$ 20.000 de juros, daria 28,33% (Anexo III)
+        let categorias = [("Salários", 15_000_000i64), ("Juros e encargos", 2_000_000)];
+        let folha: i64 = categorias.iter().filter(|(n, _)| e_folha(n)).map(|(_, c)| c).sum();
+        let e = calcular(&InsumosDas {
+            competencia: "2026-11",
+            anexo: Some("V"),
+            regime: Some("simples_nacional"),
+            receitas_12m_c: &meses_de_50_mil(),
+            receita_mes_c: 5_000_000,
+            devolucoes_12m_c: &[],
+            devolucao_mes_c: 0,
+            folha: Some((folha as f64 / 100.0, vec!["Salários".into()], false)),
+        })
+        .unwrap();
+        assert_eq!((e.fator_r.unwrap().razao, e.anexo_aplicado.as_str()), (0.25, "V"));
     }
 }

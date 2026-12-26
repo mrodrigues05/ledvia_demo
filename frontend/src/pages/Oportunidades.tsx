@@ -15,9 +15,15 @@ function situacao(o: Oportunidade): Filtro {
   return o.decisao?.decisao === "aceita" ? "aceitas" : o.decisao?.decisao === "descartada" ? "descartadas" : "abertas";
 }
 
+/** O que a economia por ano ainda não desconta: "R$ X antes do imposto de renda do sócio". */
+function antesDoIrpf(t: TotaisOportunidades): string {
+  const v = t.antes_do_irpf_centavos ?? 0;
+  return v > 0 ? `${moeda(v / 100)} antes do imposto de renda do sócio` : "";
+}
+
 function Totais({ t }: { t: TotaisOportunidades }) {
   const blocos = [
-    { rotulo: "Economia por ano", centavos: t.economia_anual_centavos + t.economia_potencial_centavos, nota: "impostos e despesas acima do padrão" },
+    { rotulo: "Economia por ano", centavos: t.economia_anual_centavos + t.economia_potencial_centavos, nota: ["impostos e despesas acima do padrão", antesDoIrpf(t)].filter(Boolean).join(", ") },
     { rotulo: "Imposto a recuperar", centavos: t.imposto_centavos, nota: "DAS possivelmente pago a mais" },
     { rotulo: "Caixa a recuperar", centavos: t.caixa_centavos, nota: "títulos vencidos a receber" },
     { rotulo: "Gastos a conferir", centavos: t.pontual_centavos, nota: "meses fora do padrão" },
@@ -65,7 +71,7 @@ export function Oportunidades() {
               <p className="suave">
                 {enumerar(
                   [
-                    [t.economia_anual_centavos + t.economia_potencial_centavos, "de economia por ano"] as const,
+                    [t.economia_anual_centavos + t.economia_potencial_centavos, `de economia por ano${antesDoIrpf(t) && ` (${antesDoIrpf(t)})`}`] as const,
                     [t.imposto_centavos, "de imposto a recuperar"] as const,
                     [t.caixa_centavos, "de caixa a recuperar"] as const,
                   ].flatMap(([c, nome]) => (c > 0 ? [`${moeda(c / 100)} ${nome}`] : [])),

@@ -51,9 +51,10 @@ function chamar(op, args = {}) {
 // ---------- estado ----------
 
 // Empresas fictícias (as mesmas da demonstração da Ledvia), para a página abrir em uso.
+// O regime da maioria dos compradores não está nas notas: essas vendas ficam a confirmar.
 const EXEMPLO = [
-  { chave: "ex1", nome: "Padaria Pão Dourado", anexo: "I", rbt12: 1068359.59, compras: 512701.5, vendas_por_comprador: { empresas: 347661.91, sem_credito: 496531.18, desconhecidas: 46106.57 } },
-  { chave: "ex2", nome: "Traço Fino Projetos", anexo: "V", rbt12: 923609.35, compras: 165452.56, vendas_por_comprador: { empresas: 645366.78, sem_credito: 124307.68, desconhecidas: 0 } },
+  { chave: "ex1", nome: "Padaria Pão Dourado", anexo: "I", rbt12: 1068359.59, compras: 512701.5, vendas_por_comprador: { empresas: 0, sem_credito: 496531.18, desconhecidas: 393768.48 } },
+  { chave: "ex2", nome: "Traço Fino Projetos", anexo: "V", rbt12: 923609.35, compras: 165452.56, vendas_por_comprador: { empresas: 0, sem_credito: 124307.68, desconhecidas: 645366.78 } },
   { chave: "ex3", nome: "Distribuidora Vale Norte", anexo: "I", rbt12: 2400000, compras: 2200000, vendas_por_comprador: { empresas: 2150000, sem_credito: 250000, desconhecidas: 0 } },
   { chave: "ex4", nome: "Oficina Ponto Certo", anexo: "III", rbt12: 540000, compras: 90000, vendas_por_comprador: { empresas: 120000, sem_credito: 60000, desconhecidas: 360000 } },
 ];
@@ -64,7 +65,7 @@ const estado = {
   leitura: { arquivos: 0, desconhecidos: 0, nao_contam: {}, estruturas: {}, falhas: {}, ignorados: {}, erros: [], fora: null, fornecedores: 0 },
   base: [], // empresas montadas das notas
   digitadas: [],
-  ajustes: new Map(), // chave → { anexo, rbt12, compras } ("" = apagado)
+  ajustes: new Map(), // chave → { anexo, rbt12, compras, parte (0 a 100) } ("" = apagado)
   abertos: new Set(),
   resultado: null,
 };
@@ -89,6 +90,7 @@ function paraMotor() {
       if (a[k] === "") delete e[k];
       else if (a[k] != null) e[k] = a[k];
     }
+    if (typeof a.parte === "number") e.parte_com_credito = a.parte / 100;
   }
   return lista;
 }
@@ -100,20 +102,31 @@ function calcular() {
 
 // ---------- tela ----------
 
-const ROTULO = { optar_por_fora: "Optar por fora", avaliar_com_clientes: "Conversar sobre o preço", ficar_no_das: "Ficar no DAS", confirmar_vendas: "Confirmar as vendas" };
+const ROTULO = { optar_por_fora: "Optar por fora", avaliar_com_clientes: "Conversar sobre o preço", ficar_no_das: "Ficar no DAS", confirmar_vendas: "Confirmar os compradores" };
 const ORIGEM = { informado: "informado", notas: "das notas", notas_anualizado: "notas × 12 meses", digitado: "soma das vendas" };
 
 function destaque(d) {
+  // com comprador a confirmar, o crédito é uma faixa: só o mínimo é certo
+  const [min, max] = [d.credito_minimo_semestre, d.credito_maximo_semestre].map(brl);
+  const fixo = d.b2b_minima === d.b2b_maxima;
   switch (d.indicacao) {
     case "optar_por_fora":
-      return [brl(d.economia_semestre), `a menos de imposto no semestre, e ${brl(d.credito_extra_semestre)} a mais de crédito aos clientes empresa`];
+      return [brl(d.economia_semestre), `a menos de imposto no semestre, e ${fixo ? min : `de ${min} a ${max}`} a mais de crédito aos clientes empresa`];
     case "avaliar_com_clientes":
-      return [brl(d.credito_extra_semestre), `de crédito a mais aos clientes empresa, contra ${brl(-d.economia_semestre)} a mais de imposto no semestre`];
+      return [min, `de crédito a mais${fixo ? "" : ", no mínimo,"} aos clientes empresa, contra ${brl(-d.economia_semestre)} a mais de imposto no semestre`];
     case "ficar_no_das":
-      return [brl(-d.economia_semestre), `a mais de imposto no semestre se recolher por fora; o crédito extra aos compradores (${brl(d.credito_extra_semestre)}) não compensa`];
+      return [brl(-d.economia_semestre), `a mais de imposto no semestre se recolher por fora; o crédito extra aos compradores (${fixo ? "" : "no máximo "}${max}) não compensa`];
     default:
-      return [`${pct(d.b2b_minima)} a ${pct(d.b2b_maxima)}`, "das vendas vão a empresas, e a indicação muda dentro dessa faixa: perguntar ao cliente antes de recomendar"];
+      return [brl(-d.economia_semestre), `a mais de imposto no semestre por fora, e um crédito aos compradores que vai de ${min} a ${max}: a indicação depende de quantos deles estão no Simples, que não toma crédito cheio. Confirme antes de recomendar`];
   }
+}
+
+/** Quanto das vendas a confirmar vai a quem toma crédito: só aparece quando há o que confirmar. */
+function campoParte(l) {
+  if (!(l.a_confirmar > 0)) return "";
+  const a = estado.ajustes.get(l.chave)?.parte;
+  const tem = typeof a === "number";
+  return `<label class="parte">% das vendas a confirmar que vai a quem toma crédito<input id="parte-${idDe(l.chave)}" data-k="${esc(l.chave)}" data-campo="parte" inputmode="decimal" autocomplete="off" value="${tem ? esc(a.toLocaleString("pt-BR")) : ""}" placeholder="de 0 a 100"><small${tem ? "" : ' class="confirme"'}>${tem ? "digitado aqui: parte" : "parte"} de ${brl(l.a_confirmar)}; comprador do Simples não toma crédito cheio</small></label>`;
 }
 
 function campo(l, k, rotulo) {
@@ -146,7 +159,7 @@ function cartao(l) {
   const w = (x) => (total > 0 ? Math.max(0, (x / total) * 100) : 0);
   const mix = total > 0
     ? `<div class="mix" aria-label="Vendas por tipo de comprador"><i><b class="e" style="width:${w(v.empresas)}%"></b><b class="s" style="width:${w(v.sem_credito)}%"></b><b class="d" style="width:${w(v.desconhecidas)}%"></b></i>
-       <small><em style="--c:var(--bt)">Empresas ${brl(v.empresas)}</em><em style="--c:var(--ac)">Consumidor ou CPF ${brl(v.sem_credito)}</em>${v.desconhecidas ? `<em style="--c:var(--line)">Sem identificação ${brl(v.desconhecidas)}</em>` : ""}</small></div>`
+       <small><em style="--c:var(--bt)">Tomam crédito ${brl(v.empresas)}</em><em style="--c:var(--ac)">Não tomam ${brl(v.sem_credito)}</em>${v.desconhecidas ? `<em style="--c:var(--line)">A confirmar ${brl(v.desconhecidas)}</em>` : ""}</small></div>`
     : "";
   const [grande, frase] = d ? destaque(d) : ["", ""];
   const s = l.simulacao;
@@ -161,11 +174,12 @@ function cartao(l) {
         .join("")}</select>${sugerido ? '<small class="confirme">sugerido pelas notas: confirme</small>' : ""}</label>
       ${campo(l, "rbt12", "RBT12 do PGDAS-D")}
       ${campo(l, "compras", "Compras com crédito, 12 meses")}
+      ${campoParte(l)}
     </div>
     ${l.avisos.length ? `<ul class="avisos">${l.avisos.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
     ${d && s ? `<details data-k="${esc(l.chave)}"${estado.abertos.has(l.chave) ? " open" : ""}><summary>Ver a conta</summary><div class="conta">
       <h4>A decisão do semestre</h4><ol>${d.passos.map((p) => `<li>${esc(p)}</li>`).join("")}</ol>
-      <h4>A conta do ano, com ${pct(s.fracao_b2b)} das vendas a empresas</h4><ol>${s.passos.map((p) => `<li>${esc(p)}</li>`).join("")}</ol>
+      <h4>A conta do ano, com ${pct(s.fracao_b2b)} das vendas a empresas que tomam crédito</h4><ol>${s.passos.map((p) => `<li>${esc(p)}</li>`).join("")}</ol>
     </div></details>` : ""}
     ${info.vendas_por_comprador && estado.modo !== "exemplo" ? `<button class="remover" type="button" data-remover="${esc(l.chave)}">Remover da lista</button>` : ""}
   </article>`;
@@ -317,7 +331,7 @@ function desenhar() {
     ["optar", t.optar_por_fora, "optar por fora", t.economia_semestre > 0 ? `${brl(t.economia_semestre)} a menos no semestre` : "paga menos por fora"],
     ["avaliar", t.avaliar_com_clientes, "conversar sobre o preço", "o crédito dos clientes supera o custo"],
     ["ficar", t.ficar_no_das, "ficar no DAS", "por fora custaria mais"],
-    ["confirmar", t.confirmar_vendas, "confirmar as vendas", "depende de quanto vai a empresas"],
+    ["confirmar", t.confirmar_vendas, "confirmar os compradores", "depende de quantos são do Simples"],
   ];
   $("totais").innerHTML = n ? caixas.map(([cl, q, r, s]) => `<div class="tot${q ? " " + cl : ""}"><b>${q}</b><span>${r}</span><small>${s}</small></div>`).join("") : "";
   $("lista").innerHTML = c.itens.map(cartao).join("");
@@ -384,11 +398,11 @@ async function arquivosDoDrop(dt) {
 function textoDaLista() {
   const n2 = (v) => (v == null ? "" : v.toFixed(2).replace(".", ","));
   const n4 = (v) => (v == null ? "" : v.toFixed(4).replace(".", ","));
-  const cab = "empresa;documento;anexo;indicacao;economia_no_semestre;credito_extra_no_semestre;vendas_a_empresas_min;vendas_a_empresas_est;vendas_a_empresas_max;rbt12;origem_rbt12;compras;origem_compras;motivo";
+  const cab = "empresa;documento;anexo;indicacao;economia_no_semestre;credito_extra_no_semestre_min;credito_extra_no_semestre_max;vendas_a_confirmar;vendas_a_empresas_min;vendas_a_empresas_est;vendas_a_empresas_max;rbt12;origem_rbt12;compras;origem_compras;motivo";
   const linhas = estado.resultado.itens.map((l) => {
     const d = l.decisao;
     const info = infoDe(l.chave) || {};
-    return [l.nome, info.documento || "", l.anexo, d ? ROTULO[d.indicacao] : "", n2(d?.economia_semestre), n2(d?.credito_extra_semestre), n4(d?.b2b_minima), n4(d?.b2b_estimada), n4(d?.b2b_maxima), n2(l.rbt12), l.rbt12_origem, n2(l.compras), l.compras_origem, l.motivo || ""]
+    return [l.nome, info.documento || "", l.anexo, d ? ROTULO[d.indicacao] : "", n2(d?.economia_semestre), n2(d?.credito_minimo_semestre), n2(d?.credito_maximo_semestre), n2(l.vendas.desconhecidas), n4(d?.b2b_minima), n4(d?.b2b_estimada), n4(d?.b2b_maxima), n2(l.rbt12), l.rbt12_origem, n2(l.compras), l.compras_origem, l.motivo || ""]
       .map((x) => String(x).replace(/;/g, ","))
       .join(";");
   });
@@ -503,8 +517,9 @@ function ligar() {
     const a = estado.ajustes.get(k) || {};
     if (el.dataset.campo === "anexo") a.anexo = el.value;
     else {
-      const x = valorBR(el.value);
-      a[el.dataset.campo] = el.value.trim() === "" ? "" : Number.isFinite(x) && x >= 0 ? x : a[el.dataset.campo];
+      const x = valorBR(el.value.replace("%", ""));
+      const maximo = el.dataset.campo === "parte" ? 100 : Infinity;
+      a[el.dataset.campo] = el.value.trim() === "" ? "" : Number.isFinite(x) && x >= 0 && x <= maximo ? x : a[el.dataset.campo];
     }
     estado.ajustes.set(k, a);
     recalcularDepois();

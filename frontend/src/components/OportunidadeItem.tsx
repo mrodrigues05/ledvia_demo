@@ -49,7 +49,7 @@ export function OportunidadeItem({ o, aoMudar, compacto }: { o: Oportunidade; ao
     <article className={`oport${decisao ? ` oport-${decisao}` : ""}`}>
       <div className="oport-valor">
         <strong>{moeda(o.valor_centavos / 100)}</strong>
-        <span className="suave">{o.tipo === "falta_de_caixa" ? "a faltar nas próximas semanas" : n.legenda}</span>
+        <span className="suave">{o.tipo === "falta_de_caixa" ? "a faltar nas próximas semanas" : n.legenda}{o.ressalva && `, ${o.ressalva}`}</span>
       </div>
       <div className="oport-corpo">
         <div className="oport-cab">

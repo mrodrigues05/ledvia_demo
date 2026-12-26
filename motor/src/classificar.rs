@@ -49,12 +49,37 @@ fn tem(nome: &str, chaves: &[&str]) -> bool {
     chaves.iter().any(|c| com_bordas.contains(&format!(" {c}")))
 }
 
-/// Classifica uma categoria pelo nome e tipo (receita | despesa).
+/// Como [`tem`], mas só com a palavra inteira: para siglas e palavras curtas, que são o
+/// começo de muitas outras ("pis" em "piso", "ipi" em "Ipiranga").
+pub fn tem_palavra(nome: &str, chaves: &[&str]) -> bool {
+    nome.split(' ').any(|p| chaves.contains(&p))
+}
+
+/// "das" é a guia do Simples ou só a preposição ("manutenção das máquinas")? É a guia no começo
+/// ou no fim do nome, depois de "guia", "do" ou "no", e antes de um número ou de "simples".
+fn e_guia_das(nome: &str) -> bool {
+    let p: Vec<&str> = nome.split(' ').collect();
+    (0..p.len()).any(|i| {
+        p[i] == "das"
+            && (i == 0
+                || i + 1 == p.len()
+                || matches!(p[i - 1], "guia" | "do" | "no")
+                || p[i + 1] == "simples"
+                || p[i + 1].starts_with(|c: char| c.is_ascii_digit()))
+    })
+}
+
+/// Classifica uma categoria pelo nome e tipo (receita | despesa). Vale a primeira regra que casar.
 pub fn classificar(nome: &str, tipo: &str) -> &'static str {
     let n = normalizar_texto(nome);
     // rendimento de aplicação é receita financeira (a aplicação em si é que fica fora do resultado)
     if tipo == "receita" && tem(&n, &["rendimento"]) {
         return "receitas_financeiras";
+    }
+    // juros de empréstimo são resultado; o empréstimo não. "Parcela com juros" mistura os dois:
+    // fica fora da DRE até o contador separar
+    if tem(&n, &["juros"]) && !tem(&n, &["parcela", "prestacao", "prestacoes", "amortizacao", "principal"]) {
+        return if tipo == "receita" { "receitas_financeiras" } else { "despesas_financeiras" };
     }
     if tem(
         &n,
@@ -66,25 +91,29 @@ pub fn classificar(nome: &str, tipo: &str) -> &'static str {
         return "impostos_sobre_lucro";
     }
     if tipo == "receita" {
-        if tem(&n, &["juros", "rendimento", "receita financeira", "desconto obtido", "desconto recebido"]) {
+        if tem(&n, &["juros", "rendimento", "receita financeira", "receitas financeiras", "desconto obtido", "descontos obtidos", "desconto recebido", "descontos recebidos"]) {
             return "receitas_financeiras";
+        }
+        // venda de bem da empresa não é receita bruta: não entra no DAS nem no RBT12
+        if tem(&n, &["outras receitas", "outra receita", "venda de ativo", "venda do ativo", "imobilizado"]) || (tem(&n, &["venda"]) && tem(&n, &["ativo"])) {
+            return "outras_receitas";
         }
         if tem(&n, &["venda", "receita", "servico", "faturamento", "honorario", "mensalidade", "comissao recebida"]) {
             return "receita_bruta";
         }
-        if tem(&n, &["outras receitas", "reembolso", "ressarcimento", "venda de ativo"]) {
+        if tem(&n, &["reembolso", "ressarcimento"]) {
             return "outras_receitas";
         }
         return "nao_classificado";
     }
     // despesas
-    if tem(
-        &n,
-        &["simples", "das", "icms", "iss", "pis", "cofins", "ipi", "devolucao", "devolucoes", "imposto sobre venda", "impostos sobre venda"],
-    ) {
+    if e_guia_das(&n)
+        || tem_palavra(&n, &["icms", "iss", "issqn", "pis", "cofins", "ipi"])
+        || tem(&n, &["simples", "devolucao", "devolucoes", "imposto sobre venda", "impostos sobre venda"])
+    {
         return "deducoes";
     }
-    if tem(&n, &["juros", "tarifa", "iof", "despesa bancaria", "despesas bancarias", "multa", "despesa financeira", "taxa de cartao", "antecipacao"]) {
+    if tem_palavra(&n, &["iof"]) || tem(&n, &["juros", "tarifa", "despesa bancaria", "despesas bancarias", "multa", "despesa financeira", "taxa de cartao", "antecipacao"]) {
         return "despesas_financeiras";
     }
     if tem(
@@ -133,5 +162,42 @@ mod testes {
         assert_eq!(classificar("IRPJ", "despesa"), "impostos_sobre_lucro");
         assert_eq!(classificar("Transferência entre contas", "despesa"), "nao_operacional");
         assert_eq!(classificar("Diversos", "despesa"), "nao_classificado");
+    }
+
+    #[test]
+    fn venda_de_bem_e_outras_receitas_nao_sao_receita_bruta() {
+        for n in ["Venda de ativo imobilizado", "Venda de imobilizado", "Venda de bens do ativo", "Outras receitas", "Outras receitas operacionais", "Reembolso"] {
+            assert_eq!(classificar(n, "receita"), "outras_receitas", "{n}");
+        }
+        for n in ["Receitas financeiras", "Outras receitas financeiras", "Descontos obtidos"] {
+            assert_eq!(classificar(n, "receita"), "receitas_financeiras", "{n}");
+        }
+        // o que se vende todo dia segue receita bruta
+        for n in ["Venda de veículos", "Vendas", "Receitas de serviços", "Honorários"] {
+            assert_eq!(classificar(n, "receita"), "receita_bruta", "{n}");
+        }
+    }
+
+    #[test]
+    fn juros_de_emprestimo_sao_despesa_financeira() {
+        assert_eq!(classificar("Juros de empréstimo", "despesa"), "despesas_financeiras");
+        assert_eq!(classificar("Empréstimo - juros", "despesa"), "despesas_financeiras");
+        assert_eq!(classificar("Juros de empréstimo a sócio", "receita"), "receitas_financeiras");
+        // o principal não é despesa; parcela com os dois juntos o contador separa
+        for n in ["Empréstimo bancário", "Empréstimo - amortização", "Parcela de empréstimo com juros"] {
+            assert_eq!(classificar(n, "despesa"), "nao_operacional", "{n}");
+        }
+    }
+
+    #[test]
+    fn palavra_curta_so_casa_inteira() {
+        assert_eq!(classificar("Manutenção das máquinas", "despesa"), "despesas_operacionais");
+        assert_eq!(classificar("Aluguel das salas", "despesa"), "despesas_operacionais");
+        for n in ["Piso", "Pistola de pintura", "Dash cam", "Combustível Ipiranga"] {
+            assert_ne!(classificar(n, "despesa"), "deducoes", "{n}");
+        }
+        for n in ["DAS", "DAS 10/2026", "Guia DAS", "Pagamento do DAS", "Imposto (DAS)", "Guia DAS outubro", "PIS", "PIS/COFINS", "PIS sobre faturamento", "IPI", "ISS", "ISSQN", "ISS retido"] {
+            assert_eq!(classificar(n, "despesa"), "deducoes", "{n}");
+        }
     }
 }

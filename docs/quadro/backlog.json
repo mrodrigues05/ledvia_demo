@@ -15,10 +15,11 @@
    "id": "U2",
    "titulo": "Corrigir os erros de cálculo da revisão contábil",
    "area": "backend",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Nenhum valor inflado chega ao contador",
    "pronto": "Cada erro confirmado tem um teste que falhava e agora passa",
-   "depende": "Contador, para a janela do RBT12 em 2027 e as empresas com meses sem venda"
+   "depende": "Contador, para a janela do RBT12 em 2027 e as empresas com meses sem venda",
+   "entrega": "Seis erros de conta corrigidos, cada um com teste. Comprador de regime desconhecido agora pede confirmação em vez de contar como crédito certo"
   },
   {
    "id": "F2",
@@ -260,7 +261,7 @@
    "area": "backend",
    "valor": "Cliente criado pela planilha fica sem regime e sem a decisão de março",
    "pronto": "Tela e rota de edição, com registro na auditoria",
-   "estado": "proximo"
+   "estado": "fazendo"
   }
  ]
 }

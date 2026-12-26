@@ -725,6 +725,8 @@ export interface Oportunidade {
   titulo: string;
   natureza: NaturezaOportunidade;
   valor_centavos: number;
+  /** O que falta descontar do valor ("antes do imposto de renda do sócio"); vai sempre ao lado dele. */
+  ressalva?: string;
   resumo: string;
   passos: string[];
   premissas: string[];
@@ -737,6 +739,8 @@ export interface Oportunidade {
 export interface TotaisOportunidades {
   economia_anual_centavos: number;
   economia_potencial_centavos: number;
+  /** Parte da economia por ano que ainda não desconta o imposto de renda do sócio. */
+  antes_do_irpf_centavos?: number;
   pontual_centavos: number;
   imposto_centavos: number;
   caixa_centavos: number;
@@ -763,11 +767,15 @@ export interface DecisaoReformaCliente {
   competencia: string;
   anexo: string | null;
   rbt12: number | null;
+  /** empresas = quem toma crédito cheio (S.A.); desconhecidas = a confirmar (CNPJ de regime desconhecido ou sem identificação). */
   vendas: { empresas: number; sem_credito: number; desconhecidas: number } | null;
   decisao: {
     indicacao: IndicacaoReforma;
     economia_semestre: number;
     credito_extra_semestre: number;
+    /** O crédito nos extremos da faixa de compradores; só o mínimo é certo. */
+    credito_minimo_semestre: number;
+    credito_maximo_semestre: number;
     b2b_minima: number;
     b2b_estimada: number;
     b2b_maxima: number;
@@ -903,7 +911,7 @@ export interface SimulacaoReforma {
   por_fora: CenarioReforma;
   custo_extra: number;
   credito_extra: number;
-  indicacao: "ficar_no_das" | "optar_por_fora" | "avaliar_com_clientes";
+  indicacao: IndicacaoReforma;
   resumo: string;
   passos: string[];
   premissas: string[];
@@ -1516,7 +1524,7 @@ export interface SeparacaoDas {
   conferir: { motivo: string; receita_centavos: number; centavos: number }[];
   conferir_centavos: number;
   lancado_centavos: number | null;
-  situacao: "nada_a_separar" | "sem_das_lancado" | "ja_separado" | "pago_a_mais" | "das_nao_bate";
+  situacao: "nada_a_separar" | "sem_das_lancado" | "guia_sem_mes" | "ja_separado" | "pago_a_mais" | "das_nao_bate";
   a_mais_centavos: number;
   meses_base: number;
   passos: string[];
@@ -1531,6 +1539,8 @@ export interface PainelDas {
     por_tributo: TributoFora[];
     sem_das_centavos: number;
     meses_nao_bate: number;
+    /** Meses com guia que não diz o mês de apuração: a conferir, fora do valor. */
+    meses_guia_sem_mes?: number;
     meses_rbt12_parcial: number;
     conferir_centavos: number;
   };
@@ -1546,7 +1556,9 @@ export interface EstimativaDas {
   aliquota_nominal: number;
   parcela_deduzir: number;
   aliquota_efetiva: number;
+  /** Receita bruta do mês, já sem as devoluções de venda. */
   receita_mes: number;
+  devolucoes_mes?: number;
   das_estimado: number;
   fator_r: { folha_12m: number; razao: number; categorias_folha: string[]; informada: boolean } | null;
   passos: string[];

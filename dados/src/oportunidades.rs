@@ -173,6 +173,8 @@ pub async fn do_cliente(
 pub struct Totais {
     pub economia_anual_centavos: i64,
     pub economia_potencial_centavos: i64,
+    /// Parte da economia por ano que ainda não desconta o imposto de renda do sócio (pró-labore).
+    pub antes_do_irpf_centavos: i64,
     pub pontual_centavos: i64,
     pub caixa_centavos: i64,
     pub imposto_centavos: i64,
@@ -199,6 +201,9 @@ pub fn totais(itens: &[OportunidadeCliente]) -> Totais {
             clientes.push(i.cliente_id);
         }
         let v = i.oportunidade.valor_centavos;
+        if i.oportunidade.ressalva.as_deref() == Some(ANTES_DO_IRPF) {
+            t.antes_do_irpf_centavos += v;
+        }
         match i.oportunidade.natureza.as_str() {
             "economia_anual" => t.economia_anual_centavos += v,
             "economia_potencial" => t.economia_potencial_centavos += v,
@@ -346,6 +351,42 @@ mod testes {
             .await
             .is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn juros_fora_do_padrao_aparecem_e_nao_entram_na_folha() {
+        let (pool, _d) = crate::pipeline::testes::banco().await;
+        let cofre = crate::cofre::Cofre::com_chave(&[3; 32]);
+        let c = crate::demo::carregar_demo(&pool, &cofre).await.unwrap()[3].id;
+        let folha = |e: crate::simples::EstimativaDas| e.fator_r.unwrap().folha_12m;
+        let antes = folha(crate::simples::estimar(&pool, c, "2026-11", None).await.unwrap());
+        let fonte: i64 = sqlx::query_scalar("SELECT MIN(id) FROM fontes WHERE cliente_id = ?").bind(c).fetch_one(&pool).await.unwrap();
+        let cat: i64 = sqlx::query_scalar(
+            "INSERT INTO categorias (cliente_id, nome, tipo, grupo_dre, fonte_id, id_externo) VALUES (?, 'Juros e encargos', 'despesa', 'despesas_financeiras', ?, 'x-juros') RETURNING id",
+        )
+        .bind(c)
+        .bind(fonte)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        // R$ 1.000 por mês até agosto; R$ 3.000 de setembro a novembro
+        for m in 1..=11 {
+            sqlx::query("INSERT INTO lancamentos (cliente_id, tipo, descricao, valor, data_competencia, status, categoria_id, fonte_id, id_externo) VALUES (?, 'despesa', 'juros', ?, ?, 'aberto', ?, ?, ?)")
+                .bind(c)
+                .bind(if m >= 9 { 3000.0 } else { 1000.0 })
+                .bind(format!("2026-{m:02}-10"))
+                .bind(cat)
+                .bind(fonte)
+                .bind(format!("x-juros-{m}"))
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let o = do_cliente(&pool, c, Some("2026-11")).await.unwrap();
+        let juros = o.iter().find(|o| o.oportunidade.chave == "despesa_acima:Juros e encargos").expect("alta de juros");
+        // excesso de R$ 2.000 por mês × 12
+        assert_eq!(juros.oportunidade.valor_centavos, 2_400_000);
+        assert_eq!(folha(crate::simples::estimar(&pool, c, "2026-11", None).await.unwrap()), antes);
     }
 
     #[tokio::test]
