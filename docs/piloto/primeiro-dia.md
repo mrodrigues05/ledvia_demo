@@ -42,8 +42,9 @@ Dado real de cliente só entra depois do termo e do DPA assinados ([entrada no p
 9. **Confira o mês.** Fechamento → DRE e revisão. "Ver a conta" (no celular, toque no valor) mostra os
    lançamentos de cada linha. Compare com a DRE de vocês. Se a tela disser que os lançamentos mudaram,
    use "Gerar de novo".
-10. **Aprove.** Abra o Checklist antes: a aprovação ainda não avisa se há item pendente. Depois,
-    "Aprovar o mês" e "Confirmar revisão". Até aí, tudo é prévia. Dá para reabrir.
+10. **Aprove.** "Aprovar o mês" mostra o que falta no checklist e nas contas sem grupo, com o valor. Resolva
+    pelo link de cada item ou marque que viu a lista e use "Aprovar com pendências": fica na auditoria.
+    Sem nada pendente, use "Confirmar revisão". Até aí, tudo é prévia. Dá para reabrir.
 11. **Dê acesso ao cliente.** Equipe e acesso → Novo acesso → papel Cliente. Ele vê "Meu mês".
 
 O próximo cliente entra em Carteira → **Novo cliente**.
@@ -56,6 +57,7 @@ O próximo cliente entra em Carteira → **Novo cliente**.
 | O convite não chegou | Olhar o spam; depois, Reenviar convite |
 | Código do autenticador incorreto | Acertar o horário do celular (automático) e usar o código novo |
 | CNPJ ou regime errado depois de criar | Ainda não há edição. Sem dados enviados: o sócio exclui em Equipe e acesso e cria de novo. Com dados: fale com a Ledvia antes |
+| "Mês sem dados" ao gerar | Falta enviar os lançamentos do mês. Se a empresa ficou mesmo parada, use "Sem movimento: gerar zerado" |
 | Receita bruta zerada, com "Receitas não classificadas" | Contabilidade → Plano de contas → Não classificadas; depois, Gerar de novo |
 
 ---
@@ -82,24 +84,23 @@ que a espera do sistema é pequena. "Interações" soma cliques e campos preench
 
 ### O que ainda trava, em ordem
 
-1. **O mês é aprovado sem a receita estar classificada.** Envie a planilha bagunçada
-   (`scripts/demo/planilha_exemplo.py`), grave sem escolher os grupos e abra Studio Lume: receita bruta
-   R$ 0,00, R$ 60.296,32 em "Receitas não classificadas", texto "Nenhuma pendência de qualidade de dados
-   identificada", e a aprovação passa. Só o Checklist avisa. Causa: `motor/src/explicacao.rs` olha
-   lançamentos sem categoria, não categorias sem grupo. Falta a pendência no texto, na fila e na aprovação.
-2. **Um mês sem nenhum dado também é gerado e aprovado, tudo em zero.** Crie um cliente, não envie nada,
-   Fechamento → Gerar → Aprovar. `POST /api/clientes/{id}/fechamentos` deveria recusar mês sem lançamento.
-3. **Não dá para editar o cliente.** Nome, CNPJ e regime só entram na criação: em `/api/clientes/{id}` só
+1. **Não dá para editar o cliente.** Nome, CNPJ e regime só entram na criação: em `/api/clientes/{id}` só
    existe DELETE. Quem entra pela planilha fica sem regime e, por isso, sem a decisão de março.
-4. **Só com o OFX não há DRE.** Os movimentos viram ajustes, mês a mês, e quase todos pedem categoria à
+2. **Só com o OFX não há DRE.** Os movimentos viram ajustes, mês a mês, e quase todos pedem categoria à
    mão. A tela agora explica; o caminho continua longo.
-5. **A aprovação não olha o checklist.** O mês foi aprovado com 6 de 14 itens pendentes e R$ 36.226,00 em
-   jogo. Falta mostrar isso ao aprovar (`pages/Fechamento.tsx`).
 
-Menores: no celular, o valor fica fora da tela em "Ver a conta" (`Recibo.tsx`); "crie um em Equipe e acesso"
-não é link (`Fechamento.tsx`); o checklist dá "Extrato conciliado: feito" a quem não tem extrato
+Menores: o checklist dá "Extrato conciliado: feito" a quem não tem extrato
 (`dados/src/checklist.rs`); `GET /simples` responde 400 quando falta o anexo, o que suja o registro de erros;
 a mensagem do navegador para campo inválido segue o idioma do navegador.
+
+### O que deixou de travar (P12)
+
+- **Receita ou despesa sem grupo** vira pendência com o valor no texto, na fila e na aprovação.
+- **Mês sem lançamento** não é gerado sem querer, nem em lote. Empresa sem movimento é caso real: passa com
+  confirmação, e a aprovação avisa de novo que o mês está zerado.
+- **A aprovação mostra o que falta** no checklist, com o valor em jogo. Avisa e pede confirmação; não bloqueia. O
+  servidor exige a confirmação e a auditoria guarda a lista.
+- "Equipe e acesso" virou link para o sócio, e o valor de "Ver a conta" cabe na tela do celular.
 
 ### Não conferido
 
