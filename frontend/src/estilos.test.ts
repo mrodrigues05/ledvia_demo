@@ -33,6 +33,11 @@ describe("design system", () => {
   it("tamanho de letra só da escala", () => {
     expect(achar(/font-size:\s*[\d.]+px/g)).toEqual([]);
   });
+  it("fonte só pelos tokens, e sem serifa", () => {
+    expect(achar(/font-family:\s*[^;}]+/g).filter((f) => !/^font-family:\s*var\(--(sans|mono)\)$/.test(f.trim()))).toEqual([]);
+    expect(/--sans:\s*([^;]+);/.exec(css)?.[1]).toMatch(/^"Figtree Variable".*sans-serif$/);
+    expect(css.slice(0, css.indexOf("@media"))).toContain("font-variant-numeric: tabular-nums");
+  });
   it("três pesos de letra", () => {
     expect([...new Set(achar(/font-weight:\s*\d+/g))].filter((p) => !/ (400|500|600)$/.test(p))).toEqual([]);
   });
