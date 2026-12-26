@@ -27,6 +27,9 @@ use crate::util::somar_meses;
 
 /// Contribuição do sócio sobre o pró-labore (contribuinte individual).
 pub const INSS_PRO_LABORE: f64 = 0.11;
+/// Ressalva da economia que passa pelo pró-labore: o sócio paga imposto de renda sobre o aumento,
+/// e ele pode comer o ganho inteiro. A conta do IRPF é do contador.
+pub const ANTES_DO_IRPF: &str = "antes do imposto de renda do sócio";
 /// Menor economia ou risco anual que vale levar ao contador.
 pub const MINIMO_ANUAL: f64 = 1_000.0;
 /// Folga do fator R abaixo da qual o risco aparece (28% → 30%).
@@ -49,6 +52,9 @@ pub struct Oportunidade {
     /// economia_anual | economia_potencial | gasto_pontual | imposto_a_recuperar | caixa_a_recuperar | risco
     pub natureza: String,
     pub valor_centavos: i64,
+    /// O que falta descontar do valor; aparece sempre ao lado dele ([`ANTES_DO_IRPF`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ressalva: Option<String>,
     pub resumo: String,
     pub passos: Vec<String>,
     pub premissas: Vec<String>,
@@ -133,9 +139,9 @@ pub fn fator_r(empresa: &str, competencia: &str, rbt12: f64, folha_12m: f64) -> 
         passos.push(format!("Folha necessária para 28% = {} × 28% = {}.", brl(rbt12), brl(folha_alvo)));
         passos.push(format!("Aumento de folha (pró-labore) = {} − {} = {} no ano ({} por mês).", brl(folha_alvo), brl(folha_12m), brl(aumento), brl(arred(aumento / 12.0, 2))));
         passos.push(format!("INSS do sócio sobre o aumento = {} × 11% = {}.", brl(aumento), brl(inss)));
-        passos.push(format!("Economia líquida = ({} − {}) − {} = {} por ano.", brl(das_v), brl(das_iii), brl(inss), brl(liquida)));
+        passos.push(format!("Economia líquida do INSS = ({} − {}) − {} = {} por ano, antes do imposto de renda do sócio.", brl(das_v), brl(das_iii), brl(inss), brl(liquida)));
         premissas.push("O INSS de 11% foi calculado sem o teto da contribuição (conservador).".into());
-        premissas.push("Não inclui o IRPF do sócio sobre o pró-labore extra: confira a faixa de cada sócio antes de propor.".into());
+        premissas.push("Não inclui o IRPF do sócio sobre o pró-labore extra: conforme a faixa de cada um, ele pode consumir o ganho inteiro. Confira antes de propor.".into());
         premissas.push("O fator R é apurado mês a mês sobre os 12 meses anteriores: a economia cheia aparece quando a folha acumulada chegar a 28%.".into());
         return Some(Oportunidade {
             tipo: "fator_r".into(),
@@ -143,8 +149,9 @@ pub fn fator_r(empresa: &str, competencia: &str, rbt12: f64, folha_12m: f64) -> 
             titulo: "Fator R abaixo de 28%: a empresa paga o Simples no Anexo V".into(),
             natureza: "economia_anual".into(),
             valor_centavos: centavos(liquida),
+            ressalva: Some(ANTES_DO_IRPF.into()),
             resumo: format!(
-                "Com a folha em {} da receita, o DAS sai pelo Anexo V. Subindo o pró-labore em {} por mês, a empresa passa ao Anexo III e economiza {} por ano, já descontado o INSS.",
+                "Com a folha em {} da receita, o DAS sai pelo Anexo V. Subindo o pró-labore em {} por mês, a empresa passa ao Anexo III e economiza {} por ano, já descontado o INSS e antes do imposto de renda do sócio.",
                 pct(razao, 2),
                 brl(arred(aumento / 12.0, 2)),
                 brl(liquida)
@@ -153,7 +160,7 @@ pub fn fator_r(empresa: &str, competencia: &str, rbt12: f64, folha_12m: f64) -> 
             premissas,
             acao: "Simular com os sócios o aumento do pró-labore (e o IRPF de cada um) e ajustar a folha a partir do próximo mês.".into(),
             mensagem_cliente: format!(
-                "Olá! Revisando os impostos da {empresa}, vimos que a folha (salários e pró-labore) está em {} do faturamento, abaixo dos 28% que levam o Simples para uma tabela mais barata. Se o pró-labore subir {} por mês, estimamos uma economia de {} por ano no DAS, já descontado o INSS. Podemos conversar sobre isso?",
+                "Olá! Revisando os impostos da {empresa}, vimos que a folha (salários e pró-labore) está em {} do faturamento, abaixo dos 28% que levam o Simples para uma tabela mais barata. Se o pró-labore subir {} por mês, estimamos uma economia de {} por ano no DAS, já descontado o INSS e antes do imposto de renda do sócio, que pode reduzir esse ganho. Podemos conversar sobre isso?",
                 pct(razao, 2),
                 brl(arred(aumento / 12.0, 2)),
                 brl(liquida)
@@ -173,6 +180,7 @@ pub fn fator_r(empresa: &str, competencia: &str, rbt12: f64, folha_12m: f64) -> 
             titulo: "Fator R com folga pequena: risco de ir para o Anexo V".into(),
             natureza: "risco".into(),
             valor_centavos: centavos(diferenca),
+            ressalva: None,
             resumo: format!(
                 "O fator R está em {}, só {} acima dos 28%. Se a folha cair {} em 12 meses (ou a receita subir), o DAS passa ao Anexo V e custa {} a mais por ano.",
                 pct(razao, 2),
@@ -254,6 +262,7 @@ pub fn despesas_acima(empresa: &str, competencia: &str, series: &[(String, Vec<(
                 titulo: format!("{categoria} {} acima do padrão", pct(alta, 0)),
                 natureza: "economia_potencial".into(),
                 valor_centavos: centavos(excesso_ano),
+                ressalva: None,
                 resumo: format!(
                     "{categoria} ficou alta em {} dos últimos 3 meses: média de {} por mês, contra um padrão de {}. Se voltar ao padrão, são {} por ano.",
                     altos.len(),
@@ -299,6 +308,7 @@ pub fn despesas_acima(empresa: &str, competencia: &str, series: &[(String, Vec<(
                 titulo: format!("{categoria}: gasto fora do padrão em {}", mes_br(mes)),
                 natureza: "gasto_pontual".into(),
                 valor_centavos: centavos(excesso),
+                ressalva: None,
                 resumo: format!(
                     "Em {}, {} somou {}, {} acima do padrão de {}. Nos outros meses ficou normal: vale conferir se foi pontual, antecipado ou lançado na categoria errada.",
                     mes_br(mes),
@@ -364,6 +374,7 @@ pub fn falta_de_caixa(empresa: &str, p: &crate::caixa::PrevisaoCaixa) -> Option<
         titulo: "Caixa no vermelho nas próximas semanas".into(),
         natureza: "risco".into(),
         valor_centavos: centavos(p.falta),
+        ressalva: None,
         resumo: p.resumo.clone(),
         passos,
         premissas: p.premissas.clone(),
@@ -424,6 +435,7 @@ pub fn recebiveis_vencidos(empresa: &str, referencia: &str, titulos: &[TituloVen
         titulo: "Títulos vencidos a receber".into(),
         natureza: "caixa_a_recuperar".into(),
         valor_centavos: total_c,
+        ressalva: None,
         resumo: if sem_devedor {
             format!(
                 "{} vencidos; {} deles sem devedor identificado no cadastro.",
@@ -469,6 +481,11 @@ mod testes {
     fn fator_r_abaixo_de_28_calcula_economia_liquida() {
         // RBT12 R$ 1,2 mi, folha 15% → Anexo V; alvo 28%
         let o = fator_r("Studio X", "2026-11", 1_200_000.0, 180_000.0).unwrap();
+        // o valor nunca aparece sem dizer o que falta descontar
+        assert_eq!(o.ressalva.as_deref(), Some(ANTES_DO_IRPF));
+        for t in [&o.resumo, &o.mensagem_cliente, o.passos.last().unwrap()] {
+            assert!(t.contains("antes do imposto de renda do sócio"), "{t}");
+        }
         assert_eq!(o.natureza, "economia_anual");
         let (_, _, _, v) = aliquota_efetiva("V", 1_200_000.0).unwrap();
         let (_, _, _, iii) = aliquota_efetiva("III", 1_200_000.0).unwrap();

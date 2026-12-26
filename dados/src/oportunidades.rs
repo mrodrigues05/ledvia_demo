@@ -173,6 +173,8 @@ pub async fn do_cliente(
 pub struct Totais {
     pub economia_anual_centavos: i64,
     pub economia_potencial_centavos: i64,
+    /// Parte da economia por ano que ainda não desconta o imposto de renda do sócio (pró-labore).
+    pub antes_do_irpf_centavos: i64,
     pub pontual_centavos: i64,
     pub caixa_centavos: i64,
     pub imposto_centavos: i64,
@@ -199,6 +201,9 @@ pub fn totais(itens: &[OportunidadeCliente]) -> Totais {
             clientes.push(i.cliente_id);
         }
         let v = i.oportunidade.valor_centavos;
+        if i.oportunidade.ressalva.as_deref() == Some(ANTES_DO_IRPF) {
+            t.antes_do_irpf_centavos += v;
+        }
         match i.oportunidade.natureza.as_str() {
             "economia_anual" => t.economia_anual_centavos += v,
             "economia_potencial" => t.economia_potencial_centavos += v,

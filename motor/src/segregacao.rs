@@ -539,6 +539,7 @@ pub fn oportunidade(empresa: &str, h: &Historico) -> Option<Oportunidade> {
         titulo: "DAS possivelmente pago a mais".into(),
         natureza: "imposto_a_recuperar".into(),
         valor_centavos: h.a_mais_centavos,
+        ressalva: None,
         resumo: format!("Pelas notas, o DAS pode ter cobrado de novo tributos já recolhidos antes: {valor} {periodo}."),
         passos,
         premissas,

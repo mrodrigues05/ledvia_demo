@@ -725,6 +725,8 @@ export interface Oportunidade {
   titulo: string;
   natureza: NaturezaOportunidade;
   valor_centavos: number;
+  /** O que falta descontar do valor ("antes do imposto de renda do sócio"); vai sempre ao lado dele. */
+  ressalva?: string;
   resumo: string;
   passos: string[];
   premissas: string[];
@@ -737,6 +739,8 @@ export interface Oportunidade {
 export interface TotaisOportunidades {
   economia_anual_centavos: number;
   economia_potencial_centavos: number;
+  /** Parte da economia por ano que ainda não desconta o imposto de renda do sócio. */
+  antes_do_irpf_centavos?: number;
   pontual_centavos: number;
   imposto_centavos: number;
   caixa_centavos: number;

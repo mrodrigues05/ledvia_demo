@@ -268,8 +268,8 @@ escritório (sócio e analista) acessa; o acesso de cliente recebe 403.
 | POST | `/api/clientes/{id}/oportunidades/decisao` | `{chave, decisao: "aceita" \| "descartada" \| "reabrir", competencia?}`; guarda o valor calculado no momento |
 
 Cada item: `cliente_id, cliente, competencia, tipo (fator_r | das_a_mais | despesa_acima | despesa_pico | recebiveis_vencidos), chave, titulo,
-natureza (economia_anual | economia_potencial | gasto_pontual | imposto_a_recuperar | caixa_a_recuperar | risco), valor_centavos, resumo, passos[],
-premissas[], acao, mensagem_cliente, decisao`. `totais` soma por natureza, sem as descartadas; `encontrado_centavos` = economia por ano + imposto e caixa a recuperar (a manchete "Encontramos R$ X"; gasto a conferir e risco ficam fora). O painel do piloto traz
+natureza (economia_anual | economia_potencial | gasto_pontual | imposto_a_recuperar | caixa_a_recuperar | risco), valor_centavos, ressalva? (o que falta descontar do valor, mostrado ao lado dele: "antes do imposto de renda do sócio"), resumo, passos[],
+premissas[], acao, mensagem_cliente, decisao`. `totais` soma por natureza, sem as descartadas; `antes_do_irpf_centavos` = parte da economia com essa ressalva; `encontrado_centavos` = economia por ano + imposto e caixa a recuperar (a manchete "Encontramos R$ X"; gasto a conferir e risco ficam fora). O painel do piloto traz
 `oportunidades: {aceitas, descartadas, economia_anual_reais, pontual_reais, imposto_reais, caixa_reais, risco_reais}` do período.
 
 ## Reforma tributária (Simples: IBS/CBS no DAS ou por fora)

@@ -277,7 +277,8 @@ pub fn destaques(t: &Totais, reforma: Option<&ReformaCliente>) -> Vec<Destaque> 
             out.push(Destaque { rotulo, valor_centavos: v, legenda: legenda.into() });
         }
     };
-    por("Economia por ano".into(), t.economia_anual_centavos + t.economia_potencial_centavos, "impostos e despesas acima do padrão");
+    let economia = t.economia_anual_centavos + t.economia_potencial_centavos;
+    por("Economia por ano".into(), economia, &format!("impostos e despesas acima do padrão{}", ressalva_irpf(t)));
     por("Imposto a recuperar".into(), t.imposto_centavos, "DAS possivelmente pago a mais");
     por("Caixa a recuperar".into(), t.caixa_centavos, "títulos vencidos a receber");
     if let Some(r) = reforma {
@@ -286,6 +287,15 @@ pub fn destaques(t: &Totais, reforma: Option<&ReformaCliente>) -> Vec<Destaque> 
     por("Gastos a conferir".into(), t.pontual_centavos, "meses fora do padrão");
     por("Risco a evitar".into(), t.risco_centavos, "se nada for feito");
     out
+}
+
+/// O que a soma da economia ainda não desconta: ", R$ X antes do imposto de renda do sócio".
+fn ressalva_irpf(t: &Totais) -> String {
+    match t.antes_do_irpf_centavos {
+        0 => String::new(),
+        v if v == t.economia_anual_centavos + t.economia_potencial_centavos => format!(", {}", op::ANTES_DO_IRPF),
+        v => format!(", {} {}", reais(v), op::ANTES_DO_IRPF),
+    }
 }
 
 fn legenda_natureza(natureza: &str) -> &'static str {
@@ -405,7 +415,11 @@ fn ponto_oportunidade(o: &OportunidadeCliente) -> Ponto {
         titulo: op.titulo.clone(),
         valor_centavos: op.valor_centavos,
         // a falta de caixa é das próximas semanas, não um valor por ano
-        legenda: if op.tipo == "falta_de_caixa" { "a faltar no caixa nas próximas semanas".into() } else { legenda_natureza(&op.natureza).into() },
+        legenda: match &op.ressalva {
+            _ if op.tipo == "falta_de_caixa" => "a faltar no caixa nas próximas semanas".into(),
+            Some(r) => format!("{}, {r}", legenda_natureza(&op.natureza)),
+            None => legenda_natureza(&op.natureza).into(),
+        },
         resumo: op.resumo.clone(),
         recomendacao: None,
         detalhe: None,
@@ -436,11 +450,16 @@ fn enumerar(p: &[String]) -> String {
 pub fn manchete(t: &Totais, reforma: Option<&ReformaCliente>, pontos: usize, competencia: &str) -> Manchete {
     let economia = t.economia_anual_centavos + t.economia_potencial_centavos;
     if t.encontrado_centavos > 0 {
-        let partes: Vec<String> = [(economia, "de economia por ano"), (t.imposto_centavos, "de imposto a recuperar"), (t.caixa_centavos, "de caixa a recuperar")]
+        let mut partes: Vec<String> = [(economia, "de economia por ano"), (t.imposto_centavos, "de imposto a recuperar"), (t.caixa_centavos, "de caixa a recuperar")]
             .iter()
             .filter(|(v, _)| *v > 0)
             .map(|(v, l)| format!("{} {l}", reais(*v)))
             .collect();
+        match t.antes_do_irpf_centavos {
+            0 => {}
+            v if v == economia => partes[0].push_str(&format!(" ({})", op::ANTES_DO_IRPF)),
+            v => partes[0].push_str(&format!(" ({} {})", reais(v), op::ANTES_DO_IRPF)),
+        }
         return Manchete { rotulo: "Encontramos".into(), valor_centavos: Some(t.encontrado_centavos), legenda: String::new(), texto: format!("{}.", enumerar(&partes)) };
     }
     if let Some(r) = reforma {
@@ -730,6 +749,7 @@ mod testes {
                 titulo: format!("Título {chave}"),
                 natureza: natureza.into(),
                 valor_centavos,
+                ressalva: None,
                 resumo: format!("Resumo {chave}."),
                 passos: vec![format!("conta {chave}")],
                 premissas: vec![],
@@ -908,6 +928,19 @@ mod testes {
         assert_eq!(ordem, vec!["Cobrar os títulos vencidos", "Conferir o DAS declarado", "Rever o pró-labore"]);
         // o cuidado é do escritório: não vai no texto do cliente
         assert!(d.avisos.iter().any(|a| a.contains("confira o PGDAS-D")) && !d.texto.contains("confira o PGDAS-D"), "{:?}", d.avisos);
+    }
+
+    #[test]
+    fn economia_do_pro_labore_diz_que_e_antes_do_irpf() {
+        let mut o = oportunidade("fator_r", "economia_anual", 1_200_000, None);
+        o.oportunidade.ressalva = Some(op::ANTES_DO_IRPF.into());
+        let d = montar(entrada(None, vec![o.clone()]));
+        assert_eq!(d.pontos[0].legenda, "por ano, antes do imposto de renda do sócio");
+        assert_eq!(d.manchete.texto, "R$ 12.000,00 de economia por ano (antes do imposto de renda do sócio).");
+        assert_eq!(d.destaques[0].legenda, "impostos e despesas acima do padrão, antes do imposto de renda do sócio");
+        assert!(d.texto.contains("Valor: R$ 12.000,00 por ano, antes do imposto de renda do sócio."), "{}", d.texto);
+        let d = montar(entrada(None, vec![o, oportunidade("despesa_acima:Energia", "economia_potencial", 300_000, None)]));
+        assert_eq!(d.manchete.texto, "R$ 15.000,00 de economia por ano (R$ 12.000,00 antes do imposto de renda do sócio).");
     }
 
     #[test]
