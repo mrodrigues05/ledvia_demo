@@ -30,7 +30,7 @@
    "id": "P6",
    "titulo": "Ler os lançamentos da conta corrente do Omie",
    "area": "backend",
-   "estado": "proximo",
+   "estado": "fazendo",
    "valor": "Traz o extrato sem pagar agregador",
    "pronto": "Leitura testada com respostas simuladas",
    "depende": "Uma conta Omie de teste para provar com dado real"
@@ -39,7 +39,7 @@
    "id": "P7",
    "titulo": "Revisar as regras de cálculo com olhar de contador",
    "area": "contabil",
-   "estado": "proximo",
+   "estado": "fazendo",
    "valor": "Acha o número arriscado antes do cliente",
    "pronto": "Regras em ordem de risco, cada uma com a fonte legal"
   },
@@ -55,7 +55,7 @@
    "id": "P9",
    "titulo": "Primeiro dia de um escritório, passo a passo",
    "area": "sucesso",
-   "estado": "proximo",
+   "estado": "fazendo",
    "valor": "O contador chega ao primeiro fechamento sem ajuda",
    "pronto": "Caminho percorrido do cadastro ao mês aprovado, com cada ponto de travamento"
   },
@@ -63,7 +63,7 @@
    "id": "P2",
    "titulo": "Lista de escritórios e mensagem para o primeiro piloto",
    "area": "aquisicao",
-   "estado": "proximo",
+   "estado": "fazendo",
    "valor": "Traz o primeiro escritório real",
    "pronto": "Perfil, critérios de busca e três mensagens prontas",
    "depende": "Você enviar as mensagens"
@@ -72,7 +72,7 @@
    "id": "P3",
    "titulo": "Conteúdo sobre a decisão de março",
    "area": "marketing",
-   "estado": "proximo",
+   "estado": "fazendo",
    "valor": "Leva contador para a calculadora grátis",
    "pronto": "Quatro textos curtos em rascunho, com fonte",
    "depende": "Você publicar"
@@ -81,7 +81,7 @@
    "id": "P4",
    "titulo": "PDF \"Como funciona\" na marca nova",
    "area": "design",
-   "estado": "proximo",
+   "estado": "fazendo",
    "valor": "Material de venda sem a marca antiga",
    "pronto": "PDF refeito e conferido"
   },
