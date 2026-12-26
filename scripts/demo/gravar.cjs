@@ -206,7 +206,24 @@ async function chamar(token, metodo, caminho, corpo) {
       }
     }
   }
-  // um arquivo geral, um por empresa, um do portal do cliente
+  // relatório em Excel de cada mês. Por último, porque o rascunho também é gravado já aprovado
+  // (na demonstração dá para aprovar o mês) e isso muda o banco.
+  const excel = {};
+  async function gravarExcel(id, m, chave) {
+    const r = await fetch(`${B}/api/clientes/${id}/fechamentos/${m}/exportar`, { headers: { authorization: `Bearer ${socio}` } });
+    if (!r.ok) throw new Error(`Excel de ${id} ${m}: ${r.status} ${await r.text()}`);
+    const nome = /filename="([^"]+)"/.exec(r.headers.get("content-disposition"))[1];
+    (excel[id] ??= {})[chave] = { nome, previa: nome.includes("-previa"), b64: Buffer.from(await r.arrayBuffer()).toString("base64") };
+  }
+  for (const c of clientes) {
+    for (const f of (await chamar(socio, "GET", `/api/clientes/${c.id}/fechamentos`)).b) {
+      await gravarExcel(c.id, f.competencia, f.competencia);
+      if (f.status === "revisado") continue;
+      await chamar(socio, "POST", `/api/clientes/${c.id}/fechamentos/${f.competencia}/revisao`, {});
+      await gravarExcel(c.id, f.competencia, `${f.competencia}|aprovado`);
+    }
+  }
+  // um arquivo geral, um por empresa (mais um com as planilhas), um do portal do cliente
   const arquivos = { "geral.json": {}, "cliente.json": gravado.cliente };
   const daEmpresa = (id) => (arquivos[`empresa-${id}.json`] ??= { r: {}, sim: {} });
   for (const [caminho, g] of Object.entries(gravado.socio)) {
@@ -214,6 +231,7 @@ async function chamar(token, metodo, caminho, corpo) {
     (id ? daEmpresa(id).r : arquivos["geral.json"])[caminho] = g;
   }
   for (const [chave, g] of Object.entries(gravado.sim)) daEmpresa(chave.split("|")[0]).sim[chave] = g;
+  for (const [id, planilhas] of Object.entries(excel)) arquivos[`excel-${id}.json`] = planilhas;
   fs.rmSync(SAIDA, { recursive: true, force: true });
   fs.mkdirSync(SAIDA, { recursive: true });
   let bytes = 0;

@@ -323,6 +323,7 @@ dependencies = [
  "argon2",
  "async-stream",
  "axum",
+ "calamine",
  "chrono",
  "dados",
  "futures",

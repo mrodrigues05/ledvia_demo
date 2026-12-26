@@ -5,11 +5,12 @@ const LOCAL = import.meta.env.VITE_LOCAL === "1";
 /** Telas que a versão no navegador não tem. */
 const SEM_NO_NAVEGADOR = new Set(["/notas", "/pendencias"]);
 const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-import { api, textoErro, type Cliente, type Fechamento as TFechamento } from "../api";
+import { api, textoErro, type Cliente, type Fechamento as TFechamento, type PorQueMudou as TPorQue } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competencia, competenciaAnterior, competenciaLonga, dataHora, inteiro, moeda, pct, rotuloModelo, variacao, qtd } from "../format";
 import { Icone } from "../components/Icone";
+import { FolhaFechamento } from "../components/FolhaFechamento";
 import { FilaRevisao } from "../components/FilaRevisao";
 import { Situacao } from "../components/Situacao";
 import { PonteResultado, PorQueMudou, ValorComRecibo } from "../components/Recibo";
@@ -252,8 +253,17 @@ function Relatorio({ f, cliente, seletor, proximo, aoAtualizar }: { f: TFechamen
   const [copiado, setCopiado] = useState<"" | "ok" | "erro">("");
   const [editando, setEditando] = useState(false);
   const [versaoHist, setVersaoHist] = useState(0);
-  const ehCliente = useAcesso().usuario.papel === "cliente";
-  useEffect(() => setEditando(false), [f.id]);
+  const { usuario } = useAcesso();
+  const ehCliente = usuario.papel === "cliente";
+  const [causas, setCausas] = useState<TPorQue | null>(null);
+  const [baixando, setBaixando] = useState(false);
+  const [erroBaixar, setErroBaixar] = useState<string | null>(null);
+  useEffect(() => {
+    setEditando(false);
+    setErroBaixar(null);
+  }, [f.id]);
+  // as causas chegam por cliente e mês; as de outro mês não valem para esta folha
+  const porQue = causas?.competencia === f.competencia ? causas : null;
   const m = f.metricas;
   const e = f.explicacao;
   const ia = rotuloModelo(f.gerado_por) === "IA";
@@ -268,8 +278,21 @@ function Relatorio({ f, cliente, seletor, proximo, aoAtualizar }: { f: TFechamen
     setTimeout(() => setCopiado(""), 2500);
   }
 
+  async function baixarExcel() {
+    setBaixando(true);
+    setErroBaixar(null);
+    try {
+      await api.exportarFechamento(cliente.id, f.competencia);
+    } catch (e) {
+      setErroBaixar(textoErro(e));
+    } finally {
+      setBaixando(false);
+    }
+  }
+
   return (
     <article className="relatorio">
+      <FolhaFechamento f={f} cliente={cliente} escritorio={usuario.escritorio} porQue={porQue} />
       <header className="pagina-cab">
         <div>
           <h1>{maiuscula(competenciaLonga(f.competencia))}</h1>
@@ -282,12 +305,20 @@ function Relatorio({ f, cliente, seletor, proximo, aoAtualizar }: { f: TFechamen
           <button type="button" className="btn btn-sec btn-sm" onClick={aoCopiar}>
             {copiado === "ok" ? "Copiado" : copiado === "erro" ? "Não foi possível copiar" : "Copiar resumo"}
           </button>
-          <button type="button" className="btn btn-sec btn-sm" onClick={() => window.print()}>Imprimir</button>
+          <button type="button" className="btn btn-sec btn-sm" onClick={baixarExcel} disabled={LOCAL || baixando || f.desatualizado}>
+            <Icone nome="planilha" tamanho={15} /> {baixando ? "Baixando…" : "Baixar Excel"}
+          </button>
+          <button type="button" className="btn btn-sec btn-sm" onClick={() => window.print()} disabled={!porQue || f.desatualizado}>
+            <Icone nome="imprimir" tamanho={15} /> Imprimir ou salvar em PDF
+          </button>
           {!ehCliente && f.status === "rascunho" && !editando && (
             <button type="button" className="btn btn-sec btn-sm" onClick={() => setEditando(true)}>Editar texto</button>
           )}
+          {LOCAL ? <span className="baixar-nota">O Excel sai na versão instalada; aqui, use o PDF.</span>
+            : f.status === "rascunho" && !f.desatualizado && <span className="baixar-nota">O Excel e o PDF saem marcados como prévia até você aprovar o mês.</span>}
         </div>
       </header>
+      {erroBaixar && <CaixaErro mensagem={erroBaixar} />}
       <Revisao f={f} cliente={cliente} proximo={proximo} aoAtualizar={aoAtualizar} />
       {editando && (
         <EditorExplicacao
@@ -371,7 +402,7 @@ function Relatorio({ f, cliente, seletor, proximo, aoAtualizar }: { f: TFechamen
           <section className="rel-secao">
             <h3>Por que mudou</h3>
             <p className="suave">A mesma variação, nas causas: vendas, valor médio, custos fora da proporção e as contas que mais mexeram. A soma fecha ao centavo.</p>
-            <PorQueMudou cliente={cliente.id} comp={f.competencia} />
+            <PorQueMudou cliente={cliente.id} comp={f.competencia} aoCarregar={setCausas} />
           </section>
 
         </div>

@@ -1582,3 +1582,42 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
   .revisao .btn { width: 100%; }
   .revisao > div:not(.caixa-erro) { flex-basis: calc(100% - 40px); }
 }
+
+/* ---------- A folha do fechamento: só existe na impressão e no PDF ---------- */
+.folha { display: none; }
+.baixar-nota { color: var(--texto-2); font-size: var(--letra-1); flex-basis: 100%; }
+@page folha { size: A4; margin: 12mm 14mm 14mm; @bottom-right { content: counter(page) " de " counter(pages); font-size: 9pt; } }
+@media print {
+  html:has(.folha), body:has(> .folha) { background: none; }
+  body:has(> .folha) > :not(.folha) { display: none !important; }
+  .folha {
+    --d-tinta: var(--tinta-900); --d-texto-2: var(--papel-700); --d-borda: var(--papel-200);
+    display: block; page: folha; color: var(--d-tinta); font-size: var(--letra-2); color-scheme: light;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .folha-paginas, .folha-tab { width: 100%; border-collapse: collapse; }
+  .folha-paginas > * > tr > td { padding: 0; vertical-align: top; }
+  .folha-cab { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 6px; border-bottom: 1px solid var(--d-tinta); font-size: var(--letra-1); }
+  .folha-previa { margin-top: 6px; padding: 5px 10px; border: 1px solid; border-radius: var(--raio); font-weight: 600; color: var(--d-previa); --d-previa: #8A4B00; }
+  .folha-paginas > thead > tr > td { padding-bottom: 16px; }
+  .folha-titulo h1 { font-family: var(--serifa); font-size: var(--letra-6); font-weight: 600; line-height: 1.2; margin: 0 0 4px; color: var(--d-tinta); }
+  .folha-titulo p { color: var(--d-texto-2); }
+  .folha-numeros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 18px 0 0; }
+  .folha-numeros dt { color: var(--d-texto-2); font-size: var(--letra-1); }
+  .folha-numeros dd { margin: 0; font-size: var(--letra-5); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .folha .total-final > span { border-color: var(--d-tinta); }
+  .folha-bloco { padding-top: 20px; }
+  .folha-bloco h2 { font-size: var(--letra-4); font-weight: 600; margin: 0 0 6px; color: var(--d-tinta); break-after: avoid; }
+  .folha-bloco p + p, .folha-bloco li + li { margin-top: 5px; }
+  .folha-bloco p + table { margin-top: 8px; }
+  .folha-bloco :is(ul, ol) { margin: 0; padding-left: 18px; }
+  .folha-bloco li, .folha-tab tr { break-inside: avoid; }
+  .folha-tab :is(th, td) { padding: 5px 0 5px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--d-borda); }
+  .folha-tab :is(th, td):first-child { padding-left: 0; }
+  .folha-tab thead th { color: var(--d-texto-2); font-size: var(--letra-1); font-weight: 600; }
+  .folha-tab tfoot { display: table-row-group; } /* o total sai uma vez só, no fim */
+  .folha-tab tfoot :is(th, td) { font-weight: 600; border-bottom: 0; padding-top: 8px; }
+  .folha-tab .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .folha-tab small { display: block; color: var(--d-texto-2); font-size: var(--letra-1); }
+  .folha-rodape { margin-top: 24px; color: var(--d-texto-2); font-size: var(--letra-1); }
+}

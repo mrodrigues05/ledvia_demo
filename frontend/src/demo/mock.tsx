@@ -20,6 +20,13 @@ interface Empresa {
   sim: Record<string, unknown>;
 }
 
+/** Relatório em Excel gravado do servidor, em base64: um arquivo por empresa, baixado só no clique. */
+interface Planilha {
+  nome: string;
+  previa: boolean;
+  b64: string;
+}
+
 /** Página de conversa (WhatsApp, agenda ou e-mail). Vazio: o convite não aparece. */
 const CONTATO = (import.meta.env.VITE_DEMO_CONTATO as string | undefined) ?? "";
 
@@ -120,6 +127,14 @@ if (DEMO) {
       if (f && metodo === "DELETE" && aprovados.delete(`${cli}|${comp}`)) return resposta(200, f);
     }
     if (metodo !== "GET") return resposta(409, { erro: SOMENTE_LEITURA });
+    const planilha = /^\/api\/clientes\/(\d+)\/fechamentos\/([\d-]+)\/exportar$/.exec(url);
+    if (planilha) {
+      const [, cli, comp] = planilha;
+      const gravadas = await baixar<Record<string, Planilha>>(`excel-${cli}`).catch(() => ({}) as Record<string, Planilha>);
+      const p = gravadas[aprovados.has(`${cli}|${comp}`) ? `${comp}|aprovado` : comp];
+      if (!p || (papel === "cliente" && p.previa)) return resposta(404, { erro: "A planilha deste mês não foi gravada na demonstração (tente outro mês)." });
+      return new Response(Uint8Array.from(atob(p.b64), (c) => c.charCodeAt(0)), { status: 200, headers: { "content-disposition": `attachment; filename="${p.nome}"` } });
+    }
     const id = empresaDe(url);
     const g = papel === "cliente" ? (await baixar<Respostas>("cliente"))[url] : id ? (await baixar<Empresa>(`empresa-${id}`)).r[url] : (await baixar<Respostas>("geral"))[url];
     if (g && papel === "cliente" && id && url.endsWith("/fechamentos") && aprovados.size > 0) {

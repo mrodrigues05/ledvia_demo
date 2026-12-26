@@ -371,6 +371,9 @@ Tudo contado em código; nada é estimado pela IA. Sem amostra suficiente (5 cas
 - `POST /api/clientes/:id/fechamentos/:competencia/revisao` `{nota?, minutos?}` → `Fechamento` + `avisos_enfileirados`:
   marca como revisado (congela). Avisa por e-mail (caixa de saída) cada acesso de cliente da empresa.
 - `DELETE /api/clientes/:id/fechamentos/:competencia/revisao` → reabre como rascunho.
+- `GET /api/clientes/:id/fechamentos/:competencia/exportar` → o relatório do mês em `.xlsx` (abas Resumo, DRE, O que mudou e
+  Lançamentos; totais em fórmula). Mês não revisado sai marcado como prévia em todas as abas e com `-previa` no nome;
+  para o papel `cliente`, mês não revisado → **404**. Rascunho desatualizado → **409**. Cada download fica na auditoria.
 - `Fechamento.desatualizado`: os lançamentos mudaram depois do rascunho. Revisar devolve `409`; gere de novo antes.
 - Gerar de novo um fechamento revisado → **409** (reabra antes).
 - `GET /api/clientes/:id/avisos` (escritório) → `[{id, canal, destino, assunto, corpo, status: "pendente"|"enviado"|"falhou", criado_em, enviado_em, erro}]`
