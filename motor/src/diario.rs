@@ -229,6 +229,8 @@ pub struct Equilibrio {
     #[serde(serialize_with = "em_reais")]
     pub a_cobrir: i64,
     pub texto: String,
+    /// A conta de `falta_vender` (vazia sem base).
+    pub passos: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -529,8 +531,13 @@ impl Estimativa {
             })
             .collect()
     }
+    fn ate_corte(&self) -> Valores {
+        let mut v = Valores::default();
+        self.serie().iter().take(self.corte as usize).for_each(|d| v.somar(d));
+        v
+    }
     fn acumulado_ate_corte(&self) -> i64 {
-        self.serie().iter().take(self.corte as usize).map(|v| v.resultado).sum()
+        self.ate_corte().resultado
     }
 }
 
@@ -814,7 +821,7 @@ fn projetar(resultado: i64, meses: &[Mes], dia: u32) -> Projecao {
 fn equilibrio(e: &Estimativa, competencia: &str, tem_base: bool) -> Equilibrio {
     let t = e.total();
     let a_cobrir = t.custo_fixo + t.fora_do_padrao;
-    let base = |texto: &str| Equilibrio { estado: "sem_base", data: None, falta_vender: None, a_cobrir, texto: texto.into() };
+    let base = |texto: &str| Equilibrio { estado: "sem_base", data: None, falta_vender: None, a_cobrir, texto: texto.into(), passos: vec![] };
     if !tem_base {
         return base("Sem histórico para saber o custo fixo do mês inteiro.");
     }
@@ -839,6 +846,21 @@ fn equilibrio(e: &Estimativa, competencia: &str, tem_base: bool) -> Equilibrio {
     let falta = (a_cobrir - ate_corte).max(0);
     // para cima: faltar um centavo ainda é faltar
     let falta_vender = (sobra > 0).then(|| ((falta as i128 * venda as i128 + sobra as i128 - 1) / sobra as i128) as i64);
+    let ate = if e.completo { "no mês".to_string() } else { format!("até o dia {}", e.corte) };
+    let mut passos = vec![
+        format!("A cobrir: {} de custo fixo do mês inteiro + {} fora do padrão = {}.", rs(t.custo_fixo), rs(t.fora_do_padrao), rs(a_cobrir)),
+        format!("Já sobrou da receita, depois do custo variável e do imposto, {ate}: {}.", rs(ate_corte)),
+    ];
+    if falta > 0 {
+        passos.push(format!("Falta cobrir: {} − {} = {}.", rs(a_cobrir), rs(ate_corte), rs(falta)));
+    }
+    if let Some(v) = falta_vender.filter(|v| *v > 0) {
+        passos.push(format!("De {} de vendas do mês sobram {}. Falta vender: {} × {} ÷ {} = {}.", rs(venda), rs(sobra), rs(falta), rs(venda), rs(sobra), rs(v)));
+    }
+    if let Some(d) = &data {
+        let previsto = if dia.is_some_and(|d| d > e.corte) { " previsto" } else { "" };
+        passos.push(format!("Dia{previsto} em que o que sobrou chega a {}: {}.", rs(a_cobrir), data_br(d)));
+    }
     if let Some(d) = dia.filter(|d| *d <= e.corte) {
         return Equilibrio {
             estado: "ja_se_pagou",
@@ -851,6 +873,7 @@ fn equilibrio(e: &Estimativa, competencia: &str, tem_base: bool) -> Equilibrio {
             data,
             falta_vender: Some(0),
             a_cobrir,
+            passos,
         };
     }
     let Some(falta_vender) = falta_vender else {
@@ -860,6 +883,7 @@ fn equilibrio(e: &Estimativa, competencia: &str, tem_base: bool) -> Equilibrio {
             falta_vender: None,
             a_cobrir,
             texto: "As vendas não cobrem nem o custo variável e o imposto: vender mais, com essa margem, não paga o mês.".into(),
+            passos,
         };
     };
     let conta = format!("de cada R$ 100 vendidos sobram {} depois do custo variável e do imposto", rs(proporcao(10_000, sobra, venda)));
@@ -870,12 +894,14 @@ fn equilibrio(e: &Estimativa, competencia: &str, tem_base: bool) -> Equilibrio {
             data: Some(d),
             falta_vender: Some(falta_vender),
             a_cobrir,
+            passos,
         },
         None => Equilibrio {
             estado: "nao_se_paga",
             data: None,
             falta_vender: Some(falta_vender),
             a_cobrir,
+            passos,
             texto: format!("{} vender {}: {conta}.", if e.completo { "O mês não se pagou. Faltou" } else { "No ritmo previsto, o mês não se paga. Falta" }, rs(falta_vender)),
         },
     }
@@ -1063,7 +1089,27 @@ fn contas(e: &Estimativa, hist: usize, projecao: Option<&Projecao>) -> Vec<Conta
         });
         premissas.push("Os testes usam a data de competência: lançamento que chegou atrasado conta como se fosse conhecido no dia.".into());
     }
+    let a = e.ate_corte();
+    let acumulado = vec![
+        format!(
+            "{} de receita − {} de custo variável − {} de imposto − {} de custo fixo − {} fora do padrão = {}.",
+            rs(a.receita),
+            rs(a.custo_variavel),
+            rs(a.imposto),
+            rs(a.custo_fixo),
+            rs(a.fora_do_padrao),
+            rs(a.resultado)
+        ),
+        format!("Custo fixo: {} do mês, repartido por igual em {} dias; aqui, a parte de {}.", rs(t.custo_fixo), e.vendas.len(), qtd(e.corte as i64, "dia", "dias")),
+    ];
     vec![
+        conta(
+            "acumulado",
+            if e.completo { "Resultado do mês" } else { "Resultado até o último dia com dado" },
+            a.resultado,
+            acumulado,
+            vec!["Custo variável e imposto acompanham as vendas de cada dia; não é a soma do que foi pago até aqui.".into()],
+        ),
         conta("receita", "Receita do mês", t.receita, receita, vec!["Ritmo = vendas até aqui contra a média dos meses anteriores (entre metade e o dobro), com peso de vendas ÷ (vendas + 100): poucas vendas dizem pouco.".into()]),
         conta(
             "custo_variavel",
@@ -1291,6 +1337,11 @@ mod testes {
         // sobram 2.923,40 de 4.914,89 (59,48%); até o dia 15, 3.000 − 915,59 − 300 = 1.784,41
         // faltam 615,59 ÷ 0,5948 = 1.034,94 de venda
         assert_eq!((r.equilibrio.estado, r.equilibrio.falta_vender.map(|v| v / 100)), ("previsto", Some(1_034)));
+        assert_eq!(r.equilibrio.passos[2], "Falta cobrir: R$ 2.400,00 − R$ 1.784,41 = R$ 615,59.");
+        assert!(r.equilibrio.passos[3].ends_with(&format!("= {}.", rs(r.equilibrio.falta_vender.unwrap()))), "{:?}", r.equilibrio.passos);
+        // até o dia 15: 1.784,41 − 2.400 ÷ 30 × 15 = 584,41
+        assert_eq!((r.contas[0].chave, r.contas[0].valor, r.acumulado_ate_o_dado), ("acumulado", 58_441, 58_441));
+        assert!(r.contas[0].passos[0].ends_with("− R$ 1.200,00 de custo fixo − R$ 0,00 fora do padrão = R$ 584,41."), "{:?}", r.contas[0].passos);
         let m = r.mudanca.unwrap();
         assert_eq!(m.causas.iter().map(|c| c.efeito).sum::<i64>(), m.variacao);
         assert_eq!((m.projecao, m.projecao - m.projecao_anterior), (52_340, m.variacao));
