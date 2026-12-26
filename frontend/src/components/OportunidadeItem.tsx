@@ -10,6 +10,7 @@ export const NATUREZA: Record<NaturezaOportunidade, { rotulo: string; tom: Tom; 
   economia_anual: { rotulo: "Economia", tom: "bom", legenda: "por ano" },
   economia_potencial: { rotulo: "Economia potencial", tom: "bom", legenda: "por ano, se voltar ao padrão" },
   gasto_pontual: { rotulo: "A conferir", tom: "atencao", legenda: "fora do padrão no mês" },
+  imposto_a_recuperar: { rotulo: "Imposto a recuperar", tom: "bom", legenda: "a confirmar no PGDAS-D" },
   caixa_a_recuperar: { rotulo: "Caixa a recuperar", tom: "info", legenda: "vencido a receber" },
   risco: { rotulo: "Risco", tom: "critico", legenda: "por ano, se acontecer" },
 };
@@ -48,7 +49,7 @@ export function OportunidadeItem({ o, aoMudar, compacto }: { o: Oportunidade; ao
     <article className={`oport${decisao ? ` oport-${decisao}` : ""}`}>
       <div className="oport-valor">
         <strong>{moeda(o.valor_centavos / 100)}</strong>
-        <span className="suave">{n.legenda}</span>
+        <span className="suave">{o.tipo === "falta_de_caixa" ? "a faltar nas próximas semanas" : n.legenda}</span>
       </div>
       <div className="oport-corpo">
         <div className="oport-cab">

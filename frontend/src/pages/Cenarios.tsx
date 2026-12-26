@@ -5,6 +5,7 @@ import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competencia, competenciaAnterior, moeda, pct } from "../format";
 import { useAcesso } from "../components/Acesso";
+import { DasSeparado } from "../components/DasSeparado";
 import { Icone } from "../components/Icone";
 import { PrecisaCliente } from "../components/PrecisaCliente";
 import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Spinner } from "../components/ui";
@@ -44,6 +45,7 @@ export function Cenarios() {
           </p>
         </Cartao>
       )}
+      {!LOCAL && !ehCliente && cliente.regime_tributario === "simples_nacional" && <DasSeparado key={`d-${cliente.id}`} id={cliente.id} comp={comp} />}
       {!LOCAL && !ehCliente && cliente.regime_tributario === "simples_nacional" && <Reforma key={`r-${cliente.id}`} id={cliente.id} comp={comp} />}
       <ESe key={`e-${cliente.id}`} id={cliente.id} comp={comp} />
     </div>

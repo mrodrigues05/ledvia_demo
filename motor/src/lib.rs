@@ -27,6 +27,7 @@ pub mod planilha;
 pub mod ponte;
 pub mod reforma;
 pub mod respostas;
+pub mod segregacao;
 pub mod simples;
 pub mod oportunidades;
 pub mod simulacao;

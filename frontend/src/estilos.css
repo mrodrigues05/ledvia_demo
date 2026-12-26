@@ -122,7 +122,7 @@ h2 { font-size: 15px; }
 h3 { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--texto-2); margin-bottom: 8px; font-weight: 700; }
 p { margin: 0; }
 code { font-family: var(--mono); font-size: 0.92em; background: var(--superficie-2); padding: 1px 5px; border-radius: 4px; }
-a { color: var(--pri); }
+a { color: var(--ia); }
 button { font: inherit; color: inherit; }
 input, select, textarea { font: inherit; color: var(--texto); }
 .icone { flex-shrink: 0; }
@@ -419,7 +419,7 @@ details[open] > summary .passo-chevron { transform: rotate(90deg); }
   padding: 28px 16px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
   cursor: pointer; color: var(--texto-2); background: var(--superficie-2); transition: border-color 0.15s, background 0.15s;
 }
-.zona-drop:hover, .zona-drop.arrastando { border-color: var(--pri); background: var(--pri-suave); color: var(--pri); }
+.zona-drop:hover, .zona-drop.arrastando { border-color: var(--pri); background: var(--pri-suave); color: var(--ia); }
 .zona-drop strong { color: var(--texto); }
 .resultados-envio { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .fontes-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -653,7 +653,7 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
 
 /* ── Contas: links, código do autenticador, QR ── */
 .links-acesso { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
-.link-acesso { background: none; border: 0; padding: 0; color: var(--pri); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.link-acesso { background: none; border: 0; padding: 0; color: var(--ia); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .link-acesso:hover { text-decoration: underline; }
 .aviso-acesso.ok { background: var(--bom-suave); color: var(--bom); }
 .codigo-2fa { font-family: "IBM Plex Mono", monospace; font-size: 20px !important; letter-spacing: 0.3em; text-align: center; }
@@ -683,7 +683,7 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
 
 /* ---------- número com recibo, ponte, Simples e "e se" ---------- */
 .valor-recibo { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; border-bottom: 1px dashed var(--borda-forte); font-variant-numeric: tabular-nums; }
-.valor-recibo:hover, .valor-recibo:focus-visible { color: var(--pri); border-bottom-color: var(--pri); }
+.valor-recibo:hover, .valor-recibo:focus-visible { color: var(--ia); border-bottom-color: var(--pri); }
 .dica-recibo { font-size: 12px; margin-top: 6px; }
 .modal:has(.recibo) { width: min(820px, 94vw); }
 .recibo-total { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
@@ -720,6 +720,11 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
 .das-passos { margin: 0; padding-left: 20px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
 .das-avisos { list-style: none; padding: 0; margin: 12px 0 0; font-size: 12px; color: var(--texto-3); display: flex; flex-direction: column; gap: 4px; }
 .das-avisos li { display: flex; gap: 6px; align-items: flex-start; }
+.das h4 .badge { margin-left: 6px; }
+.das .das-numeros .lista-def .suave { font-weight: 400; }
+.das-conta { margin-top: 10px; }
+.das-conta summary { cursor: pointer; font-size: 13px; font-weight: 650; color: var(--ia); padding: 4px 0; }
+.das-conta .das-passos { margin-top: 6px; }
 .tributacao { border: 1px solid var(--borda); border-radius: var(--raio-md); padding: 12px 14px; margin-bottom: 14px; }
 .tributacao .acoes-linha { align-items: flex-end; flex-wrap: wrap; }
 
@@ -804,7 +809,7 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .dup-par .acoes-linha { grid-column: 1 / -1; }
 .dup-lado { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 @media (max-width: 720px) { .dup-par { grid-template-columns: 1fr; } }
-.btn-link { background: none; border: 0; padding: 0; color: var(--primaria, #3b2bf0); text-decoration: underline; cursor: pointer; font: inherit; }
+.btn-link { background: none; border: 0; padding: 0; color: var(--ia); text-decoration: underline; cursor: pointer; font: inherit; }
 .imp-destino { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .imp-destino .campo { flex: 1 1 200px; margin: 0; }
 .imp-ignorada { opacity: .6; }
@@ -916,8 +921,10 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .rotina-form input[type="number"] { padding: 5px 8px; border: 1px solid var(--borda-forte); border-radius: var(--raio-sm); background: var(--superficie); }
 
 /* ---------- Oportunidades ---------- */
-.oport-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 1600px) { .oport-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.oport-tiles { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.oport-tiles .tile { container-type: inline-size; }
+.oport-tiles .tile-valor { white-space: nowrap; font-size: clamp(16px, 13.5cqi, 26px); }
+@media (max-width: 1600px) { .oport-tiles { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); } }
 @media (max-width: 1100px) { .oport-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .oport-lista { display: flex; flex-direction: column; }
 .oport { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 20px; padding: 18px 0; border-top: 1px solid var(--borda); }
@@ -947,9 +954,9 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 /* assistente: texto da IA chegando, antes da conferência */
 .rascunho { opacity: 0.85; }
 .rascunho-aviso { display: block; margin-top: 6px; }
-.oport-sobretitulo { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pri); }
+.oport-sobretitulo { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ia); }
 .oport-manchete { font-size: clamp(24px, 3.2vw, 34px); line-height: 1.15; margin: 4px 0 6px; }
-.oport-manchete strong { font-variant-numeric: tabular-nums; color: var(--pri); white-space: nowrap; }
+.oport-manchete strong { font-variant-numeric: tabular-nums; color: var(--ia); white-space: nowrap; }
 
 /* por que mudou */
 .porque { display: flex; flex-direction: column; gap: 12px; }

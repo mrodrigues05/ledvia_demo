@@ -558,6 +558,8 @@ pub async fn executar(
             };
             match dados::simples::estimar(pool, cliente, &e.competencia, e.folha_12m).await {
                 Ok(d) => {
+                    // com notas item a item, a IA recebe também a conta com as receitas separadas
+                    let separado = dados::segregacao::painel(pool, cliente, &e.competencia).await.ok().flatten().map(|p| p.para_ia());
                     let resumo = format!(
                         "DAS estimado {}: {} (Anexo {}, alíquota efetiva {:.2}%)",
                         e.competencia,
@@ -565,8 +567,12 @@ pub async fn executar(
                         d.anexo_aplicado,
                         d.aliquota_efetiva * 100.0
                     );
+                    let mut para_modelo = serde_json::to_value(&d).unwrap_or_default();
+                    if let Some(p) = separado {
+                        para_modelo["receitas_separadas"] = json!(p);
+                    }
                     Execucao {
-                        para_modelo: serde_json::to_string(&d).unwrap_or_default(),
+                        para_modelo: para_modelo.to_string(),
                         erro: false,
                         passo: json!({"ferramenta": nome, "entrada": entrada, "resumo": resumo}),
                         sql_executado: None,

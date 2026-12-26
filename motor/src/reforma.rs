@@ -31,17 +31,8 @@ use crate::simples::{aliquota_efetiva, arred, brl, pct};
 /// Fatia de Cofins + PIS/Pasep na partilha do DAS, por anexo e faixa (LC 123/2006,
 /// redação da LC 155/2016). Conferir com os Anexos XVIII a XXII da LC 214/2025.
 pub fn fatia_cbs_ibs(anexo: &str, faixa: usize) -> Option<f64> {
-    // (Cofins, PIS/Pasep) em % do DAS, faixas 1 a 6
-    let t: [(f64, f64); 6] = match anexo {
-        "I" => [(12.74, 2.76), (12.74, 2.76), (12.74, 2.76), (12.74, 2.76), (12.74, 2.76), (28.27, 6.13)],
-        "II" => [(11.51, 2.49), (11.51, 2.49), (11.51, 2.49), (11.51, 2.49), (11.51, 2.49), (20.96, 4.54)],
-        "III" => [(12.82, 2.78), (14.05, 3.05), (13.64, 2.96), (13.64, 2.96), (12.82, 2.78), (16.03, 3.47)],
-        "IV" => [(17.67, 3.83), (20.55, 4.45), (19.73, 4.27), (18.90, 4.10), (18.08, 3.92), (20.55, 4.45)],
-        "V" => [(14.10, 3.05), (14.10, 3.05), (14.92, 3.23), (15.74, 3.41), (14.10, 3.05), (16.44, 3.56)],
-        _ => return None,
-    };
-    let (cofins, pis) = *t.get(faixa.checked_sub(1)?)?;
-    Some(arred((cofins + pis) / 100.0, 6))
+    let p = crate::simples::reparticao(anexo, faixa)?;
+    Some(arred(p[crate::simples::COFINS] + p[crate::simples::PIS], 6))
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]

@@ -6,10 +6,11 @@
 //! 12 meses ÷ RBT12 ≥ 28% leva as atividades sujeitas ao fator R do Anexo V
 //! para o Anexo III.
 //!
-//! É uma ESTIMATIVA para planejamento: não trata segregação de receitas
-//! (ST, monofásicos, exportação, ISS retido), sublimite estadual de ICMS/ISS
-//! (R$ 3,6 milhões) nem receitas de mais de um anexo. O valor oficial é o do
-//! PGDAS-D.
+//! É uma ESTIMATIVA para planejamento: toda a receita entra num anexo só e sem
+//! separar o que já foi recolhido antes. As receitas separadas (ST, monofásicos,
+//! exportação, ISS retido, mais de um anexo) ficam em [`crate::segregacao`], a partir
+//! das notas. Não trata o sublimite estadual de ICMS/ISS (R$ 3,6 milhões). O valor
+//! oficial é o do PGDAS-D.
 
 use serde::{Deserialize, Serialize};
 
@@ -71,6 +72,87 @@ pub fn tabela(anexo: &str) -> Option<&'static [Faixa; 6]> {
         "V" => &ANEXO_V,
         _ => return None,
     })
+}
+
+/// Tributos dentro do DAS, na ordem das colunas de [`partilha`].
+pub const TRIBUTOS: [&str; 8] = ["IRPJ", "CSLL", "Cofins", "PIS/Pasep", "CPP", "IPI", "ICMS", "ISS"];
+pub const COFINS: usize = 2;
+pub const PIS: usize = 3;
+pub const IPI: usize = 5;
+pub const ICMS: usize = 6;
+pub const ISS: usize = 7;
+/// Teto do ISS dentro do DAS (LC 123/2006, Anexos III e IV, nota da 5ª faixa).
+pub const TETO_ISS: f64 = 0.05;
+
+/// Repartição do DAS por tributo, em centésimos de ponto percentual (LC 123/2006 com a
+/// redação da LC 155/2016). Colunas na ordem de [`TRIBUTOS`]; cada faixa soma 100%.
+type Reparticao = [[u32; 8]; 6];
+const REPARTICAO_I: Reparticao = [
+    [550, 350, 1274, 276, 4150, 0, 3400, 0],
+    [550, 350, 1274, 276, 4150, 0, 3400, 0],
+    [550, 350, 1274, 276, 4200, 0, 3350, 0],
+    [550, 350, 1274, 276, 4200, 0, 3350, 0],
+    [550, 350, 1274, 276, 4200, 0, 3350, 0],
+    [1350, 1000, 2827, 613, 4210, 0, 0, 0],
+];
+const REPARTICAO_II: Reparticao = [
+    [550, 350, 1151, 249, 3750, 750, 3200, 0],
+    [550, 350, 1151, 249, 3750, 750, 3200, 0],
+    [550, 350, 1151, 249, 3750, 750, 3200, 0],
+    [550, 350, 1151, 249, 3750, 750, 3200, 0],
+    [550, 350, 1151, 249, 3750, 750, 3200, 0],
+    [850, 750, 2096, 454, 2350, 3500, 0, 0],
+];
+const REPARTICAO_III: Reparticao = [
+    [400, 350, 1282, 278, 4340, 0, 0, 3350],
+    [400, 350, 1405, 305, 4340, 0, 0, 3200],
+    [400, 350, 1364, 296, 4340, 0, 0, 3250],
+    [400, 350, 1364, 296, 4340, 0, 0, 3250],
+    [400, 350, 1282, 278, 4340, 0, 0, 3350],
+    [3500, 1500, 1603, 347, 3050, 0, 0, 0],
+];
+const REPARTICAO_IV: Reparticao = [
+    [1880, 1520, 1767, 383, 0, 0, 0, 4450],
+    [1980, 1520, 2055, 445, 0, 0, 0, 4000],
+    [2080, 1520, 1973, 427, 0, 0, 0, 4000],
+    [1780, 1920, 1890, 410, 0, 0, 0, 4000],
+    [1880, 1920, 1808, 392, 0, 0, 0, 4000],
+    [5350, 2150, 2055, 445, 0, 0, 0, 0],
+];
+const REPARTICAO_V: Reparticao = [
+    [2500, 1500, 1410, 305, 2885, 0, 0, 1400],
+    [2300, 1500, 1410, 305, 2785, 0, 0, 1700],
+    [2400, 1500, 1492, 323, 2385, 0, 0, 1900],
+    [2100, 1500, 1574, 341, 2385, 0, 0, 2100],
+    [2300, 1250, 1410, 305, 2385, 0, 0, 2350],
+    [3500, 1550, 1644, 356, 2950, 0, 0, 0],
+];
+
+/// Fatia de cada tributo no DAS (frações na ordem de [`TRIBUTOS`]), como está na tabela.
+pub fn reparticao(anexo: &str, faixa: usize) -> Option<[f64; 8]> {
+    let t = match anexo {
+        "I" => &REPARTICAO_I,
+        "II" => &REPARTICAO_II,
+        "III" => &REPARTICAO_III,
+        "IV" => &REPARTICAO_IV,
+        "V" => &REPARTICAO_V,
+        _ => return None,
+    };
+    Some(t.get(faixa.checked_sub(1)?)?.map(|v| v as f64 / 10_000.0))
+}
+
+/// [`reparticao`] com o teto do ISS: quando a fatia do ISS passaria de 5% da receita, ela
+/// para em 5% e a diferença vai, em proporção, para os tributos federais.
+pub fn partilha(anexo: &str, faixa: usize, efetiva: f64) -> Option<[f64; 8]> {
+    let mut p = reparticao(anexo, faixa)?;
+    if p[ISS] * efetiva > TETO_ISS {
+        let iss = TETO_ISS / efetiva;
+        let sobra = (1.0 - iss) / (1.0 - p[ISS]);
+        for (i, v) in p.iter_mut().enumerate() {
+            *v = if i == ISS { iss } else { *v * sobra };
+        }
+    }
+    Some(p)
 }
 
 pub fn arred(v: f64, casas: i32) -> f64 {
@@ -301,6 +383,20 @@ mod testes {
                 assert!((a - b).abs() < 1e-9, "anexo {anexo} no limite {lim}: {a} × {b}");
             }
         }
+        for anexo in ["I", "II", "III", "IV", "V"] {
+            for faixa in 1..=6 {
+                let soma: f64 = reparticao(anexo, faixa).unwrap().iter().sum();
+                assert!((soma - 1.0).abs() < 1e-9, "anexo {anexo} faixa {faixa}: {soma}");
+            }
+        }
+        // nota da 5ª faixa do Anexo III: ISS fixo em 5% e o resto em 6,02 / 5,26 / 19,28 / 4,18 / 65,26
+        let ef = 0.18;
+        let p = partilha("III", 5, ef).unwrap();
+        assert!((p[ISS] * ef - 0.05).abs() < 1e-12 && (p.iter().sum::<f64>() - 1.0).abs() < 1e-9);
+        for (i, nota) in [0.0602, 0.0526, 0.1928, 0.0418, 0.6526].iter().enumerate() {
+            assert!((p[i] * ef / (ef - 0.05) - nota).abs() < 6e-5, "{}: {}", TRIBUTOS[i], p[i] * ef / (ef - 0.05));
+        }
+        assert_eq!(partilha("III", 5, 0.149), reparticao("III", 5));
         assert!(e_folha("Salários e ordenados") && e_folha("Pró-labore") && e_folha("FGTS") && e_folha("13º salário"));
         assert!(!e_folha("Aluguel") && !e_folha("Energia elétrica"));
         assert_eq!(brl(1234567.8), "R$ 1.234.567,80");

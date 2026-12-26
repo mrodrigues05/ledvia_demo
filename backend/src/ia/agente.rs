@@ -111,7 +111,10 @@ pub(crate) fn ferramentas_disponiveis() -> Vec<BetaTool> {
         BetaTool::strict_for_type::<EstimarDas>("estimar_das").description(
             "Estimativa determinística do DAS do Simples Nacional (LC 155/2016) de um mês: RBT12 dos 12 meses anteriores, faixa, \
              alíquota nominal, parcela a deduzir, alíquota efetiva, fator R (Anexo III x V) e a conta passo a passo, com avisos. \
-             É estimativa gerencial a partir da receita lançada, não substitui o PGDAS-D.",
+             É estimativa gerencial a partir da receita lançada, não substitui o PGDAS-D. Quando há notas com itens, \
+             `receitas_separadas` traz (em centavos) o que as notas mostram já recolhido antes (ICMS-ST, PIS/Cofins monofásicos, \
+             ISS retido), o DAS com as receitas separadas e quanto pode ter sido pago a mais: diga sempre que precisa ser \
+             conferido no PGDAS-D por um contador.",
         ),
         BetaTool::strict_for_type::<SimularCenario>("simular_cenario").description(
             "Simulação \"e se\" calculada pelo motor sobre a DRE real do mês: variação de receita (custos variáveis acompanham por \

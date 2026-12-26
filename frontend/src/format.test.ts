@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  avisoCnpj, celula, competencia, competenciaAnterior, paraCentavos, competenciaLonga, data, documentoFiscal, moeda, nomeFerramenta, pct, rotuloModelo, variacao,
+  avisoCnpj, celula, competencia, competenciaAnterior, paraCentavos, competenciaLonga, data, documentoFiscal, enumerar, moeda, nomeFerramenta, pct, rotuloModelo, variacao,
 } from "./format";
 
 describe("format", () => {
@@ -76,5 +76,14 @@ describe("paraCentavos", () => {
     expect(paraCentavos("12.5")).toBe(1250);
     expect(paraCentavos("")).toBeNull();
     expect(paraCentavos("abc")).toBeNull();
+  });
+});
+
+describe("enumerar", () => {
+  it("põe o \"e\" antes do último, mesmo com vírgula nos valores", () => {
+    expect(enumerar([])).toBe("");
+    expect(enumerar(["R$ 1,00"])).toBe("R$ 1,00");
+    expect(enumerar(["R$ 1,00", "R$ 2,00"])).toBe("R$ 1,00 e R$ 2,00");
+    expect(enumerar(["R$ 1,00", "R$ 2,00", "R$ 3,00"])).toBe("R$ 1,00, R$ 2,00 e R$ 3,00");
   });
 });

@@ -420,6 +420,10 @@ function OportunidadesPiloto({ d }: { d: PainelPiloto }) {
           <dd>{moeda(o.economia_anual_reais)}</dd>
         </div>
         <div>
+          <dt>Imposto a recuperar</dt>
+          <dd>{moeda(o.imposto_reais)}</dd>
+        </div>
+        <div>
           <dt>Caixa a recuperar</dt>
           <dd>{moeda(o.caixa_reais)}</dd>
         </div>

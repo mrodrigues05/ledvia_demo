@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type Oportunidade, type TotaisOportunidades } from "../api";
 import { useAssincrono } from "../hooks";
-import { moeda, qtd } from "../format";
+import { enumerar, moeda, qtd } from "../format";
 import { CaixaErro, Cartao, Skeleton, Vazio } from "../components/ui";
 import { OportunidadeItem } from "../components/OportunidadeItem";
 import { DecisaoReforma } from "../components/DecisaoReforma";
@@ -18,9 +18,10 @@ function situacao(o: Oportunidade): Filtro {
 function Totais({ t }: { t: TotaisOportunidades }) {
   const blocos = [
     { rotulo: "Economia por ano", centavos: t.economia_anual_centavos + t.economia_potencial_centavos, nota: "impostos e despesas acima do padrão" },
+    { rotulo: "Imposto a recuperar", centavos: t.imposto_centavos, nota: "DAS possivelmente pago a mais" },
     { rotulo: "Caixa a recuperar", centavos: t.caixa_centavos, nota: "títulos vencidos a receber" },
     { rotulo: "Gastos a conferir", centavos: t.pontual_centavos, nota: "meses fora do padrão" },
-    { rotulo: "Risco a evitar", centavos: t.risco_centavos, nota: "por ano, se acontecer" },
+    { rotulo: "Risco a evitar", centavos: t.risco_centavos, nota: "se nada for feito" },
   ].filter((b) => b.centavos > 0);
   if (blocos.length === 0) return null;
   return (
@@ -62,13 +63,13 @@ export function Oportunidades() {
                 Encontramos <strong>{moeda(t.encontrado_centavos / 100)}</strong> na sua carteira
               </h1>
               <p className="suave">
-                {[
-                  t.economia_anual_centavos + t.economia_potencial_centavos > 0 &&
-                    `${moeda((t.economia_anual_centavos + t.economia_potencial_centavos) / 100)} de economia por ano`,
-                  t.caixa_centavos > 0 && `${moeda(t.caixa_centavos / 100)} de caixa a recuperar`,
-                ]
-                  .filter(Boolean)
-                  .join(" e ")}
+                {enumerar(
+                  [
+                    [t.economia_anual_centavos + t.economia_potencial_centavos, "de economia por ano"] as const,
+                    [t.imposto_centavos, "de imposto a recuperar"] as const,
+                    [t.caixa_centavos, "de caixa a recuperar"] as const,
+                  ].flatMap(([c, nome]) => (c > 0 ? [`${moeda(c / 100)} ${nome}`] : [])),
+                )}
                 , em {qtd(t.clientes, "cliente", "clientes")}. O código encontrou e fez cada conta, que está à mostra; você decide o que levar ao cliente.
               </p>
             </>

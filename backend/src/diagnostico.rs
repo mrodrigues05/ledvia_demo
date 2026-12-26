@@ -62,7 +62,7 @@ pub struct Manchete {
 #[derive(Debug, Clone, Serialize)]
 pub struct Ponto {
     pub numero: usize,
-    /// reforma | economia_anual | economia_potencial | gasto_pontual | caixa_a_recuperar | risco
+    /// reforma | economia_anual | economia_potencial | gasto_pontual | imposto_a_recuperar | caixa_a_recuperar | risco
     pub natureza: String,
     pub rotulo_natureza: String,
     pub titulo: String,
@@ -268,7 +268,7 @@ pub fn reforma_cliente(janela: &Janela, parametros: &Parametros, linha: &LinhaDe
     })
 }
 
-/// Os números do topo, um por unidade: economia por ano, caixa, a decisão da janela
+/// Os números do topo, um por unidade: economia por ano, imposto e caixa a recuperar, a decisão da janela
 /// (no semestre), gastos a conferir e risco. Zero não aparece.
 pub fn destaques(t: &Totais, reforma: Option<&ReformaCliente>) -> Vec<Destaque> {
     let mut out = Vec::new();
@@ -278,6 +278,7 @@ pub fn destaques(t: &Totais, reforma: Option<&ReformaCliente>) -> Vec<Destaque> 
         }
     };
     por("Economia por ano".into(), t.economia_anual_centavos + t.economia_potencial_centavos, "impostos e despesas acima do padrão");
+    por("Imposto a recuperar".into(), t.imposto_centavos, "DAS possivelmente pago a mais");
     por("Caixa a recuperar".into(), t.caixa_centavos, "títulos vencidos a receber");
     if let Some(r) = reforma {
         por(format!("Decisão de {}", mes_extenso(&r.janela.abre)), r.valor_centavos, &r.legenda);
@@ -292,6 +293,7 @@ fn legenda_natureza(natureza: &str) -> &'static str {
         "economia_anual" => "por ano",
         "economia_potencial" => "por ano, se voltar ao padrão",
         "gasto_pontual" => "fora do padrão no mês",
+        "imposto_a_recuperar" => "a confirmar na declaração",
         "caixa_a_recuperar" => "vencido a receber",
         _ => "por ano, se acontecer",
     }
@@ -303,6 +305,7 @@ fn rotulo_natureza(natureza: &str) -> &'static str {
         "economia_anual" => "Economia",
         "economia_potencial" => "Economia possível",
         "gasto_pontual" => "A conferir",
+        "imposto_a_recuperar" => "Imposto a recuperar",
         "caixa_a_recuperar" => "Caixa a recuperar",
         _ => "Risco",
     }
@@ -351,6 +354,12 @@ fn passo_oportunidade(op: &Oportunidade) -> (String, String, &'static str, u8) {
             "Cobrar os títulos vencidos, começando pelos maiores devedores; o escritório prepara a lista.".into(),
             "Agora",
             0,
+        ),
+        ("das_a_mais", _) => (
+            "Conferir o DAS declarado".into(),
+            "O escritório confere as declarações do Simples e, se as receitas não foram separadas, retifica os meses e pede a devolução.".into(),
+            "Neste mês",
+            1,
         ),
         ("falta_de_caixa", _) => (
             "Planejar o caixa das próximas semanas".into(),
@@ -413,17 +422,26 @@ fn ponto_oportunidade(o: &OportunidadeCliente) -> Ponto {
     }
 }
 
-/// A capa: quanto foi encontrado (economia por ano + caixa); sem isso, a decisão da
+/// "a", "a e b", "a, b e c".
+fn enumerar(p: &[String]) -> String {
+    match p {
+        [] => String::new(),
+        [um] => um.clone(),
+        [inicio @ .., ultimo] => format!("{} e {ultimo}", inicio.join(", ")),
+    }
+}
+
+/// A capa: quanto foi encontrado (economia por ano + imposto e caixa a recuperar); sem isso, a decisão da
 /// janela; sem nada, diz que não há ponto de atenção.
 pub fn manchete(t: &Totais, reforma: Option<&ReformaCliente>, pontos: usize, competencia: &str) -> Manchete {
     let economia = t.economia_anual_centavos + t.economia_potencial_centavos;
     if t.encontrado_centavos > 0 {
-        let partes: Vec<String> = [(economia, "de economia por ano"), (t.caixa_centavos, "de caixa a recuperar")]
+        let partes: Vec<String> = [(economia, "de economia por ano"), (t.imposto_centavos, "de imposto a recuperar"), (t.caixa_centavos, "de caixa a recuperar")]
             .iter()
             .filter(|(v, _)| *v > 0)
             .map(|(v, l)| format!("{} {l}", reais(*v)))
             .collect();
-        return Manchete { rotulo: "Encontramos".into(), valor_centavos: Some(t.encontrado_centavos), legenda: String::new(), texto: format!("{}.", partes.join(" e ")) };
+        return Manchete { rotulo: "Encontramos".into(), valor_centavos: Some(t.encontrado_centavos), legenda: String::new(), texto: format!("{}.", enumerar(&partes)) };
     }
     if let Some(r) = reforma {
         return Manchete {
@@ -467,6 +485,9 @@ pub fn montar(e: Entrada) -> Diagnostico {
     let mut avisos = Vec::new();
     if reforma.is_some() {
         avisos.push("Confira no Portal do Simples as datas da janela e, com um especialista, as alíquotas do IBS e da CBS antes de entregar.".into());
+    }
+    if totais.imposto_centavos > 0 {
+        avisos.push("O DAS possivelmente pago a mais sai das notas e do DAS lançado: confira o PGDAS-D de cada mês antes de entregar.".into());
     }
     if let Some(m) = &reforma_motivo {
         avisos.push(format!("A decisão da janela do Simples ficou de fora: {m}."));
@@ -868,6 +889,25 @@ mod testes {
         let d = montar(entrada(Some(sem), vec![]));
         assert_eq!(d.reforma_motivo.as_deref(), Some("sem receita nos últimos 12 meses"));
         assert!(d.avisos.iter().any(|a| a.contains("ficou de fora: sem receita")));
+    }
+
+    #[test]
+    fn das_a_mais_entra_na_capa_e_pede_conferencia() {
+        let d = montar(entrada(
+            None,
+            vec![
+                oportunidade("fator_r", "economia_anual", 100_000, None),
+                oportunidade("das_a_mais", "imposto_a_recuperar", 645_334, None),
+                oportunidade("recebiveis_vencidos", "caixa_a_recuperar", 50_000, None),
+            ],
+        ));
+        assert_eq!(d.manchete.valor_centavos, Some(795_334));
+        assert_eq!(d.manchete.texto, "R$ 1.000,00 de economia por ano, R$ 6.453,34 de imposto a recuperar e R$ 500,00 de caixa a recuperar.");
+        assert!(d.destaques.iter().any(|x| x.rotulo == "Imposto a recuperar" && x.valor_centavos == 645_334));
+        let ordem: Vec<&str> = d.pontos.iter().map(|p| p.acao.as_str()).collect();
+        assert_eq!(ordem, vec!["Cobrar os títulos vencidos", "Conferir o DAS declarado", "Rever o pró-labore"]);
+        // o cuidado é do escritório: não vai no texto do cliente
+        assert!(d.avisos.iter().any(|a| a.contains("confira o PGDAS-D")) && !d.texto.contains("confira o PGDAS-D"), "{:?}", d.avisos);
     }
 
     #[test]

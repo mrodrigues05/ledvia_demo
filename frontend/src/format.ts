@@ -156,6 +156,11 @@ export function nomeTipoTabela(t: string): string {
   return ROTULOS_TABELA[t] ?? t.replace(/_/g, " ");
 }
 
+/** ["a", "b", "c"] → "a, b e c". */
+export function enumerar(itens: string[]): string {
+  return itens.length < 2 ? (itens[0] ?? "") : `${itens.slice(0, -1).join(", ")} e ${itens[itens.length - 1]}`;
+}
+
 /** "1 lançamento", "3 lançamentos" (número formatado e concordância). */
 export function qtd(n: number, singular: string, plural: string): string {
   return `${inteiro(n)} ${n === 1 ? singular : plural}`;

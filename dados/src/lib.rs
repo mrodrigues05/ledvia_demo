@@ -46,6 +46,7 @@ pub mod papeis;
 pub mod pedidos;
 pub mod plano_contas;
 pub mod recibo;
+pub mod segregacao;
 pub mod simples;
 pub mod simulacao;
 pub mod modelo;

@@ -931,6 +931,7 @@ pub async fn painel(pool: &SqlitePool, escritorio: i64, ids: &[i64], de: NaiveDa
         "descartadas": decididas.iter().filter(|d| d.0 == "descartada").count(),
         "economia_anual_reais": soma_aceitas(&["economia_anual", "economia_potencial"]),
         "pontual_reais": soma_aceitas(&["gasto_pontual"]),
+        "imposto_reais": soma_aceitas(&["imposto_a_recuperar"]),
         "caixa_reais": soma_aceitas(&["caixa_a_recuperar"]),
         "risco_reais": soma_aceitas(&["risco"]),
     });

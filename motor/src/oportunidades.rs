@@ -15,6 +15,8 @@
 //!   mês, sem anualizar (a conferir).
 //! - **recebiveis_vencidos**: títulos a receber vencidos; o valor é o caixa a
 //!   recuperar.
+//! - **das_a_mais**: DAS lançado acima da conta com as receitas separadas
+//!   (`crate::segregacao`); o valor é o que pode ser pedido de volta.
 //! - **falta_de_caixa**: a previsão de 13 semanas (`crate::caixa`) fica no
 //!   vermelho; o valor é a falta no pior momento (risco a evitar).
 
@@ -39,12 +41,12 @@ pub const VENCIDO_MINIMO: f64 = 500.0;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Oportunidade {
-    /// fator_r | despesa_acima | despesa_pico | recebiveis_vencidos
+    /// fator_r | das_a_mais | despesa_acima | despesa_pico | recebiveis_vencidos | falta_de_caixa
     pub tipo: String,
     /// Identifica a oportunidade entre meses (tipo, ou tipo:categoria).
     pub chave: String,
     pub titulo: String,
-    /// economia_anual | economia_potencial | gasto_pontual | caixa_a_recuperar | risco
+    /// economia_anual | economia_potencial | gasto_pontual | imposto_a_recuperar | caixa_a_recuperar | risco
     pub natureza: String,
     pub valor_centavos: i64,
     pub resumo: String,

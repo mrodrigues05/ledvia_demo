@@ -254,6 +254,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/tokens-api/{id}", delete(crate::tokens_api::rota_revogar))
         .route("/mcp", post(crate::mcp::receber).get(crate::mcp::sem_fluxo).delete(crate::mcp::sem_fluxo))
         .route("/api/clientes/{id}/simples", get(simples))
+        .route("/api/clientes/{id}/simples/separado", get(simples_separado))
         .route("/api/clientes/{id}/reforma", get(reforma))
         .route("/api/clientes/{id}/tributacao", put(salvar_tributacao))
         .route("/api/clientes/{id}/simulacao", post(simulacao))
@@ -1222,6 +1223,13 @@ async fn simples(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Quer
     exigir_cliente(&e.pool, id).await?;
     let competencia = competencia_ou_padrao(&e.pool, id, f.competencia).await?;
     Ok(Json(dados::simples::estimar(&e.pool, id, &competencia, f.folha).await?))
+}
+
+/// DAS com as receitas separadas, a partir das notas (`null` = nenhuma nota com itens). Só o escritório.
+async fn simples_separado(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroCompetencia>) -> Resultado<Option<dados::segregacao::Painel>> {
+    exigir_cliente(&e.pool, id).await?;
+    let competencia = competencia_ou_padrao(&e.pool, id, f.competencia).await?;
+    Ok(Json(dados::segregacao::painel(&e.pool, id, &competencia).await?))
 }
 
 #[derive(Deserialize)]

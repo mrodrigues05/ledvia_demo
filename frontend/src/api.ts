@@ -713,12 +713,12 @@ export interface LinhaTaxa {
 }
 
 // ---- Oportunidades da carteira (o motor calcula; a decisão é do escritório)
-export type NaturezaOportunidade = "economia_anual" | "economia_potencial" | "gasto_pontual" | "caixa_a_recuperar" | "risco";
+export type NaturezaOportunidade = "economia_anual" | "economia_potencial" | "gasto_pontual" | "imposto_a_recuperar" | "caixa_a_recuperar" | "risco";
 export interface Oportunidade {
   cliente_id: number;
   cliente: string;
   competencia: string;
-  tipo: "fator_r" | "despesa_acima" | "despesa_pico" | "recebiveis_vencidos" | "falta_de_caixa";
+  tipo: "fator_r" | "das_a_mais" | "despesa_acima" | "despesa_pico" | "recebiveis_vencidos" | "falta_de_caixa";
   chave: string;
   titulo: string;
   natureza: NaturezaOportunidade;
@@ -736,9 +736,10 @@ export interface TotaisOportunidades {
   economia_anual_centavos: number;
   economia_potencial_centavos: number;
   pontual_centavos: number;
+  imposto_centavos: number;
   caixa_centavos: number;
   risco_centavos: number;
-  /** Economia por ano + caixa a recuperar (sem gastos a conferir e risco). */
+  /** Economia por ano + imposto e caixa a recuperar (sem gastos a conferir e risco). */
   encontrado_centavos: number;
   abertas: number;
   aceitas: number;
@@ -949,7 +950,7 @@ export interface PainelPiloto {
     cnpjs: number;
     por_origem: { origem: string; chamadas: number; custo_usd: number | null }[];
   };
-  oportunidades: { aceitas: number; descartadas: number; economia_anual_reais: number; pontual_reais: number; caixa_reais: number; risco_reais: number };
+  oportunidades: { aceitas: number; descartadas: number; economia_anual_reais: number; pontual_reais: number; imposto_reais: number; caixa_reais: number; risco_reais: number };
   leitura: Record<string, number>;
   eventos: Record<string, number>;
   ocorrencias: { id: number; cliente_id: number | null; cliente: string | null; competencia: string | null; tipo: TipoOcorrencia; descricao: string; registrada_por: string | null; registrada_em: string }[];
@@ -1499,6 +1500,40 @@ export interface Ponte {
   confere: boolean;
 }
 
+/** DAS com as receitas separadas, a partir dos itens das notas (motor::segregacao). */
+export interface TributoFora { tributo: string; centavos: number; quem_devolve: string }
+export interface SeparacaoDas {
+  competencia: string;
+  receita_centavos: number;
+  com_itens_centavos: number;
+  classes: { rotulo: string; anexo: string; receita_centavos: number; aliquota_efetiva: number; cheio_centavos: number; fora: TributoFora[]; fora_centavos: number; das_centavos: number }[];
+  cheio_centavos: number;
+  fora_centavos: number;
+  separado_centavos: number;
+  fora: TributoFora[];
+  conferir: { motivo: string; receita_centavos: number; centavos: number }[];
+  conferir_centavos: number;
+  lancado_centavos: number | null;
+  situacao: "nada_a_separar" | "sem_das_lancado" | "ja_separado" | "pago_a_mais" | "das_nao_bate";
+  a_mais_centavos: number;
+  meses_base: number;
+  passos: string[];
+  avisos: string[];
+}
+export interface PainelDas {
+  mes: SeparacaoDas | null;
+  historico: {
+    meses: { competencia: string; receita_centavos: number; cheio_centavos: number; separado_centavos: number; lancado_centavos: number | null; situacao: SeparacaoDas["situacao"]; a_mais_centavos: number }[];
+    a_mais_centavos: number;
+    meses_a_mais: number;
+    por_tributo: TributoFora[];
+    sem_das_centavos: number;
+    meses_nao_bate: number;
+    meses_rbt12_parcial: number;
+    conferir_centavos: number;
+  };
+}
+
 export interface EstimativaDas {
   competencia: string;
   anexo_configurado: string;
@@ -1841,6 +1876,8 @@ export const api = {
   memoria: (busca?: string) => req<Anotacao[]>(`/api/memoria${busca ? `?busca=${encodeURIComponent(busca)}` : ""}`),
   simples: (id: number, competencia: string, folha?: number | null) =>
     req<EstimativaDas>(`/api/clientes/${id}/simples?competencia=${competencia}${folha != null ? `&folha=${folha}` : ""}`),
+  /** `null` = o cliente não tem nota com itens. */
+  dasSeparado: (id: number, competencia: string) => req<PainelDas | null>(`/api/clientes/${id}/simples/separado?competencia=${competencia}`),
   salvarTributacao: (id: number, anexo_simples: string | null, fator_r: boolean) =>
     req<void>(`/api/clientes/${id}/tributacao`, json("PUT", { anexo_simples, fator_r })),
   simular: (id: number, competencia: string, cenario: Cenario) =>

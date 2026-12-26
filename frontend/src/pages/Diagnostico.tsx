@@ -31,6 +31,7 @@ const VISUAL: Record<NaturezaPonto, Visual> = {
   reforma: { icone: "imposto", tom: "reforma" },
   economia_anual: { icone: "oportunidade", tom: "bom" },
   economia_potencial: { icone: "fpa", tom: "bom" },
+  imposto_a_recuperar: { icone: "imposto", tom: "bom" },
   caixa_a_recuperar: { icone: "carteira", tom: "info" },
   gasto_pontual: { icone: "checklist", tom: "atencao" },
   risco: { icone: "alerta", tom: "critico" },
@@ -39,6 +40,7 @@ const VISUAL: Record<NaturezaPonto, Visual> = {
 /** O tom de cada destaque do resumo, pelo rótulo que o servidor manda. */
 function visualDestaque(rotulo: string): Visual {
   if (rotulo.startsWith("Economia")) return VISUAL.economia_anual;
+  if (rotulo.startsWith("Imposto")) return VISUAL.imposto_a_recuperar;
   if (rotulo.startsWith("Caixa")) return VISUAL.caixa_a_recuperar;
   if (rotulo.startsWith("Decisão")) return VISUAL.reforma;
   if (rotulo.startsWith("Gastos")) return VISUAL.gasto_pontual;
@@ -119,7 +121,7 @@ function Carteira({ aoAbrir }: { aoAbrir: (id: number) => void }) {
                     <div className="diag-cartao-valor">
                       <strong>{reais(l.encontrado_centavos > 0 ? l.encontrado_centavos : principal.valor_centavos)}</strong>
                       <span className="suave">
-                        {l.encontrado_centavos > 0 ? "encontrado: economia por ano e caixa" : `${principal.rotulo.toLowerCase()}: ${principal.legenda}`}
+                        {l.encontrado_centavos > 0 ? "encontrado: economia, imposto e caixa" : `${principal.rotulo.toLowerCase()}: ${principal.legenda}`}
                       </span>
                     </div>
                   )}

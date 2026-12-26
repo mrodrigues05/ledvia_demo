@@ -171,6 +171,8 @@ async fn papel_cliente_ve_so_a_propria_empresa() {
         ("GET", format!("/api/clientes/{c1}/oportunidades")),
         ("POST", format!("/api/clientes/{c1}/oportunidades/decisao")),
         ("GET", format!("/api/clientes/{c1}/reforma")),
+        ("GET", format!("/api/clientes/{c1}/simples/separado")),
+        ("GET", format!("/api/clientes/{c1}/notas")),
         ("GET", format!("/api/clientes/{c1}/diagnostico")),
         ("GET", "/api/diagnosticos".to_string()),
         ("POST", format!("/api/clientes/{c1}/anotacoes")),

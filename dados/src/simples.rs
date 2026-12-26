@@ -6,10 +6,11 @@
 //! 12 meses ÷ RBT12 ≥ 28% leva as atividades sujeitas ao fator R do Anexo V
 //! para o Anexo III.
 //!
-//! É uma ESTIMATIVA para planejamento: não trata segregação de receitas
-//! (ST, monofásicos, exportação, ISS retido), sublimite estadual de ICMS/ISS
-//! (R$ 3,6 milhões) nem receitas de mais de um anexo. O valor oficial é o do
-//! PGDAS-D.
+//! É uma ESTIMATIVA para planejamento: toda a receita entra num anexo só, sem separar o
+//! que já foi recolhido antes (isso fica em [`crate::segregacao`], a partir das notas).
+//! O valor oficial é o do PGDAS-D.
+
+use std::collections::BTreeMap;
 
 use sqlx::SqlitePool;
 
@@ -23,62 +24,88 @@ pub enum ErroSimples {
     Banco(#[from] sqlx::Error),
 }
 
-/// Receita bruta (grupo receita_bruta da DRE) por mês, em centavos, de `de` a `ate` inclusive.
-async fn receita_bruta_meses(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str) -> Result<Vec<(String, i64)>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT a.competencia, SUM(a.centavos) FROM agregado_mensal a JOIN categorias c ON c.id = a.categoria_id
-         WHERE a.cliente_id = ? AND a.competencia >= ? AND a.competencia <= ? AND a.qtd > 0
-           AND a.tipo = 'receita' AND c.grupo_dre = 'receita_bruta'
-         GROUP BY a.competencia ORDER BY a.competencia",
-    )
-    .bind(cliente_id)
-    .bind(de)
-    .bind(ate)
-    .fetch_all(pool)
-    .await
+/// O que a conta do DAS lê da base, para um ou vários meses.
+pub struct Base {
+    regime: Option<String>,
+    pub anexo: Option<String>,
+    sujeito_fator_r: bool,
+    pub cnae: Option<String>,
+    pub nome: String,
+    /// Receita bruta (grupo receita_bruta da DRE) por mês, em centavos.
+    receitas: BTreeMap<String, i64>,
+    /// (mês, categoria, centavos) das despesas de folha; só com fator R.
+    folha: Vec<(String, String, i64)>,
 }
 
-/// Estima o DAS do mês. `folha_informada` substitui a folha somada das categorias.
-/// Lê a base e entrega a conta ao motor (a mesma que roda na página).
-pub async fn estimar(pool: &SqlitePool, cliente_id: i64, competencia: &str, folha_informada: Option<f64>) -> Result<EstimativaDas, ErroSimples> {
-    let cfg: Option<(Option<String>, Option<String>, i64)> =
-        sqlx::query_as("SELECT regime_tributario, anexo_simples, fator_r FROM clientes WHERE id = ?").bind(cliente_id).fetch_optional(pool).await?;
-    let Some((regime, anexo, sujeito_fator_r)) = cfg else { return Err(ErroSimples::Invalido("cliente não encontrado".into())) };
-    let Some((ini12, fim12)) = janela_12m(competencia) else {
-        return Err(ErroSimples::Invalido("competência inválida; use AAAA-MM".into()));
-    };
-    let meses = receita_bruta_meses(pool, cliente_id, &ini12, &fim12).await?;
-    let receita_mes_c: i64 = receita_bruta_meses(pool, cliente_id, competencia, competencia).await?.first().map(|(_, c)| *c).unwrap_or(0);
-    let folha = if sujeito_fator_r == 1 {
-        Some(match folha_informada {
+impl Base {
+    /// Lê o necessário para calcular os meses de `de` a `ate`.
+    pub async fn ler(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str) -> Result<Base, ErroSimples> {
+        type Cfg = (Option<String>, Option<String>, i64, Option<String>, String);
+        let cfg: Option<Cfg> =
+            sqlx::query_as("SELECT regime_tributario, anexo_simples, fator_r, cnae, nome FROM clientes WHERE id = ?").bind(cliente_id).fetch_optional(pool).await?;
+        let Some((regime, anexo, sujeito, cnae, nome)) = cfg else { return Err(ErroSimples::Invalido("cliente não encontrado".into())) };
+        let (Some((ini12, _)), Some(_)) = (janela_12m(de), janela_12m(ate)) else {
+            return Err(ErroSimples::Invalido("competência inválida; use AAAA-MM".into()));
+        };
+        let receitas: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT a.competencia, SUM(a.centavos) FROM agregado_mensal a JOIN categorias c ON c.id = a.categoria_id
+             WHERE a.cliente_id = ? AND a.competencia >= ? AND a.competencia <= ? AND a.qtd > 0
+               AND a.tipo = 'receita' AND c.grupo_dre = 'receita_bruta'
+             GROUP BY a.competencia",
+        )
+        .bind(cliente_id)
+        .bind(&ini12)
+        .bind(ate)
+        .fetch_all(pool)
+        .await?;
+        let mut folha: Vec<(String, String, i64)> = Vec::new();
+        if sujeito == 1 {
+            folha = sqlx::query_as(
+                "SELECT a.competencia, c.nome, SUM(a.centavos) FROM agregado_mensal a JOIN categorias c ON c.id = a.categoria_id
+                 WHERE a.cliente_id = ? AND a.competencia >= ? AND a.competencia <= ? AND a.qtd > 0 AND a.tipo = 'despesa'
+                 GROUP BY a.competencia, c.nome",
+            )
+            .bind(cliente_id)
+            .bind(&ini12)
+            .bind(ate)
+            .fetch_all(pool)
+            .await?;
+            folha.retain(|(_, n, _)| e_folha(n));
+        }
+        Ok(Base { regime, anexo, sujeito_fator_r: sujeito == 1, cnae, nome, receitas: receitas.into_iter().collect(), folha })
+    }
+
+    /// Estima o DAS de um mês. `folha_informada` substitui a folha somada das categorias.
+    pub fn estimar(&self, competencia: &str, folha_informada: Option<f64>) -> Result<EstimativaDas, ErroSimples> {
+        let Some((ini12, fim12)) = janela_12m(competencia) else {
+            return Err(ErroSimples::Invalido("competência inválida; use AAAA-MM".into()));
+        };
+        let meses: Vec<(String, i64)> = self.receitas.range(ini12.clone()..=fim12.clone()).map(|(m, c)| (m.clone(), *c)).collect();
+        let folha = self.sujeito_fator_r.then(|| match folha_informada {
             Some(f) => (f, vec![], true),
             None => {
-                let linhas: Vec<(String, i64)> = sqlx::query_as(
-                    "SELECT c.nome, SUM(a.centavos) FROM agregado_mensal a JOIN categorias c ON c.id = a.categoria_id
-                     WHERE a.cliente_id = ? AND a.competencia >= ? AND a.competencia <= ? AND a.qtd > 0 AND a.tipo = 'despesa'
-                     GROUP BY c.nome",
-                )
-                .bind(cliente_id)
-                .bind(&ini12)
-                .bind(&fim12)
-                .fetch_all(pool)
-                .await?;
-                let folha: Vec<(String, i64)> = linhas.into_iter().filter(|(n, _)| e_folha(n)).collect();
-                (folha.iter().map(|(_, c)| *c).sum::<i64>() as f64 / 100.0, folha.into_iter().map(|(n, _)| n).collect(), false)
+                let mut por_cat: BTreeMap<&str, i64> = BTreeMap::new();
+                for (_, n, c) in self.folha.iter().filter(|(m, ..)| *m >= ini12 && *m <= fim12) {
+                    *por_cat.entry(n).or_default() += c;
+                }
+                (por_cat.values().sum::<i64>() as f64 / 100.0, por_cat.into_keys().map(str::to_string).collect(), false)
             }
+        });
+        calcular(&InsumosDas {
+            competencia,
+            anexo: self.anexo.as_deref(),
+            regime: self.regime.as_deref(),
+            receitas_12m_c: &meses,
+            receita_mes_c: self.receitas.get(competencia).copied().unwrap_or(0),
+            folha,
         })
-    } else {
-        None
-    };
-    calcular(&InsumosDas {
-        competencia,
-        anexo: anexo.as_deref(),
-        regime: regime.as_deref(),
-        receitas_12m_c: &meses,
-        receita_mes_c,
-        folha,
-    })
-    .map_err(ErroSimples::Invalido)
+        .map_err(ErroSimples::Invalido)
+    }
+}
+
+/// Estima o DAS do mês. Lê a base e entrega a conta ao motor (a mesma que roda na página).
+pub async fn estimar(pool: &SqlitePool, cliente_id: i64, competencia: &str, folha_informada: Option<f64>) -> Result<EstimativaDas, ErroSimples> {
+    Base::ler(pool, cliente_id, competencia, competencia).await?.estimar(competencia, folha_informada)
 }
 
 /// Grava o anexo do Simples e se a atividade está sujeita ao fator R.

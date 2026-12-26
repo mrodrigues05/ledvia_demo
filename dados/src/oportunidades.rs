@@ -63,6 +63,14 @@ pub async fn do_cliente(
         achadas.push(o);
     }
 
+    // DAS com tributo já recolhido antes: só para o Simples com notas item a item
+    if regime.as_deref() == Some("simples_nacional")
+        && let Some(h) = crate::segregacao::historico_ate(pool, cliente_id, &competencia).await?
+        && let Some(o) = motor::segregacao::oportunidade(&nome, &h)
+    {
+        achadas.push(o);
+    }
+
     // despesas acima do padrão: 12 meses até a competência, por categoria; só despesas
     // operacionais, financeiras e outras (custos e impostos andam com a receita)
     if let Some(inicio) = crate::util::somar_meses(&competencia, -11) {
@@ -167,8 +175,9 @@ pub struct Totais {
     pub economia_potencial_centavos: i64,
     pub pontual_centavos: i64,
     pub caixa_centavos: i64,
+    pub imposto_centavos: i64,
     pub risco_centavos: i64,
-    /// O que a abertura mostra: economia por ano (impostos e despesas) + caixa a
+    /// O que a abertura mostra: economia por ano (impostos e despesas), imposto e caixa a
     /// recuperar. Gasto pontual (a conferir) e risco ficam fora: não são dinheiro achado.
     pub encontrado_centavos: i64,
     pub abertas: usize,
@@ -195,12 +204,13 @@ pub fn totais(itens: &[OportunidadeCliente]) -> Totais {
             "economia_potencial" => t.economia_potencial_centavos += v,
             "gasto_pontual" => t.pontual_centavos += v,
             "caixa_a_recuperar" => t.caixa_centavos += v,
+            "imposto_a_recuperar" => t.imposto_centavos += v,
             "risco" => t.risco_centavos += v,
             _ => {}
         }
     }
     t.clientes = clientes.len();
-    t.encontrado_centavos = t.economia_anual_centavos + t.economia_potencial_centavos + t.caixa_centavos;
+    t.encontrado_centavos = t.economia_anual_centavos + t.economia_potencial_centavos + t.imposto_centavos + t.caixa_centavos;
     t
 }
 

@@ -121,7 +121,9 @@ fn perfis() -> Vec<Perfil> {
             ticket: (2400.0, 5200.0),
             prazo: (0, 3),
             emite_nfe: true,
-            impostos: vec![("DAS - Simples Nacional", "DAS do mês", 0.08, "Receita Federal")],
+            // perto da alíquota efetiva no Anexo I, sem separar a bebida (que já veio com ICMS-ST
+            // e PIS/Cofins recolhidos): o caso do DAS pago a mais
+            impostos: vec![("DAS - Simples Nacional", "DAS do mês", 0.086, "Receita Federal")],
             cmv: Some(("Compra de insumos", 0.30, vec!["Moinho Santa Clara", "Laticínios Serra Azul", "Distribuidora Doce Mel"], 4)),
             despesas: vec![
                 d("Aluguel", "Aluguel da loja", "Imobiliária Lar Feliz", 6500.0, 5, 1.0),

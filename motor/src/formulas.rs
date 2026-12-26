@@ -291,7 +291,7 @@ pub const FORMULAS: &[Formula] = &[
         grupo: "Impostos (estimativa)",
         nome: "DAS do Simples Nacional",
         formula: "Alíquota efetiva = (RBT12 × alíquota nominal − parcela a deduzir) ÷ RBT12; DAS = receita bruta do mês × alíquota efetiva",
-        detalhes: "Tabelas dos Anexos I a V da LC 123/2006 com a redação da LC 155/2016. RBT12 = receita bruta dos 12 meses anteriores ao mês de apuração; em início de atividade, média dos meses × 12. É estimativa gerencial a partir da receita lançada: não trata sublimite de ICMS/ISS, segregação de receitas nem retenções, e não substitui o PGDAS-D.",
+        detalhes: "Tabelas dos Anexos I a V da LC 123/2006 com a redação da LC 155/2016. RBT12 = receita bruta dos 12 meses anteriores ao mês de apuração; em início de atividade, média dos meses × 12. É estimativa gerencial a partir da receita lançada, com toda a receita num anexo só: a conta com as receitas separadas é outra fórmula. Não trata o sublimite de ICMS/ISS e não substitui o PGDAS-D.",
         codigo: "motor/src/simples.rs::aliquota_efetiva",
     },
     Formula {
@@ -326,6 +326,14 @@ pub const FORMULAS: &[Formula] = &[
         formula: "economia = RBT12 × (efetiva Anexo V − efetiva Anexo III) − 11% × (28% × RBT12 − folha 12 meses)",
         detalhes: "Para empresa do Simples sujeita ao fator R com folha abaixo de 28% da receita: quanto o DAS de 12 meses cai no Anexo III, menos o INSS do sócio sobre o pró-labore extra (sem o teto, conservador; não inclui IRPF). Só aparece acima de R$ 1.000 por ano. Com o fator R entre 28% e 30%, vira risco: o quanto o DAS subiria se caísse abaixo de 28%. Com menos de 12 meses, receita e folha são anualizadas do mesmo jeito.",
         codigo: "motor/src/oportunidades.rs::fator_r",
+    },
+    Formula {
+        id: "das_separado",
+        grupo: "Oportunidades da carteira",
+        nome: "DAS com as receitas separadas",
+        formula: "separado = Σ receita da classe × efetiva do anexo × (1 − fatias já recolhidas antes); a mais = mínimo(DAS lançado − separado, tributos que saíram)",
+        detalhes: "LC 123/2006, art. 18, e Resolução CGSN 140/2018, art. 25. A classe sai dos itens da nota: CSOSN 500 (ou CST 60 e 61) tira o ICMS; CST 04 ou 05 do PIS, e CST 06 nas bebidas frias do varejo, tiram PIS e Cofins; ISS retido tira o ISS; exportação tira PIS, Cofins, IPI e ICMS. Produção própria vai para o Anexo II e serviço para o III, IV ou V. Receita sem nota com itens paga cheio. O que só o NCM sugere fica fora do valor, como a conferir. Até 1% acima da conta separada é arredondamento. PIS e Cofins valem até dezembro de 2026. Precisa da validação de um contador.",
+        codigo: "motor/src/segregacao.rs::separar",
     },
     Formula {
         id: "oportunidade_despesa",

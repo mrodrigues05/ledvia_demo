@@ -226,6 +226,27 @@ async fn notas_fiscais_em_lote() {
     assert_eq!(s, StatusCode::BAD_REQUEST, "{e}");
 }
 
+/// DAS com as receitas separadas: a rota, a oportunidade na carteira e o que a IA recebe dizem o mesmo valor.
+#[tokio::test]
+async fn das_com_receitas_separadas() {
+    let (est, _d) = estado(None).await;
+    let app = logado(est.clone()).await;
+    json_de(&app, "POST", "/api/demo", None).await;
+    let (s, d) = json_de(&app, "GET", "/api/clientes/1/simples/separado?competencia=2026-11", None).await;
+    assert_eq!(s, StatusCode::OK, "{d}");
+    let m = &d["mes"];
+    let v = |k: &str| m[k].as_i64().unwrap();
+    assert_eq!((m["situacao"].as_str(), v("cheio_centavos") - v("fora_centavos")), (Some("pago_a_mais"), v("separado_centavos")), "{m}");
+    let a_mais = d["historico"]["a_mais_centavos"].as_i64().unwrap();
+    assert!(a_mais > 100_000, "{}", d["historico"]);
+    let (_, l) = json_de(&app, "GET", "/api/oportunidades", None).await;
+    let o = l["itens"].as_array().unwrap().iter().find(|o| o["tipo"] == "das_a_mais").unwrap();
+    assert_eq!((o["valor_centavos"].as_i64(), l["totais"]["imposto_centavos"].as_i64()), (Some(a_mais), Some(a_mais)));
+    // empresa sem nota com itens: nulo; competência inválida: 400
+    assert_eq!(json_de(&app, "GET", "/api/clientes/2/simples/separado?competencia=2026-11", None).await, (StatusCode::OK, Value::Null));
+    assert_eq!(json_de(&app, "GET", "/api/clientes/1/simples/separado?competencia=x", None).await.0, StatusCode::BAD_REQUEST);
+}
+
 /// Pergunta direta (um indicador, um mês): o motor responde na hora, sem IA.
 #[tokio::test]
 async fn pergunta_direta_e_respondida_pelo_motor_sem_ia() {
@@ -925,6 +946,7 @@ async fn oportunidades_em_reais_com_decisao_e_piloto() {
     assert_eq!(p["oportunidades"]["aceitas"], 1, "{p}");
     let reais = o["valor_centavos"].as_i64().unwrap() as f64 / 100.0;
     let campo = match o["natureza"].as_str().unwrap() {
+        "imposto_a_recuperar" => "imposto_reais",
         "caixa_a_recuperar" => "caixa_reais",
         "risco" => "risco_reais",
         "gasto_pontual" => "pontual_reais",

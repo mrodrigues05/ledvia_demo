@@ -267,10 +267,10 @@ escritório (sócio e analista) acessa; o acesso de cliente recebe 403.
 | GET | `/api/clientes/{id}/oportunidades?competencia=AAAA-MM` | As do cliente no mês (padrão: último mês fechado) |
 | POST | `/api/clientes/{id}/oportunidades/decisao` | `{chave, decisao: "aceita" \| "descartada" \| "reabrir", competencia?}`; guarda o valor calculado no momento |
 
-Cada item: `cliente_id, cliente, competencia, tipo (fator_r | despesa_acima | despesa_pico | recebiveis_vencidos), chave, titulo,
-natureza (economia_anual | economia_potencial | gasto_pontual | caixa_a_recuperar | risco), valor_centavos, resumo, passos[],
-premissas[], acao, mensagem_cliente, decisao`. `totais` soma por natureza, sem as descartadas; `encontrado_centavos` = economia por ano + caixa a recuperar (a manchete "Encontramos R$ X"; gasto a conferir e risco ficam fora). O painel do piloto traz
-`oportunidades: {aceitas, descartadas, economia_anual_reais, pontual_reais, caixa_reais, risco_reais}` do período.
+Cada item: `cliente_id, cliente, competencia, tipo (fator_r | das_a_mais | despesa_acima | despesa_pico | recebiveis_vencidos), chave, titulo,
+natureza (economia_anual | economia_potencial | gasto_pontual | imposto_a_recuperar | caixa_a_recuperar | risco), valor_centavos, resumo, passos[],
+premissas[], acao, mensagem_cliente, decisao`. `totais` soma por natureza, sem as descartadas; `encontrado_centavos` = economia por ano + imposto e caixa a recuperar (a manchete "Encontramos R$ X"; gasto a conferir e risco ficam fora). O painel do piloto traz
+`oportunidades: {aceitas, descartadas, economia_anual_reais, pontual_reais, imposto_reais, caixa_reais, risco_reais}` do período.
 
 ## Reforma tributária (Simples: IBS/CBS no DAS ou por fora)
 
@@ -672,7 +672,16 @@ todo. Uma por cliente, mês e conta (gravar de novo substitui). Só o escritóri
 - IA: a ferramenta `explicar_variacao` (escritório) e a explicação do fechamento recebem as anotações como contexto
 - `GET /api/clientes/:id/simples?competencia=&folha=` → `{rbt12, meses_base, faixa, anexo_configurado, anexo_aplicado,
   aliquota_nominal, parcela_deduzir, aliquota_efetiva, receita_mes, das_estimado, fator_r, passos, avisos}`;
-  400 se o anexo não foi informado · `PUT /api/clientes/:id/tributacao` (escritório) `{anexo_simples: "I".."V"|null, fator_r}` → 204
+  400 se o anexo não foi informado
+- `GET /api/clientes/:id/simples/separado?competencia=` (escritório) → `null` sem nota com itens, ou `{mes, historico}`, em
+  centavos: `mes` = `{classes: [{rotulo, anexo, receita_centavos, cheio_centavos, fora: [{tributo, centavos, quem_devolve}],
+  das_centavos}], cheio_centavos, fora_centavos, separado_centavos, conferir, lancado_centavos, situacao (nada_a_separar |
+  sem_das_lancado | ja_separado | pago_a_mais | das_nao_bate), a_mais_centavos, passos, avisos}`; `historico` = os meses com nota nos cinco
+  anos até a competência, `a_mais_centavos` e `por_tributo`
+- `GET /api/clientes/:id/notas?competencia=` (escritório) → notas × receita lançada: `{competencia, meses, resumo, fora,
+  compras_centavos, notas, lancamentos}`. `resumo.conta` soma `diferenca_centavos` ao centavo
+- `POST /api/clientes/:id/arquivos` aceita vários campos `arquivo` quando são XML de notas, ou um `.zip` (até 60 MB por envio)
+- `PUT /api/clientes/:id/tributacao` (escritório) `{anexo_simples: "I".."V"|null, fator_r}` → 204
 - `POST /api/clientes/:id/simulacao` `{competencia?, cenario: {receita_pct?, custos_acompanham_receita?, ajustes: [{grupo, pct?, valor?}]}}`
   → `{linhas: [{grupo, rotulo, base, simulado, diferenca}], resultado_base, resultado_simulado, margem_base, margem_simulada,
   ponto_equilibrio, das_base, das_simulado, premissas}`
