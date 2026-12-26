@@ -1,0 +1,25 @@
+{
+ "atualizado": "2026-12-26",
+ "itens": [
+  {"id":"F1","titulo":"Trocar a fonte dos títulos","area":"design","estado":"fazendo","valor":"A demo passa a parecer um produto do setor","pronto":"Três opções na mesma tela, uma escolhida e aplicada","depende":"Você escolher uma das três"},
+  {"id":"F2","titulo":"Relatório do fechamento em Excel e PDF","area":"backend","estado":"fazendo","valor":"O contador confere e envia sem copiar nada","pronto":"Dois botões no fechamento; números iguais aos da tela; mês não aprovado sai como prévia"},
+  {"id":"F3","titulo":"Resultado por dia, semana, quinzena e mês","area":"backend","estado":"fazendo","valor":"O dono sabe no meio do mês se vai ter lucro","pronto":"Conta no motor, projeção com erro medido e a data até onde o dado vai"},
+  {"id":"F4","titulo":"Extrato bancário automático","area":"produto","estado":"fazendo","valor":"O dado chega todo dia sem ninguém enviar arquivo","pronto":"Comparativo de agregadores com preço, conta PJ e teste grátis; depois a integração","depende":"Contratar um agregador"},
+  {"id":"P1","titulo":"Tela da visão diária e semanal","area":"frontend","estado":"proximo","valor":"Mostra o F3 para o contador e para o cliente","pronto":"Tela no app e na demo, com \"Ver a conta\""},
+  {"id":"P2","titulo":"Lista de escritórios e mensagem para o primeiro piloto","area":"aquisicao","estado":"proximo","valor":"Traz o primeiro escritório real","pronto":"Perfil, critérios de busca e três mensagens prontas","depende":"Você enviar as mensagens"},
+  {"id":"P3","titulo":"Conteúdo sobre a decisão de março","area":"marketing","estado":"proximo","valor":"Leva contador para a calculadora grátis","pronto":"Quatro textos curtos em rascunho, com fonte","depende":"Você publicar"},
+  {"id":"P4","titulo":"PDF \"Como funciona\" na marca nova","area":"design","estado":"proximo","valor":"Material de venda sem a marca antiga","pronto":"PDF refeito e conferido"},
+  {"id":"P5","titulo":"Comparar modelos de IA mais baratos","area":"backend","estado":"proximo","valor":"Corta o custo da IA por cliente","pronto":"Qualidade e custo lado a lado","depende":"Seu ok para gastar créditos de API"},
+  {"id":"E1","titulo":"Ligar um ERP real (Omie, Conta Azul ou Bling)","area":"backend","estado":"espera","valor":"Prova a leitura com dado de verdade","pronto":"Números iguais aos do relatório do ERP","depende":"Acesso a uma conta de teste"},
+  {"id":"E2","titulo":"Contador validar as regras de cálculo","area":"produto","estado":"espera","valor":"Os números podem ir para um cliente","pronto":"Lista de regras marcada","depende":"Um contador"},
+  {"id":"E3","titulo":"Colocar no ar","area":"backend","estado":"espera","valor":"Acesso sem a sua máquina","pronto":"Endereço próprio, backup testado e aviso de queda","depende":"Você disse que não tem pressa"},
+  {"id":"E4","titulo":"Modelo de IA próprio","area":"backend","estado":"espera","valor":"Independência e privacidade","pronto":"Modelo aberto igual ao pago nas nossas tarefas","depende":"Volume que justifique o servidor"},
+  {"id":"C1","titulo":"Design Livro-Razão, menu e fila de revisão","area":"design","estado":"feito","valor":"O contador sabe o que revisar em seguida"},
+  {"id":"C2","titulo":"Casa do cliente final","area":"frontend","estado":"feito","valor":"O dono vê o mês em linguagem simples"},
+  {"id":"C3","titulo":"Oportunidades em R$ da carteira","area":"backend","estado":"feito","valor":"Mostra dinheiro na mesa por cliente"},
+  {"id":"C4","titulo":"Caixa das próximas 13 semanas","area":"backend","estado":"feito","valor":"Avisa antes de faltar dinheiro"},
+  {"id":"C5","titulo":"Calculadora grátis da decisão de março","area":"marketing","estado":"feito","valor":"Porta de entrada para escritórios"},
+  {"id":"C6","titulo":"Leitura de planilha, OFX e XML de notas","area":"backend","estado":"feito","valor":"Aceita o que o cliente já manda"},
+  {"id":"C7","titulo":"Kit do piloto e proposta","area":"aquisicao","estado":"feito","valor":"Material pronto para a primeira conversa"}
+ ]
+}
