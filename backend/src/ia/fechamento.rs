@@ -46,6 +46,10 @@ async fn numeros_mudaram(pool: &SqlitePool, cliente_id: i64, competencia: &str, 
         .collect();
     velha.sort();
     let agora = dados::metricas::numeros_do_mes(pool, cliente_id, competencia).await?;
+    // o texto do fechamento compara a receita com as notas (corrigir o CNPJ do cliente muda as notas)
+    if gravadas["notas_vs_receita"]["notas_saida"].as_f64().is_some_and(|v| centavos(v) != centavos(agora.notas_saida)) {
+        return Ok(true);
+    }
     let mut nova: Vec<(String, i64)> = agora.dre.into_iter().map(|(g, v)| (g, centavos(v))).filter(|(_, v)| *v != 0).collect();
     nova.sort();
     Ok((valor(&gravadas["resultado"]), valor(&gravadas["caixa"]["entradas"]), valor(&gravadas["caixa"]["saidas"]), velha)

@@ -215,13 +215,27 @@ async fn despesas_por_categoria(pool: &SqlitePool, cliente_id: i64, competencia:
     .await
 }
 
-/// Os números que decidem se um rascunho ainda vale: resultado, caixa e DRE, sem o resto do
+/// Os números que decidem se um rascunho ainda vale: resultado, caixa, DRE e notas de venda, sem o resto do
 /// fechamento (vencidos, maiores despesas, concentração), que custa caro em cliente grande.
 pub struct NumerosDoMes {
     pub resultado: f64,
     pub entradas: f64,
     pub saidas: f64,
     pub dre: Vec<(String, f64)>,
+    /// Vendas pelas notas fiscais: mudam também quando o CNPJ do cliente é corrigido.
+    pub notas_saida: f64,
+}
+
+/// Vendas do mês pelas notas fiscais que valem.
+async fn notas_de_venda(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<f64, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT COALESCE(SUM(venda_centavos), 0) / 100.0 FROM vw_notas_validas WHERE cliente_id = ? AND data_emissao >= ? AND data_emissao < ? AND venda_centavos > 0",
+    )
+    .bind(cliente_id)
+    .bind(mes(competencia).0)
+    .bind(mes(competencia).1)
+    .fetch_one(pool)
+    .await
 }
 
 pub async fn numeros_do_mes(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<NumerosDoMes, sqlx::Error> {
@@ -231,7 +245,7 @@ pub async fn numeros_do_mes(pool: &SqlitePool, cliente_id: i64, competencia: &st
     let linhas = linhas_dre();
     let mut dre = dre_mes(pool, cliente_id, competencia).await?;
     dre.retain(|(g, _)| linhas.iter().any(|(l, _)| l == g));
-    Ok(NumerosDoMes { resultado: arred2(receita - despesa), entradas, saidas, dre })
+    Ok(NumerosDoMes { resultado: arred2(receita - despesa), entradas, saidas, dre, notas_saida: notas_de_venda(pool, cliente_id, competencia).await? })
 }
 
 /// Métricas do fechamento mensal (formato do contrato da API).
@@ -288,14 +302,7 @@ pub async fn fechamento(pool: &SqlitePool, cliente_id: i64, competencia: &str) -
         .map(|(c, v)| Concentracao { contraparte: c, valor: v, participacao: fracao(v, receita) })
         .collect();
 
-    let notas: f64 = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(venda_centavos), 0) / 100.0 FROM vw_notas_validas WHERE cliente_id = ? AND data_emissao >= ? AND data_emissao < ? AND venda_centavos > 0",
-    )
-    .bind(cliente_id)
-    .bind(mes(competencia).0)
-    .bind(mes(competencia).1)
-    .fetch_one(pool)
-    .await?;
+    let notas = notas_de_venda(pool, cliente_id, competencia).await?;
     let receita_bruta = arred2(valor_de(&atual, "receita_bruta"));
 
     Ok(MetricasFechamento {

@@ -58,11 +58,38 @@ pub async fn listar_clientes(pool: &SqlitePool) -> Result<Vec<Cliente>, sqlx::Er
         .await
 }
 
-pub async fn obter_cliente(pool: &SqlitePool, id: i64) -> Result<Option<Cliente>, sqlx::Error> {
+pub async fn obter_cliente(pool: impl sqlx::SqliteExecutor<'_>, id: i64) -> Result<Option<Cliente>, sqlx::Error> {
     sqlx::query_as("SELECT id, nome, cnpj, regime_tributario, segmento FROM clientes WHERE id = ?")
         .bind(id)
         .fetch_optional(pool)
         .await
+}
+
+// a criação e a edição (`cadastro`) conferem os campos com a mesma regra
+
+pub(crate) fn validar_nome(nome: &str) -> Result<String, ErroPipeline> {
+    match nome.trim() {
+        "" => Err(ErroPipeline::Invalido("o nome do cliente é obrigatório".into())),
+        n => Ok(n.to_string()),
+    }
+}
+
+/// Sem pontuação e em maiúsculas (o CNPJ pode ter letras). Vazio = sem CNPJ. O dígito verificador
+/// que não bate é aviso na tela, não recusa.
+pub(crate) fn validar_cnpj(cnpj: Option<&str>) -> Result<Option<String>, ErroPipeline> {
+    let Some(digitado) = cnpj.filter(|c| !c.trim().is_empty()) else { return Ok(None) };
+    match crate::util::doc_fiscal(digitado) {
+        c if c.is_empty() => Err(ErroPipeline::Invalido("o CNPJ informado não tem número nenhum".into())),
+        c => Ok(Some(c)),
+    }
+}
+
+pub(crate) fn validar_regime(regime: Option<&str>) -> Result<Option<String>, ErroPipeline> {
+    match regime.map(str::trim).filter(|r| !r.is_empty()) {
+        None => Ok(None),
+        Some(r @ ("simples_nacional" | "lucro_presumido" | "lucro_real" | "mei")) => Ok(Some(r.to_string())),
+        Some(_) => Err(ErroPipeline::Invalido("regime inválido; use simples_nacional, lucro_presumido, lucro_real ou mei".into())),
+    }
 }
 
 pub async fn criar_cliente(
@@ -72,16 +99,13 @@ pub async fn criar_cliente(
     regime: Option<&str>,
     segmento: Option<&str>,
 ) -> Result<Cliente, ErroPipeline> {
-    if nome.trim().is_empty() {
-        return Err(ErroPipeline::Invalido("o nome do cliente é obrigatório".into()));
-    }
-    let cnpj = cnpj.map(crate::util::doc_fiscal).filter(|c| !c.is_empty());
+    let (nome, cnpj, regime) = (validar_nome(nome)?, validar_cnpj(cnpj)?, validar_regime(regime)?);
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO clientes (nome, cnpj, regime_tributario, segmento) VALUES (?, ?, ?, ?) RETURNING id",
     )
-    .bind(nome.trim())
+    .bind(&nome)
     .bind(&cnpj)
-    .bind(regime)
+    .bind(&regime)
     .bind(segmento)
     .fetch_one(pool)
     .await?;
@@ -243,7 +267,10 @@ struct DadosFonte {
     cliente_cnpj: Option<String>,
 }
 
-async fn carregar_fonte(pool: &SqlitePool, fonte_id: i64) -> Result<DadosFonte, ErroPipeline> {
+/// Tipo de fonte cuja leitura depende do CNPJ do cliente (quem vende e quem compra na nota).
+pub(crate) const FONTE_LIDA_PELO_CNPJ: &str = "nfe_xml";
+
+async fn carregar_fonte(pool: impl sqlx::SqliteExecutor<'_>, fonte_id: i64) -> Result<DadosFonte, ErroPipeline> {
     let r = sqlx::query(
         "SELECT f.cliente_id, f.tipo, f.config_cifrada, c.cnpj FROM fontes f JOIN clientes c ON c.id = f.cliente_id WHERE f.id = ?",
     )
@@ -290,6 +317,8 @@ async fn registrar_erro(pool: &SqlitePool, ingestao_id: i64, fonte_id: i64, erro
 pub async fn ingerir(pool: &SqlitePool, cofre: &Cofre, fonte_id: i64, entrada: Entrada) -> Result<Ingestao, ErroPipeline> {
     let fonte = carregar_fonte(pool, fonte_id).await?;
     let ingestao_id = iniciar_ingestao(pool, fonte_id, fonte.cliente_id, &entrada.descricao()).await?;
+    // o CNPJ só depois de a leitura constar: `cadastro::editar` não o troca com leitura em andamento
+    let fonte = carregar_fonte(pool, fonte_id).await?;
 
     let config = match &fonte.config_cifrada {
         Some(c) => match cofre.decifrar(c) {
@@ -425,6 +454,36 @@ async fn remover_ausentes(pool: &SqlitePool, fonte_id: i64, comps: &[String], re
 pub async fn reprocessar(pool: &SqlitePool, fonte_id: i64) -> Result<Ingestao, ErroPipeline> {
     let fonte = carregar_fonte(pool, fonte_id).await?;
     let ingestao_id = iniciar_ingestao(pool, fonte_id, fonte.cliente_id, "Reprocessamento da camada bruta").await?;
+    let fonte = carregar_fonte(pool, fonte_id).await?;
+    let regs = ultimos_brutos(pool, fonte_id).await?;
+    let n = regs.len() as i64;
+    sqlx::query("UPDATE ingestoes SET brutos_iguais = ? WHERE id = ?").bind(n).bind(ingestao_id).execute(pool).await?;
+    let mut avisos = vec![];
+    let lote = normalizar_lote(&fonte, &regs, &mut avisos);
+    processar(pool, ingestao_id, fonte_id, &fonte, lote, avisos, 0).await
+}
+
+/// Relê as notas do cliente com o CNPJ que está no cadastro agora, dentro da transação de quem o
+/// trocou: a camada padronizada nunca fica com metade das notas no CNPJ antigo.
+pub(crate) async fn reler_pelo_cnpj(tx: &mut Transaction<'_, Sqlite>, cliente_id: i64) -> Result<(), sqlx::Error> {
+    let fontes: Vec<i64> = sqlx::query_scalar("SELECT id FROM fontes WHERE cliente_id = ? AND tipo = ? ORDER BY id")
+        .bind(cliente_id)
+        .bind(FONTE_LIDA_PELO_CNPJ)
+        .fetch_all(&mut **tx)
+        .await?;
+    let cliente_cnpj: Option<String> = sqlx::query_scalar("SELECT cnpj FROM clientes WHERE id = ?").bind(cliente_id).fetch_one(&mut **tx).await?;
+    for fonte_id in fontes {
+        let fonte = DadosFonte { cliente_id, tipo: FONTE_LIDA_PELO_CNPJ.into(), config_cifrada: None, cliente_cnpj: cliente_cnpj.clone() };
+        let regs = ultimos_brutos(&mut **tx, fonte_id).await?;
+        let mut itens = normalizar_lote(&fonte, &regs, &mut vec![]).itens;
+        itens.sort_by_key(|(_, p)| p.ordem());
+        gravar_padronizados(tx, fonte_id, cliente_id, &itens, &mut vec![]).await?;
+    }
+    Ok(())
+}
+
+/// A última versão de cada registro bruto da fonte.
+async fn ultimos_brutos(pool: impl sqlx::SqliteExecutor<'_>, fonte_id: i64) -> Result<Vec<(i64, RegistroBruto)>, sqlx::Error> {
     let linhas = sqlx::query(
         "SELECT r.id, r.entidade, r.id_externo, r.payload FROM registros_brutos r
          WHERE r.fonte_id = ? AND r.id = (SELECT MAX(r2.id) FROM registros_brutos r2
@@ -446,11 +505,7 @@ pub async fn reprocessar(pool: &SqlitePool, fonte_id: i64) -> Result<Ingestao, E
             },
         ));
     }
-    let n = regs.len() as i64;
-    sqlx::query("UPDATE ingestoes SET brutos_iguais = ? WHERE id = ?").bind(n).bind(ingestao_id).execute(pool).await?;
-    let mut avisos = vec![];
-    let lote = normalizar_lote(&fonte, &regs, &mut avisos);
-    processar(pool, ingestao_id, fonte_id, &fonte, lote, avisos, 0).await
+    Ok(regs)
 }
 
 /// Registros de um envio já normalizados.
