@@ -61,7 +61,7 @@ const EXEMPLO = [
 const estado = {
   modo: "exemplo", // exemplo | carteira
   lidas: { notas: [], canceladas: [] },
-  leitura: { arquivos: 0, desconhecidos: 0, erros: [], fora: null, fornecedores: 0 },
+  leitura: { arquivos: 0, desconhecidos: 0, nao_contam: {}, erros: [], fora: null, fornecedores: 0 },
   base: [], // empresas montadas das notas
   digitadas: [],
   ajustes: new Map(), // chave → { anexo, rbt12, compras } ("" = apagado)
@@ -184,9 +184,11 @@ function resumoLeitura() {
   const f = r.fora || {};
   const fora = [
     [f.canceladas, "cancelada", "canceladas"],
+    [f.substituidas, "substituída por outra nota", "substituídas por outra nota"],
     [f.repetidas, "repetida", "repetidas"],
     [f.homologacao, "de homologação", "de homologação"],
     [f.nao_autorizadas, "não autorizada", "não autorizadas"],
+    [f.sem_valor, "NFS-e sem o valor do serviço no XML", "NFS-e sem o valor do serviço no XML"],
     [f.sem_venda, "sem venda nem compra (remessa, transferência)", "sem venda nem compra (remessa, transferência)"],
     [f.de_terceiros, "de terceiros", "de terceiros"],
   ]
@@ -195,6 +197,16 @@ function resumoLeitura() {
   if (fora.length) partes.push(`Ficaram de fora: ${fora.join(", ")}.`);
   if (r.fornecedores === 1) partes.push("1 emitente tratado como fornecedor (só vendeu a empresas da lista): as notas dele contam como compra do cliente.");
   else if (r.fornecedores) partes.push(`${r.fornecedores.toLocaleString("pt-BR")} emitentes tratados como fornecedores (só venderam a empresas da lista): as notas deles contam como compra dos clientes.`);
+  const nc = r.nao_contam || {};
+  const naoContam = [
+    [nc.pedido, "pedido de nota (DPS ou RPS) sem a NFS-e emitida", "pedidos de nota (DPS ou RPS) sem a NFS-e emitida"],
+    [nc.cte, "CT-e (frete; se a empresa é transportadora, informe as vendas dela pela planilha)", "CT-e (frete; se a empresa é transportadora, informe as vendas dela pela planilha)"],
+    [nc.mdfe, "MDF-e", "MDF-e"],
+    [nc.nfse_dsf, "NFS-e no leiaute antigo da DSF, que a página não lê", "NFS-e no leiaute antigo da DSF, que a página não lê"],
+  ]
+    .filter(([n]) => n)
+    .map(([n, a, b]) => plural(n, a, b));
+  if (naoContam.length) partes.push(`Não entram na conta: ${naoContam.join(", ")}.`);
   if (r.desconhecidos) partes.push(`${plural(r.desconhecidos, "arquivo não reconhecido", "arquivos não reconhecidos")}.`);
   if (r.erros.length) partes.push(`Com erro: ${r.erros.slice(0, 3).join("; ")}${r.erros.length > 3 ? "…" : ""}`);
   const sem = estado.resultado?.totais.sem_dados;
@@ -246,6 +258,7 @@ async function processar(arquivos) {
   const l = estado.leitura;
   l.arquivos += r.arquivos;
   l.desconhecidos += r.desconhecidos;
+  for (const [k, n] of Object.entries(r.nao_contam || {})) l.nao_contam[k] = (l.nao_contam[k] || 0) + n;
   l.erros.push(...r.erros);
   const m = montarEmpresas(estado.lidas.notas, estado.lidas.canceladas);
   estado.base = m.empresas;
@@ -344,7 +357,7 @@ function ligar() {
     $("resultado").scrollIntoView({ behavior: "smooth", block: "start" });
   });
   $("bt-limpar").addEventListener("click", () => {
-    Object.assign(estado, { modo: "exemplo", lidas: { notas: [], canceladas: [] }, leitura: { arquivos: 0, desconhecidos: 0, erros: [], fora: null, fornecedores: 0 }, base: [], digitadas: [] });
+    Object.assign(estado, { modo: "exemplo", lidas: { notas: [], canceladas: [] }, leitura: { arquivos: 0, desconhecidos: 0, nao_contam: {}, erros: [], fora: null, fornecedores: 0 }, base: [], digitadas: [] });
     estado.ajustes.clear();
     estado.abertos.clear();
     $("copia").hidden = true;

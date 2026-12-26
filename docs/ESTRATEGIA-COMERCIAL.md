@@ -87,7 +87,9 @@ WebAssembly e os dados não saem do computador do contador. Pronta em `site/deci
 o contador solta os XML (NF-e, NFC-e, NFS-e, soltos ou em .zip), uma planilha ou digita os
 totais, e vê a lista da carteira com a conta de cada cliente. O motor da página tem 142 KB com
 gzip; 20 mil XML em um .zip são lidos e calculados em cerca de 1 segundo (4 núcleos, medido com
-`scripts/site/testar-decisao.cjs`). Falta o domínio e o contato do fundador no botão final.
+`scripts/site/testar-decisao.cjs`). A leitura foi conferida com 1.054 XML reais e públicos de 277
+repositórios: 351 NF-e/NFC-e e 390 NFS-e (padrão nacional, ABRASF 1.0 e 2.x de vários provedores,
+São Paulo e IPM) iguais a uma leitura de referência independente (`scripts/site/acervo-xml/`). Falta o domínio e o contato do fundador no botão final.
 
 ### Calendário: urgência que é real
 

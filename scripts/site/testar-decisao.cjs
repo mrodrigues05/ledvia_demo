@@ -61,14 +61,16 @@ function conferir(ok, msg) {
   console.log("resumo:", resumo);
   conferir((await page.locator(".emp").count()) === 3, "3 empresas (o fornecedor fica de fora)");
   const f = esperado.fora;
-  for (const [n, t] of [[f.canceladas, "canceladas"], [f.repetidas, "repetida"], [f.homologacao, "de homologação"], [f.sem_venda, "sem venda nem compra"]]) {
+  for (const [n, t] of [[f.canceladas, "canceladas"], [f.substituidas, "substituída por outra nota"], [f.repetidas, "repetida"], [f.homologacao, "de homologação"], [f.sem_venda, "sem venda nem compra"]]) {
     conferir(resumo.includes(`${n} ${t}`), `resumo: ${n} ${t}`);
   }
   conferir(resumo.includes("1 emitente tratado como fornecedor"), "resumo: fornecedor reconhecido");
   conferir(resumo.includes("1 arquivo não reconhecido"), "resumo: o .txt não reconhecido");
+  const nc = esperado.nao_contam;
+  conferir(resumo.includes(`Não entram na conta: ${nc.pedido} pedido de nota (DPS ou RPS) sem a NFS-e emitida, ${nc.cte} CT-e (frete; se a empresa é transportadora`), "resumo: DPS e CT-e fora da conta, com o motivo");
 
   for (const [nome, e] of Object.entries(esperado)) {
-    if (nome === "fora" || nome === "volume") continue;
+    if (nome === "fora" || nome === "volume" || nome === "nao_contam") continue;
     const card = page.locator(".emp", { has: page.locator("h3", { hasText: nome }) });
     conferir((await card.count()) === 1, `${nome}: cartão`);
     if (!(await card.count())) continue;

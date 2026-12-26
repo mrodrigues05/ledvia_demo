@@ -115,18 +115,41 @@ def nfse_cancelamento(ch):
     ).encode()
 
 
-def nfse_abrasf(prest, toma_nome, data, valor, numero):
+def nfse_abrasf(prest, toma_nome, data, valor, numero, substitui=None, substituida_por=None):
+    """substitui: número da nota que esta substitui; substituida_por: a que substituiu esta."""
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?><ConsultarNfseResposta xmlns="http://www.abrasf.org.br/nfse.xsd"><ListaNfse><CompNfse>'
         f'<Nfse versao="2.04"><InfNfse Id="n{numero}"><Numero>{numero}</Numero><DataEmissao>{data}T15:00:00</DataEmissao>'
-        f"<PrestadorServico><IdentificacaoPrestador><CpfCnpj><Cnpj>{prest[0]}</Cnpj></CpfCnpj></IdentificacaoPrestador>"
+        + (f"<NfseSubstituida>{substitui}</NfseSubstituida>" if substitui else "")
+        + f"<PrestadorServico><IdentificacaoPrestador><CpfCnpj><Cnpj>{prest[0]}</Cnpj></CpfCnpj></IdentificacaoPrestador>"
         f"<RazaoSocial>{prest[1]}</RazaoSocial></PrestadorServico><DeclaracaoPrestacaoServico><InfDeclaracaoPrestacaoServico>"
         f"<Servico><Valores><ValorServicos>{valor:.2f}</ValorServicos></Valores></Servico>"
         f"<Prestador><CpfCnpj><Cnpj>{prest[0]}</Cnpj></CpfCnpj></Prestador>"
         f"<TomadorServico><RazaoSocial>{toma_nome}</RazaoSocial></TomadorServico>"
-        "</InfDeclaracaoPrestacaoServico></DeclaracaoPrestacaoServico></InfNfse></Nfse></CompNfse></ListaNfse></ConsultarNfseResposta>"
+        "</InfDeclaracaoPrestacaoServico></DeclaracaoPrestacaoServico></InfNfse></Nfse>"
+        + (f"<NfseSubstituicao><SubstituicaoNfse><NfseSubstituidora>{substituida_por}</NfseSubstituidora></SubstituicaoNfse></NfseSubstituicao>" if substituida_por else "")
+        + "</CompNfse></ListaNfse></ConsultarNfseResposta>"
     )
     return xml.encode()
+
+
+def dps_sozinha(prest, data, valor):
+    """O pedido de nota (DPS) sem a NFS-e emitida: não é venda."""
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?><DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.00">'
+        f'<infDPS Id="DPS1"><tpAmb>1</tpAmb><dhEmi>{data}T09:00:00-03:00</dhEmi><prest><CNPJ>{prest[0]}</CNPJ></prest>'
+        f"<valores><vServPrest><vServ>{valor:.2f}</vServ></vServPrest></valores></infDPS></DPS>"
+    ).encode()
+
+
+def cte(emit, chave_nfe):
+    """CT-e (frete) que cita uma NF-e: não pode virar nota de venda."""
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?><cteProc xmlns="http://www.portalfiscal.inf.br/cte" versao="4.00"><CTe>'
+        f'<infCte Id="CTe1" versao="4.00"><ide><mod>57</mod></ide><emit><CNPJ>{emit[0]}</CNPJ><xNome>{emit[1]}</xNome></emit>'
+        f"<vPrest><vTPrest>350.00</vTPrest></vPrest><infCTeNorm><infDoc><infNFe><chave>{chave_nfe}</chave></infNFe></infDoc></infCTeNorm>"
+        "</infCte></CTe></cteProc>"
+    ).encode()
 
 
 def meses(ini_ano, ini_mes, n):
@@ -171,7 +194,10 @@ def main():
         delta[f"{mes}-epsilon.xml"] = nfse_nacional(DELTA, EPSILON, f"{mes}-10", 8000, n)[1]
         n += 1
         delta[f"{mes}-pessoa.xml"] = nfse_nacional(DELTA, PESSOA2, f"{mes}-12", 1500, n)[1]
-    delta["2026-07-condominio.xml"] = nfse_abrasf(DELTA, "Condomínio Residencial Jardim", "2026-07-15", 2000, 77)
+    # a nota 76 foi substituída pela 77: só a 77 conta
+    delta["2026-07-condominio-substituida.xml"] = nfse_abrasf(DELTA, "Condomínio Residencial Jardim", "2026-07-14", 2500, 76, substituida_por=77)
+    delta["2026-07-condominio.xml"] = nfse_abrasf(DELTA, "Condomínio Residencial Jardim", "2026-07-15", 2000, 77, substitui=76)
+    delta["2026-08-pedido-dps.xml"] = dps_sozinha(DELTA, "2026-08-01", 3000)
     ch_c, x = nfse_nacional(DELTA, EPSILON, "2026-04-20", 8000, 999)
     delta["2026-04-cancelada.xml"] = x
     delta["2026-04-cancelada-evento.xml"] = nfse_cancelamento(ch_c)
@@ -189,6 +215,7 @@ def main():
     (saida / "avulsas" / "homologacao.xml").write_bytes(nfe(ALFA, BETA, "2026-10-01", [("5102", 99999, 0, 0)], tpamb=2)[1])
     (saida / "avulsas" / "carta-correcao.xml").write_bytes(carta_correcao(ch_rep))
     (saida / "avulsas" / "leia-me.txt").write_bytes(b"isto nao e nota")
+    (saida / "avulsas" / "frete-cte.xml").write_bytes(cte(GAMA, ch_rep))
 
     (saida / "modelo.csv").write_text(
         "cnpj_empresa;nome_empresa;tipo;data;documento;nome;valor\n"
@@ -220,7 +247,8 @@ def main():
             "rbt12": 90000,
             "compras": 36000,
         },
-        "fora": {"canceladas": 2, "repetidas": 1, "homologacao": 1, "sem_venda": 14, "fornecedores": 1},
+        "fora": {"canceladas": 2, "substituidas": 1, "repetidas": 1, "homologacao": 1, "sem_venda": 14, "fornecedores": 1},
+        "nao_contam": {"pedido": 1, "cte": 1},
     }
     esperado["volume"] = volume(saida / "volume.zip")
     (saida / "esperado.json").write_text(json.dumps(esperado, ensure_ascii=False, indent=1), encoding="utf-8")

@@ -290,7 +290,29 @@ const atributo = (no, nome) => {
   return m ? desentidade(m[1] ?? m[2]) : "";
 };
 const num = (t) => Number(t) || 0;
-const parte = (el, ...docs) => ({ doc: so(txt(el, ...docs)), nome: txt(el, "xNome", "RazaoSocial", "NomeRazaoSocial") });
+/** Valor de NFS-e: decimal do XML ("1500.00") ou, em leiaute municipal, "1.500,00". */
+const numNFSe = (t) => {
+  const s = String(t ?? "").trim();
+  const v = /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : valorBR(s);
+  return Number.isFinite(v) ? v : 0;
+};
+/** Filho direto (não neto): campos com o mesmo nome em outro nível não confundem. */
+const filho = (no, ...ns) => (no ? no.k.find((f) => ns.includes(f.n)) || null : null);
+const txtFilho = (no, ...ns) => {
+  const e = filho(no, ...ns);
+  return e ? desentidade(texto(e)).trim() : "";
+};
+/** Número de nota sem zeros à esquerda: "000123" e "123" são a mesma nota. */
+const numeroNota = (t) => so(t).replace(/^0+(?=\d)/, "");
+/** O primeiro documento preenchido: há leiaute com <Cpf>123</Cpf><Cnpj></Cnpj>. */
+const docDe = (el, ...docs) => {
+  for (const d of docs) {
+    const v = so(txt(el, d));
+    if (v) return v;
+  }
+  return "";
+};
+const parte = (el, ...docs) => ({ doc: docDe(el, ...docs), nome: txt(el, "xNome", "RazaoSocial", "NomeRazaoSocial") });
 
 function lerNFe(doc, inf) {
   const ide = um(inf, "ide");
@@ -313,30 +335,98 @@ function lerNFe(doc, inf) {
   };
 }
 
-function lerNFSe(el) {
-  const raiz = um(el, "infNFSe", "InfNfse", "infDPS", "InfDeclaracaoPrestacaoServico");
-  if (!raiz) return null;
-  const prest = um(el, "prest", "PrestadorServico", "Prestador", "IdentificacaoPrestador") || um(el, "emit");
+const DOCS = ["CNPJ", "Cnpj", "CPF", "Cpf"];
+
+/**
+ * NFS-e emitida (padrão nacional ou ABRASF 1.0 e 2.x). Pedido sem a nota (DPS ou RPS
+ * soltos) não é nota: devolve null. As chaves das notas que esta substitui vão para
+ * `canceladas` (a substituída sai da conta, a substituta fica).
+ */
+function lerNFSe(el, canceladas) {
+  const inf = um(el, "infNFSe", "InfNfse");
+  if (!inf || !inf.k.length) return null; // vazio: pedido de consulta pela chave, não é a nota
+  // o CNPJ do prestador fica em lugares diferentes conforme a versão: o primeiro que tiver
+  const cands = ["prest", "PrestadorServico", "Prestador", "IdentificacaoPrestador", "emit"].map((n) => um(el, n)).filter(Boolean);
+  const p = { doc: "", nome: "" };
+  for (const c of cands) {
+    if (!p.doc) p.doc = docDe(c, ...DOCS);
+    if (!p.nome) p.nome = txt(c, "xNome", "RazaoSocial", "NomeRazaoSocial");
+  }
   const toma = um(el, "toma", "TomadorServico", "Tomador", "IdentificacaoTomador");
-  const docs = ["CNPJ", "Cnpj", "CPF", "Cpf"];
-  const p = parte(prest, ...docs);
-  if (!p.nome) p.nome = txt(um(el, "emit"), "xNome");
   const id = so(atributo(um(el, "infNFSe"), "Id"));
-  const numero = txt(el, "nNFSe", "Numero");
+  const numero = numeroNota(txtFilho(inf, "nNFSe", "Numero"));
+  const substitui = so(txt(el, "chSubstda"));
+  if (substitui) canceladas.push("nfse:" + substitui);
+  const substituida = numeroNota(txtFilho(inf, "NfseSubstituida"));
+  if (p.doc && substituida && substituida !== "0") canceladas.push(`nfse:${p.doc}:${substituida}`);
   return {
     tipo: "nfse",
     chave: id ? "nfse:" + id : p.doc && numero ? `nfse:${p.doc}:${numero}` : null,
-    data: dataISO(txt(el, "dhEmi", "DataEmissao", "dCompet", "Competencia")),
-    cancelada: !!um(el, "NfseCancelamento", "CancelamentoNfse"),
+    data: dataISO(txtFilho(inf, "DataEmissao") || txt(el, "dhEmi", "DataEmissao", "dCompet", "Competencia")),
+    // DescricaoCancelamento preenchida: o jeito do provedor Centi marcar a cancelada
+    cancelada: !!um(el, "NfseCancelamento", "CancelamentoNfse") || !!txtFilho(inf, "DescricaoCancelamento"),
+    substituida: !!um(el, "NfseSubstituicao"),
     homologacao: txt(el, "tpAmb") === "2",
     emit: p,
-    dest: toma ? parte(toma, ...docs) : { doc: "", nome: "" },
-    valor: num(txt(el, "vServ", "ValorServicos")) - num(txt(el, "vDescIncond", "DescontoIncondicionado")),
+    dest: toma ? parte(toma, ...DOCS) : { doc: "", nome: "" },
+    // sem o campo do valor do serviço a nota não entra como venda de R$ 0: fica de fora, com aviso
+    valor: um(el, "vServ", "ValorServicos") ? numNFSe(txt(el, "vServ", "ValorServicos")) - numNFSe(txt(el, "vDescIncond", "DescontoIncondicionado")) : null,
   };
 }
 
-/** Um arquivo XML: notas, chaves canceladas ou nada reconhecido. */
-export function lerXML(xml) {
+/** Chave nacional (50 dígitos) quando a prefeitura informa: a mesma nota baixada no portal nacional não conta duas vezes. */
+const chaveMunicipal = (nacional, doc, numero) => (so(nacional).length === 50 ? "nfse:" + so(nacional) : doc && numero ? `nfse:${doc}:${numero}` : null);
+
+/** NFS-e de São Paulo (e leiautes parecidos, como Bauru): NFe com ChaveNFe. */
+function lerNFSeSP(nf) {
+  const emit = { doc: docDe(um(nf, "CPFCNPJPrestador"), ...DOCS), nome: txt(nf, "RazaoSocialPrestador") };
+  const status = txt(nf, "StatusNFe");
+  return {
+    tipo: "nfse",
+    chave: chaveMunicipal(txt(nf, "ChaveNotaNacional"), emit.doc, numeroNota(txt(nf, "NumeroNFe"))),
+    data: dataISO(txt(nf, "DataEmissaoNFe", "DataEmissao")),
+    cancelada: /^c/i.test(status),
+    homologacao: false,
+    emit,
+    dest: { doc: docDe(um(nf, "CPFCNPJTomador"), ...DOCS), nome: txt(nf, "RazaoSocialTomador") },
+    valor: um(nf, "ValorServicos") ? numNFSe(txt(nf, "ValorServicos")) : null,
+  };
+}
+
+/** NFS-e do leiaute IPM (várias cidades do Sul): nfse > nf, prestador, tomador. */
+function lerNFSeIPM(r) {
+  const nf = filho(r, "nf");
+  const prest = filho(r, "prestador"), toma = filho(r, "tomador");
+  const emit = { doc: so(txtFilho(prest, "cpfcnpj")), nome: txtFilho(prest, "nome_razao_social") };
+  const situacao = txtFilho(nf, "situacao_descricao_nfse");
+  return {
+    tipo: "nfse",
+    chave: chaveMunicipal(txtFilho(nf, "chave_acesso_nfse_nacional"), emit.doc, numeroNota(txtFilho(nf, "numero_nfse"))),
+    data: dataISO(txtFilho(nf, "data_nfse")),
+    cancelada: /cancel|substitu/i.test(situacao) || (!situacao && !["", "1"].includes(txtFilho(nf, "situacao_codigo_nfse"))),
+    homologacao: false,
+    emit,
+    dest: { doc: so(txtFilho(toma, "cpfcnpj")), nome: txtFilho(toma, "nome_razao_social") },
+    valor: filho(nf, "valor_total") ? numNFSe(txtFilho(nf, "valor_total")) - numNFSe(txtFilho(nf, "valor_desconto")) : null,
+  };
+}
+
+/** Texto que é outro XML escapado (resposta SOAP de prefeitura, como a da Nota Carioca). */
+function xmlsDentro(no, saida = []) {
+  for (const f of no.k) {
+    const t = f.k.length ? "" : desentidade(f.t).trim();
+    if (t.startsWith("<") && t.length > 40) saida.push(t);
+    else xmlsDentro(f, saida);
+  }
+  return saida;
+}
+
+/**
+ * Um arquivo XML: notas, chaves canceladas, um documento que não entra na conta
+ * (`naoConta`: CT-e, pedido de nota sem a nota, leiaute municipal não lido) ou nada
+ * reconhecido.
+ */
+export function lerXML(xml, dentro = false) {
   let doc;
   try {
     doc = arvoreXML(xml);
@@ -345,22 +435,42 @@ export function lerXML(xml) {
   }
   const notas = [];
   const canceladas = [];
-  for (const inf of todos(doc, "infNFe")) notas.push(lerNFe(doc, inf));
+  // só a NF-e com ide: o CT-e também tem infNFe, com a chave das notas que transporta
+  for (const inf of todos(doc, "infNFe")) if (filho(inf, "ide")) notas.push(lerNFe(doc, inf));
   if (!notas.length) {
-    for (const ev of todos(doc, "infEvento")) if (txt(ev, "tpEvento") === "110111") canceladas.push("nfe:" + so(txt(ev, "chNFe")));
+    // cancelamento (110111) e cancelamento por substituição da NFC-e (110112)
+    for (const ev of todos(doc, "infEvento")) if (["110111", "110112"].includes(txt(ev, "tpEvento"))) canceladas.push("nfe:" + so(txt(ev, "chNFe")));
     for (const c of todos(doc, "infCanc")) canceladas.push("nfe:" + so(txt(c, "chNFe")));
-    if (um(doc, "e101101") && txt(doc, "chNFSe")) canceladas.push("nfse:" + so(txt(doc, "chNFSe")));
+    // NFS-e nacional: cancelamento (101101) e cancelamento por substituição (105102)
+    if (um(doc, "e101101", "e105102") && txt(doc, "chNFSe")) canceladas.push("nfse:" + so(txt(doc, "chNFSe")));
     // outro evento (carta de correção, ciência): reconhecido, sem efeito na conta
     if (!canceladas.length && (todos(doc, "infEvento").length || todos(doc, "infPedReg").length)) return { notas, canceladas };
     if (!canceladas.length) {
-      const lista = todos(doc, "CompNfse");
-      for (const el of lista.length ? lista : [doc]) {
-        const n = lerNFSe(el);
+      const comps = [...todos(doc, "CompNfse"), ...todos(doc, "ComplNfse")];
+      const blocos = comps.length ? comps : [...todos(doc, "Nfse"), ...todos(doc, "NFSe")].filter((e) => um(e, "InfNfse", "infNFSe"));
+      for (const el of blocos.length ? blocos : [doc]) {
+        const n = lerNFSe(el, canceladas);
         if (n) notas.push(n);
       }
+      if (!notas.length) for (const nf of todos(doc, "NFe")) if (filho(nf, "ChaveNFe")) notas.push(lerNFSeSP(nf));
+      if (!notas.length) for (const r of todos(doc, "nfse")) if (filho(filho(r, "nf"), "numero_nfse")) notas.push(lerNFSeIPM(r));
     }
   }
-  return notas.length || canceladas.length ? { notas, canceladas } : { desconhecido: true };
+  if (notas.length || canceladas.length) return { notas, canceladas };
+  if (!dentro) {
+    const juntos = { notas: [], canceladas: [] };
+    for (const x of xmlsDentro(doc)) {
+      const r = lerXML(x, true);
+      if (r.notas) { juntos.notas.push(...r.notas); juntos.canceladas.push(...r.canceladas); }
+      if (r.naoConta) return r;
+    }
+    if (juntos.notas.length || juntos.canceladas.length) return juntos;
+  }
+  if (um(doc, "infCte")) return { naoConta: "cte" };
+  if (um(doc, "infMDFe")) return { naoConta: "mdfe" };
+  if (um(doc, "infDPS", "InfDeclaracaoPrestacaoServico", "InfRps", "RPS", "Rps")) return { naoConta: "pedido" };
+  if (um(doc, "Nota") && um(doc, "NumeroNota")) return { naoConta: "nfse_dsf" };
+  return { desconhecido: true };
 }
 
 // ---------- CSV do modelo ----------
@@ -405,7 +515,7 @@ function lerConteudo(nome, bytes) {
  * worker, na própria página.
  */
 export async function lerLote(itens, aoAvancar = () => {}) {
-  const r = { notas: [], canceladas: [], arquivos: 0, desconhecidos: 0, erros: [] };
+  const r = { notas: [], canceladas: [], arquivos: 0, desconhecidos: 0, nao_contam: {}, erros: [] };
   let i = 0, feitos = 0;
   const trabalhar = async () => {
     while (i < itens.length) {
@@ -416,6 +526,7 @@ export async function lerLote(itens, aoAvancar = () => {}) {
         r.arquivos++;
         const lido = lerConteudo(it.nome, bytes);
         if (lido.erro || lido.desconhecido) r.desconhecidos++;
+        else if (lido.naoConta) r.nao_contam[lido.naoConta] = (r.nao_contam[lido.naoConta] || 0) + 1;
         else {
           for (const n of lido.notas) r.notas.push(n);
           for (const c of lido.canceladas || []) r.canceladas.push(c);
@@ -459,6 +570,7 @@ function juntar(r, x) {
   for (const c of x.canceladas) r.canceladas.push(c);
   r.arquivos += x.arquivos;
   r.desconhecidos += x.desconhecidos;
+  for (const [k, n] of Object.entries(x.nao_contam || {})) r.nao_contam[k] = (r.nao_contam[k] || 0) + n;
   r.erros.push(...x.erros);
 }
 
@@ -467,7 +579,7 @@ function lerEmWorkers(itens, aoAvancar) {
   const n = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1, Math.ceil(itens.length / 1000)));
   const pedacos = [];
   for (let i = 0; i < itens.length; i += 500) pedacos.push(itens.slice(i, i + 500));
-  const r = { notas: [], canceladas: [], arquivos: 0, desconhecidos: 0, erros: [] };
+  const r = { notas: [], canceladas: [], arquivos: 0, desconhecidos: 0, nao_contam: {}, erros: [] };
   const feitos = new Map();
   let proximo = 0, concluidos = 0;
   return new Promise((ok, falha) => {
@@ -540,14 +652,16 @@ const PRODUCAO = new Set(["5101", "6101", "7101", "5401", "6401"]);
 export function montarEmpresas(notas, canceladas) {
   const canc = new Set(canceladas);
   const vistas = new Set();
-  const fora = { canceladas: 0, homologacao: 0, nao_autorizadas: 0, repetidas: 0, sem_venda: 0, de_terceiros: 0 };
+  const fora = { canceladas: 0, substituidas: 0, homologacao: 0, nao_autorizadas: 0, sem_valor: 0, repetidas: 0, sem_venda: 0, de_terceiros: 0 };
   const validas = [];
   for (const n of notas) {
     if (n.chave && vistas.has(n.chave)) { fora.repetidas++; continue; }
     if (n.chave) vistas.add(n.chave);
-    if (n.cancelada || (n.chave && canc.has(n.chave))) fora.canceladas++;
+    if (n.substituida) fora.substituidas++;
+    else if (n.cancelada || (n.chave && canc.has(n.chave))) fora.canceladas++;
     else if (n.homologacao) fora.homologacao++;
     else if (n.cStat && !["100", "150"].includes(n.cStat)) fora.nao_autorizadas++;
+    else if (n.tipo === "nfse" && n.valor === null) fora.sem_valor++;
     else validas.push(n);
   }
 

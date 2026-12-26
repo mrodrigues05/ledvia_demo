@@ -348,6 +348,8 @@ scripts/site/montar-decisao.sh
 python3 scripts/site/gerar-notas-teste.py /tmp/notas
 node scripts/site/testar-decisao.cjs /tmp/notas        # inclui 20 mil NF-e lidas em paralelo
 node scripts/site/testar-inflar.mjs /tmp/notas/*.zip   # descompactador do .zip contra o zlib
+node scripts/site/testar-leitura.mjs                   # NFS-e de cada leiaute, substituição, DPS, CT-e (fictícios)
+# conferência contra XML reais e públicos (baixa do GitHub; veja scripts/site/acervo-xml/LEIA-ME.md)
 
 # avaliação com a IA de verdade (custa tokens; grava avaliacao-<data>.json):
 ant auth login   # ou export ANTHROPIC_API_KEY=...
