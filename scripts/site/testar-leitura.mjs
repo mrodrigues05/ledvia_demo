@@ -102,7 +102,7 @@ const nacional = ({ k, valor = "1000.00", extraDps = "", desconto = "" }) => `<N
 {
   igual(lerXML(`<DPS xmlns="http://www.sped.fazenda.gov.br/nfse"><infDPS Id="DPS1"><dhEmi>2026-03-02</dhEmi><prest><CNPJ>${P}</CNPJ></prest><valores><vServPrest><vServ>900</vServ></vServPrest></valores></infDPS></DPS>`), { naoConta: "pedido" }, "DPS sozinha");
   igual(lerXML(`<EnviarLoteRpsEnvio><LoteRps><ListaRps><Rps><InfDeclaracaoPrestacaoServico><Servico><Valores><ValorServicos>900</ValorServicos></Valores></Servico></InfDeclaracaoPrestacaoServico></Rps></ListaRps></LoteRps></EnviarLoteRpsEnvio>`), { naoConta: "pedido" }, "RPS sozinho");
-  igual(lerXML(`<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse"><infNFSe Id="NFS${K1}"/></NFSe>`), { desconhecido: true }, "consulta com infNFSe vazio");
+  igual(lerXML(`<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse"><infNFSe Id="NFS${K1}"/></NFSe>`).desconhecido, true, "consulta com infNFSe vazio");
   const cte = `<cteProc xmlns="http://www.portalfiscal.inf.br/cte"><CTe><infCte Id="CTe1"><ide><mod>57</mod></ide><emit><CNPJ>${P}</CNPJ></emit><infCTeNorm><infDoc><infNFe><chave>${"3".repeat(44)}</chave></infNFe></infDoc></infCTeNorm></infCte></CTe></cteProc>`;
   igual(lerXML(cte), { naoConta: "cte" }, "CT-e não vira NF-e");
   igual(lerXML(`<ns1:RetornoConsultaNotas xmlns:ns1="http://localhost:8080/WsNFe2/lote"><Notas><Nota><NumeroNota>1</NumeroNota><SituacaoRPS>N</SituacaoRPS></Nota></Notas></ns1:RetornoConsultaNotas>`), { naoConta: "nfse_dsf" }, "DSF reconhecido, não lido");
@@ -153,7 +153,19 @@ ${k ? `<chave_acesso_nfse_nacional>${k}</chave_acesso_nfse_nacional>` : ""}<valo
   const r = lerXML(`<procEventoNFe xmlns="http://www.portalfiscal.inf.br/nfe"><evento><infEvento Id="ID110112${ch}01"><chNFe>${ch}</chNFe><tpEvento>110112</tpEvento></infEvento></evento></procEventoNFe>`);
   igual(r.canceladas, [`nfe:${ch}`], "110112 cancela a NFC-e");
 }
-// 14. O lote conta o que não entra, por tipo
+// 14. Diagnóstico: a estrutura do não reconhecido leva só nomes de campos e o namespace
+{
+  const r = lerXML(`<RetornoX xmlns="http://exemplo.gov.br/nfse" Id="${P}"><Cab><Ok>true</Ok></Cab><Lista><Nota cnpj="${T}"><Numero>1</Numero><Tomador>PESSOA FICTICIA</Tomador><Valor>1234.56</Valor></Nota></Lista></RetornoX>`);
+  igual(r.estrutura, "{http://exemplo.gov.br/nfse} RetornoX › Cab, Lista › Ok, Nota › Numero, Tomador, Valor", "estrutura: nomes por nível");
+  conferir(![P, T, "PESSOA", "1234", "true"].some((x) => r.estrutura.includes(x)), "estrutura: sem texto nem atributo");
+  igual(lerXML("<a><b>sem fim").estrutura, "XML que não abre (incompleto ou malformado)", "estrutura: XML quebrado");
+  // NF-e: a soma dos itens contra o bloco de totais
+  const nf = (vprod) => `<nfeProc><NFe><infNFe Id="NFe${"3".repeat(44)}"><ide><mod>55</mod><dhEmi>2026-03-01</dhEmi><tpAmb>1</tpAmb></ide><emit><CNPJ>${P}</CNPJ></emit>
+<det><prod><CFOP>5102</CFOP><vProd>100.00</vProd><vDesc>10.00</vDesc><vFrete>5.00</vFrete></prod></det><det><prod><CFOP>5102</CFOP><vProd>50.00</vProd></prod></det>
+<total><ICMSTot><vProd>${vprod}</vProd><vFrete>5.00</vFrete><vSeg>0</vSeg><vDesc>10.00</vDesc><vOutro>0</vOutro></ICMSTot></total></infNFe></NFe></nfeProc>`;
+  igual([lerXML(nf("150.00")).notas[0].confere, lerXML(nf("160.00")).notas[0].confere], [true, false], "NF-e: itens × total");
+}
+// 15. O lote conta o que não entra, por tipo
 {
   const enc = (s) => new TextEncoder().encode(s);
   const r = await lerLote([

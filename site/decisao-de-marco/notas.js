@@ -319,6 +319,18 @@ function lerNFe(doc, inf) {
   const dest = um(inf, "dest");
   const chave = so(atributo(inf, "Id"));
   const prot = todos(doc, "infProt").find((p) => !chave || so(txt(p, "chNFe")) === chave);
+  const itens = todos(inf, "det").map((det) => {
+    const p = um(det, "prod");
+    const v = (k) => num(txt(p, k));
+    return { cfop: so(txt(p, "CFOP")), valor: v("vProd") - v("vDesc") + v("vFrete") + v("vSeg") + v("vOutro"), compoe: txt(p, "indTot") !== "0" };
+  });
+  // a Sefaz recusa nota cujos itens não somam o total (rejeição 564): diferença aqui é erro de
+  // leitura. Item com indTot=0 (serviço da NF-e conjugada, por exemplo) fica fora do total de
+  // produtos e fora desta soma, mas continua contando como venda pelo CFOP.
+  const tot = um(inf, "ICMSTot");
+  const t = (k) => num(txt(tot, k));
+  const soma = itens.reduce((s, i) => s + (i.compoe ? i.valor : 0), 0);
+  const confere = tot ? Math.abs(soma - (t("vProd") - t("vDesc") + t("vFrete") + t("vSeg") + t("vOutro"))) < 0.015 : null;
   return {
     tipo: txt(ide, "mod") === "65" ? "nfce" : "nfe",
     chave: chave ? "nfe:" + chave : null,
@@ -327,11 +339,8 @@ function lerNFe(doc, inf) {
     cStat: prot ? txt(prot, "cStat") : "",
     emit: parte(um(inf, "emit"), "CNPJ", "CPF"),
     dest: dest ? parte(dest, "CNPJ", "CPF") : { doc: "", nome: "" },
-    itens: todos(inf, "det").map((det) => {
-      const p = um(det, "prod");
-      const v = (k) => num(txt(p, k));
-      return { cfop: so(txt(p, "CFOP")), valor: v("vProd") - v("vDesc") + v("vFrete") + v("vSeg") + v("vOutro") };
-    }),
+    itens,
+    confere,
   };
 }
 
@@ -361,6 +370,7 @@ function lerNFSe(el, canceladas) {
   if (p.doc && substituida && substituida !== "0") canceladas.push(`nfse:${p.doc}:${substituida}`);
   return {
     tipo: "nfse",
+    leiaute: inf.n === "infNFSe" ? "nacional" : "abrasf",
     chave: id ? "nfse:" + id : p.doc && numero ? `nfse:${p.doc}:${numero}` : null,
     data: dataISO(txtFilho(inf, "DataEmissao") || txt(el, "dhEmi", "DataEmissao", "dCompet", "Competencia")),
     // DescricaoCancelamento preenchida: o jeito do provedor Centi marcar a cancelada
@@ -383,6 +393,7 @@ function lerNFSeSP(nf) {
   const status = txt(nf, "StatusNFe");
   return {
     tipo: "nfse",
+    leiaute: "sp",
     chave: chaveMunicipal(txt(nf, "ChaveNotaNacional"), emit.doc, numeroNota(txt(nf, "NumeroNFe"))),
     data: dataISO(txt(nf, "DataEmissaoNFe", "DataEmissao")),
     cancelada: /^c/i.test(status),
@@ -401,6 +412,7 @@ function lerNFSeIPM(r) {
   const situacao = txtFilho(nf, "situacao_descricao_nfse");
   return {
     tipo: "nfse",
+    leiaute: "ipm",
     chave: chaveMunicipal(txtFilho(nf, "chave_acesso_nfse_nacional"), emit.doc, numeroNota(txtFilho(nf, "numero_nfse"))),
     data: dataISO(txtFilho(nf, "data_nfse")),
     cancelada: /cancel|substitu/i.test(situacao) || (!situacao && !["", "1"].includes(txtFilho(nf, "situacao_codigo_nfse"))),
@@ -422,6 +434,26 @@ function xmlsDentro(no, saida = []) {
 }
 
 /**
+ * A forma de um XML não reconhecido, para o diagnóstico: só nomes de elementos (até o 4º
+ * nível) e o namespace da raiz. Não leva texto, atributo nem valor de campo.
+ */
+export function estruturaXML(doc) {
+  const raiz = doc.k[0];
+  if (!raiz) return "XML vazio";
+  // o namespace que diz qual é o documento: o padrão, senão o primeiro que não é do XML Schema
+  const nss = [...raiz.a.matchAll(/\bxmlns(:[\w.-]+)?\s*=\s*["']([^"']{1,120})["']/g)];
+  const ns = (nss.find((m) => !m[1]) || nss.find((m) => !/w3\.org\/2001\/XMLSchema/.test(m[2])) || [])[2];
+  const niveis = [];
+  let nivel = [raiz];
+  for (let d = 0; d < 4 && nivel.length; d++) {
+    const nomes = [...new Set(nivel.map((n) => n.n))];
+    niveis.push(nomes.slice(0, 8).join(", ") + (nomes.length > 8 ? ", …" : ""));
+    nivel = nivel.flatMap((n) => n.k).slice(0, 400);
+  }
+  return (ns ? `{${ns}} ` : "") + niveis.join(" › ");
+}
+
+/**
  * Um arquivo XML: notas, chaves canceladas, um documento que não entra na conta
  * (`naoConta`: CT-e, pedido de nota sem a nota, leiaute municipal não lido) ou nada
  * reconhecido.
@@ -431,7 +463,7 @@ export function lerXML(xml, dentro = false) {
   try {
     doc = arvoreXML(xml);
   } catch {
-    return { erro: true };
+    return { erro: true, estrutura: "XML que não abre (incompleto ou malformado)" };
   }
   const notas = [];
   const canceladas = [];
@@ -470,7 +502,7 @@ export function lerXML(xml, dentro = false) {
   if (um(doc, "infMDFe")) return { naoConta: "mdfe" };
   if (um(doc, "infDPS", "InfDeclaracaoPrestacaoServico", "InfRps", "RPS", "Rps")) return { naoConta: "pedido" };
   if (um(doc, "Nota") && um(doc, "NumeroNota")) return { naoConta: "nfse_dsf" };
-  return { desconhecido: true };
+  return { desconhecido: true, estrutura: estruturaXML(doc) };
 }
 
 // ---------- CSV do modelo ----------
@@ -506,7 +538,7 @@ function lerConteudo(nome, bytes) {
   if (ext === "xml" || t.trimStart().startsWith("<")) return lerXML(t);
   const cab = t.slice(0, t.indexOf("\n") >>> 0).toLowerCase();
   if (ext === "csv" || (cab.includes("tipo") && cab.includes("valor"))) return lerCSV(t);
-  return { desconhecido: true };
+  return { desconhecido: true, estrutura: `arquivo .${/^[a-z0-9]{1,8}$/.test(ext) ? ext : "?"}` };
 }
 
 /**
@@ -515,7 +547,7 @@ function lerConteudo(nome, bytes) {
  * worker, na própria página.
  */
 export async function lerLote(itens, aoAvancar = () => {}) {
-  const r = { notas: [], canceladas: [], arquivos: 0, desconhecidos: 0, nao_contam: {}, erros: [] };
+  const r = { notas: [], canceladas: [], arquivos: 0, desconhecidos: 0, nao_contam: {}, estruturas: {}, falhas: {}, erros: [] };
   let i = 0, feitos = 0;
   const trabalhar = async () => {
     while (i < itens.length) {
@@ -525,14 +557,18 @@ export async function lerLote(itens, aoAvancar = () => {}) {
         if (!bytes) throw new Error("compressão não suportada");
         r.arquivos++;
         const lido = lerConteudo(it.nome, bytes);
-        if (lido.erro || lido.desconhecido) r.desconhecidos++;
-        else if (lido.naoConta) r.nao_contam[lido.naoConta] = (r.nao_contam[lido.naoConta] || 0) + 1;
+        if (lido.erro || lido.desconhecido) {
+          r.desconhecidos++;
+          const e = lido.estrutura || "não reconhecido";
+          r.estruturas[e] = (r.estruturas[e] || 0) + 1;
+        } else if (lido.naoConta) r.nao_contam[lido.naoConta] = (r.nao_contam[lido.naoConta] || 0) + 1;
         else {
           for (const n of lido.notas) r.notas.push(n);
           for (const c of lido.canceladas || []) r.canceladas.push(c);
         }
       } catch (e) {
         r.erros.push(`${it.nome}: ${e.message}`);
+        r.falhas[e.message] = (r.falhas[e.message] || 0) + 1; // para o diagnóstico: sem o nome do arquivo
       }
       if (++feitos % 250 === 0) aoAvancar(feitos);
     }
@@ -543,13 +579,18 @@ export async function lerLote(itens, aoAvancar = () => {}) {
 }
 
 /** Abre os .zip (também os de dentro) e devolve a lista plana de entradas a ler. */
-async function expandir(arquivos, erros) {
+async function expandir(arquivos, erros, ignorados = {}, falhas = {}) {
   const saida = [];
   const fila = [...arquivos].map((a) => (a instanceof Blob ? { nome: a.name, arquivo: a } : a));
   while (fila.length) {
     const a = fila.shift();
     if (!/\.zip$/i.test(a.nome)) {
       if (/\.(xml|csv|txt)$/i.test(a.nome)) saida.push(a);
+      else if (!a.nome.endsWith("/")) {
+        // PDF, imagem, planilha dentro do .zip: não é lido; o diagnóstico conta pela extensão
+        const ext = ((/\.([a-z0-9]{1,8})$/i.exec(a.nome) || [])[1] || "sem extensão").toLowerCase();
+        ignorados[ext] = (ignorados[ext] || 0) + 1;
+      }
       continue;
     }
     try {
@@ -560,6 +601,7 @@ async function expandir(arquivos, erros) {
       }
     } catch (e) {
       erros.push(`${a.nome}: ${e.message}`);
+      falhas[`.zip que não abriu (${e.message})`] = (falhas[`.zip que não abriu (${e.message})`] || 0) + 1;
     }
   }
   return saida;
@@ -571,6 +613,8 @@ function juntar(r, x) {
   r.arquivos += x.arquivos;
   r.desconhecidos += x.desconhecidos;
   for (const [k, n] of Object.entries(x.nao_contam || {})) r.nao_contam[k] = (r.nao_contam[k] || 0) + n;
+  for (const [k, n] of Object.entries(x.estruturas || {})) r.estruturas[k] = (r.estruturas[k] || 0) + n;
+  for (const [k, n] of Object.entries(x.falhas || {})) r.falhas[k] = (r.falhas[k] || 0) + n;
   r.erros.push(...x.erros);
 }
 
@@ -579,7 +623,7 @@ function lerEmWorkers(itens, aoAvancar) {
   const n = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1, Math.ceil(itens.length / 1000)));
   const pedacos = [];
   for (let i = 0; i < itens.length; i += 500) pedacos.push(itens.slice(i, i + 500));
-  const r = { notas: [], canceladas: [], arquivos: 0, desconhecidos: 0, nao_contam: {}, erros: [] };
+  const r = { notas: [], canceladas: [], arquivos: 0, desconhecidos: 0, nao_contam: {}, estruturas: {}, falhas: {}, erros: [] };
   const feitos = new Map();
   let proximo = 0, concluidos = 0;
   return new Promise((ok, falha) => {
@@ -609,8 +653,8 @@ function lerEmWorkers(itens, aoAvancar) {
 
 /** Lê arquivos soltos, pastas e .zip; devolve notas, canceladas e contagens. */
 export async function lerArquivos(arquivos, aoAvancar = () => {}) {
-  const erros = [];
-  const itens = await expandir(arquivos, erros);
+  const erros = [], ignorados = {}, falhas = {};
+  const itens = await expandir(arquivos, erros, ignorados, falhas);
   let r;
   if (itens.length > 300 && typeof Worker !== "undefined") {
     try {
@@ -621,6 +665,8 @@ export async function lerArquivos(arquivos, aoAvancar = () => {}) {
   }
   if (!r) r = await lerLote(itens, (feitos) => aoAvancar(feitos, itens.length));
   r.erros.unshift(...erros);
+  r.ignorados = ignorados;
+  for (const [k, n] of Object.entries(falhas)) r.falhas[k] = (r.falhas[k] || 0) + n;
   return r;
 }
 

@@ -59,7 +59,8 @@ def doc_xml(d):
     return f"<CNPJ>{d}</CNPJ>" if len(d) == 14 else f"<CPF>{d}</CPF>"
 
 
-def nfe(emit, dest, data, itens, mod=55, tpnf=1, tpamb=1, chave=None, encoding="UTF-8"):
+def nfe(emit, dest, data, itens, mod=55, tpnf=1, tpamb=1, chave=None, encoding="UTF-8", total_errado=False):
+    """total_errado: o bloco ICMSTot não fecha com os itens (a Sefaz recusaria; o diagnóstico acusa)."""
     chave = chave or chave44()
     dets = "".join(
         f'<det nItem="{i + 1}"><prod><cProd>{i + 1}</cProd><xProd>Item {i + 1}</xProd><CFOP>{cfop}</CFOP>'
@@ -67,12 +68,19 @@ def nfe(emit, dest, data, itens, mod=55, tpnf=1, tpamb=1, chave=None, encoding="
         for i, (cfop, v, desc, fr) in enumerate(itens)
     )
     destxml = f"<dest>{doc_xml(dest[0])}<xNome>{dest[1]}</xNome></dest>" if dest else ""
+    vprod = sum(v for _, v, _, _ in itens) + (10 if total_errado else 0)
+    vdesc = sum(d for _, _, d, _ in itens)
+    vfrete = sum(f for _, _, _, f in itens)
+    total = (
+        f"<total><ICMSTot><vProd>{vprod:.2f}</vProd><vFrete>{vfrete:.2f}</vFrete><vSeg>0.00</vSeg>"
+        f"<vDesc>{vdesc:.2f}</vDesc><vOutro>0.00</vOutro><vNF>{vprod - vdesc + vfrete:.2f}</vNF></ICMSTot></total>"
+    )
     xml = (
         f'<?xml version="1.0" encoding="{encoding}"?>'
         f'<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><NFe><infNFe Id="NFe{chave}" versao="4.00">'
         f"<ide><cUF>35</cUF><mod>{mod}</mod><serie>1</serie><nNF>{seq[0]}</nNF><dhEmi>{data}T10:00:00-03:00</dhEmi>"
         f"<tpNF>{tpnf}</tpNF><tpAmb>{tpamb}</tpAmb><finNFe>1</finNFe></ide>"
-        f"<emit>{doc_xml(emit[0])}<xNome>{emit[1]}</xNome></emit>{destxml}{dets}</infNFe></NFe>"
+        f"<emit>{doc_xml(emit[0])}<xNome>{emit[1]}</xNome></emit>{destxml}{dets}{total}</infNFe></NFe>"
         f'<protNFe versao="4.00"><infProt><chNFe>{chave}</chNFe><cStat>100</cStat></infProt></protNFe></nfeProc>'
     )
     return chave, xml.encode("latin-1" if encoding.upper() == "ISO-8859-1" else "utf-8")
@@ -212,7 +220,8 @@ def main():
         z.writestr("delta.zip", interno.getvalue())
 
     (saida / "avulsas" / "repetida.xml").write_bytes(x_rep)
-    (saida / "avulsas" / "homologacao.xml").write_bytes(nfe(ALFA, BETA, "2026-10-01", [("5102", 99999, 0, 0)], tpamb=2)[1])
+    # de homologação (fica fora da conta) e com o total errado (o diagnóstico acusa 1 nota que não bate)
+    (saida / "avulsas" / "homologacao.xml").write_bytes(nfe(ALFA, BETA, "2026-10-01", [("5102", 99999, 0, 0)], tpamb=2, total_errado=True)[1])
     (saida / "avulsas" / "carta-correcao.xml").write_bytes(carta_correcao(ch_rep))
     (saida / "avulsas" / "leia-me.txt").write_bytes(b"isto nao e nota")
     (saida / "avulsas" / "frete-cte.xml").write_bytes(cte(GAMA, ch_rep))

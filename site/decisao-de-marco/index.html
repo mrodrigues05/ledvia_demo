@@ -108,6 +108,7 @@ summary{cursor:pointer;font-weight:700;color:var(--uink);min-height:44px;display
 .form label{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--ink2)}
 .form .larga{grid-column:span 2}
 .form .envio{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+.diag pre{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:12px}
 .modelo{margin-top:14px;font:13px/1.5 ui-monospace,monospace;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;overflow-x:auto;white-space:pre}
 
 .como{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,4vw,48px)}
@@ -179,6 +180,12 @@ summary{cursor:pointer;font-weight:700;color:var(--uink);min-height:44px;display
         <div>
           <h2 id="titulo-lista">A carteira</h2>
           <p id="resumo-leitura"></p>
+          <details class="diag" id="diag" hidden>
+            <summary>Diagnóstico da leitura, para enviar à Ledvia</summary>
+            <p class="meta">Mostra o que a página leu e o que ela não reconheceu, para corrigirmos a leitura. Vai só o texto abaixo: contagens, percentuais e nomes de campos, sem nome, CNPJ, CPF, valor nem nome de arquivo.</p>
+            <pre class="modelo" id="diag-texto"></pre>
+            <button class="bt sec" id="bt-copiar-diag" type="button">Copiar o diagnóstico</button>
+          </details>
         </div>
         <div class="acoes">
           <button class="bt sec" id="bt-copiar" type="button">Copiar a lista</button>

@@ -114,6 +114,28 @@ function conferir(ok, msg) {
   await page.waitForSelector("h3:has-text('Empresa Digitada Teste')");
   conferir((await page.locator(".emp").count()) === 4, "empresa digitada entra na lista");
 
+  // 4b. diagnóstico para enviar: o que a página leu, sem nenhum dado de cliente
+  await page.click("#diag summary");
+  await page.waitForFunction(() => document.getElementById("diag-texto").textContent.length > 200);
+  const diag = await page.textContent("#diag-texto");
+  if (capturas) fs.writeFileSync(path.join(capturas, "diagnostico.txt"), diag);
+  const lidos = /^(\d+) arquivos lidos/.exec(resumo)[1];
+  conferir(diag.includes(`Arquivos lidos: ${lidos} (não reconhecidos 1, com erro 0)`), "diagnóstico: arquivos lidos");
+  conferir(/soma dos itens contra o total da nota: 1 de \d+ NÃO batem/.test(diag), "diagnóstico: acusa a NF-e cujo total não fecha");
+  conferir(diag.includes("NFS-e nacional") && diag.includes("NFS-e ABRASF") && diag.includes("linhas de planilha"), "diagnóstico: notas por leiaute");
+  conferir(diag.includes("DPS/RPS sem a nota 1") && diag.includes("CT-e 1") && diag.includes("substituídas 1"), "diagnóstico: o que não entra e o que ficou de fora");
+  conferir(diag.includes("1× arquivo .txt"), "diagnóstico: estrutura do arquivo não reconhecido");
+  conferir(diag.includes("trocado 1 (III → V 1)"), "diagnóstico: anexo sugerido trocado pelo contador");
+  const r12 = esperado[Object.keys(esperado).find((k) => k.startsWith("Comércio Alfa"))].rbt12;
+  const pctAlfa = ((r12 / 250000) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%";
+  conferir(diag.includes(`por empresa: ${pctAlfa} (12 meses de notas)`), `diagnóstico: RBT12 das notas ÷ PGDAS-D = ${pctAlfa}`);
+  const nomes = Object.keys(esperado).filter((k) => !["fora", "volume", "nao_contam"].includes(k));
+  const docs = nomes.map((k) => esperado[k].documento).filter(Boolean);
+  const vazou = [...nomes, ...docs, "Empresa Digitada Teste", "R$", "leia-me", "alfa/", ".xml", "Mercado Beta", "Atacado Gama", "Ana Pereira", "Bruno Lima"].filter((x) => diag.includes(x));
+  conferir(diag.length > 200 && !vazou.length && !/\d{9,}/.test(diag.replace(/\{[^}]*\}/g, "")), "diagnóstico: sem nome, documento, valor nem nome de arquivo" + (vazou.length ? ": " + vazou.join(", ") : ""));
+  await page.click("#bt-copiar-diag");
+  conferir((await page.evaluate(() => navigator.clipboard.readText())) === diag, "Copiar o diagnóstico: o mesmo texto que a tela mostra");
+
   // 5. copiar a lista
   await page.click("#bt-copiar");
   const copiado = await page.evaluate(() => navigator.clipboard.readText());
@@ -151,6 +173,7 @@ function conferir(ok, msg) {
     await p.setInputFiles("#arquivos", arquivos);
     await p.waitForFunction(() => /empresas? do Simples/.test(document.getElementById("titulo-lista").textContent));
     await p.locator(".emp summary").first().click();
+    await p.click("#diag summary");
     conferir((await transborda(p)) <= 0, `${nome}: sem rolagem lateral`);
     if (capturas) await p.screenshot({ path: path.join(capturas, `${nome}.png`), fullPage: true });
     await c.close();

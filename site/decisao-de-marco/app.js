@@ -61,7 +61,7 @@ const EXEMPLO = [
 const estado = {
   modo: "exemplo", // exemplo | carteira
   lidas: { notas: [], canceladas: [] },
-  leitura: { arquivos: 0, desconhecidos: 0, nao_contam: {}, erros: [], fora: null, fornecedores: 0 },
+  leitura: { arquivos: 0, desconhecidos: 0, nao_contam: {}, estruturas: {}, falhas: {}, ignorados: {}, erros: [], fora: null, fornecedores: 0 },
   base: [], // empresas montadas das notas
   digitadas: [],
   ajustes: new Map(), // chave → { anexo, rbt12, compras } ("" = apagado)
@@ -214,6 +214,95 @@ function resumoLeitura() {
   return partes.join(" ");
 }
 
+// ---------- diagnóstico da leitura: o que o contador pode enviar sem expor os clientes ----------
+
+const LEITOR = "2026-12-26";
+const somar = (o, k, n) => (o[k] = (o[k] || 0) + n);
+const TIPO_DIAG = { nfe: "NF-e", nfce: "NFC-e", nacional: "NFS-e nacional", abrasf: "NFS-e ABRASF", sp: "NFS-e São Paulo", ipm: "NFS-e IPM", linha: "linhas de planilha" };
+const FORA_DIAG = { canceladas: "canceladas", substituidas: "substituídas", repetidas: "repetidas", homologacao: "homologação", nao_autorizadas: "não autorizadas", sem_valor: "NFS-e sem valor", sem_venda: "sem venda nem compra", de_terceiros: "de terceiros" };
+const NC_DIAG = { pedido: "DPS/RPS sem a nota", cte: "CT-e", mdfe: "MDF-e", nfse_dsf: "NFS-e DSF antiga" };
+const meses = (de, ate) => (de && ate ? (+ate.slice(0, 4) - +de.slice(0, 4)) * 12 + (+ate.slice(5, 7) - +de.slice(5, 7)) + 1 : 0);
+
+/**
+ * Só contagens, percentuais e nomes de campos: nenhum nome, documento, valor em reais ou
+ * nome de arquivo. É o que volta do teste com um escritório para corrigir a leitura.
+ */
+function diagnostico() {
+  const l = estado.leitura;
+  const notas = estado.lidas.notas;
+  const n = (x) => x.toLocaleString("pt-BR");
+  const lista = (o, rot = (k) => k) =>
+    Object.entries(o || {})
+      .filter(([, q]) => q)
+      .sort((a, b) => b[1] - a[1])
+      .map(([k, q]) => `${rot(k)} ${n(q)}`)
+      .join(", ") || "nenhum";
+  const t = [
+    `Diagnóstico da leitura: calculadora da decisão de março (Ledvia), leitor de ${LEITOR}`,
+    "Sem nome, CNPJ, CPF, valor em reais nem nome de arquivo: só contagens, percentuais e a estrutura dos arquivos que a página não leu.",
+    "",
+    `Arquivos lidos: ${n(l.arquivos)} (não reconhecidos ${n(l.desconhecidos)}, com erro ${n(l.erros.length)})`,
+  ];
+  if (Object.keys(l.ignorados).length) t.push(`Deixados de lado pela extensão: ${lista(l.ignorados, (k) => (k === "sem extensão" ? k : "." + k))}`);
+  const tipos = {};
+  for (const x of notas) somar(tipos, TIPO_DIAG[x.leiaute || x.tipo] || x.tipo, 1);
+  t.push(`Notas: ${lista(tipos)}`);
+  t.push(`Ficaram de fora: ${lista(l.fora, (k) => FORA_DIAG[k] || k)}`);
+  t.push(`Não entram na conta: ${lista(l.nao_contam, (k) => NC_DIAG[k] || k)}`);
+
+  const nfe = notas.filter((x) => x.tipo === "nfe" || x.tipo === "nfce");
+  if (nfe.length) {
+    const conferidas = nfe.filter((x) => x.confere != null);
+    const ruins = conferidas.filter((x) => x.confere === false).length;
+    t.push(`NF-e e NFC-e, soma dos itens contra o total da nota: ${ruins ? `${n(ruins)} de ${n(conferidas.length)} NÃO batem` : `as ${n(conferidas.length)} batem`}${conferidas.length < nfe.length ? `; ${n(nfe.length - conferidas.length)} sem o bloco de totais` : ""}`);
+    t.push(`NF-e e NFC-e sem o protocolo da Sefaz no XML (contadas assim mesmo): ${n(nfe.filter((x) => !x.cStat).length)} de ${n(nfe.length)}`);
+  }
+  const nfse = notas.filter((x) => x.tipo === "nfse");
+  if (nfse.length) t.push(`NFS-e sem CNPJ do prestador: ${n(nfse.filter((x) => !x.emit.doc).length)}; sem data: ${n(nfse.filter((x) => !x.data).length)}; sem valor: ${n(nfse.filter((x) => x.valor === null).length)} (de ${n(nfse.length)})`);
+
+  const itens = estado.resultado?.itens || [];
+  const ind = {};
+  for (const i of itens) somar(ind, i.decisao ? ROTULO[i.decisao.indicacao] : "sem decisão", 1);
+  t.push("", `Empresas: ${n(estado.base.length)} das notas, ${plural(estado.digitadas.length, "digitada", "digitadas")}. Indicações: ${lista(ind)}`);
+  let confirmados = 0, semEscolha = 0;
+  const trocas = {};
+  for (const e of estado.base) {
+    const a = estado.ajustes.get(e.chave)?.anexo;
+    if (!a) semEscolha++;
+    else if (a === e.anexo_sugerido) confirmados++;
+    else somar(trocas, `${e.anexo_sugerido || "nenhum"} → ${a}`, 1);
+  }
+  t.push(`Anexo sugerido pelas notas: confirmado ${n(confirmados)}, trocado ${n(Object.values(trocas).reduce((s, q) => s + q, 0))}${Object.keys(trocas).length ? ` (${lista(trocas)})` : ""}, ainda sem escolha ${n(semEscolha)}`);
+
+  // RBT12 que as notas dariam, contra o do PGDAS-D que o contador digitou
+  const digitado = estado.base.filter((e) => typeof estado.ajustes.get(e.chave)?.rbt12 === "number");
+  if (digitado.length) {
+    const chaves = new Set(digitado.map((e) => e.chave));
+    const semRbt = paraMotor()
+      .filter((e) => chaves.has(e.chave))
+      .map((e) => {
+        const x = { ...e };
+        delete x.rbt12;
+        return x;
+      });
+    const comp = chamar("carteira", { empresas: semRbt }).itens.map((i) => {
+      const r = i.rbt12 / estado.ajustes.get(i.chave).rbt12;
+      const m = meses(i.de, i.ate);
+      return `${Number.isFinite(r) ? pct(r) : "sem notas"}${m ? ` (${m} ${m === 1 ? "mês" : "meses"} de notas${i.rbt12_origem === "notas_anualizado" ? ", anualizado" : ""})` : ""}`;
+    });
+    t.push(`RBT12 das notas ÷ RBT12 do PGDAS-D digitado, por empresa: ${comp.join("; ")}`);
+  } else t.push("RBT12 do PGDAS-D: nenhum digitado (digitar em algumas empresas mostra quanto as notas acertam).");
+
+  const est = Object.entries(l.estruturas).sort((a, b) => b[1] - a[1]);
+  if (est.length) {
+    t.push("", "Arquivos não reconhecidos, pela estrutura (só nomes de campos):");
+    for (const [k, q] of est.slice(0, 15)) t.push(`  ${n(q)}× ${k}`);
+    if (est.length > 15) t.push(`  e mais ${n(est.length - 15)} estruturas diferentes`);
+  }
+  if (Object.keys(l.falhas).length) t.push("", `Erros: ${lista(l.falhas)}`);
+  return t.join("\n");
+}
+
 function desenhar() {
   const c = estado.resultado;
   const n = c.itens.length;
@@ -221,6 +310,8 @@ function desenhar() {
   $("resumo-leitura").textContent = resumoLeitura();
   $("bt-limpar").hidden = estado.modo === "exemplo";
   $("bt-copiar").hidden = !n;
+  $("diag").hidden = estado.modo === "exemplo" || !estado.leitura.arquivos;
+  if (!$("diag").hidden && $("diag").open) $("diag-texto").textContent = diagnostico();
   const t = c.totais;
   const caixas = [
     ["optar", t.optar_por_fora, "optar por fora", t.economia_semestre > 0 ? `${brl(t.economia_semestre)} a menos no semestre` : "paga menos por fora"],
@@ -242,8 +333,10 @@ function erro(msg) {
 // ---------- ações ----------
 
 async function processar(arquivos) {
+  const fora = [...arquivos].filter((a) => !/\.(xml|zip|csv|txt)$/i.test(a.name));
   arquivos = [...arquivos].filter((a) => /\.(xml|zip|csv|txt)$/i.test(a.name));
   if (!arquivos.length) return;
+  for (const a of fora) somar(estado.leitura.ignorados, ((/\.([a-z0-9]{1,8})$/i.exec(a.name) || [])[1] || "sem extensão").toLowerCase(), 1);
   $("progresso").hidden = false;
   const r = await lerArquivos(arquivos, (feitos, total) => {
     $("progresso-texto").textContent = `Lendo ${feitos.toLocaleString("pt-BR")} de ${total.toLocaleString("pt-BR")} arquivos…`;
@@ -258,7 +351,7 @@ async function processar(arquivos) {
   const l = estado.leitura;
   l.arquivos += r.arquivos;
   l.desconhecidos += r.desconhecidos;
-  for (const [k, n] of Object.entries(r.nao_contam || {})) l.nao_contam[k] = (l.nao_contam[k] || 0) + n;
+  for (const campo of ["nao_contam", "estruturas", "falhas", "ignorados"]) for (const [k, n] of Object.entries(r[campo] || {})) somar(l[campo], k, n);
   l.erros.push(...r.erros);
   const m = montarEmpresas(estado.lidas.notas, estado.lidas.canceladas);
   estado.base = m.empresas;
@@ -357,7 +450,7 @@ function ligar() {
     $("resultado").scrollIntoView({ behavior: "smooth", block: "start" });
   });
   $("bt-limpar").addEventListener("click", () => {
-    Object.assign(estado, { modo: "exemplo", lidas: { notas: [], canceladas: [] }, leitura: { arquivos: 0, desconhecidos: 0, nao_contam: {}, erros: [], fora: null, fornecedores: 0 }, base: [], digitadas: [] });
+    Object.assign(estado, { modo: "exemplo", lidas: { notas: [], canceladas: [] }, leitura: { arquivos: 0, desconhecidos: 0, nao_contam: {}, estruturas: {}, falhas: {}, ignorados: {}, erros: [], fora: null, fornecedores: 0 }, base: [], digitadas: [] });
     estado.ajustes.clear();
     estado.abertos.clear();
     $("copia").hidden = true;
@@ -365,6 +458,14 @@ function ligar() {
   });
   $("bt-copiar").addEventListener("click", (e) => copiar(textoDaLista(), e.currentTarget));
   $("bt-copiar-modelo").addEventListener("click", (e) => copiar($("modelo").textContent, e.currentTarget));
+  $("diag").addEventListener("toggle", () => {
+    if ($("diag").open) $("diag-texto").textContent = diagnostico();
+  });
+  $("bt-copiar-diag").addEventListener("click", (e) => {
+    const texto = diagnostico();
+    $("diag-texto").textContent = texto;
+    copiar(texto, e.currentTarget);
+  });
 
   const abrir = (id, foco) => {
     $(id).hidden = false;
