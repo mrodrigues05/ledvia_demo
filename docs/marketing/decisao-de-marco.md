@@ -141,10 +141,10 @@ busca, não da leitura do texto oficial.**
 | Início da cobrança | **Mudou:** de 1º/01 para 1º/03/2027, por acordo homologado no STF em 21/12/2026, ainda sujeito ao Plenário [12, 13] |
 | O acordo mexe na janela de março ou no DAS de janeiro e fevereiro? | **Não confirmado.** Nenhuma fonte encontrada diz que a janela mudou |
 
-### Divergências com o nosso material (nada foi corrigido)
+### Divergências com o nosso material
 
-1. **"Dezembro de 2026 é o último mês de PIS/Cofins" ficou desatualizado.** Com o acordo, PIS e Cofins seguem até
-   28/02/2027 [12, 13]. A frase está em `motor/src/transicao.rs`, na migração `0051_checklist_transicao.sql`, em
+1. **Corrigido em 26/12/2026: "dezembro de 2026 é o último mês de PIS/Cofins" ficou desatualizado.** Com o acordo, PIS e Cofins seguem até
+   28/02/2027 [12, 13]. A frase estava em `motor/src/transicao.rs`, na migração `0051_checklist_transicao.sql`, em
    `docs/ESTRATEGIA-COMERCIAL.md`, `docs/piloto/entrada.md`, na proposta do piloto (`.md` e `.html`) e na regra 27.
    Os textos daqui não usam esse gancho.
 2. **A calculadora trata todo comprador com CNPJ como quem toma crédito** (regra 23). Pela norma, a empresa do

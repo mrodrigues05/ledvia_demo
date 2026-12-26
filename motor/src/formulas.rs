@@ -332,7 +332,7 @@ pub const FORMULAS: &[Formula] = &[
         grupo: "Oportunidades da carteira",
         nome: "DAS com as receitas separadas",
         formula: "separado = Σ receita da classe × efetiva do anexo × (1 − fatias já recolhidas antes); a mais = mínimo(DAS lançado − separado, tributos que saíram)",
-        detalhes: "LC 123/2006, art. 18, e Resolução CGSN 140/2018, art. 25. A classe sai dos itens da nota: CSOSN 500 (ou CST 60 e 61) tira o ICMS; CST 04 ou 05 do PIS, e CST 06 nas bebidas frias do varejo, tiram PIS e Cofins; ISS retido tira o ISS; exportação tira PIS, Cofins, IPI e ICMS. Produção própria vai para o Anexo II e serviço para o III, IV ou V. Receita sem nota com itens paga cheio. O que só o NCM sugere fica fora do valor, como a conferir. Até 1% acima da conta separada é arredondamento. PIS e Cofins valem até dezembro de 2026. Precisa da validação de um contador.",
+        detalhes: "LC 123/2006, art. 18, e Resolução CGSN 140/2018, art. 25. A classe sai dos itens da nota: CSOSN 500 (ou CST 60 e 61) tira o ICMS; CST 04 ou 05 do PIS, e CST 06 nas bebidas frias do varejo, tiram PIS e Cofins; ISS retido tira o ISS; exportação tira PIS, Cofins, IPI e ICMS. Produção própria vai para o Anexo II e serviço para o III, IV ou V. Receita sem nota com itens paga cheio. O que só o NCM sugere fica fora do valor, como a conferir. Até 1% acima da conta separada é arredondamento. PIS e Cofins só saem até o último mês de cobrança deles, antes da CBS. Precisa da validação de um contador.",
         codigo: "motor/src/segregacao.rs::separar",
     },
     Formula {

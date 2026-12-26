@@ -184,7 +184,7 @@ pub struct Item {
     pub concluido_em: Option<String>,
     pub nota: Option<String>,
     pub verificacao: Option<Verificacao>,
-    /// Item da transição da reforma (dezembro de 2026): a chave.
+    /// Item da transição da reforma (último mês de PIS/Cofins): a chave.
     pub transicao: Option<String>,
     /// O valor em jogo num item da transição, com a conta (calculado no motor).
     pub estimativa: Option<motor::transicao::Estimativa>,
@@ -480,9 +480,9 @@ pub async fn materializar(pool: &SqlitePool, cliente_id: i64, competencia: &str,
     Ok(())
 }
 
-/// Os números do mês para os itens da transição (só dezembro de 2026, Lucro Presumido ou Real).
+/// Os números do mês para os itens da transição (só o último mês de PIS/Cofins, Lucro Presumido ou Real).
 /// Receita, serviços e compras com crédito do próprio mês, depois que ele termina; antes disso
-/// (mês pela metade) ou sem receita nele, a média dos 3 meses anteriores com receita.
+/// (mês pela metade) ou sem receita nele, a média dos 3 últimos meses terminados com receita.
 pub async fn base_transicao(pool: &SqlitePool, cliente_id: i64, competencia: &str, hoje: NaiveDate) -> Result<Option<motor::transicao::Base>, sqlx::Error> {
     let regime: Option<String> = sqlx::query_scalar::<_, Option<String>>("SELECT regime_tributario FROM clientes WHERE id = ?").bind(cliente_id).fetch_optional(pool).await?.flatten();
     if !motor::transicao::aplica(competencia, regime.as_deref()) {
@@ -515,11 +515,13 @@ pub async fn base_transicao(pool: &SqlitePool, cliente_id: i64, competencia: &st
     let terminou = crate::util::somar_meses(competencia, 1)
         .and_then(|m| NaiveDate::parse_from_str(&format!("{m}-01"), "%Y-%m-%d").ok())
         .is_some_and(|inicio_seguinte| hoje >= inicio_seguinte);
-    let por_que = if terminou { "ainda sem receita" } else { "ainda em andamento" };
+    let por_que = if terminou { "ainda sem receita" } else { "ainda não terminou" };
     let (usados, origem): (Vec<(i64, i64, i64)>, String) = match meses.get(competencia) {
         Some(m) if m.0 > 0 && terminou => (vec![*m], motor::transicao::mes_extenso(competencia)),
         _ => {
-            let antes: Vec<(&String, &(i64, i64, i64))> = meses.iter().filter(|(m, v)| m.as_str() < competencia && v.0 > 0).collect();
+            // mês em andamento fica fora da média: pela metade, puxaria o valor para baixo
+            let mes_atual = hoje.format("%Y-%m").to_string();
+            let antes: Vec<(&String, &(i64, i64, i64))> = meses.iter().filter(|(m, v)| m.as_str() < competencia && m.as_str() < mes_atual.as_str() && v.0 > 0).collect();
             let ultimos: Vec<_> = antes.iter().rev().take(3).rev().collect();
             if ultimos.is_empty() {
                 return Ok(None);
@@ -985,5 +987,47 @@ mod testes {
         let cart = carteira(&pool, &ids, "2026-11", agora()).await.unwrap();
         assert_eq!(cart.len(), ids.len());
         assert!(cart.iter().all(|r| r.progresso.total > 0 && r.pendentes.len() == r.progresso.total - r.progresso.concluidos));
+    }
+    #[tokio::test]
+    async fn adiamento_corrige_dezembro_sem_perder_o_que_a_pessoa_marcou() {
+        let (pool, _d, _esc, c) = base().await;
+        sqlx::query("UPDATE clientes SET regime_tributario = 'lucro_real' WHERE id = ?").bind(c).execute(&pool).await.unwrap();
+        // como o código anterior deixava: um item marcado, um anotado, um intocado, e um avulso da pessoa
+        for (chave, titulo, status, nota, por) in [
+            (Some("ultimo_pis_cofins"), "Apurar o último PIS/Cofins (dezembro de 2026)", "pendente", None, None),
+            (Some("saldo_credor"), "Levantar o saldo credor de PIS/Cofins em 31/12/2026", "pendente", Some("pedir a EFD ao cliente"), None),
+            (Some("retencao_servicos"), "Tirar PIS e Cofins da retenção nas notas de serviço de 2027", "feito", None, Some("Sofia")),
+            (None, "Ligar para o cliente", "pendente", None, None),
+        ] {
+            sqlx::query("INSERT INTO checklist_itens (cliente_id, competencia, titulo, descricao, prazo, transicao, status, nota, concluido_por) VALUES (?, '2026-12', ?, 'Dezembro é o último mês', '2027-01-04', ?, ?, ?, ?)")
+                .bind(c)
+                .bind(titulo)
+                .bind(chave)
+                .bind(status)
+                .bind(nota)
+                .bind(por)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        sqlx::raw_sql(include_str!("../migrations/0056_transicao_adiada.sql")).execute(&pool).await.unwrap();
+
+        let ch = obter(&pool, c, "2026-12", agora()).await.unwrap();
+        let item = |k: &str| ch.itens.iter().find(|i| i.transicao.as_deref() == Some(k));
+        assert!(item("ultimo_pis_cofins").is_none(), "intocado sai");
+        let saldo = item("saldo_credor").unwrap();
+        assert_eq!((saldo.status.as_str(), saldo.nota.as_deref(), saldo.prazo.as_str()), ("pendente", Some("pedir a EFD ao cliente"), "2027-03-04"));
+        let ret = item("retencao_servicos").unwrap();
+        assert_eq!((ret.situacao, ret.concluido_por.as_deref(), ret.prazo.as_str()), ("feito", Some("Sofia"), "2027-01-04"));
+        for i in [saldo, ret] {
+            let d = i.descricao.as_deref().unwrap();
+            assert!(i.titulo.starts_with("Data mudou") && d.contains("28/02/2027") && d.contains("ainda pode mudar") && !d.contains("último mês"), "{i:?}");
+            assert!(i.estimativa.is_none());
+        }
+        assert!(ch.itens.iter().any(|i| i.titulo == "Ligar para o cliente" && i.avulso));
+        // os itens certos nascem no fechamento de fevereiro
+        let fev = obter(&pool, c, "2027-02", agora()).await.unwrap();
+        assert_eq!(fev.itens.iter().find(|i| i.transicao.as_deref() == Some("ultimo_pis_cofins")).unwrap().prazo, "2027-03-04");
+        assert_eq!(fev.itens.iter().find(|i| i.transicao.as_deref() == Some("primeira_cbs")).unwrap().prazo, "2027-03-01");
     }
 }

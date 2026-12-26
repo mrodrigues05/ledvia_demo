@@ -15,9 +15,9 @@
 //! O que a própria nota prova entra no valor. O que só o NCM sugere (produto da lista do
 //! monofásico com CST comum) fica à parte, como "a conferir".
 //!
-//! Aproximações: a exportação usa a mesma RBT12 do mercado interno; as regras de 2027 em
-//! diante (fim de PIS/Cofins, Resolução CGSN 190/2026) não estão aqui: nesses meses só ICMS e
-//! ISS são separados. Tudo em centavos; toda regra precisa da validação de um contador.
+//! Aproximações: a exportação usa a mesma RBT12 do mercado interno; PIS e Cofins só são separados até
+//! [`ULTIMA_COMPETENCIA`]; depois, só ICMS e ISS (as regras novas da Resolução CGSN 190/2026 não
+//! estão aqui). Tudo em centavos; toda regra precisa da validação de um contador.
 
 use std::collections::BTreeMap;
 
@@ -26,9 +26,8 @@ use serde::{Deserialize, Serialize};
 use crate::fiscal::{Operacao, operacao, producao};
 use crate::oportunidades::{Barra, Comparacao, Oportunidade};
 use crate::simples::{COFINS, EstimativaDas, ICMS, IPI, ISS, PIS, TRIBUTOS, aliquota_efetiva, brl, mes_br, partilha, pct};
+use crate::transicao::{INICIO_ORIGINAL_DA_CBS, ORIGEM_DA_DATA, ULTIMA_COMPETENCIA, mes_extenso};
 
-/// Primeiro mês sem PIS/Cofins (a CBS toma o lugar deles).
-pub const FIM_PIS_COFINS: &str = "2027-01";
 /// Prazo para pedir de volta: cinco anos.
 pub const MESES_RECUPERAVEIS: i32 = 60;
 /// DAS lançado até tanto acima da conta cheia ainda se compara (juros, multa, RBT12 aproximada).
@@ -212,7 +211,7 @@ fn tratamento(i: &VendaItem, com_pis_cofins: bool) -> Tratamento {
 /// Separa as receitas do mês e compara com o DAS lançado.
 pub fn separar(i: &Insumos) -> Separacao {
     let est = i.estimativa;
-    let com_pis_cofins = est.competencia.as_str() < FIM_PIS_COFINS;
+    let com_pis_cofins = est.competencia.as_str() <= ULTIMA_COMPETENCIA;
     let principal = est.anexo_aplicado.as_str();
     let anexo_servico = if matches!(principal, "III" | "IV" | "V") { principal } else { "III" };
     let no_local = i.cnae.is_some_and(prepara_no_local);
@@ -358,7 +357,9 @@ pub fn separar(i: &Insumos) -> Separacao {
         avisos.push(format!("{} saem com PIS/Cofins já recolhidos na nota, mas o NCM não está entre os grupos mais comuns: confira o cadastro do produto.", brl(fora_da_lista as f64 / 100.0)));
     }
     if !com_pis_cofins {
-        avisos.push("De 2027 em diante a CBS substitui PIS e Cofins: esta conta separa só ICMS e ISS.".into());
+        avisos.push("A CBS substitui PIS e Cofins: esta conta separa só ICMS e ISS.".into());
+    } else if est.competencia.as_str() >= INICIO_ORIGINAL_DA_CBS {
+        avisos.push(format!("PIS e Cofins ainda contam neste mês porque seguem até {}. {ORIGEM_DA_DATA} Confirmar com o contador como fica o DAS.", mes_extenso(ULTIMA_COMPETENCIA)));
     }
     Separacao {
         competencia: est.competencia.clone(),
@@ -489,7 +490,7 @@ pub fn oportunidade(empresa: &str, h: &Historico) -> Option<Oportunidade> {
         "Regra: LC 123/2006, art. 18, e Resolução CGSN 140/2018, art. 25. Validar com contador ou tributarista antes de retificar.".to_string(),
         "O DAS lançado em cada mês é tomado como o daquele mês de receita. Quem apura pelo regime de caixa paga sobre o recebido: confira mês a mês.".into(),
         "Só entra o que a nota prova: CSOSN 500 (ICMS-ST) e CST 04 ou 05 do PIS, mais o CST 06 nas bebidas frias do varejo.".into(),
-        "Vale para PIS e Cofins até dezembro de 2026. O prazo para pedir de volta é de cinco anos.".into(),
+        format!("PIS e Cofins entram na conta até {}. O prazo para pedir de volta é de cinco anos.", mes_extenso(ULTIMA_COMPETENCIA)),
         "Quem declara produto comum como monofásico é cobrado pela Receita: confira o NCM antes.".into(),
     ];
     if h.meses_rbt12_parcial > 0 {
@@ -615,7 +616,7 @@ mod testes {
     }
 
     #[test]
-    fn devolucao_abate_e_2027_so_separa_icms() {
+    fn devolucao_abate_e_depois_do_pis_cofins_so_separa_icms() {
         let e = est("I", "2026-11", 10_000_000);
         let s = sep(&e, &[v("5405", "22021000", "500", "04", 30_000), v("1411", "22021000", "500", "04", -10_000)], None);
         assert_eq!(s.fora_centavos, 82_810);
@@ -626,10 +627,17 @@ mod testes {
         assert_eq!((s.fora_centavos, s.com_itens_centavos), (0, 0));
         let so_devolucao = sep(&e, &[v("1202", "19059090", "102", "49", -10_000)], None);
         assert_eq!((so_devolucao.com_itens_centavos, so_devolucao.avisos.len()), (0, 1));
-        // 2027: 30.000 × 8,45% × 33,5%
-        let s = sep(&est("I", "2027-01", 10_000_000), &[v("5405", "22021000", "500", "04", 30_000)], None);
-        assert_eq!((s.fora_centavos, s.fora[0].tributo.as_str()), (84_923, "ICMS"));
-        assert!(s.avisos.iter().any(|a| a.contains("CBS")));
+        // janeiro e fevereiro de 2027: a CBS foi adiada, e o CST 04 ainda tira PIS e Cofins
+        for mes in ["2027-01", "2027-02"] {
+            let s = sep(&est("I", mes, 10_000_000), &[v("5405", "22021000", "500", "04", 30_000)], None);
+            assert_eq!(s.fora_centavos, 124_215, "{mes}");
+            assert!(s.fora.iter().any(|f| f.tributo == "PIS/Pasep") && s.fora.iter().any(|f| f.tributo == "Cofins"), "{:?}", s.fora);
+            assert!(s.avisos.iter().any(|a| a.contains("até fevereiro de 2027") && a.contains("ainda pode mudar")), "{:?}", s.avisos);
+        }
+        // de março em diante, só o ICMS: 30.000 × 8,45% × 33,5%
+        let s = sep(&est("I", "2027-03", 10_000_000), &[v("5405", "22021000", "500", "04", 30_000)], None);
+        assert_eq!((s.fora_centavos, s.fora.len(), s.fora[0].tributo.as_str()), (84_923, 1, "ICMS"));
+        assert!(s.avisos.iter().any(|a| a.contains("A CBS substitui PIS e Cofins")), "{:?}", s.avisos);
         // notas acima da receita lançada: a base é a das notas
         assert_eq!(sep(&est("I", "2026-11", 1_000_000), &[v("5102", "", "102", "49", 30_000)], None).receita_centavos, 3_000_000);
     }

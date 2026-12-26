@@ -82,7 +82,7 @@ link é oficial. "Quem pega" é o perfil atingido; não temos a contagem de clie
 
 Nada foi corrigido. Quem corrige é o backend, com o teste antes.
 
-1. **Datas da transição.** `motor/src/transicao.rs:17` (`ULTIMA_COMPETENCIA = "2026-12"`) e
+1. **Datas da transição.** *(Corrigido em 26/12/2026.)* `motor/src/transicao.rs:17` (`ULTIMA_COMPETENCIA = "2026-12"`) e
    `motor/src/segregacao.rs:31` (`FIM_PIS_COFINS = "2027-01"`).
    *Teste:* `aplica("2026-12", Some("lucro_real"))` → `false`; `aplica("2027-02", Some("lucro_real"))` →
    `true`. Na separação, revenda com CST 04 em "2027-01" e em "2027-02" ainda tira PIS e Cofins; em

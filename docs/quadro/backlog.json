@@ -5,10 +5,11 @@
    "id": "U1",
    "titulo": "Reforma adiada para 1º de março de 2027",
    "area": "backend",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "O checklist não manda encerrar PIS e Cofins no mês errado",
    "pronto": "Último mês de PIS/Cofins passa a ser fevereiro, com a fonte na tela",
-   "depende": "Julgamento do Plenário do STF, que ainda pode mudar a data"
+   "depende": "Julgamento do Plenário do STF, que ainda pode mudar a data",
+   "entrega": "O checklist agora usa fevereiro de 2027, com a fonte na tela"
   },
   {
    "id": "U2",

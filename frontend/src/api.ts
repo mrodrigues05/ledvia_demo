@@ -1237,7 +1237,7 @@ export interface ItemChecklist {
   concluido_em: string | null;
   nota: string | null;
   verificacao: VerificacaoChecklist | null;
-  /** Item da transição da reforma (dezembro de 2026): a chave. */
+  /** Item da transição da reforma (último mês de PIS/Cofins): a chave. */
   transicao: string | null;
   /** O valor em jogo num item da transição, com a conta (calculado no motor). */
   estimativa: EstimativaChecklist | null;
