@@ -4,8 +4,12 @@
 // os dados da carteira não saem desta aba nem ficam no navegador.
 import { lerArquivos, montarEmpresas, valorBR } from "./notas.js";
 
-// Endereço do botão "Falar com a Ledvia" (vazio: o botão não aparece).
-const CONTATO = "";
+// WhatsApp do botão final, só números com 55 e DDD (vazio: o botão não aparece).
+const WHATSAPP = "5519999123131";
+const MENSAGEM = "Oi, Matheus. Vi a decisão de março da Ledvia e quero fazer a lista da minha carteira.";
+
+// Aviso no topo enquanto um contador não validar as regras (docs/piloto/regras-para-validar.md, 22 a 25).
+const EM_REVISAO = true;
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -419,9 +423,12 @@ function ligar() {
     calcular();
   });
 
-  if (CONTATO) {
-    $("contato").href = CONTATO;
-    $("contato").hidden = false;
+  $("revisao").hidden = !EM_REVISAO;
+  if (WHATSAPP) {
+    $("contato").href = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(MENSAGEM)}`;
+    $("contato-numero").textContent = WHATSAPP.replace(/^55(\d{2})(\d{5})(\d{4})$/, "($1) $2-$3");
+    $("contato-numero").href = `tel:+${WHATSAPP}`;
+    $("contato-bloco").hidden = false;
   }
 }
 

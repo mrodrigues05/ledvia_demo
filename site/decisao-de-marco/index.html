@@ -30,6 +30,7 @@ button{cursor:pointer}
 .in{max-width:1240px;margin:0 auto}
 .alt{background:var(--alt)}
 
+.revisao{margin:0;max-width:none;background:var(--avisobg);color:var(--aviso);padding:12px max(5vw,16px);font-size:15px;text-align:center}
 .hero{background:var(--u);color:#fff}
 .hero .in{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(24px,4vw,56px);align-items:center}
 .marca{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;margin-bottom:clamp(18px,3vw,36px)}
@@ -121,6 +122,8 @@ summary{cursor:pointer;font-weight:700;color:var(--uink);min-height:44px;display
 .fim h2{color:#fff;margin-bottom:12px}
 .fim .bt{background:#fff;color:#16142B;border-color:#fff;margin-top:8px}
 .nota{color:var(--ink2);font-size:14px}
+.fim a.bt{display:inline-flex;align-items:center;text-decoration:none}
+.fim .numero{margin-top:12px}.fim .numero a{color:#fff;font-weight:700;white-space:nowrap}
 .fim .nota{color:#9A97B3;margin-top:22px}
 [hidden]{display:none!important}
 @media(max-width:900px){
@@ -136,6 +139,8 @@ summary{cursor:pointer;font-weight:700;color:var(--uink);min-height:44px;display
 </style>
 </head>
 <body>
+
+<p class="revisao" id="revisao"><b>Versão em revisão por um contador.</b> Use para conferir a conta, não para recomendar a opção a um cliente.</p>
 
 <header class="band hero">
   <div class="in">
@@ -249,7 +254,11 @@ summary{cursor:pointer;font-weight:700;color:var(--uink);min-height:44px;display
     <div class="in">
       <h2>Esta conta, todo mês, junto do fechamento</h2>
       <p>A Ledvia faz esta conta para cada cliente a partir do ERP, do extrato e das notas, e entrega o fechamento do mês com cada número calculado em código e a conta ao lado. A IA explica; quem aprova é o contador.</p>
-      <a class="bt" id="contato" hidden>Falar com a Ledvia</a>
+      <div id="contato-bloco" hidden>
+        <p>Para fazer a lista da sua carteira junto com quem construiu a ferramenta, fale com o Matheus.</p>
+        <a class="bt" id="contato" target="_blank" rel="noopener">Chamar no WhatsApp</a>
+        <p class="numero">Ou salve o número: <a id="contato-numero"></a></p>
+      </div>
       <p class="nota">Estimativa para planejar, não substitui a análise do contador nem o PGDAS-D. As alíquotas de 2027, a partilha do DAS e o calendário das janelas do CGSN precisam ser conferidos por um especialista tributário antes de recomendar a opção ao cliente.</p>
     </div>
   </section>
