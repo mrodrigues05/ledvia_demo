@@ -57,6 +57,17 @@ const linha = (id: number, dia: string, o_que: string, parte: string, valores: n
 const linhaNota = (n: NotaVenda, valores = [n.centavos]) => linha(n.id, n.data, `${modelo(n)} ${n.numero ?? "sem número"}`, quem(n.nome, n.documento), valores);
 const linhaReceita = (l: ReceitaLancada) => linha(l.id, l.data, l.descricao ?? l.documento ?? "Sem descrição", quem(l.contraparte, l.contraparte_documento), [l.centavos]);
 
+/** O selo diz a causa, não o sinal da diferença: receita de nota cancelada não é nota faltando. */
+export function causaDaDiferenca(c: { canceladas_lancadas: unknown[]; sem_nota: unknown[]; sem_lancamento: unknown[]; valor_diferente: unknown[] }): string {
+  const causas = [
+    c.sem_lancamento.length > 0 && "Falta receita",
+    c.canceladas_lancadas.length > 0 && "Nota cancelada na receita",
+    c.sem_nota.length > 0 && "Falta nota",
+    c.valor_diferente.length > 0 && "Valor diferente",
+  ].filter(Boolean) as string[];
+  return causas.length === 1 ? causas[0] : causas.length > 1 ? `${causas.length} causas` : "A conferir";
+}
+
 export function Notas() {
   const { cliente } = useEstado();
   const [comp, setComp] = useState("");
@@ -107,7 +118,7 @@ export function Notas() {
               <span className="tile-rotulo">Diferença</span>
               <span className="tile-valor">{reais(c.diferenca_centavos)}</span>
               <span className="tile-sub">
-                {c.conta.length === 0 ? <Badge tom="bom">Confere ao centavo</Badge> : <Badge tom="atencao">{c.diferenca_centavos === 0 ? "Há pendências" : c.diferenca_centavos > 0 ? "Falta receita" : "Falta nota"}</Badge>}
+                {c.conta.length === 0 ? <Badge tom="bom">Confere ao centavo</Badge> : <Badge tom="atencao">{causaDaDiferenca(c)}</Badge>}
               </span>
             </div>
             <div className="tile">

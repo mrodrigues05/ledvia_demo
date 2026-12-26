@@ -10,6 +10,7 @@ import { cabecalhoAuth } from "../sessao";
 import { nomeFerramenta } from "../format";
 import { Icone } from "../components/Icone";
 import { Spinner, TabelaDados } from "../components/ui";
+import { useAcesso } from "../components/Acesso";
 import { Simbolo } from "../components/Marca";
 import { CartaoProposta } from "../components/agentes/Propostas";
 
@@ -48,11 +49,18 @@ const SUGESTOES_DIRETAS = [
 const SUGESTOES_CLIENTE = [
   "Qual foi a margem do mês passado?",
   "Por que o resultado caiu este mês?",
-  "Quais clientes do meu cliente estão inadimplentes?",
+  "Quem está devendo para este cliente?",
   "Qual a maior despesa do ano?",
   "Compare a receita deste trimestre com o anterior.",
   "Existem lançamentos sem categoria ou duplicados?",
   "De onde vêm os dados deste cliente?",
+];
+
+const SUGESTOES_DONO = [
+  "Por que o lucro mudou este mês?",
+  "Quem está me devendo?",
+  "Qual foi a minha maior despesa do ano?",
+  "Quanto preciso vender para empatar?",
 ];
 
 const SUGESTOES_ESCRITORIO = [
@@ -91,7 +99,7 @@ function PassoCard({ passo, indice }: { passo: PassoAgente; indice: number }) {
       <div className="passo-corpo">
         {temSql && (
           <details className="passo-sql" open>
-            <summary>SQL executado</summary>
+            <summary>Consulta feita aos dados</summary>
             <pre><code>{passo.sql}</code></pre>
           </details>
         )}
@@ -171,7 +179,8 @@ function Mensagem({ t }: { t: Turno }) {
 }
 
 export function Assistente() {
-  const { selecao, cliente, clientes } = useEstado();
+  const { selecao, selecionar, cliente, clientes } = useEstado();
+  const ehCliente = useAcesso().usuario.papel === "cliente";
   const iaLigada = useIaLigada();
   const chave = selecao === "todos" ? "todos" : String(selecao ?? "");
   const [turnos, setTurnosState] = useState<Turno[]>(() => carregarConversa(chave));
@@ -343,16 +352,24 @@ export function Assistente() {
   // sem IA, o motor ainda responde perguntas diretas sobre um cliente
   const soMotor = !iaLigada && selecao !== "todos";
   const podePerguntar = iaLigada || soMotor;
-  const sugestoes = selecao === "todos" ? SUGESTOES_ESCRITORIO : iaLigada ? SUGESTOES_CLIENTE : SUGESTOES_DIRETAS;
+  const sugestoes = selecao === "todos" ? SUGESTOES_ESCRITORIO : !iaLigada ? SUGESTOES_DIRETAS : ehCliente ? SUGESTOES_DONO : SUGESTOES_CLIENTE;
 
   return (
     <div className="pagina pagina-chat">
       <header className="pagina-cab">
         <div>
-          <h1>Assistente</h1>
-          <p className="suave">
-            Consultando: <strong>{escopo}</strong> · {import.meta.env.VITE_LOCAL === "1" ? "a IA consulta o motor de cálculo e mostra cada passo" : "a IA consulta a base SQL e mostra cada passo"}
-          </p>
+          <h1>Perguntar</h1>
+          {ehCliente ? (
+            <p className="suave">Sobre os números de {escopo}. Meses que o seu contador ainda não revisou podem mudar.</p>
+          ) : (
+            <label className="seletor-comp">
+              <span>Sobre</span>
+              <select value={String(selecao ?? "")} onChange={(e) => selecionar(e.target.value === "todos" ? "todos" : Number(e.target.value))}>
+                <option value="todos">Todos os clientes ({clientes.length})</option>
+                {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+              </select>
+            </label>
+          )}
         </div>
         {turnos.length > 0 && (
           <button type="button" className="btn btn-sec btn-sm" onClick={novaConversa}>
@@ -364,9 +381,9 @@ export function Assistente() {
       <div className="chat-rolagem">
         {turnos.length === 0 ? (
           <div className="chat-vazio">
-            <Simbolo tamanho={52} />
-            <h2>Pergunte em português sobre os dados {selecao === "todos" ? "do escritório" : "do cliente"}</h2>
-            <p className="suave">{import.meta.env.VITE_LOCAL === "1" ? "O assistente chama o motor (consultas, fechamento, FP&A, Simples, cenários, calculadora) e explica; cada número é conferido." : "O assistente escreve SQL, consulta a base e explica o que encontrou."}</p>
+            <Simbolo tamanho={44} />
+            <h2>{ehCliente ? "O que você quer saber da sua empresa?" : `O que você quer saber ${selecao === "todos" ? "da carteira" : "deste cliente"}?`}</h2>
+            <p className="suave">{ehCliente ? "Respondo com os seus números e mostro a conta." : "A resposta sai dos números calculados pelo motor, com a conta à mostra."}</p>
             {soMotor && (
               <p className="aviso-sem-ia">
                 <Icone nome="info" tamanho={16} /> A IA está desligada aqui. O motor de cálculo responde na hora perguntas diretas sobre um
@@ -376,7 +393,7 @@ export function Assistente() {
             {!podePerguntar ? (
               <p className="aviso-sem-ia">
                 <Icone nome="info" tamanho={16} /> A IA não está configurada neste servidor, então o assistente está desligado.
-                Painel, fechamento, FP&amp;A e cenários continuam funcionando: as contas são do motor.
+                Painel, fechamento, planejamento e cenários continuam funcionando: as contas são do motor.
               </p>
             ) : (
             <div className="sugestoes">

@@ -104,9 +104,9 @@ function Resultado({ r, aoAbrir }: { r: ResultadoImportacao; aoAbrir: (id: numbe
               {e.aviso && <li className="suave">{e.aviso}</li>}
             </ul>
             <div className="imp-acoes">
-              <button type="button" className="btn btn-pri btn-sm" onClick={() => aoAbrir(e.id, "/")}>Abrir painel</button>
+              <button type="button" className="btn btn-pri btn-sm" onClick={() => aoAbrir(e.id, "/resumo")}>Abrir painel</button>
               <button type="button" className="btn btn-sec btn-sm" onClick={() => aoAbrir(e.id, "/fechamento")}>Fechamento</button>
-              <button type="button" className="btn btn-sec btn-sm" onClick={() => aoAbrir(e.id, "/fpa")}>FP&A</button>
+              <button type="button" className="btn btn-sec btn-sm" onClick={() => aoAbrir(e.id, "/fpa")}>Planejamento</button>
               <button type="button" className="btn btn-sec btn-sm" onClick={() => aoAbrir(e.id, "/cenarios")}>Impostos e cenários</button>
               <button type="button" className="btn btn-sec btn-sm" onClick={() => aoAbrir(e.id, "/assistente")}>Perguntar</button>
             </div>
@@ -146,7 +146,7 @@ function Leituras({ e, aoAbrir }: { e: EmpresaLocal; aoAbrir: (id: number, para:
         <strong>{e.nome}</strong>
         <span className="suave">{numero(e.livro.lancamentos.length)} lançamentos{e.atividade ? ` · ${e.atividade}` : ""}</span>
         <span className="imp-acoes-dir">
-          <button type="button" className="btn btn-sec btn-sm" onClick={() => aoAbrir(e.id, "/")}>Abrir</button>
+          <button type="button" className="btn btn-sec btn-sm" onClick={() => aoAbrir(e.id, "/resumo")}>Abrir</button>
           <button type="button" className="btn btn-sec btn-sm" onClick={() => aoAbrir(e.id, "/plano-contas")}>Corrigir classificação</button>
           {confirmar ? (
             <>

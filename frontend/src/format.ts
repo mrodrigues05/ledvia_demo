@@ -100,7 +100,7 @@ export function nomeFerramenta(f: string): string {
   const mapa: Record<string, string> = {
     consultar_sql: "Consultou os dados",
     calcular_fechamento: "Calculou o fechamento",
-    analisar_fpa: "Analisou o FP&A",
+    analisar_fpa: "Analisou o planejamento",
     verificar_qualidade: "Verificou a qualidade dos dados",
     listar_fontes: "Listou as fontes",
     calcular: "Calculou no motor",

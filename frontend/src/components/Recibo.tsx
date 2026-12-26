@@ -6,12 +6,12 @@ import { Icone } from "./Icone";
 import { Badge, CaixaErro, Modal, Skeleton } from "./ui";
 
 /** Valor clicável que abre o recibo do número (os lançamentos que o compõem). */
-export function ValorComRecibo({ cliente, comp, grupo, rotulo, valor }: { cliente: number; comp: string; grupo: string; rotulo: string; valor: number }) {
+export function ValorComRecibo({ cliente, comp, grupo, rotulo, valor, texto }: { cliente: number; comp: string; grupo: string; rotulo: string; valor: number; texto?: string }) {
   const [aberto, setAberto] = useState(false);
   return (
     <>
-      <button type="button" className="valor-recibo" onClick={() => setAberto(true)} title={`De onde vem: ${rotulo}`}>
-        {moeda(valor)}
+      <button type="button" className={texto ? "link" : "valor-recibo"} onClick={() => setAberto(true)} title={`De onde vem: ${rotulo}`} aria-label={texto ? `${texto}: ${rotulo}` : undefined}>
+        {texto ?? moeda(valor)}
       </button>
       {aberto && <ReciboModal cliente={cliente} comp={comp} grupo={grupo} rotulo={rotulo} aoFechar={() => setAberto(false)} />}
     </>

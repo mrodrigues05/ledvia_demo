@@ -7,20 +7,20 @@
 <meta name="claude:search" content="Calculadora da decisão do Simples Nacional na reforma tributária: para cada cliente, ficar com IBS e CBS dentro do DAS ou recolher por fora. O contador solta os XML de notas fiscais de venda (NF-e, NFC-e, NFS-e) ou digita os totais e vê a indicação, o valor no semestre e a conta passo a passo. Roda no navegador, sem enviar os arquivos. Página em azul ultramarino e branco, como uma ferramenta de escritório contábil.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
-  --u:#3B2BF5;--u2:light-dark(#ECEAFE,#24206b);--uink:light-dark(#2A1CC9,#A89EFF);--ac:#A89EFF;
-  --bg:light-dark(#FFFFFF,#0f0e1f);--alt:light-dark(#F7F7F4,#16142B);--card:light-dark(#FFFFFF,#1b1936);
-  --ink:light-dark(#16142B,#F2F1FA);--ink2:light-dark(#5B5970,#B9B7CC);--line:light-dark(#E6E5EE,#2c2a45);
-  --aviso:light-dark(#8a5a00,#f3c66b);--avisobg:light-dark(#FFF6E0,#2e2612);--erro:light-dark(#C42B3A,#ff8a95)}
+  --u:light-dark(#0F4D3A,#0A3A2B);--bt:light-dark(#0F4D3A,#1F7A5C);--u2:light-dark(#E3EDE8,#1C332A);--uink:light-dark(#0F4D3A,#8CCBB0);--ac:#8CCBB0;
+  --bg:light-dark(#FFFFFF,#121815);--alt:light-dark(#F6F7F6,#1B2420);--card:light-dark(#FFFFFF,#121815);
+  --ink:light-dark(#17201C,#EEF2EF);--ink2:light-dark(#46524C,#BCC8C1);--line:light-dark(#DDE1DE,#2E3A34);
+  --aviso:light-dark(#8A4B00,#F0B45C);--avisobg:light-dark(#FBF1E3,#30240F);--erro:light-dark(#B42318,#FF9086)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3,h4{letter-spacing:-0.02em;line-height:1.1;margin:0}
-h1{font-size:clamp(32px,4.6vw,50px);font-weight:800;line-height:1.05;text-wrap:balance}
-h2{font-size:clamp(24px,3vw,32px);font-weight:800}
-h3{font-size:18px;font-weight:700}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4{line-height:1.1;margin:0}
+h1{font-family:"Source Serif 4",Georgia,serif;font-size:clamp(32px,4.6vw,50px);font-weight:600;line-height:1.05;text-wrap:balance}
+h2{text-wrap:balance;font-family:"Source Serif 4",Georgia,serif;font-size:clamp(24px,3vw,32px);font-weight:600}
+h3{font-size:18px;font-weight:600}
 p{margin:0 0 10px;max-width:68ch}
 a{color:var(--uink)}
 button,select,input{font:inherit;color:inherit}
@@ -32,97 +32,97 @@ button{cursor:pointer}
 
 .hero{background:var(--u);color:#fff}
 .hero .in{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(24px,4vw,56px);align-items:center}
-.marca{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;margin-bottom:clamp(18px,3vw,36px)}
+.marca{display:flex;align-items:center;gap:10px;font-family:"Source Serif 4",Georgia,serif;font-weight:600;font-size:24px;margin-bottom:clamp(18px,3vw,36px)}
 .marca svg{width:34px;height:34px}
-.lead{font-size:clamp(17px,1.7vw,19px);color:#ECEAFE;margin:16px 0 0}
+.lead{font-size:clamp(17px,1.7vw,19px);color:#CFE0D8;margin:16px 0 0}
 .prazo{display:flex;align-items:baseline;gap:14px;margin-top:26px;flex-wrap:wrap}
-.prazo b{font-size:clamp(48px,6vw,72px);font-weight:800;letter-spacing:-0.03em;line-height:1}
-.prazo span{color:#ECEAFE;font-size:16px;max-width:30ch}
-.entrada{background:var(--card);color:var(--ink);border-radius:18px;padding:clamp(18px,2.4vw,28px);box-shadow:0 18px 50px rgba(10,6,60,.28)}
-.zona{border:2px dashed light-dark(#C9C4FB,#4a4590);border-radius:14px;padding:clamp(18px,3vw,30px) 18px;text-align:center;transition:background .15s,border-color .15s}
+.prazo b{font-size:clamp(48px,6vw,72px);font-weight:600;line-height:1}
+.prazo span{color:#CFE0D8;font-size:16px;max-width:30ch}
+.entrada{background:var(--card);color:var(--ink);border-radius:4px;padding:clamp(18px,2.4vw,28px);box-shadow:0 18px 50px rgba(23,32,28,.2)}
+.zona{border:2px dashed light-dark(#7D8983,#75857D);border-radius:4px;padding:clamp(18px,3vw,30px) 18px;text-align:center;transition:background .15s,border-color .15s}
 .zona.sobre{background:var(--u2);border-color:var(--u)}
 .zona svg{width:44px;height:44px;color:var(--uink)}
 .zona h3{margin:8px 0 6px}
 .zona p{color:var(--ink2);font-size:15px;margin:0 auto 14px}
 .botoes{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
-.bt{min-height:44px;padding:10px 18px;border-radius:999px;border:1.5px solid var(--u);background:var(--u);color:#fff;font-weight:700;font-size:15px}
-.bt.sec{background:transparent;color:var(--uink);border-color:light-dark(#C9C4FB,#4a4590)}
+.bt{min-height:44px;padding:10px 18px;border-radius:4px;border:1.5px solid var(--bt);background:var(--bt);color:#fff;font-weight:600;font-size:15px}
+.bt.sec{background:transparent;color:var(--uink);border-color:light-dark(#7D8983,#75857D)}
 .bt:disabled{opacity:.5;cursor:default}
 .links{display:flex;gap:6px 18px;flex-wrap:wrap;justify-content:center;margin-top:14px;font-size:15px}
 .links button{background:none;border:0;padding:10px 4px;color:var(--uink);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .seguro{display:flex;gap:10px;align-items:flex-start;margin-top:16px;font-size:14px;color:var(--ink2)}
 .seguro svg{flex:none;width:20px;height:20px;color:var(--uink);margin-top:1px}
 .progresso{margin-top:14px;font-size:14px;color:var(--ink2)}
-.progresso i{display:block;height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:6px}
-.progresso i b{display:block;height:100%;width:0;background:var(--u);transition:width .1s}
+.progresso i{display:block;height:6px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:6px}
+.progresso i b{display:block;height:100%;width:0;background:var(--bt);transition:width .1s}
 
 .topo{display:flex;justify-content:space-between;align-items:flex-end;gap:12px 24px;flex-wrap:wrap;margin-bottom:20px}
 .topo p{color:var(--ink2);margin:8px 0 0}
 .acoes{display:flex;gap:10px;flex-wrap:wrap}
 .totais{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:24px}
-.tot{background:var(--alt);border-radius:14px;padding:14px 16px}
-.tot b{display:block;font-size:clamp(30px,3.4vw,40px);font-weight:800;line-height:1;letter-spacing:-0.02em}
-.tot span{display:block;font-weight:700;margin-top:6px}
+.tot{background:var(--alt);border-radius:4px;padding:14px 16px}
+.tot b{display:block;font-size:clamp(30px,3.4vw,40px);font-weight:600;line-height:1;}
+.tot span{display:block;font-weight:600;margin-top:6px}
 .tot small{display:block;color:var(--ink2);font-size:13.5px;margin-top:2px}
-.tot.optar{background:var(--u);color:#fff}.tot.optar small{color:#ECEAFE}
+.tot.optar{background:var(--bt);color:#fff}.tot.optar small{color:#CFE0D8}
 .tot.avaliar{background:var(--u2)}
 
 .lista{display:grid;gap:14px}
-.emp{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:18px 20px}
+.emp{border:1px solid var(--line);border-radius:4px;background:var(--card);padding:18px 20px}
 .cab{display:flex;justify-content:space-between;gap:10px 16px;align-items:flex-start;flex-wrap:wrap}
 .meta{color:var(--ink2);font-size:14px;margin:4px 0 0}
-.ind{font-size:14px;font-weight:700;padding:6px 14px;border-radius:999px;white-space:nowrap;background:var(--alt);color:var(--ink)}
-.ind.optar_por_fora{background:var(--u);color:#fff}
-.ind.avaliar_com_clientes{background:var(--ac);color:#16142B}
+.ind{font-size:14px;font-weight:600;padding:6px 14px;border-radius:4px;white-space:nowrap;background:var(--alt);color:var(--ink)}
+.ind.optar_por_fora{background:var(--bt);color:#fff}
+.ind.avaliar_com_clientes{background:var(--ac);color:#17201C}
 .ind.confirmar_vendas{background:transparent;border:2px dashed var(--uink);color:var(--uink);padding:4px 12px}
 .ind.sem{background:transparent;border:1.5px solid var(--line);color:var(--ink2)}
 .res{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 18px;align-items:baseline;margin-top:14px}
-.res b{font-size:clamp(24px,2.6vw,30px);font-weight:800;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.res b{font-size:clamp(24px,2.6vw,30px);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .res span{color:var(--ink2)}
 .motivo{margin-top:12px;color:var(--erro);font-weight:600}
 .mix{margin-top:14px}
-.mix i{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line);gap:2px}
+.mix i{display:flex;height:10px;border-radius:4px;overflow:hidden;background:var(--line);gap:2px}
 .mix i b{display:block;height:100%}
-.mix .e{background:var(--u)}.mix .s{background:var(--ac)}.mix .d{background:repeating-linear-gradient(45deg,var(--line) 0 4px,transparent 4px 8px);border:1px solid var(--line)}
+.mix .e{background:var(--bt)}.mix .s{background:var(--ac)}.mix .d{background:repeating-linear-gradient(45deg,var(--line) 0 4px,transparent 4px 8px);border:1px solid var(--line)}
 .mix small{display:flex;flex-wrap:wrap;gap:2px 16px;margin-top:6px;color:var(--ink2);font-size:13.5px}
 .mix small em{font-style:normal;display:inline-flex;align-items:center;gap:6px}
-.mix small em::before{content:"";width:10px;height:10px;border-radius:3px;background:var(--c)}
+.mix small em::before{content:"";width:10px;height:10px;border-radius:4px;background:var(--c)}
 .campos{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:16px}
 .campos label{display:grid;gap:4px;align-content:start;font-size:13.5px;font-weight:600;color:var(--ink2)}
 .campos small{font-weight:500;font-size:13px}
-.campos select,.campos input,.form input,.form select{min-height:44px;font-size:16px;border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--bg);width:100%}
-.confirme{color:var(--aviso);font-weight:700}
+.campos select,.campos input,.form input,.form select{min-height:44px;font-size:16px;border:1.5px solid var(--line);border-radius:4px;padding:8px 12px;background:var(--bg);width:100%}
+.confirme{color:var(--aviso);font-weight:600}
 .avisos{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px}
-.avisos li{background:var(--avisobg);color:var(--aviso);border-radius:8px;padding:6px 10px;font-size:14px}
+.avisos li{background:var(--avisobg);color:var(--aviso);border-radius:4px;padding:6px 10px;font-size:14px}
 details{margin-top:12px}
-summary{cursor:pointer;font-weight:700;color:var(--uink);min-height:44px;display:flex;align-items:center}
-.conta{background:var(--alt);border-radius:12px;padding:12px 16px 14px;font-size:14.5px}
+summary{cursor:pointer;font-weight:600;color:var(--uink);min-height:44px;display:flex;align-items:center}
+.conta{background:var(--alt);border-radius:4px;padding:12px 16px 14px;font-size:14.5px}
 .conta h4{font-size:14.5px;margin:10px 0 6px}
 .conta h4:first-child{margin-top:0}
 .conta ol{margin:0;padding-left:20px;color:var(--ink2);font-variant-numeric:tabular-nums}
 .conta li{margin-bottom:4px}
 .remover{background:none;border:0;color:var(--ink2);text-decoration:underline;padding:10px 0;min-height:44px}
-.copia{width:100%;min-height:140px;margin-top:12px;font:13px/1.4 ui-monospace,monospace;border:1.5px solid var(--line);border-radius:10px;padding:10px;background:var(--bg)}
+.copia{width:100%;min-height:140px;margin-top:12px;font:13px/1.4 ui-monospace,monospace;border:1.5px solid var(--line);border-radius:4px;padding:10px;background:var(--bg)}
 
 .form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:16px;max-width:980px}
 .form label{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--ink2)}
 .form .larga{grid-column:span 2}
 .form .envio{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
 .diag pre{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:12px}
-.modelo{margin-top:14px;font:13px/1.5 ui-monospace,monospace;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;overflow-x:auto;white-space:pre}
+.modelo{margin-top:14px;font:13px/1.5 ui-monospace,monospace;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:10px 12px;overflow-x:auto;white-space:pre}
 
 .como{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,4vw,48px)}
 .como ul,.como ol{color:var(--ink2);padding-left:20px;margin:12px 0 0}
 .como li{margin-bottom:8px}
 .leis{display:grid;gap:10px;margin-top:12px}
-.leis a{display:block;font-weight:700}
+.leis a{display:block;font-weight:600}
 .leis span{color:var(--ink2);font-size:14.5px}
-.fim{background:light-dark(#16142B,#24206b);color:#F2F1FA}
-.fim p{color:#C9C6DD}
+.fim{background:light-dark(#17201C,#1B2420);color:#EEF2EF}
+.fim p{color:#BCC8C1}
 .fim h2{color:#fff;margin-bottom:12px}
-.fim .bt{background:#fff;color:#16142B;border-color:#fff;margin-top:8px}
+.fim .bt{background:#fff;color:#17201C;border-color:#fff;margin-top:8px}
 .nota{color:var(--ink2);font-size:14px}
-.fim .nota{color:#9A97B3;margin-top:22px}
+.fim .nota{color:#98A69F;margin-top:22px}
 [hidden]{display:none!important}
 @media(max-width:900px){
   .hero .in,.como{grid-template-columns:minmax(0,1fr)}
@@ -142,7 +142,7 @@ summary{cursor:pointer;font-weight:700;color:var(--uink);min-height:44px;display
   <div class="in">
     <div>
       <div class="marca">
-        <svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#FFFFFF"/><path d="M11.5 8.5V22.5H24" fill="none" stroke="#3B2BF5" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.5 27H24" stroke="#3B2BF5" stroke-width="1.8" stroke-linecap="round"/><circle cx="23" cy="10.5" r="2.7" fill="#3B2BF5"/></svg>
+        <svg viewBox="0 0 34 34" aria-hidden="true"><path d="M6 2h7v16h15v5H6z" fill="currentColor"/><path d="M6 27.2h22M6 31.4h22" stroke="currentColor" stroke-width="2"/></svg>
         Ledvia
       </div>
       <h1>IBS e CBS no DAS ou por fora? A decisão de cada cliente do Simples, com a conta</h1>

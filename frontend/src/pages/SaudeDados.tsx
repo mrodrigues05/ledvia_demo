@@ -73,7 +73,7 @@ export function SaudeDados() {
               </p>
             ) : (
               <p className="conf-ok">
-                <Badge tom="atencao">Só neste servidor</Badge> se o servidor se perder, as cópias vão junto. Defina LITESTREAM_REPLICA_URL (README, seção Backup).
+                <Badge tom="atencao">Só neste servidor</Badge> se o servidor se perder, as cópias vão junto. Peça a quem cuida do servidor para ligar a cópia externa.
               </p>
             )}
             {d.backup.arquivos &&
@@ -83,8 +83,7 @@ export function SaudeDados() {
                 </p>
               ) : (
                 <p className="conf-ok">
-                  <Badge tom="atencao">Arquivos originais só neste servidor</Badge> planilhas e extratos enviados ficam numa pasta local. Defina
-                  ARQUIVOS_URL ou LITESTREAM_REPLICA_URL (README, seção Backup).
+                  <Badge tom="atencao">Arquivos originais só neste servidor</Badge> planilhas e extratos enviados ficam numa pasta local. Peça a quem cuida do servidor para ligar a cópia externa.
                 </p>
               ))}
           </Cartao>

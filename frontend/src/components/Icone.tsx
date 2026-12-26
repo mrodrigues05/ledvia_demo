@@ -1,7 +1,7 @@
 // Ícones SVG inline (traço), sem dependências.
 const PATHS: Record<string, string> = {
   painel: "M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z",
-  assistente: "M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z",
+  assistente: "M4 4h16v12h-9l-5 4v-4H4z",
   fechamento: "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6",
   fontes: "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6",
   seta_cima: "M12 19V5M6 11l6-6 6 6",
@@ -22,8 +22,8 @@ const PATHS: Record<string, string> = {
   menu: "M4 7h16M4 12h16M4 17h16",
   // recibo com porcentagem
   imposto: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 15l6-6M9.5 9.5h.01M14.5 14.5h.01",
-  // robô: cabeça, olhos e antena
-  agente: "M12 3v3M6 7h12a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2V9a2 2 0 012-2zM9 12h.01M15 12h.01M9 16h6",
+  casa: "M4 11l8-7 8 7v9H4zM10 20v-6h4v6",
+  pedido: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h3",
   // velocímetro: arco e ponteiro
   piloto: "M4 17a8 8 0 1116 0M12 17l4-5M12 17h.01",
   chevron: "M9 6l6 6-6 6",

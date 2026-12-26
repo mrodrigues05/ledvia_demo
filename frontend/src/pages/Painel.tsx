@@ -5,8 +5,8 @@ import { useEstado, useIaLigada } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competencia, inteiro, moeda, pct, variacao } from "../format";
 import { Icone } from "../components/Icone";
-import { Carteira } from "./Carteira";
-import { useAcesso } from "../components/Acesso";
+import { PrecisaCliente } from "../components/PrecisaCliente";
+import { ReciboModal } from "../components/Recibo";
 import { OportunidadeItem } from "../components/OportunidadeItem";
 import { LOCAL } from "../local/servidor";
 import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Vazio } from "../components/ui";
@@ -37,7 +37,7 @@ function OportunidadesCliente({ id, comp }: { id: number; comp: string }) {
 
 export const PERGUNTAS_RAPIDAS = [
   "Por que o resultado caiu este mês?",
-  "Quais clientes do meu cliente estão inadimplentes?",
+  "Quem está devendo para este cliente?",
   "Qual a maior despesa do ano?",
 ];
 
@@ -69,23 +69,27 @@ function Tile({ rotulo, valor, linha, destaque }: { rotulo: string; valor: strin
   );
 }
 
-function Tiles({ r }: { r: Resumo }) {
+function Tiles({ r, id }: { r: Resumo; id: number }) {
+  const [conta, setConta] = useState<{ grupo: string; rotulo: string } | null>(null);
+  const verConta = (grupo: string, rotulo: string) => (
+    <button type="button" className="link tile-conta" onClick={() => setConta({ grupo, rotulo })} aria-label={`Ver a conta: ${rotulo}`}>Ver a conta</button>
+  );
   const idx = r.serie.findIndex((p) => p.competencia === r.competencia);
   const ant: PontoSerie | undefined = idx > 0 ? r.serie[idx - 1] : undefined;
   const rotAnt = ant ? competencia(ant.competencia) : "mês anterior";
   const caixa = r.caixa_entradas - r.caixa_saidas;
   return (
     <div className="tiles">
-      <Tile rotulo="Receita" valor={moeda(r.receita)} linha={<Delta v={variacaoRel(r.receita, ant?.receita)} rotuloAnterior={rotAnt} />} />
-      <Tile rotulo="Despesa" valor={moeda(r.despesa)} linha={<Delta v={variacaoRel(r.despesa, ant?.despesa)} rotuloAnterior={rotAnt} />} />
+      <Tile rotulo="Receita" valor={moeda(r.receita)} linha={<><Delta v={variacaoRel(r.receita, ant?.receita)} rotuloAnterior={rotAnt} />{verConta("receita", "Receita")}</>} />
+      <Tile rotulo="Despesa" valor={moeda(r.despesa)} linha={<><Delta v={variacaoRel(r.despesa, ant?.despesa)} rotuloAnterior={rotAnt} />{verConta("despesa", "Despesa")}</>} />
       <Tile
         rotulo="Resultado"
         valor={moeda(r.resultado)}
         destaque={r.resultado < 0 ? "neg" : undefined}
-        linha={<span className="tile-delta">Margem {pct(r.margem)}</span>}
+        linha={<><span className="tile-delta">Receita menos despesa · margem {pct(r.margem)}</span><Link className="link tile-conta" to={`/fechamento?competencia=${r.competencia}`}>Ver a DRE</Link></>}
       />
       <Tile
-        rotulo="Caixa líquido"
+        rotulo="Caixa do mês"
         valor={moeda(caixa)}
         destaque={caixa < 0 ? "neg" : undefined}
         linha={
@@ -94,8 +98,9 @@ function Tiles({ r }: { r: Resumo }) {
           </span>
         }
       />
-      <Tile rotulo="Vencidos a receber" valor={moeda(r.a_receber_vencido)} linha={<span className="tile-delta">títulos em atraso de clientes</span>} />
-      <Tile rotulo="Vencidos a pagar" valor={moeda(r.a_pagar_vencido)} linha={<span className="tile-delta">contas em atraso</span>} />
+      <Tile rotulo="Vencido a receber" valor={moeda(r.a_receber_vencido)} linha={<span className="tile-delta">títulos em atraso de clientes</span>} />
+      <Tile rotulo="Vencido a pagar" valor={moeda(r.a_pagar_vencido)} linha={<span className="tile-delta">contas em atraso</span>} />
+      {conta && <ReciboModal cliente={id} comp={r.competencia} grupo={conta.grupo} rotulo={conta.rotulo} aoFechar={() => setConta(null)} />}
     </div>
   );
 }
@@ -108,7 +113,7 @@ function TabelaSerie({ serie, atual }: { serie: PontoSerie[]; atual: string }) {
       <table className="tabela">
         <thead>
           <tr>
-            <th>Competência</th>
+            <th>Mês</th>
             <th className="num">Receita</th>
             <th className="num">Despesa</th>
             <th className="num">Resultado</th>
@@ -165,16 +170,13 @@ function Qualidade({ q, duplicidades }: { q: Resumo["qualidade"]; duplicidades: 
 export function Painel() {
   const { cliente, selecao } = useEstado();
   const iaLigada = useIaLigada();
-  const { usuario } = useAcesso();
-  const ehCliente = usuario.papel === "cliente";
   const navegar = useNavigate();
   const [comp, setComp] = useState("");
   const id = cliente?.id ?? null;
   const res = useAssincrono(id !== null ? () => api.resumo(id, comp || undefined) : null, [id, comp]);
   const dup = useAssincrono(id !== null ? () => api.duplicidades(id) : null, [id]);
 
-  // "Todos os clientes" no painel = a carteira do escritório
-  if (selecao === "todos") return <Carteira />;
+  if (selecao === "todos") return <PrecisaCliente titulo="Painel" />;
   if (!cliente) return null;
 
   const r = res.dados;
@@ -182,8 +184,7 @@ export function Painel() {
     <div className="pagina">
       <header className="pagina-cab">
         <div>
-          <h1>Painel</h1>
-          <p className="suave">{cliente.nome}{r ? ` · ${competencia(r.competencia)}` : ""}</p>
+          <h1>Painel{r ? ` · ${competencia(r.competencia)}` : ""}</h1>
         </div>
         <SeletorCompetencia valor={comp || r?.competencia || ""} aoMudar={setComp} />
       </header>
@@ -191,7 +192,7 @@ export function Painel() {
       {iaLigada && (
       <div className="chips" aria-label="Perguntas rápidas">
         <span className="chips-rotulo">
-          <Icone nome="assistente" tamanho={15} /> Pergunte à IA:
+          <Icone nome="assistente" tamanho={15} /> Pergunte:
         </span>
         {PERGUNTAS_RAPIDAS.map((p) => (
           <button key={p} type="button" className="chip" onClick={() => navegar("/assistente", { state: { pergunta: p } })}>
@@ -224,8 +225,8 @@ export function Painel() {
             </Vazio>
           ) : (
             <>
-              <Tiles r={r} />
-              {!LOCAL && !ehCliente && <OportunidadesCliente id={cliente.id} comp={comp || r.competencia} />}
+              <Tiles r={r} id={cliente.id} />
+              {!LOCAL && <OportunidadesCliente id={cliente.id} comp={comp || r.competencia} />}
               <div className="grade-2">
                 <Cartao titulo="Últimos 12 meses">
                   <TabelaSerie serie={r.serie} atual={r.competencia} />

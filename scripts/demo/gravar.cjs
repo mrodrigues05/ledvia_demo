@@ -134,7 +134,7 @@ async function chamar(token, metodo, caminho, corpo) {
         }
         const f = await gravar(papel, token, `${base}/fechamentos`);
         const fm = Array.isArray(f.b) ? f.b.find((x) => x.competencia === m) : null;
-        const grupos = fm ? fm.metricas.dre.map((l) => l.grupo) : [];
+        const grupos = ["receita", "despesa", ...(fm ? fm.metricas.dre.map((l) => l.grupo) : [])];
         for (const g of grupos) {
           const rec = await gravar(papel, token, `${base}/recibo?competencia=${m}&grupo=${encodeURIComponent(g)}`);
           if (rec.s === 200 && (m === ULTIMO || m === MESES[MESES.length - 2])) {
@@ -181,14 +181,14 @@ async function chamar(token, metodo, caminho, corpo) {
     await pagina.goto(B);
     await pagina.evaluate((t) => localStorage.setItem("ledvia:sessao", t), token);
     const rotas = papel === "socio"
-      ? ["/carteira", "/oportunidades", "/diagnostico", "/", "/fila", "/fechamento", "/fpa", "/cenarios", "/fontes", "/notas", "/plano-contas", "/pendencias", "/memoria", "/agentes",
+      ? ["/carteira", "/oportunidades", "/diagnostico", "/resumo", "/fila", "/fechamento", "/fpa", "/cenarios", "/fontes", "/notas", "/plano-contas", "/pendencias", "/memoria", "/agentes",
          "/formulas", "/piloto", "/equipe", "/conta"]
-      : ["/", "/fechamento", "/fpa", "/cenarios", "/fontes", "/pendencias", "/formulas", "/conta"];
+      : ["/", "/pagar", "/fechamento", "/fpa", "/cenarios", "/fontes", "/pendencias", "/formulas", "/conta"];
     const ids = papel === "socio" ? clientes.map((c) => c.id) : [padaria.id];
     for (const id of ids) {
       await pagina.evaluate((i) => localStorage.setItem("contabil-ia:cliente", String(i)), id);
       const novas = papel === "socio" && ids.indexOf(id) >= 4;
-      for (const rota of novas ? rotas.filter((r) => ["/", "/fechamento", "/fpa", "/pendencias", "/agentes"].includes(r)) : rotas) {
+      for (const rota of novas ? rotas.filter((r) => ["/resumo", "/fechamento", "/fpa", "/pendencias", "/agentes"].includes(r)) : rotas) {
         await pagina.goto(B + rota);
         await pagina.waitForTimeout(700);
       }

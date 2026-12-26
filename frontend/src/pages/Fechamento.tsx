@@ -1,13 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 const LOCAL = import.meta.env.VITE_LOCAL === "1";
+/** Telas que a versão no navegador não tem. */
+const SEM_NO_NAVEGADOR = new Set(["/notas", "/pendencias"]);
+const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 import { api, textoErro, type Cliente, type Fechamento as TFechamento } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competencia, competenciaAnterior, competenciaLonga, dataHora, inteiro, moeda, pct, rotuloModelo, variacao, qtd } from "../format";
 import { Icone } from "../components/Icone";
-import { SeloConferencia } from "../components/Conferencia";
+import { FilaRevisao } from "../components/FilaRevisao";
+import { Situacao } from "../components/Situacao";
 import { PonteResultado, PorQueMudou, ValorComRecibo } from "../components/Recibo";
 import { useAcesso } from "../components/Acesso";
 import { DEMO } from "../demo/mock";
@@ -21,21 +25,16 @@ const SEVERIDADE: Record<string, { tom: Tom; rotulo: string }> = {
 };
 
 /** Variação com seta + sinal. `bomQuandoSobe` define a cor (sempre acompanhada de seta e texto). */
-function Variacao({ v, bomQuandoSobe = true }: { v: number | null | undefined; bomQuandoSobe?: boolean }) {
+/** Seta e sinal, sem julgar pela cor: custo que só acompanhou a venda não é problema. Problema aparece em Alertas. */
+function Variacao({ v }: { v: number | null | undefined }) {
   if (v === null || v === undefined || !Number.isFinite(v)) return <span className="suave">—</span>;
-  if (Math.abs(v) < 0.0005) return <span className="var var-neutra">{variacao(0)}</span>;
-  const sobe = v > 0;
-  const bom = sobe === bomQuandoSobe;
+  if (Math.abs(v) < 0.0005) return <span className="var">{variacao(0)}</span>;
   return (
-    <span className={`var ${bom ? "var-boa" : "var-ruim"}`}>
-      <Icone nome={sobe ? "seta_cima" : "seta_baixo"} tamanho={13} titulo={sobe ? "aumento" : "queda"} />
+    <span className="var">
+      <Icone nome={v > 0 ? "seta_cima" : "seta_baixo"} tamanho={13} titulo={v > 0 ? "aumento" : "queda"} />
       {variacao(v)}
     </span>
   );
-}
-
-function ehDespesa(grupo: string): boolean {
-  return /despesa|custo|deduc|dedução|imposto|tribut/i.test(grupo);
 }
 
 /** Versão em texto simples, pronta para e-mail/WhatsApp. */
@@ -117,7 +116,7 @@ function RetornoAlerta({ clienteId, referencia }: { clienteId: number; referenci
 }
 
 /** Faixa de revisão: o rascunho vira o número oficial quando o contador revisa. */
-function Revisao({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Cliente; aoAtualizar: (f: TFechamento) => void }) {
+function Revisao({ f, cliente, proximo, aoAtualizar }: { f: TFechamento; cliente: Cliente; proximo: ReactNode; aoAtualizar: (f: TFechamento) => void }) {
   const ehCliente = useAcesso().usuario.papel === "cliente";
   const [abrindo, setAbrindo] = useState(false);
   const [nota, setNota] = useState("");
@@ -148,7 +147,7 @@ function Revisao({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Cliente
         <Icone nome="conferido" tamanho={16} />
         <div>
           <strong>Revisado por {f.revisado_por}</strong> em {dataHora(f.revisado_em)}. Este é o número oficial do mês:
-          o FP&amp;A usa esta DRE como realizado{ehCliente ? "" : " e o cliente já pode ver o fechamento"}.
+          o planejamento usa esta DRE como realizado{ehCliente ? "" : " e o cliente já pode ver o fechamento"}.
           {f.nota_revisao && <p className="nota-revisao">“{f.nota_revisao}”</p>}
           {avisos !== null && !ehCliente && (
             <p className="nota-revisao">
@@ -163,6 +162,7 @@ function Revisao({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Cliente
             Reabrir
           </button>
         )}
+        {proximo}
         {erro && <CaixaErro mensagem={erro} />}
       </div>
     );
@@ -187,8 +187,8 @@ function Revisao({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Cliente
     <div className="revisao rascunho nao-imprimir">
       <Icone nome="info" tamanho={16} />
       <div>
-        <strong>Rascunho.</strong> Confira os números e a explicação. Ao marcar como revisado, o fechamento fica congelado,
-        passa a alimentar o FP&amp;A e aparece para o cliente.
+        <strong>Rascunho.</strong> Confira os números e a explicação. Ao aprovar, o fechamento fica congelado,
+        passa a alimentar o planejamento e aparece para o cliente.
         {abrindo && (
           <label className="campo nota-campo">
             <span>Nota da revisão (opcional)</span>
@@ -211,7 +211,7 @@ function Revisao({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Cliente
         </div>
       ) : (
         <button type="button" className="btn btn-pri btn-sm" onClick={() => setAbrindo(true)}>
-          <Icone nome="conferido" tamanho={15} /> Marcar como revisado
+          Aprovar o mês
         </button>
       )}
       {erro && <CaixaErro mensagem={erro} />}
@@ -219,7 +219,36 @@ function Revisao({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Cliente
   );
 }
 
-function Relatorio({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Cliente; aoAtualizar: (f: TFechamento) => void }) {
+/** O que o motor conferiu neste mês. Só pede atenção o que não fecha. */
+function Conferencias({ f }: { f: TFechamento }) {
+  const { notas_vs_receita: n, qualidade: q } = f.metricas;
+  const v = f.verificacao;
+  const divergente = Math.abs(n.diferenca) >= 0.01;
+  const itens: { ok: boolean; texto: string; valor: string; para?: string }[] = [
+    ...(v && v.total > 0 ? [{ ok: v.nao_verificados.length === 0, texto: "Números do texto com origem", valor: `${v.total - v.nao_verificados.length} de ${v.total}`, para: "/formulas" }] : []),
+    ...(n.notas_saida > 0 ? [{ ok: !divergente, texto: "Notas × receita", valor: divergente ? moeda(n.diferenca) : "confere", para: "/notas" }] : []),
+    { ok: q.sem_categoria === 0, texto: "Lançamentos sem categoria", valor: inteiro(q.sem_categoria), para: "/pendencias" },
+    { ok: q.movimentos_nao_conciliados === 0, texto: "Extrato sem conciliar", valor: inteiro(q.movimentos_nao_conciliados), para: "/pendencias" },
+    { ok: q.duplicidades_suspeitas === 0, texto: "Possíveis duplicados", valor: inteiro(q.duplicidades_suspeitas), para: "/fontes" },
+  ];
+  return (
+    <section className="rel-secao">
+      <h3>Conferências</h3>
+      <ul className="confs">
+        {itens.map((i) => (
+          <li key={i.texto} className={i.ok ? "" : "ver"}>
+            <Icone nome={i.ok ? "ok" : "alerta"} tamanho={14} titulo={i.ok ? "confere" : "ver"} />
+            {!i.ok && i.para && !(LOCAL && SEM_NO_NAVEGADOR.has(i.para)) ? <Link to={i.para}>{i.texto}</Link> : <span>{i.texto}</span>}
+            <span className="num">{i.valor}</span>
+          </li>
+        ))}
+      </ul>
+      {v && v.nao_verificados.length > 0 && <p className="suave">Sem origem no motor: {v.nao_verificados.join(", ")}. Corrija o texto antes de aprovar.</p>}
+    </section>
+  );
+}
+
+function Relatorio({ f, cliente, seletor, proximo, aoAtualizar }: { f: TFechamento; cliente: Cliente; seletor: ReactNode; proximo: ReactNode; aoAtualizar: (f: TFechamento) => void }) {
   const [copiado, setCopiado] = useState<"" | "ok" | "erro">("");
   const [editando, setEditando] = useState(false);
   const [versaoHist, setVersaoHist] = useState(0);
@@ -241,38 +270,25 @@ function Relatorio({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Clien
 
   return (
     <article className="relatorio">
-      <header className="rel-cab">
+      <header className="pagina-cab">
         <div>
-          <p className="rel-sobre">Fechamento mensal</p>
-          <h2>
-            {cliente.nome} · {competenciaLonga(f.competencia)}
-          </h2>
+          <h1>{maiuscula(competenciaLonga(f.competencia))}</h1>
           <p className="suave">
-            <span className={`badge ${ia ? "badge-ia" : "badge-neutro"}`} title={f.gerado_por}>
-              <Icone nome={ia ? "assistente" : "fechamento"} tamanho={13} />
-              {ia ? "IA" : "Regras"}
-            </span>{" "}
-            Gerado em {dataHora(f.gerado_em)}
-            {ia && <span> · {f.gerado_por}</span>}
+            <Situacao s={f.status} /> · {cliente.nome} · gerado em {dataHora(f.gerado_em)}
           </p>
-          <SeloConferencia v={f.verificacao} />
         </div>
         <div className="rel-acoes nao-imprimir">
+          {seletor}
           <button type="button" className="btn btn-sec btn-sm" onClick={aoCopiar}>
-            <Icone nome={copiado === "ok" ? "ok" : "copiar"} tamanho={15} />
-            {copiado === "ok" ? "Copiado!" : copiado === "erro" ? "Não foi possível copiar" : "Copiar resumo"}
+            {copiado === "ok" ? "Copiado" : copiado === "erro" ? "Não foi possível copiar" : "Copiar resumo"}
           </button>
-          <button type="button" className="btn btn-sec btn-sm" onClick={() => window.print()}>
-            <Icone nome="imprimir" tamanho={15} /> Imprimir
-          </button>
+          <button type="button" className="btn btn-sec btn-sm" onClick={() => window.print()}>Imprimir</button>
           {!ehCliente && f.status === "rascunho" && !editando && (
-            <button type="button" className="btn btn-sec btn-sm" onClick={() => setEditando(true)}>
-              <Icone nome="plano" tamanho={15} /> Editar texto
-            </button>
+            <button type="button" className="btn btn-sec btn-sm" onClick={() => setEditando(true)}>Editar texto</button>
           )}
         </div>
       </header>
-      <Revisao f={f} cliente={cliente} aoAtualizar={aoAtualizar} />
+      <Revisao f={f} cliente={cliente} proximo={proximo} aoAtualizar={aoAtualizar} />
       {editando && (
         <EditorExplicacao
           f={f}
@@ -282,119 +298,103 @@ function Relatorio({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Clien
         />
       )}
 
-      {!editando && e.resumo_executivo && (
-        <section className="rel-secao rel-resumo">
-          <h3>Resumo executivo</h3>
-          {e.resumo_executivo.split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}
-        </section>
-      )}
-
-      {!editando && e.alertas.length > 0 && (
-        <section className="rel-secao">
-          <h3>Alertas</h3>
-          <ul className="alertas">
-            {e.alertas.map((a, i) => {
-              const s = SEVERIDADE[a.severidade] ?? { tom: "neutro" as Tom, rotulo: a.severidade };
-              return (
-                <li key={i} className={`alerta alerta-${s.tom}`}>
-                  <Badge tom={s.tom}>{s.rotulo}</Badge>
-                  <div>
-                    <strong>{a.titulo}</strong>
-                    {a.detalhe && <p>{a.detalhe}</p>}
-                    {a.acao_sugerida && (
-                      <p className="acao">
-                        <span>Ação sugerida:</span> {a.acao_sugerida}
-                      </p>
-                    )}
-                    {!ehCliente && !LOCAL && !DEMO && <RetornoAlerta clienteId={cliente.id} referencia={`fechamento:${f.id}:alerta:${i}`} />}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-
-      <section className="rel-secao">
-        <h3>DRE gerencial</h3>
-        <div className="tabela-rolagem">
-          <table className="tabela">
-            <thead>
-              <tr>
-                <th>Conta</th>
-                <th className="num">{competencia(f.competencia)}</th>
-                <th className="num">Mês anterior</th>
-                <th className="num">Variação</th>
-              </tr>
-            </thead>
-            <tbody>
-              {m.dre.map((l) => (
-                <tr key={l.grupo}>
-                  <td>{l.rotulo}</td>
-                  <td className="num">
-                    <ValorComRecibo cliente={cliente.id} comp={f.competencia} grupo={l.grupo} rotulo={l.rotulo} valor={l.valor} />
-                  </td>
-                  <td className="num suave">{moeda(l.anterior)}</td>
-                  <td className="num">
-                    <Variacao v={l.variacao_pct} bomQuandoSobe={!ehDespesa(l.grupo)} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <th scope="row">Resultado</th>
-                <td className={`num${m.resultado < 0 ? " negativo" : ""}`}>{moeda(m.resultado)}</td>
-                <td className="num suave" colSpan={2}>
-                  margem {pct(m.margem)}
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-        <p className="suave nao-imprimir dica-recibo">Clique em um valor para ver os lançamentos que o compõem e o registro original de cada um.</p>
-      </section>
-
-      <section className="rel-secao">
-        <h3>Ponte do resultado</h3>
-        <p className="suave">O que mudou o resultado em relação ao mês anterior, grupo a grupo.</p>
-        <PonteResultado cliente={cliente.id} comp={f.competencia} />
-      </section>
-
-      <section className="rel-secao">
-        <h3>Por que mudou</h3>
-        <p className="suave">A mesma variação, nas causas: vendas, valor médio, custos fora da proporção e as contas que mais mexeram. A soma fecha ao centavo.</p>
-        <PorQueMudou cliente={cliente.id} comp={f.competencia} />
-      </section>
-
-      <div className="rel-grade">
-        <section className="rel-secao">
-          <h3>Caixa e vencidos</h3>
-          <dl className="lista-def">
-            <div><dt>Entradas</dt><dd>{moeda(m.caixa.entradas)}</dd></div>
-            <div><dt>Saídas</dt><dd>{moeda(m.caixa.saidas)}</dd></div>
-            <div className="forte"><dt>Saldo do mês</dt><dd className={m.caixa.saldo < 0 ? "negativo" : undefined}>{moeda(m.caixa.saldo)}</dd></div>
-            <div><dt>A receber vencido</dt><dd>{moeda(m.a_receber_vencido.valor)} <small className="suave">({inteiro(m.a_receber_vencido.qtd)} títulos)</small></dd></div>
-            <div><dt>A pagar vencido</dt><dd>{moeda(m.a_pagar_vencido.valor)} <small className="suave">({inteiro(m.a_pagar_vencido.qtd)} títulos)</small></dd></div>
-          </dl>
-
-        </section>
-
-        <section className="rel-secao">
-          <h3>Notas fiscais × receita</h3>
-          <dl className="lista-def">
-            <div><dt>Vendas nas notas fiscais</dt><dd>{moeda(m.notas_vs_receita.notas_saida)}</dd></div>
-            <div><dt>Receita lançada</dt><dd>{moeda(m.notas_vs_receita.receita_lancada)}</dd></div>
-            <div className="forte">
-              <dt>Diferença</dt>
-              <dd>
-                {moeda(m.notas_vs_receita.diferenca)}{" "}
-                {Math.abs(m.notas_vs_receita.diferenca) >= 0.01 ? <Badge tom="atencao">Divergente</Badge> : <Badge tom="bom">Confere</Badge>}
-              </dd>
+      <div className="fech-duas">
+        <div className="relatorio">
+          <section className="rel-secao fech-dre">
+            <div className="tabela-rolagem">
+              <table className="tabela">
+                <thead>
+                  <tr>
+                    <th>{ehCliente ? "Resultado detalhado" : "Conta"}</th>
+                    <th className="num">{competencia(f.competencia)}</th>
+                    <th className="num so-largo">Mês anterior</th>
+                    <th className="num">Variação</th>
+                    <th className="nao-imprimir so-largo"><span className="sr-only">A conta</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {m.dre.map((l) => (
+                    <tr key={l.grupo}>
+                      <td>{l.rotulo}</td>
+                      <td className="num"><ValorComRecibo cliente={cliente.id} comp={f.competencia} grupo={l.grupo} rotulo={l.rotulo} valor={l.valor} /></td>
+                      <td className="num suave so-largo">{moeda(l.anterior)}</td>
+                      <td className="num"><Variacao v={l.variacao_pct} /></td>
+                      <td className="num nao-imprimir so-largo"><ValorComRecibo cliente={cliente.id} comp={f.competencia} grupo={l.grupo} rotulo={l.rotulo} valor={l.valor} texto="Ver a conta" /></td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row">{ehCliente ? (m.resultado < 0 ? "Prejuízo" : "Lucro") : "Resultado"}</th>
+                    <td className={`num total-final${m.resultado < 0 ? " negativo" : ""}`}><span>{moeda(m.resultado)}</span></td>
+                    <td className="so-largo" />
+                    <td className="num menor suave">margem {pct(m.margem)}</td>
+                    <td className="nao-imprimir so-largo" />
+                  </tr>
+                </tfoot>
+              </table>
             </div>
-          </dl>
-          {!ehCliente && m.notas_vs_receita.notas_saida > 0 && <Link className="link nao-imprimir" to="/notas">Ver nota a nota</Link>}
-        </section>
+          </section>
+
+          {!editando && e.alertas.length > 0 && (
+            <section className="rel-secao">
+              <h3>Alertas</h3>
+              <ul className="alertas">
+                {e.alertas.map((a, i) => {
+                  const s = SEVERIDADE[a.severidade] ?? { tom: "neutro" as Tom, rotulo: a.severidade };
+                  return (
+                    <li key={i} className={`alerta alerta-${s.tom}`}>
+                      <Badge tom={s.tom}>{s.rotulo}</Badge>
+                      <div>
+                        <strong>{a.titulo}</strong>
+                        {a.detalhe && <p>{a.detalhe}</p>}
+                        {a.acao_sugerida && (
+                          <p className="acao">
+                            <span>Ação sugerida:</span> {a.acao_sugerida}
+                          </p>
+                        )}
+                        {!ehCliente && !LOCAL && !DEMO && <RetornoAlerta clienteId={cliente.id} referencia={`fechamento:${f.id}:alerta:${i}`} />}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
+          <section className="rel-secao">
+            <h3>Ponte do resultado</h3>
+            <p className="suave">O que mudou o resultado em relação ao mês anterior, grupo a grupo.</p>
+            <PonteResultado cliente={cliente.id} comp={f.competencia} />
+          </section>
+
+          <section className="rel-secao">
+            <h3>Por que mudou</h3>
+            <p className="suave">A mesma variação, nas causas: vendas, valor médio, custos fora da proporção e as contas que mais mexeram. A soma fecha ao centavo.</p>
+            <PorQueMudou cliente={cliente.id} comp={f.competencia} />
+          </section>
+
+        </div>
+        <div className="fech-lado">
+          {!editando && e.resumo_executivo && (
+            <section className="rel-secao texto-ia">
+              <h3>O que aconteceu</h3>
+              {e.resumo_executivo.split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}
+              <small title={ia ? f.gerado_por : undefined}>{ia ? "Texto da IA. Números calculados e conferidos pelo motor." : "Texto montado por regras. Números calculados pelo motor."}</small>
+            </section>
+          )}
+          {!ehCliente && <Conferencias f={f} />}
+          <section className="rel-secao">
+              <h3>Caixa e vencidos</h3>
+              <dl className="lista-def">
+                <div><dt>Entradas</dt><dd>{moeda(m.caixa.entradas)}</dd></div>
+                <div><dt>Saídas</dt><dd>{moeda(m.caixa.saidas)}</dd></div>
+                <div className="forte"><dt>Saldo do mês</dt><dd className={m.caixa.saldo < 0 ? "negativo" : undefined}>{moeda(m.caixa.saldo)}</dd></div>
+                <div><dt>A receber vencido <small className="suave">({qtd(m.a_receber_vencido.qtd, "título", "títulos")})</small></dt><dd>{moeda(m.a_receber_vencido.valor)}</dd></div>
+                <div><dt>A pagar vencido <small className="suave">({qtd(m.a_pagar_vencido.qtd, "título", "títulos")})</small></dt><dd>{moeda(m.a_pagar_vencido.valor)}</dd></div>
+              </dl>
+            </section>
+        </div>
       </div>
 
       <div className="rel-grade">
@@ -416,7 +416,7 @@ function Relatorio({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Clien
                   <tr key={i}>
                     <td>{d.categoria}</td>
                     <td className="num">{moeda(d.valor)}</td>
-                    <td className="num"><Variacao v={d.variacao_pct} bomQuandoSobe={false} /></td>
+                    <td className="num"><Variacao v={d.variacao_pct} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -489,13 +489,6 @@ function Relatorio({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Clien
         )}
       </div>}
 
-      <section className="rel-secao rel-qualidade">
-        <h3>Qualidade dos dados</h3>
-        <p className="suave">
-          {inteiro(m.qualidade.sem_categoria)} sem categoria · {qtd(m.qualidade.movimentos_nao_conciliados, "movimento não conciliado", "movimentos não conciliados")} ·{" "}
-          {qtd(m.qualidade.duplicidades_suspeitas, "duplicidade suspeita", "duplicidades suspeitas")}
-        </p>
-      </section>
       {!ehCliente && <HistoricoEdicoes key={`${f.id}-${versaoHist}`} cliente={cliente.id} competencia={f.competencia} />}
     </article>
   );
@@ -603,27 +596,26 @@ function HistoricoEdicoes({ cliente, competencia: comp }: { cliente: number; com
 }
 
 export function Fechamento() {
-  const { cliente, selecao } = useEstado();
+  const { cliente, selecao, selecionar } = useEstado();
   const id = cliente?.id ?? null;
-  const lista = useAssincrono(id !== null ? () => api.fechamentos(id) : null, [id]);
-  const [params] = useSearchParams();
-  const pedida = params.get("competencia");
-  const [comp, setComp] = useState(pedida ?? competenciaAnterior());
-  const [selId, setSelId] = useState<number | null>(null);
-  const [gerando, setGerando] = useState(false);
   const ehCliente = useAcesso().usuario.papel === "cliente";
+  const comFila = !ehCliente && !LOCAL;
+  const lista = useAssincrono(id !== null ? () => api.fechamentos(id).then((l) => ({ id, l })) : null, [id]);
+  const [params, setParams] = useSearchParams();
+  const [gerando, setGerando] = useState(false);
   const [erroGerar, setErroGerar] = useState<string | null>(null);
+  // um só mês na tela: o do endereço; sem ele, o último fechado (o cliente, o último aprovado)
+  const fechamentos = lista.dados?.id === id ? lista.dados.l : null;
+  const comp = params.get("competencia") ?? (comFila ? competenciaAnterior() : fechamentos?.[0]?.competencia ?? competenciaAnterior());
+  const fila = useAssincrono(comFila ? () => api.filaFechamentos(comp) : null, [comFila, comp]);
 
-  useEffect(() => {
-    setSelId(null);
-    setErroGerar(null);
-  }, [id]);
+  useEffect(() => setErroGerar(null), [id, comp]);
 
   if (selecao === "todos") return <PrecisaCliente titulo="Fechamento" />;
-  if (!cliente) return null;
+  if (!cliente || id === null) return null;
 
-  const fechamentos = lista.dados ?? [];
-  const atual = fechamentos.find((f) => f.id === selId) ?? (pedida ? fechamentos.find((f) => f.competencia === pedida) : undefined) ?? fechamentos[0] ?? null;
+  const atual = fechamentos?.find((f) => f.competencia === comp) ?? null;
+  const irPara = (c: string) => setParams({ competencia: c }, { replace: true });
 
   async function gerar() {
     if (id === null) return;
@@ -631,8 +623,8 @@ export function Fechamento() {
     setErroGerar(null);
     try {
       const f = await api.gerarFechamento(id, comp);
-      lista.definir((l) => [f, ...(l ?? []).filter((x) => x.id !== f.id)]);
-      setSelId(f.id);
+      lista.definir((d) => (d && d.id === id ? { id, l: [f, ...d.l.filter((x) => x.competencia !== f.competencia)] } : d));
+      fila.recarregar();
     } catch (e) {
       setErroGerar(textoErro(e));
     } finally {
@@ -640,81 +632,75 @@ export function Fechamento() {
     }
   }
 
-  return (
-    <div className="pagina">
-      <header className="pagina-cab nao-imprimir">
-        <div>
-          <h1>Fechamento mensal</h1>
-          <p className="suave">{cliente.nome} · números calculados na base e explicados pela IA</p>
-        </div>
-        <div className="acoes-linha">
-          <SeletorCompetencia valor={comp} aoMudar={setComp} />
-          {!ehCliente && (
-            <button type="button" className="btn btn-pri" onClick={gerar} disabled={gerando}>
-              {gerando ? <Spinner rotulo="Gerando…" /> : <><Icone nome="assistente" tamanho={15} /> Gerar fechamento</>}
-            </button>
-          )}
-        </div>
-      </header>
+  const seletor = ehCliente ? (
+    (fechamentos?.length ?? 0) > 1 && (
+      <label className="seletor-comp">
+        <span>Mês</span>
+        <select value={comp} onChange={(e) => irPara(e.target.value)}>
+          {fechamentos?.map((f) => <option key={f.id} value={f.competencia}>{competencia(f.competencia)}</option>)}
+        </select>
+      </label>
+    )
+  ) : (
+    <SeletorCompetencia valor={comp} aoMudar={irPara} />
+  );
 
-      {erroGerar && <div className="nao-imprimir"><CaixaErro mensagem={erroGerar} /></div>}
+  const proximo = atual?.status === "revisado" ? fila.dados?.itens.find((i) => i.status !== "revisado" && i.cliente_id !== id) : undefined;
+  const conteudo = (
+    <div className="fech-conteudo">
+      {lista.erro && <CaixaErro mensagem={lista.erro} aoTentar={lista.recarregar} />}
+      {erroGerar && <CaixaErro mensagem={erroGerar} />}
       {gerando && (
         <div className="aviso-gerando nao-imprimir" role="status">
-          <Spinner /> Calculando DRE, caixa e vencidos de {competencia(comp)} e escrevendo a explicação… pode levar alguns segundos.
+          <Spinner /> Calculando o mês de {competencia(comp)} e escrevendo a explicação. Leva alguns segundos.
         </div>
       )}
-
-      <div className="fech-layout">
-        <aside className="fech-lista nao-imprimir" aria-label="Fechamentos anteriores">
-          <h2>Anteriores</h2>
-          {lista.carregando && !lista.dados && (
-            <>
-              <Skeleton altura={38} />
-              <Skeleton altura={38} />
-              <Skeleton altura={38} />
-            </>
-          )}
-          {lista.erro && <CaixaErro mensagem={lista.erro} aoTentar={lista.recarregar} />}
-          {lista.dados && fechamentos.length === 0 && (
-            <p className="suave">{ehCliente ? "Nenhum fechamento revisado pelo escritório ainda." : "Nenhum fechamento gerado ainda."}</p>
-          )}
-          <ul>
-            {fechamentos.map((f) => (
-              <li key={f.id}>
-                <button type="button" className={`fech-item${atual?.id === f.id ? " ativo" : ""}`} onClick={() => setSelId(f.id)}>
-                  <span>{competencia(f.competencia)}</span>
-                  <small>
-                    {f.status === "revisado" ? "Revisado" : "Rascunho"} · {rotuloModelo(f.gerado_por)} · {dataHora(f.gerado_em)}
-                  </small>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </aside>
-
-        <div className="fech-conteudo">
-          {atual ? (
-            <Relatorio
-              f={atual}
-              cliente={cliente}
-              aoAtualizar={(n) => lista.definir((l) => (l ?? []).map((x) => (x.id === n.id ? n : x)))}
-            />
+      {!fechamentos && !lista.erro && <Skeleton altura={420} />}
+      {atual && (
+        <Relatorio
+          key={atual.id}
+          f={atual}
+          cliente={cliente}
+          seletor={seletor}
+          proximo={proximo && <button type="button" className="btn btn-pri btn-sm nao-imprimir" onClick={() => selecionar(proximo.cliente_id)}>Próximo: {proximo.cliente}</button>}
+          aoAtualizar={(n) => {
+            lista.definir((d) => (d && d.id === id ? { id, l: d.l.map((x) => (x.id === n.id || x.competencia === n.competencia ? n : x)) } : d));
+            fila.recarregar();
+          }}
+        />
+      )}
+      {fechamentos && !atual && (
+        <>
+          <header className="pagina-cab">
+            <div>
+              <h1>{maiuscula(competenciaLonga(comp))}</h1>
+              <p className="suave">{!ehCliente && <><Situacao s="sem_fechamento" /> · </>}{cliente.nome}</p>
+            </div>
+            <div className="rel-acoes">{seletor}</div>
+          </header>
+          {ehCliente ? (
+            <Vazio titulo="Este mês ainda não foi revisado" icone="fechamento">
+              <p>O seu contador publica aqui cada mês depois de conferir os números.</p>
+              {fechamentos[0] && <button type="button" className="btn btn-sec" onClick={() => irPara(fechamentos[0].competencia)}>Ver {competencia(fechamentos[0].competencia)}</button>}
+            </Vazio>
           ) : (
-            !lista.carregando &&
-            !lista.erro && (
-              ehCliente ? (
-                <Vazio titulo="Ainda não há fechamento revisado" icone="fechamento">
-                  <p>O escritório publica aqui cada fechamento mensal depois de revisar os números.</p>
-                </Vazio>
-              ) : (
-                <Vazio titulo="Gere o primeiro fechamento" icone="fechamento">
-                  <p>Escolha a competência e clique em “Gerar fechamento”. A IA explica o mês em linguagem simples, aponta alertas e sugere perguntas para o cliente.</p>
-                </Vazio>
-              )
-            )
+            <Vazio titulo="Este mês ainda não foi gerado" icone="fechamento">
+              <p>O motor calcula a DRE, o caixa e os vencidos; o texto explica o mês. Depois é só conferir e aprovar.</p>
+              <button type="button" className="btn btn-pri" onClick={gerar} disabled={gerando}>{gerando ? <Spinner rotulo="Gerando…" /> : "Gerar fechamento"}</button>
+            </Vazio>
           )}
+        </>
+      )}
+    </div>
+  );
+  return (
+    <div className="pagina">
+      {comFila ? (
+        <div className="fech-com-fila">
+          <FilaRevisao fila={fila} comp={comp} atual={id} aoAbrir={selecionar} />
+          {conteudo}
         </div>
-      </div>
+      ) : conteudo}
     </div>
   );
 }

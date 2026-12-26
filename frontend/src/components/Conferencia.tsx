@@ -16,7 +16,7 @@ export function SeloConferencia({ v }: { v: Verificacao | null | undefined }) {
         ? `${v.total} ${v.total === 1 ? "número conferido" : "números conferidos"} com o motor`
         : `${v.nao_verificados.length} de ${v.total} sem origem no motor: ${v.nao_verificados.join(", ")}`;
   return (
-    <p className={`selo-conferencia ${ok ? "ok" : "alerta"}`} title="A IA não faz contas. Cada número do texto é conferido contra os resultados calculados em SQL e Rust.">
+    <p className={`selo-conferencia ${ok ? "ok" : "alerta"}`} title="A IA não faz contas. Cada número do texto é conferido contra os resultados calculados pelo motor.">
       <Icone nome={ok ? "conferido" : "alerta"} tamanho={14} />
       <span>{texto}</span>
       <Link to="/formulas" className="selo-link">Como calculamos</Link>

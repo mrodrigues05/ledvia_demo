@@ -146,7 +146,7 @@ function cartao(l) {
   const w = (x) => (total > 0 ? Math.max(0, (x / total) * 100) : 0);
   const mix = total > 0
     ? `<div class="mix" aria-label="Vendas por tipo de comprador"><i><b class="e" style="width:${w(v.empresas)}%"></b><b class="s" style="width:${w(v.sem_credito)}%"></b><b class="d" style="width:${w(v.desconhecidas)}%"></b></i>
-       <small><em style="--c:var(--u)">Empresas ${brl(v.empresas)}</em><em style="--c:var(--ac)">Consumidor ou CPF ${brl(v.sem_credito)}</em>${v.desconhecidas ? `<em style="--c:var(--line)">Sem identificação ${brl(v.desconhecidas)}</em>` : ""}</small></div>`
+       <small><em style="--c:var(--bt)">Empresas ${brl(v.empresas)}</em><em style="--c:var(--ac)">Consumidor ou CPF ${brl(v.sem_credito)}</em>${v.desconhecidas ? `<em style="--c:var(--line)">Sem identificação ${brl(v.desconhecidas)}</em>` : ""}</small></div>`
     : "";
   const [grande, frase] = d ? destaque(d) : ["", ""];
   const s = l.simulacao;

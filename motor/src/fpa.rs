@@ -22,12 +22,14 @@ pub fn e_receita(grupo: &str) -> bool {
     GRUPOS_RECEITA.contains(&grupo)
 }
 
-pub fn arred4(v: f64) -> f64 {
-    (v * 10000.0).round() / 10000.0
+/// Seis casas: a tela mostra uma casa de porcentagem, e quatro casas aqui
+/// arredondariam duas vezes (0,03546 → 0,0355 → "3,6%" em vez de "3,5%").
+pub fn arred6(v: f64) -> f64 {
+    (v * 1_000_000.0).round() / 1_000_000.0
 }
 
 pub fn fracao(parte: f64, total: f64) -> Option<f64> {
-    (total.abs() >= 0.005).then(|| arred4(parte / total))
+    (total.abs() >= 0.005).then(|| arred6(parte / total))
 }
 
 /// "2026-12" -> "dez/2026".

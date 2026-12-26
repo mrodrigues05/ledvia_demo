@@ -420,7 +420,7 @@ function Resultado({ r }: { r: Importacao }) {
             {e.fechamento && (e.fechamento.erro ? ` · fechamento de ${e.fechamento.competencia}: ${e.fechamento.erro}` : ` · fechamento de ${e.fechamento.competencia} gerado (${e.fechamento.gerado_por === "regras" ? "texto por regras" : "texto da IA conferido"})`)}
           </p>
           <div className="acoes-linha">
-            <button type="button" className="btn btn-pri btn-sm" onClick={() => abrir(e.cliente_id, "/")}>Abrir painel</button>
+            <button type="button" className="btn btn-pri btn-sm" onClick={() => abrir(e.cliente_id, "/resumo")}>Abrir painel</button>
             <button type="button" className="btn btn-sec btn-sm" onClick={() => abrir(e.cliente_id, "/fechamento")}>Fechamento</button>
             <button type="button" className="btn btn-sec btn-sm" onClick={() => abrir(e.cliente_id, "/plano-contas")}>Plano de contas</button>
           </div>
@@ -560,11 +560,11 @@ export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number
 
   return (
     <Cartao titulo="Enviar arquivos">
-      <p className="suave">
+      {restrito ? <p className="suave">Mande do jeito que está: planilha, extrato do banco (OFX) ou notas (XML ou .zip). O seu escritório confere antes de usar.</p> : <p className="suave">
         Planilha de qualquer formato: livro caixa, extrato, contas a pagar e receber, DRE mês a mês, várias empresas no mesmo arquivo. A IA entende onde
         está cada informação e sugere as contas; o motor aplica a leitura a todas as linhas, confere a soma ao centavo e faz todas as contas. Você revisa
         antes de gravar.{clienteId !== undefined && " Extrato OFX e notas fiscais (XML soltos ou .zip) também entram por aqui, direto no cliente."}
-      </p>
+      </p>}
       <div
         className={`zona-drop${arrastando ? " arrastando" : ""}`}
         role="button"
@@ -585,7 +585,7 @@ export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number
           <>
             <Icone nome="upload" tamanho={26} />
             <strong>Arraste o arquivo aqui ou clique para escolher</strong>
-            <small className="suave">xlsx, xls, ods, csv{clienteId !== undefined && ", ofx, xml"} · do jeito que o cliente mandou</small>
+            <small className="suave">xlsx, xls, ods, csv{clienteId !== undefined && ", ofx, xml"}</small>
           </>
         )}
         <input

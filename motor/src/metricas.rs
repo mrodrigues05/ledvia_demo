@@ -25,16 +25,18 @@ pub fn linhas_dre() -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
-pub fn arred4(v: f64) -> f64 {
-    (v * 10000.0).round() / 10000.0
+/// Seis casas: a tela mostra uma casa de porcentagem, e quatro casas aqui
+/// arredondariam duas vezes (0,03546 → 0,0355 → "3,6%" em vez de "3,5%").
+pub fn arred6(v: f64) -> f64 {
+    (v * 1_000_000.0).round() / 1_000_000.0
 }
 
 pub fn fracao(parte: f64, total: f64) -> f64 {
-    if total.abs() < 0.005 { 0.0 } else { arred4(parte / total) }
+    if total.abs() < 0.005 { 0.0 } else { arred6(parte / total) }
 }
 
 pub fn variacao(atual: f64, anterior: f64) -> Option<f64> {
-    if anterior.abs() < 0.005 { None } else { Some(arred4((atual - anterior) / anterior.abs())) }
+    if anterior.abs() < 0.005 { None } else { Some(arred6((atual - anterior) / anterior.abs())) }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

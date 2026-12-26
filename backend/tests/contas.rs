@@ -119,7 +119,9 @@ async fn convite_senha_segundo_fator_e_cadastro() {
     let guardado: String = sqlx::query_scalar("SELECT totp_segredo FROM usuarios WHERE email = 'ana@a.com.br'").fetch_one(&est.pool).await.unwrap();
     assert!(!guardado.contains(&segredo), "segredo guardado cifrado");
     assert_eq!(req(&app, "POST", "/api/2fa/ativar", Some(&ana), Some(json!({"codigo": "000000"}))).await.0, StatusCode::BAD_REQUEST);
-    let (s, v) = req(&app, "POST", "/api/2fa/ativar", Some(&ana), Some(json!({"codigo": codigo(&segredo, 0)}))).await;
+    // guardado: recalcular depois daria outro código se os 30 segundos virassem no meio do teste
+    let usado = codigo(&segredo, 0);
+    let (s, v) = req(&app, "POST", "/api/2fa/ativar", Some(&ana), Some(json!({"codigo": usado}))).await;
     assert_eq!(s, StatusCode::OK);
     let recuperacao: Vec<String> = v["codigos"].as_array().unwrap().iter().map(|c| c.as_str().unwrap().to_string()).collect();
     assert_eq!(recuperacao.len(), 10);
@@ -128,7 +130,7 @@ async fn convite_senha_segundo_fator_e_cadastro() {
     assert!(guardados.iter().all(|h| !recuperacao.iter().any(|c| h.contains(&c.replace('-', "")))), "só o hash fica no banco");
     let (s, v) = req(&app, "POST", "/api/login", None, Some(json!({"email": "ana@a.com.br", "senha": "senha-da-ana-123"}))).await;
     assert_eq!((s, v["segundo_fator"].as_bool()), (StatusCode::UNAUTHORIZED, Some(true)), "pede o código");
-    let (s, _) = req(&app, "POST", "/api/login", None, Some(json!({"email": "ana@a.com.br", "senha": "senha-da-ana-123", "codigo": codigo(&segredo, 0)}))).await;
+    let (s, _) = req(&app, "POST", "/api/login", None, Some(json!({"email": "ana@a.com.br", "senha": "senha-da-ana-123", "codigo": usado}))).await;
     assert_eq!(s, StatusCode::UNAUTHORIZED, "o código usado para ativar não vale de novo");
     let (s, v) = req(&app, "POST", "/api/login", None, Some(json!({"email": "ana@a.com.br", "senha": "senha-da-ana-123", "codigo": codigo(&segredo, 1)}))).await;
     assert_eq!(s, StatusCode::OK, "{v}");

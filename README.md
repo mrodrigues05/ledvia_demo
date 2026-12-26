@@ -94,7 +94,7 @@ contabil-ia/
 ├── site/       páginas públicas estáticas; decisao-de-marco/ é a calculadora da decisão do Simples
 ├── scripts/    carga e medição de desempenho, backup, montagem e teste do site
 ├── docs/       estratégia, contrato da API, manual de marca e o PDF "como funciona"
-└── design/     exploração visual e telas de referência
+└── design/     exploração visual anterior (a marca atual está em docs/MARCA.md)
 ```
 
 ### Camadas de dados

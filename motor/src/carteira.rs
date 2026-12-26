@@ -53,7 +53,8 @@ pub fn sinais(
         _ => {}
     }
     if pendencias > 0 {
-        v.push(Sinal { tom: "atencao", texto: format!("{pendencias} pendências de dados (sem categoria ou não conciliados)") });
+        let texto = if pendencias == 1 { "1 pendência de dados (sem categoria ou não conciliada)".to_string() } else { format!("{pendencias} pendências de dados (sem categoria ou não conciliadas)") };
+        v.push(Sinal { tom: "atencao", texto });
     }
     v.sort_by_key(|s| if s.tom == "critico" { 0 } else { 1 });
     v

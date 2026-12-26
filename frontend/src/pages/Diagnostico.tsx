@@ -342,9 +342,6 @@ function Documento({ d }: { d: TDiagnostico }) {
               const v = visualDestaque(x.rotulo);
               return (
                 <div key={x.rotulo} className={`tom-${v.tom}`}>
-                  <span className="diag-destaque-icone">
-                    <Icone nome={v.icone} tamanho={17} />
-                  </span>
                   <span className="diag-destaque-rotulo">{x.rotulo}</span>
                   <strong>{reais(x.valor_centavos)}</strong>
                   <span className="diag-destaque-legenda">{x.legenda}</span>

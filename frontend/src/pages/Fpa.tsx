@@ -9,6 +9,8 @@ import { useEstado, useIaLigada } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competencia, competenciaLonga, moeda, pct, variacao } from "../format";
 import { Icone } from "../components/Icone";
+import { ValorComRecibo } from "../components/Recibo";
+import { AvisoPrevia, useMesAprovado } from "../components/MesAprovado";
 import { PrecisaCliente } from "../components/PrecisaCliente";
 import { Badge, CaixaErro, Cartao, Modal, SeletorCompetencia, Skeleton, Spinner, type Tom } from "../components/ui";
 
@@ -32,9 +34,6 @@ function LeituraRapida({ l }: { l: LeituraFpa }) {
     <section className="fpa-leitura" aria-label="Leitura rápida">
       <header className="fpa-leitura-cab">
         <h3>Leitura rápida · {competenciaLonga(l.competencia)}</h3>
-        <span className="fpa-tempo" title="Tempo de cálculo no servidor">
-          <Icone nome="relogio" tamanho={13} /> calculado em {String(l.calculado_em_ms).replace(".", ",")} ms
-        </span>
       </header>
       <ul className="fpa-insights">
         {l.insights.map((i) => (
@@ -53,7 +52,7 @@ function LeituraRapida({ l }: { l: LeituraFpa }) {
 
 // ---------------------------------------------------------------- indicadores
 
-function Indicadores({ l }: { l: LeituraFpa }) {
+function Indicadores({ l, ehCliente }: { l: LeituraFpa; ehCliente: boolean }) {
   const t = l.totais;
   const ind = l.indicadores;
   const ultimo = l.projecao.filter((p) => p.projetado).at(-1);
@@ -61,7 +60,7 @@ function Indicadores({ l }: { l: LeituraFpa }) {
   return (
     <div className="tiles fpa-tiles">
       <div className="tile">
-        <span className="tile-rotulo">Resultado do mês</span>
+        <span className="tile-rotulo">{ehCliente ? "Lucro ou prejuízo" : "Resultado do mês"}</span>
         <span className="tile-valor">{moeda(t.resultado_realizado)}</span>
         <span className="tile-delta">
           {t.desvio_resultado >= 0 ? "+" : "−"}
@@ -69,10 +68,10 @@ function Indicadores({ l }: { l: LeituraFpa }) {
         </span>
       </div>
       <div className="tile">
-        <span className="tile-rotulo">Ponto de equilíbrio</span>
+        <span className="tile-rotulo">{ehCliente ? "Quanto vender para empatar" : "Ponto de equilíbrio"}</span>
         <span className="tile-valor">{ind.ponto_equilibrio === null ? "—" : moeda(ind.ponto_equilibrio)}</span>
         <span className="tile-delta">
-          {ind.folga_equilibrio === null ? "receita mensal necessária" : `folga de ${pct(ind.folga_equilibrio)} na receita`}
+          {ind.folga_equilibrio === null ? "por mês, na média de 3 meses" : `média de 3 meses · folga de ${pct(ind.folga_equilibrio)}`}
         </span>
       </div>
       <div className="tile">
@@ -81,13 +80,9 @@ function Indicadores({ l }: { l: LeituraFpa }) {
         <span className="tile-delta">{ind.caixa === null ? "sem extrato bancário" : `hoje ${moeda(ind.caixa)}`}</span>
       </div>
       <div className="tile">
-        <span className="tile-rotulo">Recebe x paga</span>
-        <span className="tile-valor">
-          {dias(ind.prazo_recebimento_dias)}
-          <small className="tile-sep"> / </small>
-          {dias(ind.prazo_pagamento_dias)}
-        </span>
-        <span className="tile-delta">margem bruta {pct(ind.margem_bruta)}</span>
+        <span className="tile-rotulo">Prazo para receber</span>
+        <span className="tile-valor">{dias(ind.prazo_recebimento_dias)}</span>
+        <span className="tile-delta">e {dias(ind.prazo_pagamento_dias)} para pagar · margem bruta {pct(ind.margem_bruta)}</span>
       </div>
     </div>
   );
@@ -107,7 +102,7 @@ function Desvio({ l }: { l: LinhaOrcamento }) {
   );
 }
 
-function TabelaOrcamento({ l }: { l: LeituraFpa }) {
+function TabelaOrcamento({ l, id }: { l: LeituraFpa; id: number }) {
   const t = l.totais;
   return (
     <div className="tabela-rolagem">
@@ -125,7 +120,7 @@ function TabelaOrcamento({ l }: { l: LeituraFpa }) {
             <tr key={x.grupo}>
               <td>{x.rotulo}</td>
               <td className="num">{moeda(x.orcado)}</td>
-              <td className="num">{moeda(x.realizado)}</td>
+              <td className="num"><ValorComRecibo cliente={id} comp={l.competencia} grupo={x.grupo} rotulo={x.rotulo} valor={x.realizado} /></td>
               <td className="num"><Desvio l={x} /></td>
             </tr>
           ))}
@@ -140,7 +135,7 @@ function TabelaOrcamento({ l }: { l: LeituraFpa }) {
         </tfoot>
       </table>
       <p className="fpa-legenda-desvio">
-        Verde: favorável. Vermelho: desfavorável. A cor segue o efeito no resultado: receita acima e despesa abaixo do esperado são favoráveis.
+        Toque no realizado para ver a conta. Em vermelho, o que piorou o resultado: receita abaixo ou despesa acima do esperado.
       </p>
     </div>
   );
@@ -283,11 +278,13 @@ export function Fpa() {
   const papel = useAcesso().usuario.papel;
   const iaLigada = useIaLigada();
   const navegar = useNavigate();
-  const [comp, setComp] = useState("");
+  const mes = useMesAprovado();
+  const [escolha, setComp] = useState("");
+  const comp = escolha || mes.ultimo;
   const [editando, setEditando] = useState(false);
   const [salvo, setSalvo] = useState<LeituraFpa | null>(null);
   const id = cliente?.id ?? null;
-  const res = useAssincrono(id !== null ? () => api.fpa(id, comp || undefined) : null, [id, comp]);
+  const res = useAssincrono(id !== null && mes.pronto ? () => api.fpa(id, comp || undefined) : null, [id, comp, mes.pronto]);
   const [importando, setImportando] = useState(false);
   const [avisoImport, setAvisoImport] = useState<{ ok: boolean; texto: string } | null>(null);
 
@@ -307,7 +304,7 @@ export function Fpa() {
     }
   }
 
-  if (selecao === "todos") return <PrecisaCliente titulo="FP&A" />;
+  if (selecao === "todos") return <PrecisaCliente titulo="Planejamento" />;
   if (!cliente) return null;
 
   const l = salvo && salvo.competencia === (comp || res.dados?.competencia) ? salvo : res.dados;
@@ -315,9 +312,9 @@ export function Fpa() {
     <div className="pagina">
       <header className="pagina-cab">
         <div>
-          <h1>FP&amp;A</h1>
+          <h1>Planejamento</h1>
           <p className="suave">
-            {cliente.nome} · orçado x realizado, projeção e indicadores, calculados na base e explicados em português
+            O que era esperado, o que aconteceu e o que vem nos próximos meses
           </p>
         </div>
         <div className="acoes-linha">
@@ -354,7 +351,7 @@ export function Fpa() {
       {iaLigada && (
       <div className="chips" aria-label="Perguntas rápidas">
         <span className="chips-rotulo">
-          <Icone nome="assistente" tamanho={15} /> Pergunte à IA:
+          <Icone nome="assistente" tamanho={15} /> Pergunte:
         </span>
         {PERGUNTAS_FPA.map((p) => (
           <button key={p} type="button" className="chip" onClick={() => navegar("/assistente", { state: { pergunta: p } })}>
@@ -374,8 +371,9 @@ export function Fpa() {
 
       {l && (
         <div className={`pilha${res.carregando ? " atualizando" : ""}`}>
+          {mes.previa(l.competencia) && <AvisoPrevia comp={l.competencia} />}
           <LeituraRapida l={l} />
-          <Indicadores l={l} />
+          <Indicadores l={l} ehCliente={papel === "cliente"} />
           <div className="grade-fpa">
             <Cartao
               titulo="Orçado x realizado"
@@ -391,7 +389,7 @@ export function Fpa() {
                 </span>
               }
             >
-              <TabelaOrcamento l={l} />
+              <TabelaOrcamento l={l} id={cliente.id} />
             </Cartao>
             <Cartao
               titulo="Projeção · próximos 3 meses"
@@ -400,11 +398,11 @@ export function Fpa() {
               <Projecao l={l} />
             </Cartao>
           </div>
-          <Cartao titulo="Caixa das próximas 13 semanas" acao={<Badge tom="info" semIcone>calculado pelo motor</Badge>}>
+          <Cartao titulo="Caixa das próximas 13 semanas">
             <Caixa13 key={cliente.id} cliente={cliente.id} />
           </Cartao>
           {!LOCAL && (
-            <Cartao titulo="Comparação com empresas do mesmo CNAE" acao={<Badge tom="info" semIcone>calculado pelo motor</Badge>}>
+            <Cartao titulo="Comparação com empresas do mesmo CNAE">
               <Benchmark key={cliente.id} cliente={cliente.id} ehCliente={papel === "cliente"} ehSocio={papel === "socio"} />
             </Cartao>
           )}

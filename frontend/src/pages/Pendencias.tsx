@@ -18,7 +18,7 @@ export function Pendencias() {
       <div className="pagina">
         <header className="pagina-cab">
           <div>
-            <h1>Pendências</h1>
+            <h1>Pedidos</h1>
             <p className="suave">Perguntas do seu escritório para fechar o mês. Responda por aqui.</p>
           </div>
         </header>
@@ -166,10 +166,13 @@ function Conciliacao({ id }: { id: number }) {
 const STATUS_PEDIDO: Record<PedidoPendencia["status"], { tom: "neutro" | "info" | "atencao" | "bom" | "critico"; rotulo: string }> = {
   rascunho: { tom: "neutro", rotulo: "Rascunho" },
   enviado: { tom: "info", rotulo: "Aguardando o cliente" },
-  respondido: { tom: "atencao", rotulo: "Respondido" },
+  respondido: { tom: "info", rotulo: "Cliente respondeu" },
   resolvido: { tom: "bom", rotulo: "Resolvido" },
   cancelado: { tom: "neutro", rotulo: "Descartado" },
 };
+
+/** O mesmo status, do ponto de vista de quem responde. */
+const ROTULO_CLIENTE: Partial<Record<PedidoPendencia["status"], string>> = { enviado: "Falta responder", respondido: "Você respondeu", resolvido: "Resolvido" };
 
 /** Pedidos ao cliente: o motor monta, o escritório edita e aprova, o cliente responde. */
 function Pedidos({ id, ehCliente }: { id: number; ehCliente: boolean }) {
@@ -276,7 +279,8 @@ function ItemPedidoView({
 }) {
   const [aberto, setAberto] = useState(p.status === "rascunho" || (ehCliente && p.status === "enviado"));
   const [resposta, setResposta] = useState(p.resposta ?? "");
-  const st = STATUS_PEDIDO[p.status];
+  const st = ehCliente ? { ...STATUS_PEDIDO[p.status], rotulo: ROTULO_CLIENTE[p.status] ?? STATUS_PEDIDO[p.status].rotulo } : STATUS_PEDIDO[p.status];
+  const titulo = ehCliente && p.valor ? `${qtd(p.itens.length, "pergunta", "perguntas")} do seu escritório` : p.assunto;
   async function copiar() {
     try {
       await navigator.clipboard.writeText(`${p.assunto}\n\n${p.corpo}`);
@@ -289,7 +293,7 @@ function ItemPedidoView({
     <li className="pedido">
       <button type="button" className="pedido-cab" onClick={() => setAberto(!aberto)} aria-expanded={aberto}>
         <Badge tom={st.tom}>{st.rotulo}</Badge>
-        <strong>{p.assunto}</strong>
+        <strong>{titulo}</strong>
         <small className="suave">{p.enviado_em ? `enviado ${dataHora(p.enviado_em)}` : `criado ${dataHora(p.criado_em)}`}</small>
       </button>
       {aberto && (
@@ -305,7 +309,7 @@ function ItemPedidoView({
             <div className="pedido-responder">
               <label className="campo">
                 <span>Sua resposta</span>
-                <textarea rows={5} value={resposta} onChange={(e) => setResposta(e.target.value)} placeholder="Explique cada item; se tiver comprovantes, envie em Fontes de dados." />
+                <textarea rows={5} value={resposta} onChange={(e) => setResposta(e.target.value)} placeholder="Explique cada item; se tiver comprovantes, envie em Enviar documentos." />
               </label>
               <button
                 type="button"

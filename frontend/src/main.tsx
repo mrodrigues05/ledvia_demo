@@ -5,10 +5,13 @@ import { BarraDemo, DEMO, papelDemo } from "./demo/mock";
 import { ProvedorEstado } from "./estado";
 import { LOCAL, instalarServidorLocal } from "./local/servidor";
 import { Layout } from "./components/Layout";
-import { Portao } from "./components/Acesso";
+import { Portao, useAcesso } from "./components/Acesso";
 import { Falha } from "./components/Falha";
 import { instalarRelatorioDeErros } from "./erros";
-import "@fontsource-variable/plus-jakarta-sans";
+import "@fontsource-variable/source-serif-4";
+import "@fontsource/ibm-plex-sans/latin-400.css";
+import "@fontsource/ibm-plex-sans/latin-500.css";
+import "@fontsource/ibm-plex-sans/latin-600.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "./estilos.css";
 
@@ -34,7 +37,9 @@ if (typeof window !== "undefined") {
     window.addEventListener("load", () => setTimeout(() => precarregadas.forEach((b) => void b().catch(() => undefined)), 200));
 }
 const Importar = pagina("/fontes", () => import("./pages/Importar").then((m) => m.Importar));
-const Painel = pagina("/", () => import("./pages/Painel").then((m) => m.Painel));
+const MeuMes = pagina("/", () => import("./pages/MeuMes").then((m) => m.MeuMes));
+const Pagar = pagina("/pagar", () => import("./pages/Pagar").then((m) => m.Pagar));
+const Painel = pagina("/resumo", () => import("./pages/Painel").then((m) => m.Painel));
 const Assistente = pagina("/assistente", () => import("./pages/Assistente").then((m) => m.Assistente));
 const Fechamento = pagina("/fechamento", () => import("./pages/Fechamento").then((m) => m.Fechamento));
 const Fontes = pagina("/fontes", () => import("./pages/Fontes").then((m) => m.Fontes));
@@ -59,11 +64,23 @@ const Notas = pagina("/notas", () => import("./pages/Notas").then((m) => m.Notas
 const SaudeDados = pagina("/saude-dados", () => import("./pages/SaudeDados").then((m) => m.SaudeDados));
 const Cenarios = pagina("/cenarios", () => import("./pages/Cenarios").then((m) => m.Cenarios));
 
+/** A entrada de cada um: o cliente vê o próprio mês; o escritório, a carteira. */
+function Inicio() {
+  const ehCliente = useAcesso().usuario.papel === "cliente";
+  return ehCliente ? <MeuMes /> : <Navigate to={LOCAL ? "/resumo" : "/carteira"} replace />;
+}
+function SoCliente({ children }: { children: ReactNode }) {
+  return useAcesso().usuario.papel === "cliente" ? children : <Navigate to="/" replace />;
+}
+function SoEscritorio({ children }: { children: ReactNode }) {
+  return useAcesso().usuario.papel === "cliente" ? <Navigate to="/" replace /> : children;
+}
+
 if (LOCAL) instalarServidorLocal();
 
 // Sem StrictMode de propósito: o duplo efeito em dev abortaria o fluxo SSE do assistente.
 // Na demonstração publicada (página embutida), as rotas ficam em memória.
-// A demonstração do escritório abre em Oportunidades ("encontramos R$ X"); a do cliente, no Painel.
+// A demonstração do escritório abre em Oportunidades ("encontramos R$ X"); a do cliente, em Meu mês.
 function Roteador({ children, papel }: { children: ReactNode; papel: string }) {
   if (DEMO) return <MemoryRouter initialEntries={[papel === "cliente" ? "/" : "/oportunidades"]}>{children}</MemoryRouter>;
   return LOCAL ? <MemoryRouter>{children}</MemoryRouter> : <BrowserRouter>{children}</BrowserRouter>;
@@ -89,7 +106,9 @@ function App() {
     <ProvedorEstado>
       <Routes>
         <Route element={<Layout />}>
-          <Route index element={<Painel />} />
+          <Route index element={<Inicio />} />
+          <Route path="resumo" element={<SoEscritorio><Painel /></SoEscritorio>} />
+          <Route path="pagar" element={<SoCliente><Pagar /></SoCliente>} />
           <Route path="assistente" element={<Assistente />} />
           <Route path="fechamento" element={<Fechamento />} />
           <Route path="fpa" element={<Fpa />} />

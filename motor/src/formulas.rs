@@ -61,7 +61,7 @@ pub const FORMULAS: &[Formula] = &[
         grupo: "Resultado (competência)",
         nome: "Margem (líquida)",
         formula: "Resultado ÷ Receita",
-        detalhes: "Fração com 4 casas (0,1234 = 12,34%). Receita zero → 0.",
+        detalhes: "Calculada com seis casas e mostrada com uma (0,035451 = 3,5%). Receita zero → 0.",
         codigo: "motor/src/metricas.rs::fracao",
     },
     Formula {

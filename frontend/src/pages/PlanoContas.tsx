@@ -54,7 +54,7 @@ export function PlanoContas() {
 
       <p className="nota-pagina">
         A Ledvia sugere o grupo pelo nome da categoria. Quando você escolhe outro, a escolha fica marcada como sua e
-        nenhuma sincronização a desfaz. A DRE, o fechamento e o FP&amp;A passam a usar o novo grupo na hora.
+        nenhuma sincronização a desfaz. A DRE, o fechamento e o planejamento passam a usar o novo grupo na hora.
       </p>
 
       {erro && <CaixaErro mensagem={erro} />}

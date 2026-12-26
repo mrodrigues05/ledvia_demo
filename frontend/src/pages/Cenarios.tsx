@@ -5,6 +5,7 @@ import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competencia, competenciaAnterior, moeda, pct } from "../format";
 import { useAcesso } from "../components/Acesso";
+import { AvisoPrevia, useMesAprovado } from "../components/MesAprovado";
 import { DasSeparado } from "../components/DasSeparado";
 import { Icone } from "../components/Icone";
 import { PrecisaCliente } from "../components/PrecisaCliente";
@@ -22,18 +23,21 @@ const ANEXOS: [string, string][] = [
 export function Cenarios() {
   const { cliente, selecao } = useEstado();
   const ehCliente = useAcesso().usuario.papel === "cliente";
-  const [comp, setComp] = useState(competenciaAnterior());
+  const mes = useMesAprovado();
+  const [escolha, setComp] = useState("");
+  const comp = escolha || (mes.pronto && (mes.ultimo || competenciaAnterior())) || "";
   if (selecao === "todos") return <PrecisaCliente titulo="Impostos e cenários" />;
-  if (!cliente) return null;
+  if (!cliente || !comp) return null;
   return (
     <div className="pagina">
       <header className="pagina-cab">
         <div>
-          <h1>Impostos e cenários</h1>
-          <p className="suave">{cliente.nome} · estimativas calculadas pelo motor a partir da DRE do mês</p>
+          <h1>{ehCliente ? "E se…" : "Impostos e cenários"}</h1>
+          <p className="suave">Estimativas calculadas a partir do resultado do mês</p>
         </div>
         <SeletorCompetencia valor={comp} aoMudar={setComp} />
       </header>
+      {mes.previa(comp) && <AvisoPrevia comp={comp} />}
       {/* o DAS só existe no Simples; sem regime informado, o cartão pede o anexo */}
       {cliente.regime_tributario == null || cliente.regime_tributario === "simples_nacional" ? (
         <Simples key={`s-${cliente.id}`} id={cliente.id} comp={comp} />
@@ -80,7 +84,7 @@ function Simples({ id, comp }: { id: number; comp: string }) {
             </div>
             <dl className="lista-def">
               <div><dt>Receita bruta do mês</dt><dd>{moeda(e.dados.receita_mes)}</dd></div>
-              <div><dt>RBT12</dt><dd>{moeda(e.dados.rbt12)}</dd></div>
+              <div><dt>{ehCliente ? "Vendas em 12 meses" : "Receita bruta em 12 meses (RBT12)"}</dt><dd>{moeda(e.dados.rbt12)}</dd></div>
               <div><dt>Anexo aplicado · faixa</dt><dd>{e.dados.anexo_aplicado} · {e.dados.faixa}ª</dd></div>
               <div className="forte"><dt>Alíquota efetiva</dt><dd>{(e.dados.aliquota_efetiva * 100).toFixed(2).replace(".", ",")}%</dd></div>
             </dl>
@@ -262,6 +266,7 @@ function Deslizante({ rotulo, valor, aoMudar, min = -50, max = 50 }: { rotulo: s
 }
 
 function ESe({ id, comp }: { id: number; comp: string }) {
+  const ehCliente = useAcesso().usuario.papel === "cliente";
   const [receita, setReceita] = useState(0);
   const [acompanham, setAcompanham] = useState(true);
   const [custos, setCustos] = useState(0);
@@ -333,9 +338,9 @@ function ESe({ id, comp }: { id: number; comp: string }) {
                   <small className="suave">real {pct(sim.margem_base)}</small>
                 </div>
                 <div>
-                  <span className="suave">Ponto de equilíbrio</span>
+                  <span className="suave">{ehCliente ? "Quanto vender para empatar" : "Ponto de equilíbrio do mês"}</span>
                   <strong>{sim.ponto_equilibrio != null ? moeda(sim.ponto_equilibrio) : "—"}</strong>
-                  <small className="suave">receita bruta que zera o resultado</small>
+                  <small className="suave">com os custos deste mês</small>
                 </div>
                 {sim.das_simulado != null && (
                   <div>

@@ -1,5 +1,5 @@
-import { Suspense, useEffect, useState } from "react";
-import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Falha } from "./Falha";
 import { useEstado } from "../estado";
 import { Icone } from "./Icone";
@@ -7,96 +7,112 @@ import { BoasVindas } from "./BoasVindas";
 import { CaixaErro, Spinner } from "./ui";
 import { Assinatura } from "./Marca";
 import { useAcesso } from "./Acesso";
+import { CLIENTE_FINAL, DO_CLIENTE, ESCRITORIO, grupoDe, visiveis, type Grupo } from "./navegacao";
 
 const DEMO = import.meta.env.VITE_DEMO === "1";
 /** Versão no navegador: planilha → motor (WebAssembly) + IA do Claude de quem abre. */
 const LOCAL = import.meta.env.VITE_LOCAL === "1";
-const SO_SERVIDOR = new Set(["/saude-dados", "/fila", "/pendencias", "/equipe", "/agentes", "/piloto", "/oportunidades", "/diagnostico", "/memoria", "/notas"]);
-
-type ItemMenu = { para: string; rotulo: string; icone: string; soSocio?: boolean; soEscritorio?: boolean };
-
-/** O menu segue a ordem do trabalho: a carteira, o cliente escolhido, o fechamento, os dados e o escritório. */
-const SECOES: { titulo: string; itens: ItemMenu[] }[] = [
-  {
-    titulo: "Carteira",
-    itens: [
-      { para: "/carteira", rotulo: "Carteira", icone: "carteira", soEscritorio: true },
-      { para: "/oportunidades", rotulo: "Oportunidades", icone: "oportunidade", soEscritorio: true },
-      { para: "/fila", rotulo: "Fila de fechamentos", icone: "conferido", soEscritorio: true },
-    ],
-  },
-  {
-    titulo: "Análise do cliente",
-    itens: [
-      { para: "/", rotulo: "Painel", icone: "painel" },
-      { para: "/assistente", rotulo: "Assistente", icone: "assistente" },
-      { para: "/diagnostico", rotulo: "Diagnóstico do cliente", icone: "imprimir", soEscritorio: true },
-      { para: "/fpa", rotulo: "FP&A", icone: "fpa" },
-      { para: "/cenarios", rotulo: "Impostos e cenários", icone: "imposto" },
-    ],
-  },
-  {
-    titulo: "Fechamento do mês",
-    itens: [
-      { para: "/pendencias", rotulo: "Pendências", icone: "alerta" },
-      { para: "/checklist", rotulo: "Checklist", icone: "checklist", soEscritorio: true },
-      { para: "/ajustes", rotulo: "Ajustes", icone: "ajuste", soEscritorio: true },
-      { para: "/papeis", rotulo: "Papéis de trabalho", icone: "pasta", soEscritorio: true },
-      { para: "/fechamento", rotulo: "Fechamento", icone: "fechamento" },
-    ],
-  },
-  {
-    titulo: "Dados e contabilidade",
-    itens: [
-      { para: "/fontes", rotulo: "Fontes de dados", icone: "fontes" },
-      { para: "/saude-dados", rotulo: "Saúde dos dados", icone: "conferido", soEscritorio: true },
-      { para: "/notas", rotulo: "Notas fiscais", icone: "xml", soEscritorio: true },
-      { para: "/contabilidade", rotulo: "Contabilidade", icone: "livro", soEscritorio: true },
-      { para: "/plano-contas", rotulo: "Plano de contas", icone: "plano", soEscritorio: true },
-    ],
-  },
-  {
-    titulo: "Escritório",
-    itens: [
-      { para: "/agentes", rotulo: "Agentes", icone: "agente", soEscritorio: true },
-      { para: "/memoria", rotulo: "Memória", icone: "memoria", soEscritorio: true },
-      { para: "/formulas", rotulo: "Como calculamos", icone: "formula" },
-      { para: "/piloto", rotulo: "Piloto", icone: "piloto", soSocio: true },
-      { para: "/equipe", rotulo: "Equipe e acesso", icone: "equipe", soSocio: true },
-    ],
-  },
-];
-
-/** Na demonstração, quem visita vê primeiro as telas que contam a história; o resto fica a um toque. */
-const VISITA: Record<"escritorio" | "cliente", string[]> = {
-  escritorio: ["/oportunidades", "/fechamento", "/fpa", "/fila", "/agentes"],
-  cliente: ["/", "/fechamento", "/fpa", "/pendencias"],
-};
 
 const PAPEL: Record<string, string> = { socio: "Sócio", analista: "Analista", cliente: "Cliente" };
+const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Abre um cliente pelo nome, de qualquer tela. */
+function BuscaCliente({ aoAbrir }: { aoAbrir: (id: number) => void }) {
+  const { clientes } = useEstado();
+  const [q, setQ] = useState("");
+  const [aberta, setAberta] = useState(false);
+  const caixa = useRef<HTMLDivElement>(null);
+  const achados = clientes.filter((c) => semAcento(c.nome).includes(semAcento(q.trim())));
+  function abrir(id: number) {
+    setQ("");
+    setAberta(false);
+    (document.activeElement as HTMLElement | null)?.blur();
+    aoAbrir(id);
+  }
+  return (
+    <div
+      className="busca"
+      ref={caixa}
+      onBlur={(e) => !caixa.current?.contains(e.relatedTarget as Node | null) && setAberta(false)}
+      onKeyDown={(e) => e.key === "Escape" && setAberta(false)}
+    >
+      <input
+        type="search"
+        placeholder="Abrir cliente"
+        aria-label="Abrir cliente pelo nome"
+        value={q}
+        onFocus={() => setAberta(true)}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setAberta(true);
+        }}
+        onKeyDown={(e) => e.key === "Enter" && achados[0] && abrir(achados[0].id)}
+      />
+      {aberta && (
+        <ul className="busca-lista">
+          {achados.length === 0 && <li className="suave">Nenhum cliente com esse nome</li>}
+          {achados.map((c) => (
+            <li key={c.id}>
+              <button type="button" onClick={() => abrir(c.id)}>{c.nome}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function MenuUsuario({ ehCliente }: { ehCliente: boolean }) {
+  const { usuario, sair } = useAcesso();
+  const { saude, erroSaude } = useEstado();
+  const estado = saude
+    ? saude.ia_configurada ? "IA ligada" : DEMO ? "Demonstração: textos por regras" : LOCAL ? "IA indisponível: textos por regras" : "IA não configurada"
+    : erroSaude ? "Servidor indisponível" : null;
+  return (
+    <details className="menu-usuario">
+      <summary>{usuario.nome}</summary>
+      <div className="menu-usuario-corpo">
+        <p><strong>{usuario.escritorio}</strong><small className="suave bloco">{PAPEL[usuario.papel]}{estado && ` · ${estado}`}</small></p>
+        {!LOCAL && <Link to="/conta">Minha conta</Link>}
+        {ehCliente && <Link to="/formulas">Como calculamos</Link>}
+        {!LOCAL && <button type="button" onClick={sair}>Sair</button>}
+      </div>
+    </details>
+  );
+}
+
+/** Telas do mesmo grupo, em abas de segundo nível. Uma só não precisa de aba. */
+function Telas({ grupo }: { grupo: Grupo | undefined }) {
+  if (!grupo || grupo.telas.length < 2) return null;
+  return (
+    <nav className="telas" aria-label={grupo.rotulo}>
+      {grupo.telas.map((t) => (
+        <NavLink key={t.para} to={t.para} end>{t.rotulo}</NavLink>
+      ))}
+    </nav>
+  );
+}
 
 export function Layout() {
-  const { clientes, carregandoClientes, erroClientes, recarregarClientes, selecao, selecionar, saude, erroSaude } = useEstado();
-  const { usuario, sair } = useAcesso();
+  const { clientes, carregandoClientes, erroClientes, recarregarClientes, cliente, selecionar, saude } = useEstado();
+  const { usuario } = useAcesso();
   const ehCliente = usuario.papel === "cliente";
-  const local = useLocation();
-  const noAssistente = local.pathname.startsWith("/assistente");
-  // no celular o menu fica recolhido; abre pelo botão e fecha ao trocar de página
+  const socio = usuario.papel === "socio";
+  const { pathname } = useLocation();
+  const navegar = useNavigate();
+  // no celular o menu do escritório fica recolhido; fecha ao trocar de página
   const [menuAberto, setMenuAberto] = useState(false);
-  useEffect(() => setMenuAberto(false), [local.pathname]);
-  const [todasAsTelas, setTodasAsTelas] = useState(!DEMO);
+  useEffect(() => setMenuAberto(false), [pathname]);
 
-  const secoes = SECOES.map((sec) => ({
-    ...sec,
-    itens: sec.itens.filter((n) => (!LOCAL || !SO_SERVIDOR.has(n.para)) && (!n.soSocio || usuario.papel === "socio") && (!n.soEscritorio || !ehCliente)),
-  })).filter((sec) => sec.itens.length > 0);
-  const doPapel = secoes.flatMap((sec) => sec.itens);
-  const visita = VISITA[ehCliente ? "cliente" : "escritorio"];
-  // a tela aberta continua no menu mesmo fora da lista curta
-  const curta = [...visita.flatMap((p) => doPapel.filter((n) => n.para === p)), ...doPapel.filter((n) => n.para === local.pathname && !visita.includes(n.para))];
-  // o cliente final e a lista curta da demonstração têm poucas telas: vão sem os títulos das seções
-  const comTitulo = todasAsTelas && !ehCliente;
-  const menu = todasAsTelas ? secoes : [{ titulo: "", itens: curta }];
+  const principal = visiveis(ehCliente ? CLIENTE_FINAL : ESCRITORIO, socio, LOCAL);
+  const abas = ehCliente ? [] : visiveis(DO_CLIENTE, socio, LOCAL);
+  const grupo = grupoDe(principal, pathname);
+  const aba = grupoDe(abas, pathname);
+
+  function abrirCliente(id: number) {
+    selecionar(id);
+    navegar(aba ? pathname : "/resumo");
+  }
 
   let conteudo;
   if (carregandoClientes && clientes.length === 0) {
@@ -112,7 +128,7 @@ export function Layout() {
         <CaixaErro mensagem={erroClientes} aoTentar={() => void recarregarClientes()} />
       </div>
     );
-  } else if (clientes.length === 0 && !(LOCAL && local.pathname === "/fontes")) {
+  } else if (clientes.length === 0 && !(LOCAL && pathname === "/fontes")) {
     conteudo = LOCAL ? (
       <Navigate to="/fontes" replace />
     ) : ehCliente ? (
@@ -123,7 +139,7 @@ export function Layout() {
   } else {
     conteudo = (
       // trocar de página limpa uma falha da anterior
-      <Falha key={local.pathname}>
+      <Falha key={pathname}>
         <Suspense fallback={<div className="carregando-pagina" aria-busy="true" />}>
           <Outlet />
         </Suspense>
@@ -132,92 +148,53 @@ export function Layout() {
   }
 
   return (
-    <div className="app">
-      <aside className={`lateral${menuAberto ? " aberta" : ""}`}>
-        <div className="lateral-topo">
-          <div className="marca">
-            <Assinatura tom="branco" />
-            <small>IA para escritórios contábeis</small>
-          </div>
-          <button type="button" className="btn-menu" aria-expanded={menuAberto} aria-controls="menu-lateral" onClick={() => setMenuAberto((a) => !a)}>
+    <div className={`app${ehCliente ? " app-cliente" : ""}`}>
+      <header className="topo">
+        <Link to={ehCliente ? "/" : "/carteira"} className="topo-marca"><Assinatura /></Link>
+        {!ehCliente && (
+          <button type="button" className="btn-menu" aria-expanded={menuAberto} aria-controls="menu-principal" onClick={() => setMenuAberto((a) => !a)}>
             <Icone nome={menuAberto ? "fechar" : "menu"} tamanho={18} />
             <span>{menuAberto ? "Fechar" : "Menu"}</span>
           </button>
-        </div>
-        <div className="lateral-corpo" id="menu-lateral">
-
-        <label className="seletor-cliente">
-          <span>Cliente</span>
-          <select
-            value={selecao === null ? "" : String(selecao)}
-            onChange={(e) => selecionar(e.target.value === "todos" ? "todos" : Number(e.target.value))}
-            disabled={clientes.length === 0}
-          >
-            {clientes.length === 0 && <option value="">Nenhum cliente</option>}
-            {clientes.length > 0 && !ehCliente && <option value="todos">Todos os clientes (escritório)</option>}
-            {clientes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nome}
-              </option>
+        )}
+        <div className={`topo-corpo${menuAberto ? " aberto" : ""}`} id="menu-principal">
+          <nav className="topo-nav" aria-label="Principal">
+            {principal.map((g) => (
+              <Link key={g.rotulo} to={g.telas[0].para} className={g === grupo ? "ativo" : ""} aria-current={g === grupo ? "page" : undefined}>
+                {g.icone && <Icone nome={g.icone} tamanho={20} />}
+                <span>{g.rotulo}</span>
+              </Link>
             ))}
-          </select>
-          {selecao === "todos" && !noAssistente && (
-            <small className="dica">A visão do escritório vale para o Painel (carteira) e o Assistente. Escolha um cliente para as demais telas.</small>
-          )}
-        </label>
-
-        <nav className="nav" aria-label="Principal">
-          {menu.map((sec) => (
-            <div key={sec.titulo} className="nav-secao" {...(!comTitulo ? {} : { role: "group", "aria-label": sec.titulo })}>
-              {comTitulo && <span className="nav-titulo" aria-hidden="true">{sec.titulo}</span>}
-              {sec.itens.map((n) => (
-                <NavLink key={n.para} to={n.para} end={n.para === "/"} onClick={() => setMenuAberto(false)} className={({ isActive }) => `nav-item${isActive ? " ativo" : ""}`}>
-                  <Icone nome={n.icone} />
-                  <span>{LOCAL && n.para === "/fontes" ? "Enviar planilha" : n.rotulo}</span>
-                </NavLink>
-              ))}
-            </div>
-          ))}
-          {DEMO && (
-            <button type="button" className="nav-item nav-mais" aria-expanded={todasAsTelas} onClick={() => setTodasAsTelas((v) => !v)}>
-              {todasAsTelas ? "Mostrar só o principal" : `Ver as ${doPapel.length} telas`}
-            </button>
-          )}
-        </nav>
-
-        <div className="lateral-rodape">
-          <div className="usuario-atual">
-            <span className="usuario-nome">{usuario.nome}</span>
-            <small>{PAPEL[usuario.papel]} · {usuario.escritorio}</small>
-            {!LOCAL && <span className="usuario-acoes">
-              <NavLink to="/conta" className="btn-sair">Minha conta</NavLink>
-              <button type="button" className="btn-sair" onClick={sair}>Sair</button>
-            </span>}
+          </nav>
+          <div className="topo-direita">
+            {!ehCliente && <BuscaCliente aoAbrir={abrirCliente} />}
+            {!ehCliente && <NavLink to="/assistente" className="topo-perguntar"><Icone nome="assistente" tamanho={16} /> Perguntar</NavLink>}
+            {ehCliente && cliente && <span className="topo-empresa">{cliente.nome}</span>}
+            <MenuUsuario key={pathname} ehCliente={ehCliente} />
           </div>
-          {saude ? (
-            <span className="status-servidor">
-              <span className={`ponto ${saude.ia_configurada ? "ponto-ok" : "ponto-aviso"}`} aria-hidden="true" />
-              {saude.ia_configurada ? `IA ativa · ${saude.modelo}` : LOCAL ? "IA indisponível · textos por regras" : DEMO ? "Demonstração · textos em modo regras" : "IA não configurada"}
-            </span>
-          ) : erroSaude ? (
-            <span className="status-servidor">
-              <span className="ponto ponto-erro" aria-hidden="true" />
-              Servidor indisponível
-            </span>
-          ) : null}
         </div>
+      </header>
+
+      {aba && cliente ? (
+        <div className="sub nao-imprimir">
+          <span className="sub-cliente">{cliente.nome}</span>
+          <nav className="abas" aria-label={`Telas de ${cliente.nome}`}>
+            {abas.map((g) => (
+              <Link key={g.rotulo} to={g.telas[0].para} className={g === aba ? "ativo" : ""} aria-current={g === aba ? "page" : undefined}>{g.rotulo}</Link>
+            ))}
+          </nav>
+          <Telas grupo={aba} />
         </div>
-      </aside>
+      ) : (
+        grupo && grupo.telas.length > 1 && <div className="sub sub-leve nao-imprimir"><Telas grupo={grupo} /></div>
+      )}
 
       <main className="principal">
-        {saude && !saude.ia_configurada && !DEMO && !LOCAL && (
-          <div className="banner" role="status">
-            <Icone nome="alerta" />
-            <span>
-              <strong>IA não configurada</strong> — defina <code>ANTHROPIC_API_KEY</code> ou rode <code>ant auth login</code> no servidor.
-              Fechamento funciona em modo regras.
-            </span>
-          </div>
+        {saude && !saude.ia_configurada && !DEMO && !LOCAL && !ehCliente && (
+          <p className="banner" role="status">
+            <Icone nome="info" tamanho={16} />
+            <span><strong>A IA está desligada neste servidor.</strong> Os cálculos funcionam normalmente; os textos saem por regras.</span>
+          </p>
         )}
         {conteudo}
       </main>

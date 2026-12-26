@@ -5,14 +5,9 @@ import { useEstado } from "../estado";
 import { useAcesso } from "../components/Acesso";
 import { useAssincrono } from "../hooks";
 import { competencia, competenciaAnterior, dataHora, rotuloModelo, qtd } from "../format";
+import { Situacao } from "../components/Situacao";
 import { Icone } from "../components/Icone";
 import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Spinner } from "../components/ui";
-
-const STATUS: Record<string, { tom: "bom" | "atencao" | "neutro"; rotulo: string }> = {
-  sem_fechamento: { tom: "neutro", rotulo: "Não gerado" },
-  rascunho: { tom: "atencao", rotulo: "Rascunho" },
-  revisado: { tom: "bom", rotulo: "Revisado" },
-};
 
 /** Fila do mês: gerar todos os rascunhos de uma vez e revisar um a um. */
 export function FilaFechamentos() {
@@ -62,13 +57,13 @@ export function FilaFechamentos() {
     <div className="pagina">
       <header className="pagina-cab">
         <div>
-          <h1>Fila de fechamentos</h1>
+          <h1>Fechamentos · {competencia(comp)}</h1>
           <p className="suave">Gere os rascunhos de todos os clientes de uma vez e revise na ordem: o que tem problema aparece primeiro</p>
         </div>
         <div className="acoes-linha">
           <SeletorCompetencia valor={comp} aoMudar={setComp} />
           <button type="button" className="btn btn-pri" onClick={gerarTodos} disabled={!!andamento}>
-            {andamento ? <Spinner rotulo="Gerando…" /> : <><Icone nome="assistente" tamanho={15} /> Gerar todos os rascunhos</>}
+            {andamento ? <Spinner rotulo="Gerando…" /> : "Gerar todos os rascunhos"}
           </button>
         </div>
       </header>
@@ -93,7 +88,7 @@ export function FilaFechamentos() {
         </div>
       )}
 
-      <Cartao titulo={`Clientes · ${competencia(comp)}`}>
+      <Cartao titulo={"Clientes"}>
         {fila.erro && <CaixaErro mensagem={fila.erro} aoTentar={fila.recarregar} />}
         {fila.carregando && !fila.dados && <Skeleton altura={120} />}
         {fila.dados && (
@@ -101,18 +96,17 @@ export function FilaFechamentos() {
             <thead><tr><th>Cliente</th><th>Situação</th><th>Conferência</th><th className="num">Alertas</th><th className="num">Edições</th><th /></tr></thead>
             <tbody>
               {itens.map((i) => {
-                const s = STATUS[i.status];
                 return (
                   <tr key={i.cliente_id}>
                     <td>{i.cliente}</td>
                     <td>
-                      <Badge tom={s.tom}>{s.rotulo}</Badge>
+                      <Situacao s={i.status} />
                       {i.gerado_em && <small className="suave bloco">{rotuloModelo(i.gerado_por ?? "")} · {dataHora(i.gerado_em)}{i.revisado_por ? ` · por ${i.revisado_por}` : ""}</small>}
                     </td>
                     <td>
                       {i.status === "sem_fechamento" ? "—" : i.numeros_sem_origem > 0
                         ? <Badge tom="critico">{qtd(i.numeros_sem_origem, "número sem origem", "números sem origem")}</Badge>
-                        : <Badge tom="bom">Números conferidos</Badge>}
+                        : "Números conferidos"}
                     </td>
                     <td className="num">
                       {i.status === "sem_fechamento" ? "—" : (

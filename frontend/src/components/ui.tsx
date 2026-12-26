@@ -82,7 +82,7 @@ export function Cartao({ titulo, acao, children, className = "" }: { titulo?: Re
 export function SeletorCompetencia({
   valor,
   aoMudar,
-  rotulo = "Competência",
+  rotulo = "Mês",
 }: {
   valor: string;
   aoMudar: (v: string) => void;

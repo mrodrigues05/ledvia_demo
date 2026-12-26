@@ -10,7 +10,7 @@ import { Badge, CaixaErro, Cartao, Modal, Skeleton, Spinner } from "../component
 const PAPEIS: { valor: Papel; rotulo: string; descricao: string }[] = [
   { valor: "analista", rotulo: "Analista", descricao: "Tudo no escritório, menos equipe, auditoria e exclusão de dados" },
   { valor: "socio", rotulo: "Sócio", descricao: "Tudo, inclusive equipe, auditoria e LGPD" },
-  { valor: "cliente", rotulo: "Cliente", descricao: "Só a própria empresa: painel, FP&A, fechamentos, chat e envio de arquivos" },
+  { valor: "cliente", rotulo: "Cliente", descricao: "Só a própria empresa: o mês, planejamento, estimativa de imposto, pedidos, perguntas e envio de arquivos" },
 ];
 
 /** Equipe, acessos dos clientes, auditoria e LGPD (só sócio). */
@@ -148,7 +148,7 @@ function EquipeSocio() {
             <li key={c.id}>
               <span>{c.nome}</span>
               <button type="button" className="btn btn-sec btn-sm" onClick={() => exportar(c.id, c.nome)}>Exportar dados</button>
-              <button type="button" className="btn btn-perigo btn-sm" onClick={() => setExcluindo({ id: c.id, nome: c.nome })}>Excluir</button>
+              <button type="button" className="btn btn-perigo-contorno btn-sm" onClick={() => setExcluindo({ id: c.id, nome: c.nome })}>Excluir</button>
             </li>
           ))}
         </ul>

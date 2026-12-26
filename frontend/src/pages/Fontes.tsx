@@ -260,33 +260,36 @@ export function Fontes() {
     <div className="pagina">
       <header className="pagina-cab">
         <div>
-          <h1>Fontes de dados</h1>
-          <p className="suave">{cliente.nome}</p>
+          <h1>{ehCliente ? "Enviar documentos" : "Fontes de dados"}</h1>
+          <p className="suave">{ehCliente ? "Planilhas, extratos e notas que o seu escritório usa para fechar o mês" : cliente.nome}</p>
         </div>
       </header>
 
-      <div className="camadas" aria-label="Camadas de dados">
-        <span className="camada"><strong>Bruto</strong> original intacto</span>
-        <Icone nome="chevron" tamanho={14} />
-        <span className="camada"><strong>Padronizado</strong> mesmo formato para qualquer fonte</span>
-        <Icone nome="chevron" tamanho={14} />
-        <span className="camada"><strong>Analítico</strong> DRE, caixa e indicadores que a IA consulta</span>
-      </div>
+      {!ehCliente && (
+        <div className="camadas" aria-label="Camadas de dados">
+          <span className="camada"><strong>Bruto</strong> original intacto</span>
+          <Icone nome="chevron" tamanho={14} />
+          <span className="camada"><strong>Padronizado</strong> mesmo formato para qualquer fonte</span>
+          <Icone nome="chevron" tamanho={14} />
+          <span className="camada"><strong>Analítico</strong> DRE, caixa e indicadores que a IA consulta</span>
+        </div>
+      )}
 
       <ImportarPlanilha clienteId={id} aoImportar={atualizar} />
       {!ehCliente && <ConferenciaDados key={`conf-${id}-${ingestoes.dados?.[0]?.id ?? 0}`} clienteId={id} />}
-      <Duplicidades key={`dup-${id}-${ingestoes.dados?.[0]?.id ?? 0}`} clienteId={id} />
-      <div className="grade-2">
+      {!ehCliente && <Duplicidades key={`dup-${id}-${ingestoes.dados?.[0]?.id ?? 0}`} clienteId={id} />}
+      {!ehCliente && <div className="grade-2">
         <ArquivosDoCliente key={`arq-${id}-${ingestoes.dados?.[0]?.id ?? 0}`} clienteId={id} aoReler={atualizar} />
         <LeiturasLembradas key={`lei-${ingestoes.dados?.[0]?.id ?? 0}`} />
-      </div>
+      </div>}
 
-      <div>
+      {/* o cliente só vê a fonte que ele pode sincronizar; arquivo já aparece em "O que já chegou" */}
+      {(!ehCliente || (fontes.dados ?? []).some((f) => modoPorTipo.get(f.tipo) === "api")) && <div>
         <Cartao titulo="Fontes conectadas" acao={<button type="button" className="btn-icone" onClick={atualizar} aria-label="Atualizar"><Icone nome="sync" tamanho={16} /></button>}>
           {fontes.erro && <CaixaErro mensagem={fontes.erro} aoTentar={fontes.recarregar} />}
           {erroSync && <CaixaErro mensagem={erroSync} />}
           {fontes.carregando && !fontes.dados && <Skeleton altura={60} />}
-          {fontes.dados && fontes.dados.length === 0 && <p className="suave">Nenhuma fonte ainda. Envie um arquivo ou conecte um ERP.</p>}
+          {fontes.dados && fontes.dados.length === 0 && <p className="suave">Nenhuma fonte ainda. {ehCliente ? "Envie o primeiro arquivo acima." : "Envie um arquivo ou conecte um ERP."}</p>}
           {fontes.dados && fontes.dados.length > 0 && (
             <ul className="fontes-lista">
               {fontes.dados.map((f) => (
@@ -295,7 +298,7 @@ export function Fontes() {
                   <div>
                     <strong>{f.nome}</strong>
                     <small className="suave bloco">
-                      {f.tipo} · última ingestão {f.ultima_ingestao ? dataHora(f.ultima_ingestao) : "—"}
+                      {f.ultima_ingestao ? `Lida em ${dataHora(f.ultima_ingestao)}` : "Ainda não lida"}
                     </small>
                     {saudePorFonte.get(f.id) && <SaudeLinha s={saudePorFonte.get(f.id)!} />}
                     {f.status === "erro" && f.ultimo_erro?.startsWith(AVISO_CONTRATO) && (
@@ -328,9 +331,26 @@ export function Fontes() {
             </ul>
           )}
         </Cartao>
-      </div>
+      </div>}
 
-      <Cartao titulo="Catálogo de conectores">
+      {ehCliente && ingestoes.dados && ingestoes.dados.length > 0 && (
+        <Cartao titulo="O que já chegou">
+          <ul className="recebidos">
+            {ingestoes.dados.map((i) => (
+              <li key={i.id}>
+                <span>
+                  {i.descricao ?? i.fonte_nome}
+                  <small className="suave bloco">{dataHora(i.iniciada_em)}</small>
+                  {i.erro && <small className="texto-erro bloco">{i.erro}</small>}
+                </span>
+                <StatusIngestao s={i.status} />
+              </li>
+            ))}
+          </ul>
+        </Cartao>
+      )}
+
+      {!ehCliente && <Cartao titulo="Catálogo de conectores">
         {catalogo.erro && <CaixaErro mensagem={catalogo.erro} aoTentar={catalogo.recarregar} />}
         {catalogo.carregando && !catalogo.dados && <Skeleton altura={80} />}
         {catalogo.dados && (
@@ -349,13 +369,13 @@ export function Fontes() {
             </div>
           </div>
         )}
-      </Cartao>
+      </Cartao>}
 
-      <Cartao titulo="Histórico de ingestões">
+      {!ehCliente && <Cartao titulo="Histórico de leituras">
         {ingestoes.erro && <CaixaErro mensagem={ingestoes.erro} aoTentar={ingestoes.recarregar} />}
         {ingestoes.carregando && !ingestoes.dados && <Skeleton altura={80} />}
         {ingestoes.dados && ingestoes.dados.length === 0 && (
-          <Vazio titulo="Nenhuma ingestão ainda" icone="relogio">
+          <Vazio titulo="Nenhuma leitura ainda" icone="relogio">
             <p>Cada envio de arquivo ou sincronização aparece aqui com o que entrou em cada camada.</p>
           </Vazio>
         )}
@@ -378,7 +398,7 @@ export function Fontes() {
             </table>
           </div>
         )}
-      </Cartao>
+      </Cartao>}
 
       {conectando && (
         <ModalConectar

@@ -1,0 +1,56 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { api } from "../api";
+import { useEstado } from "../estado";
+import { useAssincrono } from "../hooks";
+import { competenciaLonga, moeda } from "../format";
+import { AvisoPrevia, useMesAprovado } from "../components/MesAprovado";
+import { CaixaErro, Modal, Skeleton } from "../components/ui";
+
+/** O que o cliente tem a pagar: a estimativa do imposto e as contas vencidas. Não emite guia. */
+export function Pagar() {
+  const { cliente } = useEstado();
+  const mes = useMesAprovado();
+  const [conta, setConta] = useState(false);
+  const id = cliente?.id ?? null;
+  const simples = !!cliente && (cliente.regime_tributario == null || cliente.regime_tributario === "simples_nacional");
+  const base = useAssincrono(id !== null && mes.pronto ? () => api.resumo(id, mes.ultimo || undefined) : null, [id, mes.pronto, mes.ultimo]);
+  const comp = base.dados?.competencia ?? "";
+  const das = useAssincrono(id !== null && simples && comp ? () => api.simples(id, comp) : null, [id, simples, comp]);
+  if (!cliente) return null;
+  const d = das.dados;
+  return (
+    <div className="pagina">
+      <div className="meu">
+        <header>
+          <h1>Pagar</h1>
+          <p className="suave">{comp ? `Com os números de ${competenciaLonga(comp)}` : "Carregando…"}</p>
+        </header>
+        {mes.previa(comp) && <AvisoPrevia comp={comp} />}
+        {base.erro && <CaixaErro mensagem={base.erro} aoTentar={base.recarregar} />}
+        {!base.dados && !base.erro && <Skeleton altura={160} />}
+        {base.dados && (
+          <ul className="meu-lista">
+            {simples ? (
+              das.erro ? (
+                <li><div><span>Simples Nacional (DAS)<small>{das.erro.toLowerCase().includes("anexo") ? "O escritório ainda não informou o anexo da empresa." : das.erro}</small></span></div></li>
+              ) : d ? (
+                <li><button type="button" onClick={() => setConta(true)}><span><strong>Simples Nacional (DAS), estimativa</strong><small>toque para ver a conta</small></span><span className="num">{moeda(d.das_estimado)}</span></button></li>
+              ) : <li><Skeleton altura={44} /></li>
+            ) : (
+              <li><div><span>Impostos<small>A estimativa ainda não cobre o regime da sua empresa. Peça os valores ao seu escritório.</small></span></div></li>
+            )}
+            <li><div><span>Contas vencidas<small>o que já venceu e ainda não foi pago</small></span><span className="num">{moeda(base.dados.a_pagar_vencido)}</span></div></li>
+          </ul>
+        )}
+        <p className="suave">A estimativa serve para você se programar. A guia, com o valor final e o vencimento, é a que o seu escritório envia. Dúvida? <Link className="link" to="/assistente">Pergunte</Link>.</p>
+      </div>
+      {conta && d && (
+        <Modal titulo={`Simples Nacional · ${competenciaLonga(d.competencia)}`} aoFechar={() => setConta(false)}>
+          <ol className="das-passos">{d.passos.map((p, i) => <li key={i}>{p}</li>)}</ol>
+          {d.avisos.length > 0 && <ul className="das-avisos">{d.avisos.map((a, i) => <li key={i}>{a}</li>)}</ul>}
+        </Modal>
+      )}
+    </div>
+  );
+}

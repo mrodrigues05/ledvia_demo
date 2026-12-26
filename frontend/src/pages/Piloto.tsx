@@ -1,3 +1,4 @@
+import { ValorEntregue } from "../components/ValorEntregue";
 // Piloto: os números que decidem continuar, ajustar ou parar. Tudo contado pelo
 // servidor a partir do que já está registrado; o mês zero, os parâmetros e as
 // ocorrências são as únicas entradas manuais. A capacidade (fechamentos a mais com a
@@ -90,7 +91,7 @@ export function Piloto() {
     <div className="pagina">
       <header className="pagina-cab">
         <div>
-          <h1>Piloto</h1>
+          <h1>Resultados</h1>
           <p className="suave">Os números que decidem continuar, ajustar ou parar. Contados em código a partir do que o sistema registra; nada aqui é estimado pela IA.</p>
         </div>
         <div className="acoes-linha piloto-periodo">
@@ -113,6 +114,7 @@ export function Piloto() {
       {d && (
         <>
           <Veredito d={d} />
+          <ValorEntregue />
           <Capacidade c={d.capacidade} minimo={d.minimo_amostras} />
           <Preco p={d.preco} minimo={d.minimo_amostras} />
           <div className="piloto-criterios">
