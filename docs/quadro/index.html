@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quadro da Ledvia</title>
+<meta name="claude:search" content="Quadro de demandas do projeto Ledvia, estilo kanban ou backlog. Mostra em colunas o que está sendo feito, o que vem depois, o que espera uma decisão e o que já foi feito. Dá para filtrar por área, como design, backend e marketing.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101613);--ink:light-dark(#17201b,#e8eeea);--sub:light-dark(#526058,#a3b1a9);--lin:light-dark(#cfd8d2,#334039);--verde:light-dark(#0F4D3A,#0F4D3A);--mar:light-dark(#0F4D3A,#7fcaa3);--col:light-dark(#f2f6f3,#18211c);--pede:light-dark(#fff1cf,#3c2f0e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--verde);color:#fff;padding:28px max(16px,calc(50vw - 620px)) 24px}
+h1{font-size:36px;line-height:1.05;font-weight:600;margin:0 0 8px}header p{margin:0;max-width:62ch}
+dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:24px 0 0;border-top:1px solid #ffffff59;padding-top:14px}
+dt{font-size:14px}dd{margin:0;font-size:34px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+main{padding:20px max(16px,calc(50vw - 620px)) 48px}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border:1px solid var(--lin);border-radius:4px;background:none;color:inherit;cursor:pointer}
+button[aria-pressed=true]{background:var(--verde);border-color:var(--verde);color:#fff}button:focus-visible{outline:3px solid var(--mar);outline-offset:2px}
+.quadro{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
+section{background:var(--col);padding:14px 14px 4px;border-radius:4px}
+h2{font-size:18px;font-weight:600;margin:0 0 2px}section>p{margin:0 0 6px;font-size:14px;color:var(--sub)}
+article{border-top:1px solid var(--lin);padding:12px 0}h3{font-size:16px;font-weight:600;line-height:1.3;margin:0 0 4px}
+article p{margin:0 0 6px;font-size:15px}.area{font-size:14px;color:var(--sub)}.voce{background:var(--pede);padding:6px 8px;border-radius:4px;font-size:14px}
+.feito{margin-top:16px}.feito div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:28px}
+#aviso{padding:16px 0}
+@media(max-width:860px){.quadro,.feito div{grid-template-columns:minmax(0,1fr)}dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style></head><body>
+<header><h1>Quadro da Ledvia</h1><p id="data">O que está andando, o que vem depois e o que já ficou pronto.</p><dl id="conta"></dl></header>
+<main><nav id="filtros" aria-label="Filtrar por área"></nav><div id="lista"><p id="aviso">Carregando as demandas…</p></div></main>
+<script>{
+const AREAS={design:"Design",backend:"Backend",frontend:"Frontend",produto:"Produto",aquisicao:"Aquisição",marketing:"Marketing"};
+const COL=[["fazendo","Fazendo agora","Tem um agente trabalhando"],["proximo","Próximos","Na ordem em que devem entrar"],["espera","Esperando algo de fora","Não anda só com código"]];
+const $=i=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x)e.textContent=x;if(c)e.className=c;return e};
+let itens=[],area="";
+const cartao=i=>{const a=el("article");a.append(el("h3",i.titulo),el("p",i.valor));if(i.pronto&&i.estado!=="feito")a.append(el("p","Pronto quando: "+i.pronto));if(i.entrega)a.append(el("p","Entregue: "+i.entrega));if(i.depende&&i.estado!=="feito")a.append(el("p","Depende de: "+i.depende,"voce"));a.append(el("span",AREAS[i.area]||i.area,"area"));return a};
+const bloco=(t,s,l,c)=>{const b=el("section","",c);b.append(el("h2",t+" ("+l.length+")"),el("p",s));const d=c?el("div"):b;l.forEach(i=>d.append(cartao(i)));if(c)b.append(d);if(!l.length)b.append(el("p","Nada desta área aqui."));return b};
+function pintar(){const v=itens.filter(i=>!area||i.area===area),de=e=>v.filter(i=>i.estado===e),q=el("div","","quadro");
+COL.forEach(([e,t,s])=>q.append(bloco(t,s,de(e))));$("lista").replaceChildren(q,bloco("Feito","Já está no produto",de("feito"),"feito"));
+$("filtros").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.a===area))}
+fetch("backlog.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{itens=d.itens;
+$("data").textContent="Atualizado em "+d.atualizado.split("-").reverse().join("/")+". O que está andando, o que vem depois e o que já ficou pronto.";
+[...COL.map(c=>[c[0],c[1]]),["feito","Feito"]].forEach(([e,t])=>{const w=el("div");w.append(el("dt",t),el("dd",String(itens.filter(i=>i.estado===e).length)));$("conta").append(w)});
+[["","Tudo"],...Object.entries(AREAS)].forEach(([a,t])=>{const b=el("button",t);b.type="button";b.dataset.a=a;b.onclick=()=>{area=a;pintar()};$("filtros").append(b)});pintar()}).catch(()=>{$("aviso").textContent="Não foi possível carregar as demandas. Recarregue a página."});
+}</script></body></html>
