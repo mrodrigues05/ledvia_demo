@@ -115,6 +115,12 @@ async fn excluir_do_banco(pool: &SqlitePool, cliente_id: i64) -> Result<(), sqlx
     let arquivos: Vec<i64> = sqlx::query_scalar("SELECT arquivo_id FROM arquivo_clientes WHERE cliente_id = ?").bind(cliente_id).fetch_all(&mut *tx).await?;
     // importações pedidas para esta empresa (a prévia guarda nomes e valores)
     sqlx::query("DELETE FROM importacoes WHERE cliente_id = ?").bind(cliente_id).execute(&mut *tx).await?;
+    // a auditoria fica, mas sem a lista de pendências (títulos e valores da empresa): sobra o mês
+    sqlx::query("UPDATE auditoria SET caminho = substr(caminho, 1, 7) WHERE cliente_id = ? AND metodo = ?")
+        .bind(cliente_id)
+        .bind(crate::aprovacao::ACAO_COM_PENDENCIAS)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query("DELETE FROM clientes WHERE id = ?").bind(cliente_id).execute(&mut *tx).await?;
     for a in arquivos {
         sqlx::query("DELETE FROM arquivos_enviados WHERE id = ? AND NOT EXISTS (SELECT 1 FROM arquivo_clientes WHERE arquivo_id = ?)")

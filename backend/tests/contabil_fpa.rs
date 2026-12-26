@@ -123,7 +123,7 @@ async fn fechamento_revisado_e_o_numero_oficial() {
 
     // o cliente não revisa
     assert_eq!(req(&app, "POST", &format!("{base}/fechamentos/2026-11/revisao"), &cliente, None).await.0, StatusCode::FORBIDDEN);
-    let (s, r) = req(&app, "POST", &format!("{base}/fechamentos/2026-11/revisao"), &socio, Some(json!({"nota": "Conferido com o extrato."}))).await;
+    let (s, r) = req(&app, "POST", &format!("{base}/fechamentos/2026-11/revisao"), &socio, Some(json!({"nota": "Conferido com o extrato.", "confirmar_pendencias": true}))).await;
     assert_eq!(s, StatusCode::OK, "{r}");
     assert_eq!(r["status"], "revisado");
     assert_eq!(r["revisado_por"], "Sofia");
@@ -234,7 +234,7 @@ async fn fila_lote_e_edicao_do_texto() {
     assert_eq!(ed.as_array().unwrap().len(), 1, "salvar igual não cria edição");
 
     // revisado: não edita, e o próximo lote pula
-    assert_eq!(req(&app, "POST", &format!("/api/clientes/{cli}/fechamentos/{comp}/revisao"), &socio, Some(json!({}))).await.0, StatusCode::OK);
+    assert_eq!(req(&app, "POST", &format!("/api/clientes/{cli}/fechamentos/{comp}/revisao"), &socio, Some(json!({"confirmar_pendencias": true}))).await.0, StatusCode::OK);
     assert_eq!(req(&app, "PUT", &format!("/api/clientes/{cli}/fechamentos/{comp}/explicacao"), &socio, Some(exp)).await.0, StatusCode::CONFLICT);
     let (_, lote) = req(&app, "POST", "/api/fechamentos/lote", &socio, Some(json!({"competencia": comp}))).await;
     let id = lote["id"].as_i64().unwrap();
@@ -619,6 +619,142 @@ async fn rascunho_com_numeros_velhos_nao_e_revisado() {
     assert_eq!(novo["desatualizado"], false);
     let (_, causas) = req(&app, "GET", &format!("{base}/por-que-mudou?competencia=2026-11"), &socio, None).await;
     assert_eq!(novo["metricas"]["resultado"], causas["resultado_atual"]);
-    let (s, _) = req(&app, "POST", &revisar, &socio, Some(json!({}))).await;
+    let (s, _) = req(&app, "POST", &revisar, &socio, Some(json!({"confirmar_pendencias": true}))).await;
+    assert_eq!(s, StatusCode::OK);
+}
+
+async fn esperar_lote(app: &Router, token: &str, comp: &str) -> Value {
+    let (s, lote) = req(app, "POST", "/api/fechamentos/lote", token, Some(json!({"competencia": comp}))).await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{lote}");
+    for _ in 0..200 {
+        let (_, l) = req(app, "GET", &format!("/api/fechamentos/lotes/{}", lote["id"]), token, None).await;
+        if !l["concluido_em"].is_null() {
+            return l;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("o lote não terminou");
+}
+
+/// Receita em conta sem grupo: pendência no texto, na fila e na aprovação, sempre com o mesmo
+/// valor da DRE. O servidor só aprova com a confirmação, e a auditoria diz o que faltava.
+#[tokio::test]
+async fn aprovar_com_pendencia_exige_confirmacao() {
+    let (app, _d, socio, cli, cliente) = preparar().await;
+    let base = format!("/api/clientes/{cli}");
+    let (_, plano) = req(&app, "GET", &format!("{base}/plano-contas"), &socio, None).await;
+    for c in plano["contas"].as_array().unwrap().iter().filter(|c| c["grupo"] == "receita_bruta") {
+        let (s, v) = req(&app, "PUT", &format!("{base}/plano-contas/{}", c["id"]), &socio, Some(json!({"grupo": "nao_classificado"}))).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+    }
+    let (s, f) = req(&app, "POST", &format!("{base}/fechamentos"), &socio, Some(json!({"competencia": "2026-11"}))).await;
+    assert_eq!(s, StatusCode::OK, "{f}");
+    let linha = |g: &str| f["metricas"]["dre"].as_array().unwrap().iter().find(|l| l["grupo"] == g).map_or(0.0, |l| l["valor"].as_f64().unwrap());
+    let valor = linha("nao_classificado_receita");
+    assert!(valor > 0.0 && linha("receita_bruta") == 0.0, "{f}");
+    let texto = dados::util::formatar_reais(valor);
+    let pend = f["explicacao"]["pendencias"].to_string();
+    assert!(pend.contains(&texto) && !pend.contains("Nenhuma pendência"), "{pend}");
+    assert_eq!(f["verificacao"]["nao_verificados"], json!([]), "o valor da pendência tem origem");
+
+    let (_, fila) = req(&app, "GET", "/api/fechamentos/fila?competencia=2026-11", &socio, None).await;
+    let item = fila["itens"].as_array().unwrap().iter().find(|i| i["cliente_id"] == cli).unwrap().clone();
+    assert_eq!(item["sem_grupo"].as_f64(), Some(valor + linha("nao_classificado_despesa")), "{item}");
+    assert_eq!(item["sem_lancamento"], false);
+
+    // o que falta, com o valor; o checklist entra sem contar o mesmo dinheiro de novo
+    let (s, p) = req(&app, "GET", &format!("{base}/fechamentos/2026-11/pendencias"), &socio, None).await;
+    assert_eq!(s, StatusCode::OK, "{p}");
+    let itens = p["itens"].as_array().unwrap();
+    assert_eq!(itens[0]["centavos"].as_i64(), Some((valor * 100.0).round() as i64), "{p}");
+    assert!(itens.iter().any(|i| i["origem"] == "checklist") && itens.iter().all(|i| i["titulo"] != "Categorias classificadas na DRE"), "{p}");
+    assert_eq!(p["centavos"].as_i64().unwrap(), itens.iter().map(|i| i["centavos"].as_i64().unwrap()).sum::<i64>());
+    assert_eq!(req(&app, "GET", &format!("{base}/fechamentos/2026-11/pendencias"), &cliente, None).await.0, StatusCode::FORBIDDEN);
+
+    // sem a confirmação não aprova, com ou sem corpo, e a resposta traz a lista
+    let revisar = format!("{base}/fechamentos/2026-11/revisao");
+    for corpo in [None, Some(json!({})), Some(json!({"nota": "ok", "confirmar_pendencias": false}))] {
+        let (s, e) = req(&app, "POST", &revisar, &socio, corpo).await;
+        assert_eq!(s, StatusCode::CONFLICT, "{e}");
+        assert_eq!(e["pendencias"], p);
+    }
+    let com_pendencias = async || {
+        let (_, aud) = req(&app, "GET", "/api/auditoria", &socio, None).await;
+        aud.as_array().unwrap().iter().filter(|a| a["metodo"] == "APROVADO COM PENDÊNCIAS").cloned().collect::<Vec<_>>()
+    };
+    let (_, l) = req(&app, "GET", &format!("{base}/fechamentos"), &socio, None).await;
+    assert_eq!(l[0]["status"], "rascunho");
+    assert!(com_pendencias().await.is_empty());
+
+    let (s, r) = req(&app, "POST", &revisar, &socio, Some(json!({"confirmar_pendencias": true}))).await;
+    assert_eq!((s, r["status"].as_str()), (StatusCode::OK, Some("revisado")), "{r}");
+    let aud = com_pendencias().await;
+    assert_eq!(aud.len(), 1);
+    let caminho = aud[0]["caminho"].as_str().unwrap();
+    assert!(caminho.starts_with("2026-11: ") && caminho.contains(&texto) && caminho.contains("Conferir folha"), "{caminho}");
+    assert_eq!((aud[0]["cliente_id"].as_i64(), aud[0]["usuario_email"].as_str()), (Some(cli), Some("sofia@e.com.br")));
+
+    // excluída a empresa, a auditoria fica sem os títulos e valores dela
+    assert!(req(&app, "DELETE", &base, &socio, None).await.0.is_success());
+    assert_eq!(com_pendencias().await[0]["caminho"], "2026-11");
+}
+
+/// Sem nada por resolver, aprovar não pede confirmação nem deixa registro de pendência.
+#[tokio::test]
+async fn aprovar_sem_pendencia_nao_pede_confirmacao() {
+    let (app, _d, socio, cli, _) = preparar().await;
+    let base = format!("/api/clientes/{cli}");
+    // a demo traz lançamentos sem categoria: classifica todos
+    let (_, plano) = req(&app, "GET", &format!("{base}/plano-contas"), &socio, None).await;
+    let conta = &plano["contas"].as_array().unwrap().iter().find(|c| c["grupo"] == "despesas_operacionais").unwrap()["id"];
+    let (_, rec) = req(&app, "GET", &format!("{base}/recibo?competencia=2026-11&grupo=nao_classificado_despesa"), &socio, None).await;
+    let itens: Vec<Value> = rec["lancamentos"].as_array().unwrap().iter().map(|l| json!({"lancamento_id": l["id"], "categoria_id": conta})).collect();
+    let (s, v) = req(&app, "POST", &format!("{base}/sugestoes/categorias/aceitar"), &socio, Some(json!({"itens": itens}))).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    req(&app, "POST", &format!("{base}/fechamentos"), &socio, Some(json!({"competencia": "2026-11"}))).await;
+    let (_, ch) = req(&app, "GET", &format!("{base}/checklist?competencia=2026-11"), &socio, None).await;
+    for i in ch["itens"].as_array().unwrap().iter().filter(|i| i["situacao"] == "pendente" && i["automatica"] != "fechamento_revisado") {
+        let (s, v) = req(&app, "PATCH", &format!("{base}/checklist/{}", i["id"]), &socio, Some(json!({"status": "feito", "nota": "conferido à mão"}))).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+    }
+    let (_, p) = req(&app, "GET", &format!("{base}/fechamentos/2026-11/pendencias"), &socio, None).await;
+    assert_eq!(p, json!({"itens": [], "centavos": 0}));
+    let (s, r) = req(&app, "POST", &format!("{base}/fechamentos/2026-11/revisao"), &socio, Some(json!({}))).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    let (_, aud) = req(&app, "GET", "/api/auditoria", &socio, None).await;
+    assert!(aud.as_array().unwrap().iter().all(|a| a["metodo"] != "APROVADO COM PENDÊNCIAS"));
+}
+
+/// Mês sem lançamento: recusado com o caminho; empresa sem movimento passa com confirmação.
+/// No lote, quem não tem dados fica de fora e os outros clientes são gerados.
+#[tokio::test]
+async fn mes_sem_lancamento_so_com_confirmacao() {
+    let (app, _d, socio, cli, _) = preparar().await;
+    let (_, novo) = req(&app, "POST", "/api/clientes", &socio, Some(json!({"nome": "Empresa Parada"}))).await;
+    let parada = novo["id"].as_i64().unwrap();
+    let base = format!("/api/clientes/{parada}/fechamentos");
+    let (s, e) = req(&app, "POST", &base, &socio, Some(json!({"competencia": "2026-11"}))).await;
+    assert_eq!((s, e["sem_lancamento"].as_bool()), (StatusCode::CONFLICT, Some(true)), "{e}");
+    let erro = e["erro"].as_str().unwrap();
+    assert!(erro.contains("novembro de 2026") && erro.contains("Fontes de dados") && erro.contains("sem movimento"), "{erro}");
+    assert_eq!(req(&app, "GET", &base, &socio, None).await.1, json!([]), "nada foi gravado");
+
+    let lote = esperar_lote(&app, &socio, "2026-11").await;
+    assert_eq!((lote["falhas"].as_i64(), lote["pulados"].as_i64()), (Some(0), Some(1)), "{lote}");
+    assert_eq!(lote["gerados"].as_i64().unwrap(), lote["total"].as_i64().unwrap() - 1);
+    let d = lote["detalhes"].as_array().unwrap().iter().find(|d| d["cliente_id"] == parada).unwrap();
+    assert_eq!(d["resultado"], "sem_lancamento");
+    assert!(lote["detalhes"].as_array().unwrap().iter().any(|d| d["cliente_id"] == cli && d["resultado"] == "gerado"));
+    let (_, fila) = req(&app, "GET", "/api/fechamentos/fila?competencia=2026-11", &socio, None).await;
+    let item = fila["itens"].as_array().unwrap().iter().find(|i| i["cliente_id"] == parada).unwrap();
+    assert_eq!((item["status"].as_str(), item["sem_lancamento"].as_bool()), (Some("sem_fechamento"), Some(true)));
+
+    // a empresa ficou mesmo sem movimento
+    let (s, f) = req(&app, "POST", &base, &socio, Some(json!({"competencia": "2026-11", "sem_movimento": true}))).await;
+    assert_eq!(s, StatusCode::OK, "{f}");
+    assert!(f["explicacao"]["pendencias"][0].as_str().unwrap().contains("mês sem movimento"), "{f}");
+    let (s, e) = req(&app, "POST", &format!("{base}/2026-11/revisao"), &socio, Some(json!({}))).await;
+    assert_eq!((s, e["pendencias"]["itens"][0]["origem"].as_str()), (StatusCode::CONFLICT, Some("sem_lancamento")), "{e}");
+    let (s, _) = req(&app, "POST", &format!("{base}/2026-11/revisao"), &socio, Some(json!({"confirmar_pendencias": true}))).await;
     assert_eq!(s, StatusCode::OK);
 }

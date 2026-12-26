@@ -6,12 +6,19 @@
 use anthropic::types::beta::messages::{
     BetaEffortLevel, BetaFallbacksParam, BetaMessageParam, BetaOutputConfig, BetaThinkingConfigAdaptive, MessageCreateParams,
 };
+use axum::Json;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use dados::aprovacao::Pendencias;
 use dados::metricas::MetricasFechamento;
 pub use motor::explicacao::*;
 use serde::Serialize;
+use serde_json::json;
 use sqlx::{Row, SqlitePool};
 
 use super::{BETA_FALLBACK, Ia};
+use crate::acesso::Usuario;
+use crate::api::ErroApi;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Fechamento {
@@ -176,16 +183,83 @@ async fn explicar_conferido(
     }
 }
 
+/// Por que gerar ou aprovar não foi feito. As duas recusas que pedem confirmação levam
+/// no corpo o que a tela precisa para perguntar.
+#[derive(Debug)]
+pub enum Recusa {
+    Erro(ErroApi),
+    /// Mês sem lançamento: só com `sem_movimento: true`.
+    SemLancamento(String),
+    /// Há itens por resolver: só com `confirmar_pendencias: true`.
+    Pendencias(Pendencias),
+}
+
+impl Recusa {
+    pub fn mensagem(&self) -> String {
+        match self {
+            Recusa::Erro(e) => e.mensagem.clone(),
+            Recusa::SemLancamento(m) => m.clone(),
+            Recusa::Pendencias(p) => format!("{} neste mês; confirme que viu a lista para aprovar assim mesmo", p.resumo()),
+        }
+    }
+}
+
+impl<E: Into<ErroApi>> From<E> for Recusa {
+    fn from(e: E) -> Self {
+        Recusa::Erro(e.into())
+    }
+}
+
+impl IntoResponse for Recusa {
+    fn into_response(self) -> Response {
+        let mensagem = self.mensagem();
+        let corpo = match self {
+            Recusa::Erro(e) => return e.into_response(),
+            Recusa::SemLancamento(_) => json!({"erro": mensagem, "sem_lancamento": true}),
+            Recusa::Pendencias(p) => json!({"erro": mensagem, "pendencias": p}),
+        };
+        (StatusCode::CONFLICT, Json(corpo)).into_response()
+    }
+}
+
+/// O que dizer quando o mês não tem lançamento, com o caminho para resolver.
+async fn mensagem_sem_lancamento(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<String, sqlx::Error> {
+    let (ini, fim) = dados::util::intervalo_mes(competencia).unwrap_or_default();
+    let (n, centavos): (i64, i64) = sqlx::query_as(
+        "SELECT COUNT(*), COALESCE(SUM(CAST(ROUND(ABS(valor) * 100) AS INTEGER)), 0) FROM movimentos_bancarios
+         WHERE cliente_id = ? AND origem = 'banco' AND lancamento_id IS NULL AND data >= ? AND data < ?",
+    )
+    .bind(cliente_id)
+    .bind(ini)
+    .bind(fim)
+    .fetch_one(pool)
+    .await?;
+    let caminho = if n > 0 {
+        format!(
+            "O extrato tem {} sem lançamento, somando {}: lance em Ajustes do fechamento ou envie a planilha em Fontes de dados.",
+            dados::util::qtd(n, "movimento", "movimentos"),
+            dados::util::formatar_reais(centavos as f64 / 100.0)
+        )
+    } else {
+        "Envie a planilha ou atualize a fonte do mês em Fontes de dados.".to_string()
+    };
+    Ok(format!(
+        "Não há lançamento em {}. {caminho} Se a empresa ficou mesmo sem movimento, confirme para gerar o mês zerado.",
+        competencia_por_extenso(competencia)
+    ))
+}
+
 /// Gera (ou regera) o fechamento e grava. Um por cliente e competência.
+/// Mês sem lançamento só com `sem_movimento` (o contador confirmou).
 pub async fn gerar(
     pool: &SqlitePool,
     ia: Option<&Ia>,
     cliente_id: i64,
     competencia: &str,
-) -> Result<Fechamento, crate::api::ErroApi> {
-    use crate::api::ErroApi;
+    sem_movimento: bool,
+) -> Result<Fechamento, Recusa> {
     if dados::util::parse_competencia(competencia).is_none() {
-        return Err(ErroApi::requisicao("competência inválida; use AAAA-MM"));
+        return Err(ErroApi::requisicao("competência inválida; use AAAA-MM").into());
     }
     let cliente = dados::pipeline::obter_cliente(pool, cliente_id)
         .await?
@@ -196,10 +270,14 @@ pub async fn gerar(
         .fetch_optional(pool)
         .await?;
     if status.as_deref() == Some("revisado") {
-        return Err(ErroApi {
-            status: axum::http::StatusCode::CONFLICT,
+        return Err(Recusa::Erro(ErroApi {
+            status: StatusCode::CONFLICT,
             mensagem: "este fechamento já foi revisado; reabra-o antes de gerar de novo".into(),
-        });
+        }));
+    }
+    let vazio = dados::aprovacao::sem_lancamento(pool, cliente_id, competencia).await?;
+    if vazio && !sem_movimento {
+        return Err(Recusa::SemLancamento(mensagem_sem_lancamento(pool, cliente_id, competencia).await?));
     }
     let metricas = dados::metricas::fechamento(pool, cliente_id, competencia).await?;
     let regime = cliente.regime_tributario.clone().unwrap_or_else(|| "não informado".into());
@@ -215,7 +293,8 @@ pub async fn gerar(
         e
     };
 
-    let (explicacao, gerado_por) = match ia {
+    // mês sem movimento não tem o que explicar: não gasta IA
+    let (mut explicacao, gerado_por) = match ia.filter(|_| !vazio) {
         Some(ia) => match explicar_conferido((pool, cliente_id), ia, &cliente.nome, &regime, &metricas, memoria.as_ref(), &anotacoes).await {
             Ok(e) => (e, ia.modelo.clone()),
             Err(erro) => {
@@ -225,6 +304,10 @@ pub async fn gerar(
         },
         None => (por_regras(), "regras".to_string()),
     };
+    garantir_sem_grupo(&mut explicacao, &metricas);
+    if vazio {
+        marcar_sem_movimento(&mut explicacao);
+    }
     let metricas_json = serde_json::to_value(&metricas).unwrap_or_default();
     let explicacao_json = serde_json::to_value(&explicacao).unwrap_or_default();
     let verificacao = conferir_explicacao(&explicacao, &metricas);
@@ -284,30 +367,61 @@ pub async fn listar_filtrado(pool: &SqlitePool, cliente_id: i64, so_revisados: b
     Ok(fechamentos)
 }
 
-/// Marca o fechamento como revisado (congela) ou o reabre como rascunho.
+/// Quem aprova o mês.
+pub struct Aprovacao<'a> {
+    pub usuario: &'a Usuario,
+    pub nota: Option<&'a str>,
+    /// Viu o que falta e quer aprovar assim mesmo.
+    pub confirmar_pendencias: bool,
+}
+
+/// Marca o fechamento como revisado (congela) ou o reabre como rascunho. É o único lugar
+/// que aprova um mês: com item por resolver, exige a confirmação e grava na auditoria o que faltava.
 pub async fn definir_revisao(
     pool: &SqlitePool,
     cliente_id: i64,
     competencia: &str,
-    revisor: Option<(&str, Option<&str>)>,
-) -> Result<Fechamento, crate::api::ErroApi> {
-    // um rascunho com números velhos não pode virar o número oficial
-    if revisor.is_some() && listar(pool, cliente_id).await?.iter().any(|f| f.competencia == competencia && f.desatualizado) {
-        return Err(crate::api::ErroApi {
-            status: axum::http::StatusCode::CONFLICT,
-            mensagem: "os lançamentos mudaram depois deste rascunho; gere o fechamento de novo antes de revisar".into(),
-        });
+    aprovacao: Option<Aprovacao<'_>>,
+) -> Result<Fechamento, Recusa> {
+    let nao_gerado = || ErroApi::nao_encontrado("fechamento não encontrado; gere-o primeiro");
+    let mut faltando = Pendencias::default();
+    if let Some(a) = &aprovacao {
+        let atual = listar(pool, cliente_id).await?.into_iter().find(|f| f.competencia == competencia).ok_or_else(nao_gerado)?;
+        // um rascunho com números velhos não pode virar o número oficial
+        if atual.desatualizado {
+            return Err(Recusa::Erro(ErroApi {
+                status: StatusCode::CONFLICT,
+                mensagem: "os lançamentos mudaram depois deste rascunho; gere o fechamento de novo antes de revisar".into(),
+            }));
+        }
+        faltando = dados::aprovacao::pendencias(pool, cliente_id, competencia, dados::agenda::agora()).await?;
+        if !faltando.itens.is_empty() && !a.confirmar_pendencias {
+            return Err(Recusa::Pendencias(faltando));
+        }
     }
-    let afetadas = match revisor {
-        Some((nome, nota)) => sqlx::query(
+    // a aprovação e o registro do que faltava valem juntos
+    let mut tx = pool.begin().await?;
+    if let Some(a) = aprovacao.as_ref().filter(|_| !faltando.itens.is_empty()) {
+        sqlx::query("INSERT INTO auditoria (escritorio_id, usuario_id, usuario_email, metodo, caminho, cliente_id, status) VALUES (?, ?, ?, ?, ?, ?, 200)")
+            .bind(a.usuario.escritorio_id)
+            .bind(a.usuario.id)
+            .bind(&a.usuario.email)
+            .bind(dados::aprovacao::ACAO_COM_PENDENCIAS)
+            .bind(faltando.para_auditoria(competencia))
+            .bind(cliente_id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    let afetadas = match aprovacao {
+        Some(a) => sqlx::query(
             "UPDATE fechamentos SET status = 'revisado', revisado_por = ?, revisado_em = datetime('now'), nota_revisao = ?
              WHERE cliente_id = ? AND competencia = ?",
         )
-        .bind(nome)
-        .bind(nota.map(str::trim).filter(|n| !n.is_empty()))
+        .bind(&a.usuario.nome)
+        .bind(a.nota.map(str::trim).filter(|n| !n.is_empty()))
         .bind(cliente_id)
         .bind(competencia)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?,
         None => sqlx::query(
             "UPDATE fechamentos SET status = 'rascunho', revisado_por = NULL, revisado_em = NULL, nota_revisao = NULL, minutos_revisao = NULL
@@ -315,12 +429,13 @@ pub async fn definir_revisao(
         )
         .bind(cliente_id)
         .bind(competencia)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?,
     };
     if afetadas.rows_affected() == 0 {
-        return Err(crate::api::ErroApi::nao_encontrado("fechamento não encontrado; gere-o primeiro"));
+        return Err(nao_gerado().into());
     }
+    tx.commit().await?;
     Ok(listar(pool, cliente_id)
         .await?
         .into_iter()

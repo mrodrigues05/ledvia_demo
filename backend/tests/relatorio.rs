@@ -126,7 +126,7 @@ async fn excel_igual_a_api_e_so_para_quem_pode() {
     req(&app, "POST", &base, Some(&ana), Some(json!({"competencia": "2026-11"}))).await;
 
     // aprovado: agora o cliente da empresa baixa, sem a marca de prévia; os outros continuam de fora
-    req(&app, "POST", &format!("{base}/2026-11/revisao"), Some(&ana), Some(json!({}))).await;
+    req(&app, "POST", &format!("{base}/2026-11/revisao"), Some(&ana), Some(json!({"confirmar_pendencias": true}))).await;
     let porque = req(&app, "GET", &format!("/api/clientes/{c1}/por-que-mudou?competencia=2026-11"), Some(&carla), None).await;
     let f = req(&app, "GET", &base, Some(&carla), None).await[0].clone();
     for t in [&ana, &carla] {

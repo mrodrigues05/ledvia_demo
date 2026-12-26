@@ -23,6 +23,7 @@ pub mod exclusoes;
 pub mod agenda;
 pub mod ajustes;
 pub mod agregado;
+pub mod aprovacao;
 pub mod armazem;
 pub mod avisos;
 pub mod benchmark;

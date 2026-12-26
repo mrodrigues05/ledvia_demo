@@ -254,7 +254,7 @@ fn consultar(l: &Livro, op: &str, v: &Value) -> Result<Value, String> {
                 crate::explicacao::aplicar_memoria(&mut e, &mem);
             }
             let c = crate::explicacao::conferir_explicacao(&e, &m);
-            Ok(json!({"metricas": m, "explicacao": e, "verificacao": c}))
+            Ok(json!({"metricas": m, "explicacao": e, "verificacao": c, "pendencias_sem_grupo": crate::explicacao::pendencias_sem_grupo(&m)}))
         }
         "simples" => val(l.simples(&comp()?, v.get("folha").and_then(Value::as_f64))?),
         "simular" => {
