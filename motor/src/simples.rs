@@ -173,13 +173,19 @@ pub fn aliquota_efetiva(anexo: &str, rbt12: f64) -> Option<(usize, f64, f64, f64
     Some((i + 1, nominal, parcela, arred(efetiva, 6)))
 }
 
-/// Categorias de despesa que contam como folha no fator R (salários,
-/// pró-labore, encargos, férias, 13º, FGTS, INSS patronal).
+/// Categorias de despesa que contam como folha no fator R (salários, pró-labore, encargos
+/// sociais, férias, 13º, FGTS, INSS patronal). Juros e multa nunca são folha, e "encargos" só
+/// conta sozinho ou quando o nome diz que é de pessoal ("Encargos financeiros" não é).
 pub fn e_folha(nome_categoria: &str) -> bool {
     let n = format!(" {} ", normalizar_texto(nome_categoria));
-    [" salari", " folha", " pro labore", " prolabore", " pro-labore", " encargos", " fgts", " inss", " ferias", " 13 ", " decimo terceiro", " ordenado"]
-        .iter()
-        .any(|k| n.contains(k))
+    let tem = |chaves: &[&str]| chaves.iter().any(|k| n.contains(k));
+    if tem(&[" juros", " multa"]) {
+        return false;
+    }
+    if tem(&[" salari", " folha", " pro labore", " prolabore", " fgts", " inss", " ferias", " 13 ", " decimo terceiro", " ordenado"]) {
+        return true;
+    }
+    n == " encargos " || (n.contains(" encargos ") && tem(&[" socia", " trabalhista", " previdencia", " patrona", " pessoal", " funcionario"]))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -400,5 +406,33 @@ mod testes {
         assert!(e_folha("Salários e ordenados") && e_folha("Pró-labore") && e_folha("FGTS") && e_folha("13º salário"));
         assert!(!e_folha("Aluguel") && !e_folha("Energia elétrica"));
         assert_eq!(brl(1234567.8), "R$ 1.234.567,80");
+    }
+
+    /// 12 meses de R$ 50.000 (RBT12 de R$ 600.000).
+    fn meses_de_50_mil() -> Vec<(String, i64)> {
+        (1..=12).map(|k| (somar_meses("2026-11", -k).unwrap(), 5_000_000)).collect()
+    }
+
+    #[test]
+    fn juros_nao_e_folha() {
+        for sim in ["Encargos sociais", "Encargos", "Encargos trabalhistas", "Folha e encargos", "Encargos sobre salários", "INSS patronal"] {
+            assert!(e_folha(sim), "{sim}");
+        }
+        for nao in ["Juros e encargos", "Encargos financeiros", "Encargos bancários", "Encargos de mora", "Encargos sobre empréstimo", "Juros sobre FGTS em atraso"] {
+            assert!(!e_folha(nao), "{nao}");
+        }
+        // RBT12 de R$ 600.000: salários de R$ 150.000 dão 25% (Anexo V). Com os R$ 20.000 de juros, daria 28,33% (Anexo III)
+        let categorias = [("Salários", 15_000_000i64), ("Juros e encargos", 2_000_000)];
+        let folha: i64 = categorias.iter().filter(|(n, _)| e_folha(n)).map(|(_, c)| c).sum();
+        let e = calcular(&InsumosDas {
+            competencia: "2026-11",
+            anexo: Some("V"),
+            regime: Some("simples_nacional"),
+            receitas_12m_c: &meses_de_50_mil(),
+            receita_mes_c: 5_000_000,
+            folha: Some((folha as f64 / 100.0, vec!["Salários".into()], false)),
+        })
+        .unwrap();
+        assert_eq!((e.fator_r.unwrap().razao, e.anexo_aplicado.as_str()), (0.25, "V"));
     }
 }
