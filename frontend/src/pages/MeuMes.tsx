@@ -90,7 +90,7 @@ export function MeuMes() {
         <Barras serie={d.serie.slice(-6)} atual={d.competencia} />
         {emCurso && (
           <section>
-            <h2>{competenciaLonga(emCurso.competencia)}, dia a dia</h2>
+            <h2>Dia a dia de {competenciaLonga(emCurso.competencia)}</h2>
             <ul className="meu-lista">
               <li>
                 <Link to="/dia-a-dia">

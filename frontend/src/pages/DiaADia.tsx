@@ -12,14 +12,14 @@ import { useAssincrono } from "../hooks";
 const PERIODOS: [TipoPeriodo, string][] = [["dia", "Dia"], ["semana", "Semana"], ["quinzena", "Quinzena"], ["mes", "Mês"]];
 const ESTADO: Record<PeriodoDiario["estado"], string> = { com_dado: "Com dado", sem_lancamento: "Sem lançamento", parcial: "Parte prevista", previsto: "Previsto" };
 /** As palavras do dono para os rótulos do motor. */
-const DO_DONO: Record<string, string> = { "Receita prevista do mês": "Vendas previstas para o mês", "Custo variável": "Custo das vendas", "Fora do padrão": "Gastos fora do padrão" };
+const DO_DONO: Record<string, string> = { "Receita prevista do mês": "Vendas previstas para o mês", "Custo variável": "Custo das vendas", "Custo fixo": "Gastos fixos", "Fora do padrão": "Gastos fora do padrão" };
 const compacto = new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 });
 
 type Conta = Pick<ContaDiaria, "titulo" | "passos" | "premissas"> & { valor: string; partes?: ContaDiaria[] };
 type VerConta = (c: Conta) => void;
 
 function nomePeriodo(p: PeriodoDiario): string {
-  return p.inicio === p.fim ? diaMes(p.inicio) : `${diaMes(p.inicio)} a ${diaMes(p.fim)}`;
+  return p.inicio === p.fim ? diaMes(p.inicio) : `${diaMes(p.inicio).slice(0, 2)} a ${diaMes(p.fim)}`;
 }
 function Passos({ passos, premissas }: Pick<Conta, "passos" | "premissas">) {
   return (
@@ -81,10 +81,10 @@ function Numeros({ r, dono, ver }: { r: ResultadoDiario; dono: boolean; ver: Ver
         <Numero rotulo="Onde deve terminar" valor="Sem previsão">{r.sem_projecao}</Numero>
       ))}
       {e.estado === "ja_se_pagou" && (
-        <Numero rotulo="O mês se pagou em" valor={diaMes(e.data)} aoVer={verEquilibrio}>As vendas já cobriram {moeda(e.a_cobrir)} de gastos do mês.</Numero>
+        <Numero rotulo="O mês se pagou em" valor={diaMes(e.data)} aoVer={verEquilibrio}>As vendas cobriram {moeda(e.a_cobrir)} de gastos fixos e fora do padrão.</Numero>
       )}
       {e.estado === "previsto" && (
-        <Numero rotulo="O mês deve se pagar em" valor={diaMes(e.data)} aoVer={verEquilibrio}>Falta vender {moeda(e.falta_vender)}.</Numero>
+        <Numero rotulo="O mês deve se pagar em" valor={diaMes(e.data)} aoVer={verEquilibrio}>Falta vender {moeda(e.falta_vender)}. O mês inteiro tem {moeda(e.a_cobrir)} de gastos fixos e fora do padrão para cobrir.</Numero>
       )}
       {e.estado === "nao_se_paga" && (
         <Numero rotulo="Quando o mês se paga" valor={completo ? "Não se pagou" : "Não se paga neste ritmo"} aoVer={verEquilibrio}>
@@ -133,8 +133,8 @@ function Mudanca({ r, dono }: { r: ResultadoDiario; dono: boolean }) {
 function Grafico({ r }: { r: ResultadoDiario }) {
   const ps = r.periodos;
   const [sel, setSel] = useState<number | null>(null);
-  const ultimoComDado = ps.reduce((a, p, i) => (p.estado === "previsto" ? a : i), 0);
-  const i = Math.min(sel ?? ultimoComDado, ps.length - 1);
+  const ultimoComDado = ps.reduce((a, p, i) => (p.estado === "previsto" ? a : i), -1);
+  const i = Math.min(sel ?? (ultimoComDado < 0 ? ps.length : ultimoComDado), ps.length - 1);
   const atual = ps[i];
   const faixa = r.projecao?.minimo != null && r.projecao.maximo != null ? { min: r.projecao.minimo, max: r.projecao.maximo } : null;
   const marcas = marcasEixo([0, ...ps.map((p) => p.acumulado), ...(faixa ? [faixa.min, faixa.max] : [])]);
@@ -152,7 +152,7 @@ function Grafico({ r }: { r: ResultadoDiario }) {
   return (
     <figure className="dia-grafico">
       <p className="dia-leitura" aria-live="polite">
-        <strong>{moeda(atual.acumulado)}</strong> acumulados até {diaMes(atual.fim)} · {nomePeriodo(atual)}: {moedaComSinal(atual.resultado)} · {ESTADO[atual.estado].toLowerCase()}
+        <strong>{moeda(atual.acumulado)}</strong> acumulados até {diaMes(atual.fim)} · {atual.inicio === atual.fim ? "no dia" : `de ${nomePeriodo(atual)}`}: {moedaComSinal(atual.resultado)} · {ESTADO[atual.estado].toLowerCase()}
       </p>
       <div className="dia-area" tabIndex={0} role="group" aria-label="Resultado acumulado no mês. Use as setas para passar pelos períodos; a tabela abaixo tem os mesmos valores." onKeyDown={tecla} onPointerLeave={(ev) => ev.pointerType === "mouse" && setSel(null)}>
         <div className="dia-eixo" aria-hidden="true">
@@ -204,7 +204,7 @@ function Tabela({ r, dono, ver }: { r: ResultadoDiario; dono: boolean; ver: VerC
           <tbody>
             {linhas.map((p) => (
               <tr key={p.inicio}>
-                <td>{nomePeriodo(p)}</td>
+                <td className="dia-periodo">{nomePeriodo(p)}</td>
                 <td><span className="dia-situacao"><i className={`dia-${p.estado}`} aria-hidden="true" />{ESTADO[p.estado]}</span></td>
                 {num(p.receita, true)}
                 {num(p.custo_variavel, true)}
@@ -212,7 +212,7 @@ function Tabela({ r, dono, ver }: { r: ResultadoDiario; dono: boolean; ver: VerC
                 {num(p.custo_fixo, true)}
                 {num(p.fora_do_padrao, true)}
                 <td className="num">
-                  <button type="button" className={`valor-recibo${p.resultado < 0 ? " negativo" : ""}`} aria-label={`Ver a conta de ${nomePeriodo(p)}: ${moeda(p.resultado)}`}
+                  <button type="button" className="valor-recibo" aria-label={`Ver a conta de ${nomePeriodo(p)}: ${moeda(p.resultado)}`}
                     onClick={() => ver({ titulo: `Resultado de ${nomePeriodo(p)}`, valor: moeda(p.resultado), passos: p.passos, premissas: [] })}>
                     {moeda(p.resultado)}
                   </button>

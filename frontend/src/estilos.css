@@ -1569,7 +1569,8 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .dia-faixa { position: absolute; width: 8px; border: solid var(--texto); border-width: 2px 0; background: linear-gradient(var(--texto), var(--texto)) center / 2px 100% no-repeat; }
 .dia-situacao { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .dia-situacao i { width: 10px; height: 10px; flex-shrink: 0; }
-.dia-tabela td { padding-top: 6px; padding-bottom: 6px; }
+.dia-tabela tbody td { padding-top: 6px; padding-bottom: 6px; }
+.dia-periodo { white-space: nowrap; }
 .dia-pe { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 10px; font-size: var(--letra-2); }
 @media (max-width: 600px) { .dia-tabela :is(th, td) { padding-left: 4px; padding-right: 4px; } .dia-tabela :is(th, td):first-child { padding-left: 0; } }
 
