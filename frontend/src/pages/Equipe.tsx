@@ -167,7 +167,7 @@ function EquipeSocio() {
                   <tr key={i}>
                     <td>{dataHora(r.em)}</td>
                     <td>{r.usuario_email ?? "—"}</td>
-                    <td className="mono">{r.metodo} {r.caminho}</td>
+                    <td><span className="mono">{r.metodo} {r.caminho}</span>{r.detalhe && <small className="bloco">{r.detalhe}</small>}</td>
                     <td>{r.cliente_id ? nomeCliente.get(r.cliente_id) ?? `#${r.cliente_id}` : "—"}</td>
                     <td>{r.status < 400 ? <Badge tom="bom">{r.status}</Badge> : <Badge tom="critico">{r.status}</Badge>}</td>
                   </tr>

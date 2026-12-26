@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, type LinhaCarteira } from "../api";
+import { api, type Cliente, type LinhaCarteira } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competencia, moeda, pct, qtd } from "../format";
 import { Situacao } from "../components/Situacao";
-import { NovoCliente } from "../components/NovoCliente";
+import { useAcesso } from "../components/Acesso";
+import { EDITA_CADASTRO, EditarCliente, NovoCliente } from "../components/NovoCliente";
+import { faltaCurta, faltaNoCadastro } from "../cadastro";
 import { CaixaErro, Modal, Skeleton, Vazio } from "../components/ui";
 
 /** Mês sem nenhum número: gerar daria um fechamento zerado. */
@@ -24,12 +26,14 @@ function passo(l: LinhaCarteira): { texto: string; para: string } | null {
 /** Carteira do escritório: quem precisa de trabalho primeiro, e qual é o próximo passo. */
 export function Carteira() {
   const res = useAssincrono(() => api.carteira(), []);
-  const { selecionar } = useEstado();
+  const { selecionar, clientes } = useEstado();
+  const podeEditar = useAcesso().usuario.papel !== "cliente" && EDITA_CADASTRO;
   const navegar = useNavigate();
   const linhas = res.dados ?? [];
   const n = (f: LinhaCarteira["fechamento"]) => linhas.filter((l) => l.fechamento === f).length;
   const proximo = linhas.find((l) => l.fechamento === "rascunho") ?? linhas.find((l) => l.fechamento === null && !semNumeros(l));
   const [novo, setNovo] = useState(false);
+  const [editando, setEditando] = useState<Cliente | null>(null);
   const meses = new Set(linhas.map((l) => l.competencia));
 
   function abrir(id: number, para: string) {
@@ -76,6 +80,8 @@ export function Carteira() {
             <tbody>
               {linhas.map((l) => {
                 const p = passo(l);
+                const cadastro = podeEditar ? clientes.find((c) => c.id === l.cliente_id) : undefined;
+                const falta = cadastro && faltaCurta(cadastro);
                 // o que já está na coluna do fechamento não se repete aqui
                 const sinais = l.sinais.filter((s) => !/fechamento/i.test(s.texto));
                 return (
@@ -83,6 +89,7 @@ export function Carteira() {
                     <td>
                       <button type="button" className="carteira-nome" onClick={() => abrir(l.cliente_id, "/resumo")}>{l.nome}</button>
                       {sinais.length > 0 && <small className={`bloco ${sinais[0].tom === "critico" ? "negativo" : "suave"}`} title={sinais.map((s) => s.texto).join("\n")}>{sinais[0].texto}{sinais.length > 1 && ` (+${sinais.length - 1})`}</small>}
+                      {falta && <button type="button" className="link bloco" title={faltaNoCadastro(cadastro)} onClick={() => setEditando(cadastro)}>{falta}</button>}
                     </td>
                     <td className="so-largo"><Situacao s={l.fechamento ?? "sem_fechamento"} />{meses.size > 1 && <small className="suave bloco">{competencia(l.competencia)}</small>}</td>
                     <td className="num so-largo">{moeda(l.receita)}</td>
@@ -102,6 +109,7 @@ export function Carteira() {
         receita (crítico acima de 30%); fonte com erro ou desatualizada; fechamento não gerado ou não revisado; pendências de dados.
       </p>
       {novo && <Modal titulo="Novo cliente" aoFechar={() => setNovo(false)}><NovoCliente /></Modal>}
+      {editando && <Modal titulo="Editar cadastro" aoFechar={() => setEditando(null)}><EditarCliente cliente={editando} aoSalvar={() => { setEditando(null); res.recarregar(); }} /></Modal>}
     </div>
   );
 }
