@@ -262,7 +262,8 @@
    "area": "backend",
    "valor": "Cliente criado pela planilha fica sem regime e sem a decisão de março",
    "pronto": "Tela e rota de edição, com registro na auditoria",
-   "estado": "fazendo"
+   "estado": "feito",
+   "entrega": "Editar nome, CNPJ, regime e segmento, com aviso do que muda nos números antes de salvar"
   },
   {
    "id": "P14",
@@ -270,7 +271,7 @@
    "area": "design",
    "valor": "O cliente recebe o PDF e o Excel como trabalho do escritório, não da Ledvia",
    "pronto": "Logo e nome do escritório saem nos dois arquivos",
-   "estado": "proximo"
+   "estado": "fazendo"
   },
   {
    "id": "P15",
