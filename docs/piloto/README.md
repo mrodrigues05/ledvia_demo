@@ -7,6 +7,7 @@ critérios e veredito); este kit é o lado das pessoas.
 | Peça | Para quem | Quando |
 |---|---|---|
 | [Proposta](proposta.md), em PDF (`docs/Ledvia-proposta-piloto.pdf`) e em [página](https://claude.ai/artifact/9iyYmrG41k7WwsX6DzGxce) para enviar por link (privada até ser compartilhada) | o escritório | depois da primeira conversa |
+| [Primeira abordagem](primeira-abordagem.md): quem procurar, onde achar, mensagens, objeções e meta da semana | o fundador | antes de tudo, para conseguir a primeira conversa |
 | [Teste da calculadora com a pasta real](teste-da-calculadora.md): convite, 20 minutos e o diagnóstico da leitura | o fundador, com o contador | antes do piloto, ou como primeiro contato |
 | [Roteiro da primeira conversa](roteiro-conversa.md) | o fundador | na primeira conversa (45 min) |
 | [Termo do piloto](../lgpd/termo-de-piloto.md) e [DPA](../lgpd/dpa.md) (minutas) | o escritório, depois do advogado | antes de qualquer dado real |
