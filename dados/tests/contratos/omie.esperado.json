@@ -106,5 +106,31 @@
       "valor_pago": null
     },
     "origem": "conta_pagar:9101"
+  },
+  {
+    "lido": {
+      "conta_bancaria": "3001",
+      "data": "2026-11-10",
+      "descricao": "Conta Recebida - Cliente Exemplo Ltda - Venda balcão",
+      "entidade": "movimento",
+      "id_externo": "3001:9501",
+      "origem": "erp",
+      "tipo": "credito",
+      "valor": 1500.0
+    },
+    "origem": "lancamento_cc:3001:9501"
+  },
+  {
+    "lido": {
+      "conta_bancaria": "3001",
+      "data": "2026-11-12",
+      "descricao": "Transferência",
+      "entidade": "movimento",
+      "id_externo": "3001:9502",
+      "origem": "erp",
+      "tipo": "debito",
+      "valor": 400.0
+    },
+    "origem": "lancamento_cc:3001:9502"
   }
 ]

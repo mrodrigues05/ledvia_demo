@@ -83,6 +83,8 @@ pub struct Movimento {
     pub tipo: String,
     pub valor: f64,
     pub descricao: Option<String>,
+    /// banco (extrato de verdade) | erp (lançado ou baixado no ERP: não concilia nem soma no caixa)
+    pub origem: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

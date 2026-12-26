@@ -230,7 +230,7 @@ type Movimento = (String, String, i64, Option<String>, Option<String>, Option<i6
 async fn movimento(pool: &SqlitePool, cliente_id: i64, id: i64) -> Result<Movimento, ErroAjuste> {
     sqlx::query_as(
         "SELECT m.data, m.tipo, CAST(ROUND(m.valor * 100) AS INTEGER), m.descricao, cb.nome, m.conta_bancaria_id, m.lancamento_id
-         FROM movimentos_bancarios m LEFT JOIN contas_bancarias cb ON cb.id = m.conta_bancaria_id WHERE m.id = ? AND m.cliente_id = ?",
+         FROM movimentos_bancarios m LEFT JOIN contas_bancarias cb ON cb.id = m.conta_bancaria_id WHERE m.id = ? AND m.cliente_id = ? AND m.origem = 'banco'",
     )
     .bind(id)
     .bind(cliente_id)
@@ -767,7 +767,7 @@ pub async fn candidatos(pool: &SqlitePool, cliente_id: i64, competencia: &str, h
     let movs: Vec<MovimentoMes> = sqlx::query_as(
         "SELECT m.id, m.data, m.tipo, CAST(ROUND(m.valor * 100) AS INTEGER), m.descricao, cb.nome
          FROM movimentos_bancarios m LEFT JOIN contas_bancarias cb ON cb.id = m.conta_bancaria_id
-         WHERE m.cliente_id = ? AND m.lancamento_id IS NULL AND m.data >= ? AND m.data < ? AND m.conta_bancaria_id IS NOT NULL
+         WHERE m.cliente_id = ? AND m.origem = 'banco' AND m.lancamento_id IS NULL AND m.data >= ? AND m.data < ? AND m.conta_bancaria_id IS NOT NULL
          ORDER BY m.data, m.id LIMIT 300",
     )
     .bind(cliente_id)

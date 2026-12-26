@@ -12,7 +12,7 @@ type LinhaPago = (String, i64, String, Option<String>, String, Option<String>, S
 
 /// Último dia com extrato; sem extrato, o último pagamento lançado.
 async fn data_base(pool: &SqlitePool, cliente_id: i64) -> Result<Option<(String, bool)>, sqlx::Error> {
-    let extrato: Option<String> = sqlx::query_scalar("SELECT MAX(data) FROM movimentos_bancarios WHERE cliente_id = ?")
+    let extrato: Option<String> = sqlx::query_scalar("SELECT MAX(data) FROM movimentos_bancarios WHERE cliente_id = ? AND origem = 'banco'")
         .bind(cliente_id)
         .fetch_one(pool)
         .await?;
@@ -35,7 +35,7 @@ async fn saldo(pool: &SqlitePool, cliente_id: i64, ate: &str) -> Result<Option<i
     let s: i64 = sqlx::query_scalar(
         "SELECT (SELECT COALESCE(SUM(CAST(ROUND(saldo_inicial * 100) AS INTEGER)), 0) FROM contas_bancarias WHERE cliente_id = ?1)
               + (SELECT COALESCE(SUM(CASE WHEN tipo = 'credito' THEN 1 ELSE -1 END * CAST(ROUND(valor * 100) AS INTEGER)), 0)
-                 FROM movimentos_bancarios WHERE cliente_id = ?1 AND data <= ?2)",
+                 FROM movimentos_bancarios WHERE cliente_id = ?1 AND origem = 'banco' AND data <= ?2)",
     )
     .bind(cliente_id)
     .bind(ate)

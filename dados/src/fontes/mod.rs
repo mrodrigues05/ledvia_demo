@@ -92,7 +92,8 @@ pub fn catalogo() -> Vec<Plugin> {
             tipo: "omie",
             nome: "Omie",
             descricao: "ERP Omie via API (categorias, contas correntes, clientes/fornecedores, \
-                        contas a receber e a pagar).",
+                        contas a receber e a pagar, lançamentos de conta corrente). O extrato do Omie \
+                        é o registro do ERP: para conciliar com o banco, envie o OFX.",
             modo: "api",
             campos_config: vec![campo("app_key", "App Key", false), campo("app_secret", "App Secret", true)],
             extensoes: vec![],

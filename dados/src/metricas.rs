@@ -114,7 +114,7 @@ async fn sem_categoria(pool: &SqlitePool, cliente_id: i64, competencia: &str) ->
 
 async fn nao_conciliados(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar(
-        "SELECT COUNT(*) FROM movimentos_bancarios WHERE cliente_id = ? AND data >= ? AND data < ? AND lancamento_id IS NULL",
+        "SELECT COUNT(*) FROM movimentos_bancarios WHERE cliente_id = ? AND origem = 'banco' AND data >= ? AND data < ? AND lancamento_id IS NULL",
     )
     .bind(cliente_id)
     .bind(mes(competencia).0)

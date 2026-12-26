@@ -442,6 +442,14 @@ e confere que as consultas que justificam cada índice continuam usando-o.
 
 - O mapeamento de campos de Omie, Conta Azul e Bling segue a documentação pública e precisa
   ser validado com contas reais.
+- Extrato de conta corrente do Omie (`financas/extrato`, `ListarExtrato`): **a validar com conta real**.
+  A página oficial não abriu nesta rede; o serviço e os limites vieram da central de ajuda do Omie, e os
+  campos (`nCodCC`, `dPeriodoInicial`, `listaMovimentos`, `cNatureza`...), de código público de
+  terceiros. Falta confirmar: paginação (não encontramos), o texto de `cOrigem` nas transferências, os
+  valores de `cSituacao` (descartamos "Previsto" e "Atrasado") e se `nCodLancamento` é único na conta.
+  É o registro do ERP, não o do banco: entra em `movimentos_bancarios` com `origem = 'erp'`, não
+  concilia, não soma no caixa e não vira receita nem despesa. Lançamento apagado ou que voltou a
+  previsto no Omie continua gravado, e nenhuma tela mostra essas linhas ainda.
 - Exclusões na origem: cobrem Conta Azul e Bling (contas a receber e a pagar por vencimento). No
   Bling, contas a receber usam `tipoFiltroData=V`, a validar com conta real. Omie fica de fora: o
   filtro de data da API não garante a janela completa por vencimento.

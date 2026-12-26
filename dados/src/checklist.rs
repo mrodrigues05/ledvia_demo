@@ -576,11 +576,11 @@ pub async fn medir(pool: &SqlitePool, cliente_id: i64, competencia: &str, agora:
     .bind(&fim)
     .fetch_one(pool)
     .await?;
-    let tem_extrato: Option<i64> = sqlx::query_scalar("SELECT 1 FROM movimentos_bancarios WHERE cliente_id = ? LIMIT 1").bind(cliente_id).fetch_optional(pool).await?;
+    let tem_extrato: Option<i64> = sqlx::query_scalar("SELECT 1 FROM movimentos_bancarios WHERE cliente_id = ? AND origem = 'banco' LIMIT 1").bind(cliente_id).fetch_optional(pool).await?;
     if tem_extrato.is_some() {
         let (total, n, c): (i64, i64, i64) = sqlx::query_as(
             "SELECT COUNT(*), COALESCE(SUM(lancamento_id IS NULL), 0), COALESCE(SUM(CASE WHEN lancamento_id IS NULL THEN CAST(ROUND(valor * 100) AS INTEGER) END), 0)
-             FROM movimentos_bancarios WHERE cliente_id = ? AND data >= ? AND data < ?",
+             FROM movimentos_bancarios WHERE cliente_id = ? AND origem = 'banco' AND data >= ? AND data < ?",
         )
         .bind(cliente_id)
         .bind(&ini)
