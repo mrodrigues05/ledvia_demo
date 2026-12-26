@@ -15,7 +15,7 @@ Ledvia é a IA que fecha o mês dos clientes de escritórios contábeis. O nome 
 
 ## 2. Nome e logotipo
 
-- O nome se escreve **Ledvia**, com L maiúsculo, também no logotipo (Source Serif 4, 600).
+- O nome se escreve **Ledvia**, com L maiúsculo, também no logotipo (Figtree, 600).
 - **Símbolo:** um "L" sobre dois traços, o traço duplo com que se fecha o total de uma conta.
 - **Arquivos:** `frontend/public/marca/simbolo.svg` (verde) e `simbolo-branco.svg` (branco, para fundo verde).
 - **No código:** `<Simbolo>` e `<Assinatura>` de `frontend/src/components/Marca.tsx`. O desenho usa a cor do texto em volta.
@@ -43,10 +43,11 @@ Variação (↑ ↓) é neutra: custo que subiu junto com a venda não é proble
 
 ## 4. Tipografia
 
-- **Source Serif 4** no título da página e no nome. **IBM Plex Sans** no resto. **IBM Plex Mono** só em fórmula e código.
+- **Figtree** em tudo: nome, títulos, texto e números. **IBM Plex Mono** só em fórmula e código. Sem fonte serifada.
 - As fontes são servidas pelo próprio app (`@fontsource`), sem chamada externa.
 - **Sete tamanhos** (`--letra-1` a `--letra-7`): 12, 13, 14, 16, 20, 28 e 44 px. O último só na capa do diagnóstico.
 - **Três pesos:** 400, 500 e 600. Sem texto todo em maiúsculas.
+- A Figtree só alinha os algarismos com `font-variant-numeric: tabular-nums`, ligado na raiz de `estilos.css`. Não desligar.
 - Números sempre tabulares e alinhados à direita nas tabelas.
 
 ## 5. Forma e espaço
@@ -77,3 +78,5 @@ Português direto, de contador para contador. Número com unidade e período, e 
 ## 10. Histórico
 
 A identidade anterior (ultramarino, Plus Jakarta Sans, barra lateral) está em `design/direcoes/` e `design/telas/`, guardada só como registro.
+
+Até dezembro de 2026, os títulos usavam Source Serif 4 e o texto, IBM Plex Sans. A troca pela Figtree aproxima a tela dos produtos do setor e baixa menos fonte.
