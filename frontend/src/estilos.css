@@ -1485,3 +1485,6 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
   .diag-destaques, .diag-plano li, .diag-ponto, .diag-contato, .diag-anexo-item, .diag-rodape { break-inside: avoid; }
   .diag-doc h3.diag-h { break-after: avoid; }
 }
+
+/* coluna que só cabe em tela larga */
+@media (max-width: 640px) { .so-largo { display: none; } }

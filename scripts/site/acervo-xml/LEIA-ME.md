@@ -21,6 +21,14 @@ python3 -I scripts/site/acervo-xml/placar.py calc.json ref.json     # certas, er
 python3 -I scripts/site/acervo-xml/comparar.py "$A" calc.json ref.json   # arquivo a arquivo, com exemplos
 ```
 
+O app tem o seu próprio leitor, em Rust (`dados/src/fontes/notas_xml.rs`). Para conferir que os dois
+leem a mesma coisa, nota a nota:
+
+```bash
+cargo run --release -p dados --example ler_acervo -- "$A" app.json
+node scripts/site/acervo-xml/comparar-app.mjs calc.json app.json     # dezembro de 2026: 763 de 763
+```
+
 Os arquivos baixados são dados, nunca código: ficam numa pasta própria, o Python roda com `-I`
 e nada dentro dela é executado.
 

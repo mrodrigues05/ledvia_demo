@@ -3,7 +3,7 @@
 // de vários provedores, São Paulo, IPM, Nota Carioca por SOAP, CT-e, pedidos sem nota).
 // Os dados são fictícios: CNPJ e CPF com dígito verificador errado de propósito.
 // Uso: node scripts/site/testar-leitura.mjs
-import { documento, lerCSV, lerXML, lerLote, montarEmpresas } from "../../site/decisao-de-marco/notas.js";
+import { documento, lerCSV, lerXML, lerLote, montarEmpresas, operacao } from "../../site/decisao-de-marco/notas.js";
 
 let falhas = 0, casos = 0;
 function conferir(ok, msg) {
@@ -189,6 +189,12 @@ ${k ? `<chave_acesso_nfse_nacional>${k}</chave_acesso_nfse_nacional>` : ""}<valo
   igual(montarEmpresas([lerXML(nota(P, A, 3)).notas[0]], []).empresas[0].vendas[0].documento, A, "comprador com letras");
   igual(["12.abc.345/01de-36", "CNPJ " + P, "", "123.456.789-01"].map(documento), [A, P, "", "12345678901"], "documento digitado");
   igual(lerCSV(`cnpj_empresa;nome_empresa;tipo;data;documento;nome;valor\n12.ABC.345/01DE-36;NOVA;venda;2026-11-01;12.XYZ.345/01KW-36;OUTRA;10,00`).notas.map((n) => [n.empresa.doc, n.outro.doc]), [[A, B]], "CSV");
+}
+// 17. CFOP: transferência entre filiais não é venda; combustível e venda a exportadora são
+{
+  const casosCfop = { 5102: "venda", 5405: "venda", 5933: "venda", 5656: "venda", 6502: "venda", 5124: "venda", 5151: "outro", 5152: "outro", 1152: "outro", 5910: "outro", 5551: "outro",
+    5202: "devolucao", 5411: "devolucao", 5413: "devolucao", 5661: "devolucao", 1202: "devolucao", 1504: "devolucao", 1102: "compra", 1403: "compra", 1652: "compra", 1556: "outro", 4102: "outro", "": "outro" };
+  igual(Object.keys(casosCfop).map(operacao), Object.values(casosCfop), "operação por CFOP");
 }
 
 console.log(`${casos - falhas} de ${casos} conferências ok`);

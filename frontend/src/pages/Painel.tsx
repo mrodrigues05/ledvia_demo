@@ -219,7 +219,7 @@ export function Painel() {
         <div className={`pilha${res.carregando ? " atualizando" : ""}`}>
           {r.serie.length === 0 && r.receita === 0 && r.despesa === 0 ? (
             <Vazio titulo="Sem dados para este cliente ainda" icone="fontes">
-              <p>Envie uma planilha, extrato OFX ou XML de NF-e, ou conecte um ERP.</p>
+              <p>Envie uma planilha, extrato OFX ou notas fiscais, ou conecte um ERP.</p>
               <Link to="/fontes" className="btn btn-pri">Ir para Fontes de dados</Link>
             </Vazio>
           ) : (

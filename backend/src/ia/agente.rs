@@ -11,7 +11,7 @@ use sqlx::SqlitePool;
 use tokio::sync::mpsc;
 
 use super::ferramentas::{
-    self, AnalisarFpa, Calcular, CalcularFechamento, ConsultarSql, EstimarDas, ListarFontes, ProporGerarFechamento, ProporIgnorarDuplicidade,
+    self, AnalisarFpa, Calcular, CalcularFechamento, CompararNotas, ConsultarSql, EstimarDas, ListarFontes, ProporGerarFechamento, ProporIgnorarDuplicidade,
     CompararCnae, ExplicarVariacao, PreverCaixa, ProporPedidoAoCliente, ProporReclassificacao, SimularCenario, VerificarQualidade,
 };
 use super::verificador::{self, Referencias};
@@ -102,6 +102,11 @@ pub(crate) fn ferramentas_disponiveis() -> Vec<BetaTool> {
         ),
         BetaTool::strict_for_type::<ListarFontes>("listar_fontes").description(
             "Lista as fontes de dados conectadas (ERPs, planilhas, extratos, NF-e), status, última ingestão e volume em cada camada.",
+        ),
+        BetaTool::strict_for_type::<CompararNotas>("comparar_notas").description(
+            "Notas fiscais x receita lançada no mês, ligadas nota a nota em código: notas emitidas sem receita, receita sem nota, \
+             receita de nota cancelada, valores diferentes e a conta que explica a diferença (valores em centavos). Use quando \
+             perguntarem sobre notas, faturamento que falta ou diferença entre notas e receita; não refaça a comparação por SQL.",
         ),
         BetaTool::strict_for_type::<EstimarDas>("estimar_das").description(
             "Estimativa determinística do DAS do Simples Nacional (LC 155/2016) de um mês: RBT12 dos 12 meses anteriores, faixa, \

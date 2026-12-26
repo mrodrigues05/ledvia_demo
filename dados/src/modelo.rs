@@ -21,7 +21,7 @@ pub struct RegistroBruto {
 /// Dados de contexto que o normalizador pode precisar (nunca credenciais).
 #[derive(Debug, Clone, Default)]
 pub struct Contexto {
-    /// CNPJ do cliente, só dígitos: decide se uma NF é de entrada ou saída.
+    /// CNPJ do cliente, sem pontuação: decide se uma nota é de venda ou de compra.
     pub cliente_cnpj: Option<String>,
 }
 
@@ -98,9 +98,40 @@ pub struct NotaFiscal {
     pub data_emissao: String,
     pub valor_total: f64,
     pub valor_impostos: Option<f64>,
-    /// autorizada | cancelada
+    /// autorizada | cancelada | substituida | homologacao | nao_autorizada | de_terceiros | sem_valor
     pub situacao: Option<String>,
     pub contraparte: Option<String>,
+    /// Venda e compra líquidas do cliente pelos itens (devolução = negativo); `None` quando a
+    /// fonte só informa o total.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub venda_centavos: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compra_centavos: Option<i64>,
+    /// Itens de venda, juntos por classificação fiscal.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub itens: Vec<ItemNota>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ItemNota {
+    pub cfop: Option<String>,
+    pub ncm: Option<String>,
+    /// CSOSN ou CST do ICMS
+    pub icms: Option<String>,
+    /// CST do PIS
+    pub pis: Option<String>,
+    pub servico: Option<String>,
+    pub iss_retido: bool,
+    pub centavos: i64,
+}
+
+/// Aviso de que uma nota não vale mais; pode chegar antes dela.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct NotaCancelada {
+    /// `id_externo` da nota (a chave de acesso, na NF-e).
+    pub nota: String,
+    /// cancelada | substituida
+    pub motivo: String,
 }
 
 /// Registro no modelo contábil padronizado (espelha as tabelas da camada 2).
@@ -113,6 +144,7 @@ pub enum Padronizado {
     Lancamento(Lancamento),
     Movimento(Movimento),
     NotaFiscal(NotaFiscal),
+    NotaCancelada(NotaCancelada),
 }
 
 impl Padronizado {
@@ -125,6 +157,7 @@ impl Padronizado {
             Padronizado::Lancamento(_) => 3,
             Padronizado::Movimento(_) => 4,
             Padronizado::NotaFiscal(_) => 5,
+            Padronizado::NotaCancelada(_) => 6,
         }
     }
 
@@ -137,6 +170,7 @@ impl Padronizado {
             Padronizado::Lancamento(_) => "lancamentos",
             Padronizado::Movimento(_) => "movimentos_bancarios",
             Padronizado::NotaFiscal(_) => "notas_fiscais",
+            Padronizado::NotaCancelada(_) => "notas_canceladas",
         }
     }
 }

@@ -14,7 +14,7 @@
 pub mod bling;
 pub mod conta_azul;
 pub mod http;
-pub mod nfe_xml;
+pub mod notas_xml;
 pub mod ofx;
 pub mod omie;
 pub mod planilha;
@@ -81,12 +81,12 @@ pub fn catalogo() -> Vec<Plugin> {
         },
         Plugin {
             tipo: "nfe_xml",
-            nome: "XML de NF-e",
-            descricao: "XML de nota fiscal eletrônica (ou lote com várias). Notas emitidas pelo \
-                        CNPJ do cliente são de saída; as demais, de entrada.",
+            nome: "XML de notas fiscais",
+            descricao: "NF-e, NFC-e e NFS-e em XML, soltas ou num .zip, com os cancelamentos. A \
+                        venda e a compra saem do CFOP e do CNPJ do cliente.",
             modo: "arquivo",
             campos_config: vec![],
-            extensoes: vec![".xml"],
+            extensoes: vec![".xml", ".zip"],
         },
         Plugin {
             tipo: "omie",
@@ -144,7 +144,7 @@ pub fn detectar_tipo_arquivo(nome: &str) -> Option<&'static str> {
         Some("planilha")
     } else if n.ends_with(".ofx") {
         Some("ofx")
-    } else if n.ends_with(".xml") {
+    } else if n.ends_with(".xml") || n.ends_with(".zip") {
         Some("nfe_xml")
     } else {
         None
@@ -160,6 +160,8 @@ pub enum Entrada {
     Periodo { de: NaiveDate, ate: NaiveDate, cadastros: bool },
     /// Fontes de arquivo.
     Arquivo { nome: String, bytes: Vec<u8> },
+    /// Vários arquivos num envio só (notas fiscais): uma leitura, uma conferência.
+    Arquivos { arquivos: Vec<(String, Vec<u8>)> },
 }
 
 impl Entrada {
@@ -169,6 +171,10 @@ impl Entrada {
                 format!("Período {} a {}{}", de.format("%d/%m/%Y"), ate.format("%d/%m/%Y"), if *cadastros { "" } else { " (sem cadastros)" })
             }
             Entrada::Arquivo { nome, .. } => format!("Arquivo {nome}"),
+            Entrada::Arquivos { arquivos } => match arquivos.as_slice() {
+                [(nome, _)] => format!("Arquivo {nome}"),
+                v => format!("{} arquivos", v.len()),
+            },
         }
     }
 }
@@ -237,7 +243,7 @@ pub fn criar_extrator(tipo: &str, config: serde_json::Value) -> Result<Box<dyn E
         "planilha" => Box::new(planilha::ExtratorPlanilha),
         "planilha_lida" => Box::new(planilha_lida::ExtratorPlanilhaLida),
         "ofx" => Box::new(ofx::ExtratorOfx),
-        "nfe_xml" => Box::new(nfe_xml::ExtratorNfe),
+        "nfe_xml" => Box::new(notas_xml::ExtratorNotas),
         "omie" => Box::new(omie::ExtratorOmie::novo(config)?),
         "conta_azul" => Box::new(conta_azul::ExtratorContaAzul::novo(config)?),
         "bling" => Box::new(bling::ExtratorBling::novo(config)?),
@@ -252,7 +258,7 @@ pub fn normalizar(tipo: &str, registro: &RegistroBruto, ctx: &Contexto) -> Resul
         "planilha" => planilha::normalizar(registro, ctx),
         "planilha_lida" => planilha_lida::normalizar(registro, ctx),
         "ofx" => ofx::normalizar(registro, ctx),
-        "nfe_xml" => nfe_xml::normalizar(registro, ctx),
+        "nfe_xml" => notas_xml::normalizar(registro, ctx),
         "omie" => omie::normalizar(registro, ctx),
         "conta_azul" => conta_azul::normalizar(registro, ctx),
         "bling" => bling::normalizar(registro, ctx),

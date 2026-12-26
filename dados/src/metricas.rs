@@ -270,8 +270,7 @@ pub async fn fechamento(pool: &SqlitePool, cliente_id: i64, competencia: &str) -
         .collect();
 
     let notas: f64 = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(CAST(ROUND(valor_total * 100) AS INTEGER)), 0) / 100.0 FROM notas_fiscais
-         WHERE cliente_id = ? AND data_emissao >= ? AND data_emissao < ? AND tipo = 'saida' AND COALESCE(situacao, 'autorizada') <> 'cancelada'",
+        "SELECT COALESCE(SUM(venda_centavos), 0) / 100.0 FROM vw_notas_validas WHERE cliente_id = ? AND data_emissao >= ? AND data_emissao < ? AND venda_centavos > 0",
     )
     .bind(cliente_id)
     .bind(mes(competencia).0)

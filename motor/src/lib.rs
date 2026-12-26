@@ -18,6 +18,7 @@ pub mod classificar;
 pub mod contabil;
 pub mod dominio;
 pub mod explicacao;
+pub mod fiscal;
 pub mod formulas;
 pub mod fpa;
 pub mod livro;

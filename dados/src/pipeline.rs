@@ -521,6 +521,11 @@ async fn processar(
             return Ok(obter_ingestao(pool, ingestao_id).await?);
         }
     };
+    if itens.iter().any(|(_, p)| matches!(p, Padronizado::NotaFiscal(_))) {
+        let mut brutos: Vec<i64> = itens.iter().filter(|(_, p)| matches!(p, Padronizado::NotaFiscal(_))).map(|(b, _)| *b).collect();
+        brutos.dedup();
+        avisos.extend(crate::notas::avisos_do_envio(pool, fonte_id, &brutos).await?);
+    }
     let conciliados = conciliar(pool, fonte.cliente_id).await?;
     // conferência de qualidade: falha aqui não derruba a leitura (fica no log)
     if let Err(e) = crate::conferencia::rodar(pool, fonte.cliente_id).await {
@@ -587,6 +592,7 @@ fn id_externo_de(item: &Padronizado) -> &String {
         Padronizado::Lancamento(l) => &l.id_externo,
         Padronizado::Movimento(m) => &m.id_externo,
         Padronizado::NotaFiscal(n) => &n.id_externo,
+        Padronizado::NotaCancelada(n) => &n.nota,
     }
 }
 
@@ -740,15 +746,16 @@ async fn gravar_padronizados(
             }
             Padronizado::NotaFiscal(n) => {
                 let contraparte = resolver(tx, &mapa, "contrapartes", fonte_id, n.contraparte.as_ref(), avisos, &mut avisados).await?;
-                sqlx::query_scalar(
+                let id: i64 = sqlx::query_scalar(
                     "INSERT INTO notas_fiscais (cliente_id, chave, numero, serie, modelo, tipo, data_emissao, valor_total, valor_impostos,
-                        situacao, contraparte_id, fonte_id, id_externo, bruto_id)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        situacao, contraparte_id, venda_centavos, compra_centavos, fonte_id, id_externo, bruto_id)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                      ON CONFLICT (fonte_id, id_externo) DO UPDATE SET
                         chave = excluded.chave, numero = excluded.numero, serie = excluded.serie, modelo = excluded.modelo,
                         tipo = excluded.tipo, data_emissao = excluded.data_emissao, valor_total = excluded.valor_total,
                         valor_impostos = excluded.valor_impostos, situacao = excluded.situacao,
-                        contraparte_id = excluded.contraparte_id, bruto_id = excluded.bruto_id
+                        contraparte_id = excluded.contraparte_id, bruto_id = excluded.bruto_id,
+                        venda_centavos = excluded.venda_centavos, compra_centavos = excluded.compra_centavos
                      RETURNING id",
                 )
                 .bind(cliente_id)
@@ -762,15 +769,58 @@ async fn gravar_padronizados(
                 .bind(n.valor_impostos)
                 .bind(&n.situacao)
                 .bind(contraparte)
+                .bind(n.venda_centavos)
+                .bind(n.compra_centavos)
                 .bind(fonte_id)
                 .bind(&n.id_externo)
                 .bind(bruto_id)
+                .fetch_one(&mut **tx)
+                .await?;
+                sqlx::query("DELETE FROM notas_itens WHERE nota_id = ?").bind(id).execute(&mut **tx).await?;
+                for i in &n.itens {
+                    sqlx::query("INSERT INTO notas_itens (nota_id, cliente_id, cfop, ncm, icms, pis, servico, iss_retido, centavos) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                        .bind(id)
+                        .bind(cliente_id)
+                        .bind(&i.cfop)
+                        .bind(&i.ncm)
+                        .bind(&i.icms)
+                        .bind(&i.pis)
+                        .bind(&i.servico)
+                        .bind(i.iss_retido)
+                        .bind(i.centavos)
+                        .execute(&mut **tx)
+                        .await?;
+                }
+                id
+            }
+            Padronizado::NotaCancelada(c) => {
+                // o mesmo aviso em dois arquivos (evento e nota substituta) fica uma vez
+                sqlx::query_scalar(
+                    "INSERT INTO notas_canceladas (cliente_id, fonte_id, nota, motivo) VALUES (?, ?, ?, ?)
+                     ON CONFLICT (cliente_id, nota) DO UPDATE SET motivo = excluded.motivo RETURNING id",
+                )
+                .bind(cliente_id)
+                .bind(fonte_id)
+                .bind(&c.nota)
+                .bind(&c.motivo)
                 .fetch_one(&mut **tx)
                 .await?
             }
         };
         mapa.insert(chave, id);
         tocados.insert((tabela, id));
+    }
+    // o cancelamento vale em qualquer ordem: a nota pode ter vindo antes, agora ou de outra fonte
+    if itens.iter().any(|(_, p)| p.ordem() >= 5) {
+        sqlx::query(
+            "UPDATE notas_fiscais SET situacao = (SELECT c.motivo FROM notas_canceladas c
+                 WHERE c.cliente_id = ?1 AND c.nota IN (notas_fiscais.id_externo, notas_fiscais.chave) LIMIT 1)
+             WHERE cliente_id = ?1 AND COALESCE(situacao, 'autorizada') = 'autorizada'
+               AND EXISTS (SELECT 1 FROM notas_canceladas c WHERE c.cliente_id = ?1 AND c.nota IN (notas_fiscais.id_externo, notas_fiscais.chave))",
+        )
+        .bind(cliente_id)
+        .execute(&mut **tx)
+        .await?;
     }
     let mut contagem = BTreeMap::new();
     for (tabela, _) in tocados {

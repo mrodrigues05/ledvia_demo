@@ -1659,6 +1659,31 @@ function saudeUnica(): Promise<Saude> {
   return saudeEmCurso;
 }
 
+// ---------- notas fiscais × receita ----------
+
+export interface NotaVenda { id: number; numero: string | null; modelo: string | null; data: string; centavos: number; documento: string | null; nome: string | null }
+export interface ReceitaLancada {
+  id: number; data: string; centavos: number; documento: string | null; descricao: string | null; contraparte_documento: string | null; contraparte: string | null;
+}
+export interface LigacaoNota { notas: number[]; lancamentos: number[]; notas_centavos: number; receita_centavos: number }
+export interface NotasDoMes {
+  competencia: string;
+  meses: { competencia: string; notas: number; notas_centavos: number; receita_centavos: number; diferenca_centavos: number }[];
+  resumo: {
+    notas: number; notas_centavos: number; devolucoes_centavos: number; receitas: number; receita_centavos: number; diferenca_centavos: number; casadas: number;
+    sem_lancamento: number[]; sem_lancamento_centavos: number;
+    sem_nota: number[]; sem_nota_centavos: number;
+    valor_diferente: LigacaoNota[]; valor_diferente_centavos: number;
+    canceladas_lancadas: LigacaoNota[]; canceladas_lancadas_centavos: number;
+    /** As linhas que explicam a diferença; somam a própria diferença. */
+    conta: { rotulo: string; centavos: number }[];
+  };
+  fora: { situacao: string; qtd: number; centavos: number }[];
+  compras_centavos: number;
+  notas: Record<number, NotaVenda>;
+  lancamentos: Record<number, ReceitaLancada>;
+}
+
 export const api = {
   saude: () => saudeUnica(),
   login: (email: string, senha: string, codigo?: string) => req<Sessao>("/api/login", json("POST", { email, senha, codigo })),
@@ -1708,9 +1733,11 @@ export const api = {
   aceitarContrato: (fonteId: number) => req<Ingestao>(`/api/fontes/${fonteId}/aceitar-contrato`, { method: "POST" }),
   sincronizar: (fonteId: number, periodo: { de?: string; ate?: string } = {}) =>
     req<Ingestao>(`/api/fontes/${fonteId}/sincronizar`, json("POST", periodo)),
-  enviarArquivo: (id: number, arquivo: File, tipo?: string) => {
+  notasDoMes: (id: number, competencia?: string) => req<NotasDoMes>(`/api/clientes/${id}/notas${competencia ? `?competencia=${competencia}` : ""}`),
+  /** Vários arquivos num pedido só valem para notas fiscais (XML e .zip). */
+  enviarArquivo: (id: number, arquivo: File | File[], tipo?: string) => {
     const fd = new FormData();
-    fd.append("arquivo", arquivo);
+    for (const a of Array.isArray(arquivo) ? arquivo : [arquivo]) fd.append("arquivo", a);
     if (tipo) fd.append("tipo", tipo);
     return req<Ingestao>(`/api/clientes/${id}/arquivos`, { method: "POST", body: fd });
   },

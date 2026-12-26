@@ -11,7 +11,7 @@ import { useAcesso } from "./Acesso";
 const DEMO = import.meta.env.VITE_DEMO === "1";
 /** Versão no navegador: planilha → motor (WebAssembly) + IA do Claude de quem abre. */
 const LOCAL = import.meta.env.VITE_LOCAL === "1";
-const SO_SERVIDOR = new Set(["/saude-dados", "/fila", "/pendencias", "/equipe", "/agentes", "/piloto", "/oportunidades", "/diagnostico", "/memoria"]);
+const SO_SERVIDOR = new Set(["/saude-dados", "/fila", "/pendencias", "/equipe", "/agentes", "/piloto", "/oportunidades", "/diagnostico", "/memoria", "/notas"]);
 
 const NAV: { para: string; rotulo: string; icone: string; soSocio?: boolean; soEscritorio?: boolean }[] = [
   { para: "/carteira", rotulo: "Carteira", icone: "carteira", soEscritorio: true },
@@ -24,6 +24,7 @@ const NAV: { para: string; rotulo: string; icone: string; soSocio?: boolean; soE
   { para: "/papeis", rotulo: "Papéis de trabalho", icone: "pasta", soEscritorio: true },
   { para: "/ajustes", rotulo: "Ajustes do fechamento", icone: "ajuste", soEscritorio: true },
   { para: "/fechamento", rotulo: "Fechamento", icone: "fechamento" },
+  { para: "/notas", rotulo: "Notas fiscais", icone: "xml", soEscritorio: true },
   { para: "/fpa", rotulo: "FP&A", icone: "fpa" },
   { para: "/cenarios", rotulo: "Impostos e cenários", icone: "imposto" },
   { para: "/fontes", rotulo: "Fontes de dados", icone: "fontes" },

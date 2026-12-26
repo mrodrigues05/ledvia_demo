@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 const LOCAL = import.meta.env.VITE_LOCAL === "1";
 import { api, textoErro, type Cliente, type Fechamento as TFechamento } from "../api";
@@ -368,7 +368,7 @@ function Relatorio({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Clien
         <section className="rel-secao">
           <h3>Notas fiscais × receita</h3>
           <dl className="lista-def">
-            <div><dt>Notas de saída emitidas</dt><dd>{moeda(m.notas_vs_receita.notas_saida)}</dd></div>
+            <div><dt>Vendas nas notas fiscais</dt><dd>{moeda(m.notas_vs_receita.notas_saida)}</dd></div>
             <div><dt>Receita lançada</dt><dd>{moeda(m.notas_vs_receita.receita_lancada)}</dd></div>
             <div className="forte">
               <dt>Diferença</dt>
@@ -378,6 +378,7 @@ function Relatorio({ f, cliente, aoAtualizar }: { f: TFechamento; cliente: Clien
               </dd>
             </div>
           </dl>
+          {!ehCliente && m.notas_vs_receita.notas_saida > 0 && <Link className="link nao-imprimir" to="/notas">Ver nota a nota</Link>}
         </section>
       </div>
 

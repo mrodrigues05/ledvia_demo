@@ -55,6 +55,7 @@ const Piloto = pagina("/piloto", () => import("./pages/Piloto").then((m) => m.Pi
 const Oportunidades = pagina("/oportunidades", () => import("./pages/Oportunidades").then((m) => m.Oportunidades));
 const Diagnostico = pagina("/diagnostico", () => import("./pages/Diagnostico").then((m) => m.Diagnostico));
 const Memoria = pagina("/memoria", () => import("./pages/Memoria").then((m) => m.Memoria));
+const Notas = pagina("/notas", () => import("./pages/Notas").then((m) => m.Notas));
 const SaudeDados = pagina("/saude-dados", () => import("./pages/SaudeDados").then((m) => m.SaudeDados));
 const Cenarios = pagina("/cenarios", () => import("./pages/Cenarios").then((m) => m.Cenarios));
 
@@ -106,6 +107,7 @@ function App() {
           <Route path="conta" element={<Conta />} />
           <Route path="fila" element={<FilaFechamentos />} />
           <Route path="pendencias" element={<Pendencias />} />
+          <Route path="notas" element={<Notas />} />
           <Route path="cenarios" element={<Cenarios />} />
           <Route path="agentes" element={<Agentes />} />
           <Route path="piloto" element={<Piloto />} />

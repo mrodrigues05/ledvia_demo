@@ -279,7 +279,29 @@ struct Nota {
 struct ArquivosDemo {
     csv: String,
     ofx: String,
-    nfe: Option<String>,
+    /// O lote de notas e, na padaria, o cancelamento de uma delas em arquivo separado.
+    nfe: Vec<(String, String)>,
+}
+
+/// Produtos da nota: (CFOP, NCM, CSOSN ou CST do ICMS, CST do PIS, percentual da nota).
+/// As percentagens somam 100; o último item leva o que faltar de centavo.
+type Produto = (&'static str, &'static str, &'static str, &'static str, i64);
+
+/// Mistura de produtos por número da nota, para o mix mudar de uma venda para outra.
+fn produtos(p: &Perfil, numero: u32) -> &'static [Produto] {
+    // bebida fria: ICMS já recolhido por substituição (CSOSN 500) e PIS/Cofins pagos pela
+    // indústria (monofásico, CST 04)
+    const PADARIA: [&[Produto]; 4] = [
+        &[("5102", "19059090", "102", "49", 74), ("5405", "22021000", "500", "04", 26)],
+        &[("5102", "19052090", "102", "49", 81), ("5405", "22030000", "500", "04", 19)],
+        &[("5102", "19059090", "102", "49", 63), ("5102", "04061010", "102", "49", 15), ("5405", "22011000", "500", "04", 22)],
+        &[("5102", "19059090", "102", "49", 100)],
+    ];
+    const DISTRIBUIDORA: [&[Produto]; 2] = [
+        &[("5102", "10063021", "000", "01", 60), ("5102", "15079011", "000", "01", 40)],
+        &[("5102", "07133319", "000", "01", 100)],
+    ];
+    if p.regime == "simples_nacional" { PADARIA[numero as usize % 4] } else { DISTRIBUIDORA[numero as usize % 2] }
 }
 
 fn br(v: f64) -> String {
@@ -515,8 +537,12 @@ fn gerar(p: &Perfil, semente: u64) -> ArquivosDemo {
     ofx.push_str("</BANKTRANLIST>\n</STMTRS>\n</STMTTRNRS>\n</BANKMSGSRSV1>\n</OFX>\n");
 
     // ---- lote de NF-e ----
-    let nfe = p.emite_nfe.then(|| {
+    let mut nfe = Vec::new();
+    if p.emite_nfe {
         let mut xml = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<loteNFe>\n");
+        // a primeira nota de novembro da padaria para uma empresa foi cancelada, mas a venda
+        // continua lançada: a conferência tem de achar
+        let mut cancelada = None;
         for n in &notas {
             let comp = &p.compradores[n.comprador].0;
             let chave = format!(
@@ -527,6 +553,24 @@ fn gerar(p: &Perfil, semente: u64) -> ArquivosDemo {
                 n.numero,
                 n.numero
             );
+            if p.regime == "simples_nacional" && cancelada.is_none() && n.data >= nov(1) && !comp.cnpj.is_empty() {
+                cancelada = Some(chave.clone());
+            }
+            let total = (n.valor * 100.0).round() as i64;
+            let mut falta = total;
+            let mut itens = String::new();
+            let lista = produtos(p, n.numero);
+            for (k, (cfop, ncm, icms, pis, pct)) in lista.iter().enumerate() {
+                let v = if k + 1 == lista.len() { falta } else { total * pct / 100 };
+                falta -= v;
+                let v = v as f64 / 100.0;
+                let grupo = if icms.len() == 3 && *icms != "000" { format!("<ICMSSN{icms}><orig>0</orig><CSOSN>{icms}</CSOSN></ICMSSN{icms}>") } else { "<ICMS00><orig>0</orig><CST>00</CST></ICMS00>".into() };
+                itens.push_str(&format!(
+                    "<det nItem=\"{}\"><prod><NCM>{ncm}</NCM><CFOP>{cfop}</CFOP><vProd>{v:.2}</vProd><indTot>1</indTot></prod>\
+                     <imposto><ICMS>{grupo}</ICMS><PIS><PISOutr><CST>{pis}</CST></PISOutr></PIS></imposto></det>",
+                    k + 1
+                ));
+            }
             let dest = if comp.cnpj.is_empty() {
                 "<dest><xNome>CONSUMIDOR FINAL</xNome></dest>".to_string()
             } else {
@@ -535,20 +579,30 @@ fn gerar(p: &Perfil, semente: u64) -> ArquivosDemo {
             xml.push_str(&format!(
                 "<nfeProc xmlns=\"http://www.portalfiscal.inf.br/nfe\" versao=\"4.00\"><NFe><infNFe Id=\"NFe{chave}\" versao=\"4.00\">\
                  <ide><mod>55</mod><serie>1</serie><nNF>{}</nNF><dhEmi>{}T10:00:00-03:00</dhEmi><tpNF>1</tpNF></ide>\
-                 <emit><CNPJ>{}</CNPJ><xNome>{}</xNome></emit>{dest}\
-                 <total><ICMSTot><vNF>{:.2}</vNF><vTotTrib>{:.2}</vTotTrib></ICMSTot></total></infNFe></NFe>\
+                 <emit><CNPJ>{}</CNPJ><xNome>{}</xNome></emit>{dest}{itens}\
+                 <total><ICMSTot><vProd>{:.2}</vProd><vNF>{:.2}</vNF><vTotTrib>{:.2}</vTotTrib></ICMSTot></total></infNFe></NFe>\
                  <protNFe versao=\"4.00\"><infProt><chNFe>{chave}</chNFe><cStat>100</cStat></infProt></protNFe></nfeProc>\n",
                 n.numero,
                 iso(n.data),
                 p.cnpj,
                 p.nome,
                 n.valor,
+                n.valor,
                 n.valor * 0.14
             ));
         }
         xml.push_str("</loteNFe>\n");
-        xml
-    });
+        nfe.push(("lote.xml".to_string(), xml));
+        if let Some(ch) = cancelada {
+            nfe.push((
+                "cancelamento.xml".to_string(),
+                format!(
+                    "<procEventoNFe xmlns=\"http://www.portalfiscal.inf.br/nfe\" versao=\"1.00\"><evento><infEvento Id=\"ID110111{ch}01\"><chNFe>{ch}</chNFe>\
+                     <tpEvento>110111</tpEvento><detEvento><descEvento>Cancelamento</descEvento></detEvento></infEvento></evento></procEventoNFe>\n"
+                ),
+            ));
+        }
+    }
 
     ArquivosDemo { csv, ofx, nfe }
 }
@@ -582,21 +636,23 @@ pub async fn carregar_demo(pool: &SqlitePool, cofre: &Cofre) -> Result<Vec<Clien
         sqlx::query("UPDATE clientes SET cnae = COALESCE(cnae, ?) WHERE id = ?").bind(p.cnae).bind(cliente.id).execute(pool).await?;
         let arquivos = gerar(p, 20260 + i as u64 * 7919);
         let slug = normalizar_texto(p.nome).replace(' ', "_");
+        let um = |nome: String, texto: String| Entrada::Arquivo { nome, bytes: texto.into_bytes() };
         let mut entradas = vec![
-            ("planilha", "Planilha financeira (demo)", format!("{slug}_lancamentos_2026.csv"), arquivos.csv.into_bytes()),
-            ("ofx", "Extrato bancário (demo)", format!("{slug}_extrato_2026.ofx"), arquivos.ofx.into_bytes()),
+            ("planilha", "Planilha financeira (demo)", um(format!("{slug}_lancamentos_2026.csv"), arquivos.csv)),
+            ("ofx", "Extrato bancário (demo)", um(format!("{slug}_extrato_2026.ofx"), arquivos.ofx)),
         ];
-        if let Some(nfe) = arquivos.nfe {
-            entradas.push(("nfe_xml", "NF-e emitidas (demo)", format!("{slug}_nfe_2026.xml"), nfe.into_bytes()));
+        if !arquivos.nfe.is_empty() {
+            let nfe = arquivos.nfe.into_iter().map(|(n, x)| (format!("{slug}_nfe_2026_{n}"), x.into_bytes())).collect();
+            entradas.push(("nfe_xml", "NF-e emitidas (demo)", Entrada::Arquivos { arquivos: nfe }));
         }
-        for (tipo, nome_fonte, arquivo, bytes) in entradas {
+        for (tipo, nome_fonte, entrada) in entradas {
             let fonte = pipeline::fonte_de_arquivo(pool, cofre, cliente.id, tipo, nome_fonte).await?;
             let ja: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ingestoes WHERE fonte_id = ? AND status = 'sucesso'")
                 .bind(fonte.id)
                 .fetch_one(pool)
                 .await?;
             if ja == 0 {
-                let ing = pipeline::ingerir(pool, cofre, fonte.id, Entrada::Arquivo { nome: arquivo, bytes }).await?;
+                let ing = pipeline::ingerir(pool, cofre, fonte.id, entrada).await?;
                 tracing::info!(cliente = %cliente.nome, tipo, status = %ing.status, novos = ing.brutos_novos, "demo ingerida");
             }
         }

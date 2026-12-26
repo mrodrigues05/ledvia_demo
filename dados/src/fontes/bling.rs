@@ -180,6 +180,10 @@ pub fn normalizar(r: &RegistroBruto, ctx: &Contexto) -> Result<Vec<Padronizado>,
                 // situação 2 = cancelada no Bling
                 situacao: Some(if texto(p, &["situacao"]).as_deref() == Some("2") { "cancelada" } else { "autorizada" }.into()),
                 contraparte,
+                // a API não traz os itens: vale o total da nota
+                venda_centavos: None,
+                compra_centavos: None,
+                itens: vec![],
             }));
             v
         }

@@ -9,6 +9,8 @@
 //! - `valor_fora_do_padrao`: lançamento do mês 10 vezes acima da mediana da conta nos 12
 //!   meses anteriores (zero a mais digitado, unidade trocada).
 //! - `mes_incompleto`: a fonte trouxe muito menos lançamentos no mês do que costuma.
+//! - `nota_sem_receita`, `receita_de_nota_cancelada`: as notas fiscais contra a receita
+//!   lançada nos últimos três meses.
 //! - `totais_divergentes`: o total mensal guardado não bate com a soma dos lançamentos.
 
 use serde::{Deserialize, Serialize};
@@ -356,6 +358,51 @@ async fn totais(pool: &SqlitePool, cliente_id: i64, comp: &str) -> Result<Vec<Ac
     }])
 }
 
+/// Notas × receita em três meses até `comp`: o que foi faturado e não lançado, e a receita de
+/// nota cancelada que continua lançada. Só para quem envia notas e lança receita.
+async fn notas(pool: &SqlitePool, cliente_id: i64, comp: &str) -> Result<Vec<Achado>, sqlx::Error> {
+    let Some(r) = crate::notas::trimestre(pool, cliente_id, comp).await? else { return Ok(vec![]) };
+    let c = &r.resumo;
+    let mut v = Vec::new();
+    let linha = |id: &i64| {
+        let n = &r.notas[id];
+        let quem = n.nome.as_deref().map(|q| format!(" para {q}")).unwrap_or_default();
+        format!("Nota {} de {}{quem}: {}", n.numero.as_deref().unwrap_or("sem número"), n.data.format("%d/%m/%Y"), brl(n.centavos))
+    };
+    let com_total = |mut linhas: Vec<String>, qtd: usize, total: i64| {
+        if qtd > linhas.len() {
+            linhas.push(format!("mais {}", crate::util::qtd((qtd - linhas.len()) as i64, "nota", "notas")));
+        }
+        linhas.push(format!("Total: {}", brl(total)));
+        linhas
+    };
+    if c.sem_lancamento_centavos > 0 {
+        let n = c.sem_lancamento.len();
+        v.push(Achado {
+            regra: "nota_sem_receita".into(),
+            gravidade: "media".into(),
+            titulo: format!("{} sem receita lançada", crate::util::qtd(n as i64, "nota emitida", "notas emitidas")),
+            mensagem: format!("{} faturados nos últimos três meses não aparecem na receita. O resultado e o imposto estimado saem menores que o real.", brl(c.sem_lancamento_centavos)),
+            centavos: c.sem_lancamento_centavos,
+            conta: com_total(c.sem_lancamento.iter().take(5).map(linha).collect(), n, c.sem_lancamento_centavos),
+            acao: None,
+        });
+    }
+    if c.canceladas_lancadas_centavos > 0 {
+        let n = c.canceladas_lancadas.len();
+        v.push(Achado {
+            regra: "receita_de_nota_cancelada".into(),
+            gravidade: "media".into(),
+            titulo: format!("Receita de {} ainda lançada", crate::util::qtd(n as i64, "nota cancelada", "notas canceladas")),
+            mensagem: format!("{} de vendas canceladas continuam na receita e entram na conta do imposto.", brl(c.canceladas_lancadas_centavos)),
+            centavos: c.canceladas_lancadas_centavos,
+            conta: com_total(c.canceladas_lancadas.iter().take(5).map(|l| linha(&l.notas[0])).collect(), n, c.canceladas_lancadas_centavos),
+            acao: None,
+        });
+    }
+    Ok(v)
+}
+
 /// Roda todas as regras e grava o resultado (substitui o anterior do cliente).
 pub async fn rodar(pool: &SqlitePool, cliente_id: i64) -> Result<Vec<Achado>, sqlx::Error> {
     let comp = crate::metricas::competencia_padrao(pool, cliente_id).await?;
@@ -365,6 +412,7 @@ pub async fn rodar(pool: &SqlitePool, cliente_id: i64) -> Result<Vec<Achado>, sq
     achados.extend(datas_absurdas(pool, cliente_id).await?);
     achados.extend(meses_incompletos(pool, cliente_id, &comp).await?);
     achados.extend(fora_do_padrao(pool, cliente_id, &comp).await?);
+    achados.extend(notas(pool, cliente_id, &comp).await?);
     let peso = |g: &str| match g {
         "alta" => 0,
         "media" => 1,

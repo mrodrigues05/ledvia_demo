@@ -183,6 +183,49 @@ async fn upload_multipart_csv() {
     assert_eq!(ing["padronizados"]["lancamentos"], 7);
 }
 
+/// Vários XML num pedido só viram uma leitura, e a tela das notas compara com a receita.
+#[tokio::test]
+async fn notas_fiscais_em_lote() {
+    let (est, _d) = estado(None).await;
+    let app = logado(est).await;
+    let (_, cli) = json_de(&app, "POST", "/api/clientes", Some(json!({"nome": "Loja Fictícia", "cnpj": "90.000.001/0001-38"}))).await;
+    let id = cli["id"].as_i64().unwrap();
+    let nota = |n: u32, valor: &str| {
+        let ch = format!("3526119000000100013855001{n:09}1000000010");
+        format!(
+            "<nfeProc><NFe><infNFe Id=\"NFe{ch}\"><ide><mod>55</mod><nNF>{n}</nNF><dhEmi>2026-11-0{n}T10:00:00-03:00</dhEmi><tpNF>1</tpNF></ide>\
+             <emit><CNPJ>90000001000138</CNPJ></emit><dest><CNPJ>90000002000182</CNPJ><xNome>Comprador</xNome></dest>\
+             <det><prod><CFOP>5102</CFOP><vProd>{valor}</vProd></prod></det></infNFe></NFe><protNFe><infProt><cStat>100</cStat></infProt></protNFe></nfeProc>"
+        )
+    };
+    let enviar = |arquivos: Vec<(&'static str, String)>| {
+        let f = "XYZfronteira";
+        let mut corpo: String = arquivos.iter().map(|(nome, x)| format!("--{f}\r\nContent-Disposition: form-data; name=\"arquivo\"; filename=\"{nome}\"\r\n\r\n{x}\r\n")).collect();
+        corpo.push_str(&format!("--{f}--\r\n"));
+        let req = Request::builder()
+            .method("POST")
+            .uri(format!("/api/clientes/{id}/arquivos"))
+            .header("content-type", format!("multipart/form-data; boundary={f}"))
+            .body(Body::from(corpo))
+            .unwrap();
+        let app = app.clone();
+        async move {
+            let r = app.oneshot(req).await.unwrap();
+            let s = r.status();
+            (s, serde_json::from_slice::<Value>(&r.into_body().collect().await.unwrap().to_bytes()).unwrap())
+        }
+    };
+    let (s, ing) = enviar(vec![("1.xml", nota(1, "100.00")), ("2.xml", nota(2, "250.50")), ("ruim.xml", "<a>".into())]).await;
+    assert_eq!((s, ing["status"].as_str(), ing["padronizados"]["notas_fiscais"].as_i64()), (StatusCode::OK, Some("sucesso"), Some(2)), "{ing}");
+    assert!(ing["avisos"][0].as_str().unwrap().contains("ruim.xml"), "{ing}");
+    let (s, d) = json_de(&app, "GET", &format!("/api/clientes/{id}/notas?competencia=2026-11"), None).await;
+    assert_eq!((s, d["resumo"]["notas_centavos"].as_i64(), d["resumo"]["sem_lancamento_centavos"].as_i64()), (StatusCode::OK, Some(35_050), Some(35_050)), "{d}");
+    assert_eq!(json_de(&app, "GET", &format!("/api/clientes/{id}/notas?competencia=x"), None).await.0, StatusCode::BAD_REQUEST);
+    // vários arquivos de uma vez só para notas
+    let (s, e) = enviar(vec![("a.csv", "x".into()), ("b.csv", "y".into())]).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{e}");
+}
+
 /// Pergunta direta (um indicador, um mês): o motor responde na hora, sem IA.
 #[tokio::test]
 async fn pergunta_direta_e_respondida_pelo_motor_sem_ia() {
@@ -270,9 +313,9 @@ async fn agente_usa_ferramenta_sql_com_escopo() {
     assert_eq!(req["fallbacks"], "default");
     assert_eq!(req["thinking"]["type"], "adaptive");
     assert_eq!(req["output_config"]["effort"], "medium");
-    // 11 de leitura (inclui analisar_fpa, calcular, estimar_das, simular_cenario, explicar_variacao, prever_caixa e comparar_cnae) + 4 que só propõem (usuário do escritório)
+    // 12 de leitura (inclui analisar_fpa, calcular, comparar_notas, estimar_das, simular_cenario, explicar_variacao, prever_caixa e comparar_cnae) + 4 que só propõem (usuário do escritório)
     let nomes: Vec<&str> = req["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(nomes.len(), 15, "{nomes:?}");
+    assert_eq!(nomes.len(), 16, "{nomes:?}");
     assert!(nomes.contains(&"propor_reclassificacao"));
     // cada chamada à IA fica registrada (tokens para custo)
     let usos: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM uso_ia WHERE origem = 'chat'").fetch_one(&est.pool).await.unwrap();

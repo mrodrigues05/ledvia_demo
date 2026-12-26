@@ -683,23 +683,24 @@ export async function lerArquivos(arquivos, aoAvancar = () => {}) {
 
 // ---------- operações: quem vendeu a quem ----------
 
-/** O que o CFOP diz da operação, do ponto de vista de quem emitiu a nota. */
+/**
+ * O que o CFOP diz da operação, do ponto de vista de quem emitiu a nota. A mesma regra do
+ * motor (motor/src/fiscal.rs). Transferência entre filiais (x.151 a x.156) está no grupo
+ * x.1xx, mas não é venda nem compra.
+ */
 export function operacao(cfop) {
-  if (!/^\d{4}$/.test(cfop)) return "outro";
-  const d = cfop[0], g = cfop[1], n = Number(cfop.slice(1));
-  if ("567".includes(d)) {
-    if ([410, 411, 412, 413].includes(n) || g === "2") return "devolucao";
-    if (g === "1" || [401, 402, 403, 405].includes(n) || n === 933) return "venda";
-    return "outro";
-  }
-  if ("123".includes(d)) {
-    if ([410, 411].includes(n) || g === "2") return "devolucao";
-    if (g === "1" || [401, 403, 406, 407].includes(n)) return "compra";
-  }
-  return "outro";
+  if (!/^[1-35-7]\d{3}$/.test(cfop)) return "outro";
+  const saida = cfop[0] > "4", n = Number(cfop.slice(1));
+  const em = (...l) => l.includes(n), de = (a, b) => n >= a && n <= b;
+  if (de(151, 156)) return "outro";
+  if (de(200, 299) || em(410, 411, 503) || de(660, 662) || (saida ? em(412, 413) : em(504))) return "devolucao";
+  if (de(100, 199) || em(401, 403, 501)) return saida ? "venda" : "compra";
+  if (saida) return em(402, 405, 502, 667, 933) || de(651, 656) ? "venda" : "outro";
+  return em(406, 407) || de(651, 653) ? "compra" : "outro";
 }
 
-const PRODUCAO = new Set(["5101", "6101", "7101", "5401", "6401"]);
+/** Venda do que a própria empresa produziu (Anexo II). */
+const producao = (cfop) => [101, 103, 105, 107, 109, 111, 113, 116, 118, 122, 401, 402, 501, 651, 652, 653].includes(Number(cfop.slice(1)));
 
 /**
  * Monta as empresas (quem emitiu venda) com as notas de venda e de compra de cada
@@ -783,7 +784,7 @@ export function montarEmpresas(notas, canceladas) {
         const g = grupos.get(par[0]);
         if (g) g[3] += i.valor;
         else grupos.set(par[0], [par[1], par[2], par[3], i.valor]);
-        if (op === "venda" && saida && PRODUCAO.has(i.cfop)) {
+        if (op === "venda" && saida && producao(i.cfop)) {
           const e = empresas.get(chaveEmpresa(n.emit));
           if (e) e.producao += i.valor;
         }

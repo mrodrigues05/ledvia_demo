@@ -191,7 +191,7 @@ export function Fontes() {
         </header>
         <ImportarPlanilha />
         <LeiturasLembradas />
-        <Cartao titulo="Conectores, extratos OFX, NF-e e histórico">
+        <Cartao titulo="Conectores, extratos OFX, notas fiscais e histórico">
           <p className="suave">São por cliente. Escolha um:</p>
           <div className="chips">
             {clientes.map((c) => (

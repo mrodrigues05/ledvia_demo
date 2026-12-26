@@ -38,6 +38,7 @@ fn titulo(nome: &str) -> &'static str {
         "explicar_variacao" => "Por que o resultado mudou",
         "verificar_qualidade" => "Qualidade dos dados",
         "listar_fontes" => "Fontes de dados conectadas",
+        "comparar_notas" => "Notas fiscais x receita",
         "estimar_das" => "Estimativa do DAS (Simples Nacional)",
         "simular_cenario" => "Simulação \"e se\"",
         "comparar_cnae" => "Comparação com empresas do mesmo CNAE",

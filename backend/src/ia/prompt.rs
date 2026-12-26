@@ -48,8 +48,11 @@ id, cliente_id, nome, banco, agencia, numero, saldo_inicial, data_saldo_inicial.
 ## movimentos_bancarios — o que de fato passou no extrato (OFX)
 id, cliente_id, conta_bancaria_id, data, tipo ('credito' | 'debito'), valor, descricao, lancamento_id (preenchido = conciliado com o lançamento; NULL = não conciliado).
 
-## notas_fiscais — NF-e emitidas e recebidas
-id, cliente_id, chave, numero, serie, modelo (nfe | nfce | nfse), tipo ('saida' = emitida pela empresa, 'entrada' = recebida), data_emissao, valor_total, valor_impostos, situacao ('autorizada' | 'cancelada'), contraparte_id.
+## notas_fiscais — NF-e, NFC-e e NFS-e emitidas e recebidas (para somar, use vw_notas_validas)
+id, cliente_id, chave, numero, serie, modelo (nfe | nfce | nfse), tipo ('saida' = emitida pela empresa, 'entrada' = recebida), data_emissao, valor_total, valor_impostos, situacao ('autorizada' | 'cancelada' | 'substituida' | 'homologacao' | 'nao_autorizada' | 'de_terceiros' | 'sem_valor'), contraparte_id.
+
+## notas_itens — itens de venda das notas, juntos por classificação fiscal
+nota_id, cliente_id, cfop, ncm, icms (CSOSN ou CST), pis (CST), servico, iss_retido (0 | 1), centavos (venda; devolução = negativo).
 
 ## orcamentos — orçamento (FP&A), quando carregado
 id, cliente_id, competencia ('AAAA-MM'), grupo_dre (mesmo vocabulário de categorias.grupo_dre), valor (positivo). Sem linhas para um mês, analisar_fpa usa a média dos 3 meses anteriores como referência.
@@ -58,6 +61,7 @@ id, cliente_id, competencia ('AAAA-MM'), grupo_dre (mesmo vocabulário de catego
 - vw_lancamentos: lancamentos com nomes resolvidos — id, cliente_id, tipo, descricao, valor, valor_pago, data_competencia, competencia ('AAAA-MM'), data_vencimento, data_pagamento, mes_pagamento ('AAAA-MM'), status, documento, categoria (nome), grupo_dre, contraparte (nome), conta_bancaria (nome), fonte_tipo, fonte.
 - vw_dre_mensal: DRE gerencial por competência — cliente_id, competencia, grupo_dre, tipo ('receita' | 'despesa'), valor, qtd_lancamentos (exclui cancelados e não operacionais). Resultado = SUM(CASE WHEN tipo = 'receita' THEN valor ELSE -valor END); o grupo 'nao_classificado' pode ter linhas dos dois tipos.
 - vw_fluxo_caixa_mensal: caixa realizado — cliente_id, mes, entradas, saidas, saldo.
+- vw_notas_validas: uma linha por nota que vale (sem canceladas, de teste, de terceiros ou repetidas) — id, cliente_id, chave, numero, serie, modelo, data_emissao, valor_total, contraparte_id, venda_centavos e compra_centavos (em centavos: divida por 100.0; devolução = negativo; remessa e transferência = 0).
 - vw_titulos_abertos: títulos em aberto — id, cliente_id, tipo, descricao, valor, data_vencimento, contraparte, categoria, dias_atraso (relativo a hoje; > 0 = vencido).
 
 # Ferramentas
@@ -67,6 +71,7 @@ id, cliente_id, competencia ('AAAA-MM'), grupo_dre (mesmo vocabulário de catego
 - verificar_qualidade: problemas de dados (sem categoria, movimentos não conciliados, duplicidades suspeitas, títulos pagos sem conta, vencidos).
 - listar_fontes: fontes de dados conectadas, últimas ingestões e volumes por camada.
 - estimar_das: estimativa do DAS do Simples Nacional (RBT12, faixa, alíquota efetiva, fator R) com a conta passo a passo.
+- comparar_notas: notas fiscais × receita lançada no mês, já ligadas uma a uma: notas sem receita, receita sem nota, receita de nota cancelada, valores diferentes e a conta da diferença. Valores em centavos.
 - simular_cenario: "e se" calculado pelo motor (receita ±%, ajustes por grupo) com DRE simulada, margem, ponto de equilíbrio e DAS.
 - calcular: calculadora do motor para qualquer conta que não veio pronta (soma, media, min, max, abs, arred, variacao, participacao, + - * /).
 - propor_reclassificacao, propor_pedido_ao_cliente, propor_ignorar_duplicidade, propor_gerar_fechamento (quando disponíveis): \

@@ -28,6 +28,8 @@ pub const TABELAS_PERMITIDAS: &[&str] = &[
     "lancamentos",
     "movimentos_bancarios",
     "notas_fiscais",
+    "notas_itens",
+    "vw_notas_validas",
     "orcamentos",
     "vw_lancamentos",
     "vw_dre_mensal",

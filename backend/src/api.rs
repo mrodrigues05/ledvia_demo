@@ -154,7 +154,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/fontes/{id}/aceitar-contrato", post(aceitar_contrato))
         .route("/api/fontes/{id}/agendamento", put(definir_agendamento))
         .route("/api/clientes/{id}/saude-fontes", get(saude_fontes))
-        .route("/api/clientes/{id}/arquivos", get(crate::importar::arquivos_do_cliente).post(enviar_arquivo))
+        .route("/api/clientes/{id}/arquivos", get(crate::importar::arquivos_do_cliente).post(enviar_arquivo).layer(DefaultBodyLimit::max(MAX_ENVIO_NOTAS)))
         .route("/api/importar", post(crate::importar::rota))
         .route("/api/importar/previa", post(crate::importar::rota_previa))
         .route("/api/importacoes", get(crate::importar::rota_listar))
@@ -243,6 +243,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/ajustes/{ajuste}/desfazer", post(crate::acoes::ajustes_desfazer))
         .route("/api/checklist/modelo", get(checklist_modelo).put(checklist_salvar_modelo))
         .route("/api/clientes/{id}/por-que-mudou", get(por_que_mudou))
+        .route("/api/clientes/{id}/notas", get(notas_do_mes))
         .route("/api/clientes/{id}/caixa-13-semanas", get(caixa_13_semanas))
         .route("/api/clientes/{id}/benchmark", get(benchmark))
         .route("/api/clientes/{id}/cnae", put(definir_cnae))
@@ -513,20 +514,23 @@ async fn aceitar_contrato(State(e): State<AppEstado>, Path(id): Path<i64>) -> Re
     Ok(Json(pipeline::reprocessar(&e.pool, id).await?))
 }
 
+/// Vários XML num pedido só, ou um .zip com o mês inteiro.
+const MAX_ENVIO_NOTAS: usize = 60 * 1024 * 1024;
+
 async fn enviar_arquivo(
     State(e): State<AppEstado>,
     Path(id): Path<i64>,
     mut multipart: Multipart,
 ) -> Resultado<pipeline::Ingestao> {
     exigir_cliente(&e.pool, id).await?;
-    let mut arquivo: Option<(String, Vec<u8>)> = None;
+    let mut arquivos: Vec<(String, Vec<u8>)> = Vec::new();
     let mut tipo: Option<String> = None;
     while let Some(campo) = multipart.next_field().await.map_err(|err| ErroApi::requisicao(format!("multipart inválido: {err}")))? {
         match campo.name() {
             Some("arquivo") => {
                 let nome = campo.file_name().unwrap_or("arquivo").to_string();
                 let bytes = campo.bytes().await.map_err(|err| ErroApi::requisicao(format!("falha ao ler o arquivo: {err}")))?;
-                arquivo = Some((nome, bytes.to_vec()));
+                arquivos.push((nome, bytes.to_vec()));
             }
             Some("tipo") => {
                 let t = campo.text().await.unwrap_or_default();
@@ -537,22 +541,40 @@ async fn enviar_arquivo(
             _ => {}
         }
     }
-    let (nome, bytes) = arquivo.ok_or_else(|| ErroApi::requisicao("envie o arquivo no campo 'arquivo'"))?;
-    if bytes.is_empty() {
+    if arquivos.is_empty() {
+        return Err(ErroApi::requisicao("envie o arquivo no campo 'arquivo'"));
+    }
+    if arquivos.iter().all(|(_, b)| b.is_empty()) {
         return Err(ErroApi::requisicao("arquivo vazio"));
     }
     let tipo = match tipo {
         Some(t) => t,
-        None => fontes::detectar_tipo_arquivo(&nome)
-            .ok_or_else(|| ErroApi::requisicao("extensão não reconhecida; use .csv, .xlsx, .ofx ou .xml (ou informe 'tipo')"))?
+        None => fontes::detectar_tipo_arquivo(&arquivos[0].0)
+            .ok_or_else(|| ErroApi::requisicao("extensão não reconhecida; use .csv, .xlsx, .ofx, .xml ou .zip de notas (ou informe 'tipo')"))?
             .to_string(),
     };
+    if arquivos.len() > 1 && tipo != "nfe_xml" {
+        return Err(ErroApi::requisicao("vários arquivos num envio só valem para notas fiscais; envie os outros um por vez"));
+    }
     let plugin = fontes::plugin(&tipo).ok_or_else(|| ErroApi::requisicao(format!("tipo de fonte desconhecido: {tipo}")))?;
     if plugin.modo != "arquivo" {
         return Err(ErroApi::requisicao(format!("{} é uma fonte de API, não de arquivo", plugin.nome)));
     }
     let fonte = pipeline::fonte_de_arquivo(&e.pool, &e.cofre, id, &tipo, plugin.nome).await?;
-    Ok(Json(pipeline::ingerir(&e.pool, &e.cofre, fonte.id, Entrada::Arquivo { nome, bytes }).await?))
+    let entrada = if arquivos.len() == 1 {
+        let (nome, bytes) = arquivos.remove(0);
+        Entrada::Arquivo { nome, bytes }
+    } else {
+        Entrada::Arquivos { arquivos }
+    };
+    Ok(Json(pipeline::ingerir(&e.pool, &e.cofre, fonte.id, entrada).await?))
+}
+
+/// Notas fiscais × receita lançada no mês (padrão: a última competência com movimento).
+async fn notas_do_mes(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroCompetencia>) -> Resultado<dados::notas::NotasDoMes> {
+    exigir_cliente(&e.pool, id).await?;
+    let comp = competencia_ou_padrao(&e.pool, id, f.competencia).await?;
+    Ok(Json(dados::notas::do_mes(&e.pool, id, &comp).await?.ok_or_else(|| ErroApi::requisicao("competência inválida; use AAAA-MM"))?))
 }
 
 // ---------- duplicidade entre fontes ----------

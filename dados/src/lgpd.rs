@@ -20,6 +20,8 @@ const TABELAS: &[&str] = &[
     "lancamentos",
     "movimentos_bancarios",
     "notas_fiscais",
+    "notas_itens",
+    "notas_canceladas",
     "orcamentos",
     "fechamentos",
     "conversas",

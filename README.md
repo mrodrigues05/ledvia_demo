@@ -73,7 +73,7 @@ testadas. A IA **explica e sugere**; ela não soma, não divide, não projeta.
 contabil-ia/
 ├── dados/      camada de dados (crate Rust `dados`)
 │   ├── migrations/   schema em camadas: bruto → padronizado → analítico (+ aplicação e acesso)
-│   ├── src/fontes/   plugins de fonte: planilha, ofx, nfe_xml, omie, conta_azul, bling
+│   ├── src/fontes/   plugins de fonte: planilha, ofx, notas_xml, omie, conta_azul, bling
 │   ├── src/pipeline.rs   ingestão: extrai → grava bruto (versionado) → normaliza → upsert → concilia
 │   ├── src/agenda.rs     sincronização agendada e saúde das fontes
 │   ├── src/metricas.rs   métricas determinísticas (DRE, caixa, vencidos, qualidade)
@@ -156,8 +156,16 @@ conta real antes de usar.
 **Conferência de qualidade.** Depois de cada leitura, `dados::conferencia` roda regras em código e
 grava o resultado em `conferencias_dados`, cada achado com o valor em R$ e a conta: o extrato não
 fecha com o saldo que o banco informa no OFX (ou falta o saldo inicial, com a sugestão que fecha),
-datas impossíveis, valor fora do padrão da conta, mês que veio incompleto e totais mensais fora de
-sincronia. Leva 0,25 s no cliente de 200 mil lançamentos.
+datas impossíveis, valor fora do padrão da conta, mês que veio incompleto, nota fiscal sem receita
+lançada, receita de nota cancelada e totais mensais fora de sincronia. Leva 0,25 s no cliente de 200 mil lançamentos.
+
+**Notas fiscais.** `dados::fontes::notas_xml` lê NF-e, NFC-e e NFS-e (nacional, ABRASF, São Paulo,
+Bauru, IPM e SOAP) com os eventos de cancelamento, em XML soltos ou num `.zip`, vários por envio. A
+venda e a compra saem do CFOP de cada item e do CNPJ do cliente; os itens ficam agrupados por CFOP,
+NCM, CSOSN e CST. A tela **Notas fiscais** liga cada nota à receita lançada (`motor::fiscal`) e
+mostra, em R$, nota sem receita, receita sem nota, receita de nota cancelada e valor diferente, com a
+conta que fecha a diferença ao centavo. O leitor do app e o da calculadora dão o mesmo resultado nas
+763 notas do acervo de XML públicos (`scripts/site/acervo-xml`).
 
 **Saúde dos dados** (tela do escritório). Junta, por cliente, as fontes com erro ou paradas, os
 achados da conferência e as exclusões suspensas, com o R$ em jogo e o estado do backup. Só lê o que
@@ -448,9 +456,8 @@ e confere que as consultas que justificam cada índice continuam usando-o.
 - O DAS é estimativa gerencial (sem sublimite de ICMS/ISS, segregação de receitas ou retenções).
 - Termos de uso, DPA, política de retenção e termo do piloto em `docs/lgpd/` são **minutas** para revisão jurídica.
 - Calculadora pública da decisão de março (`site/decisao-de-marco/`): a leitura das notas foi
-  testada com XML fictícios gerados a partir dos leiautes (NF-e 4.00, NFS-e nacional e ABRASF
-  2.04). Falta passar por XML reais de escritórios, em especial NFS-e de prefeituras com leiaute
-  próprio. As regras de leitura estão nos itens 24 e 25 de `docs/piloto/regras-para-validar.md`.
+  testada com XML fictícios e conferida com 1.054 XML reais e públicos. Falta passar pela pasta de
+  notas de um escritório, em especial NFS-e de prefeituras com leiaute próprio. As regras de leitura estão nos itens 24 e 25 de `docs/piloto/regras-para-validar.md`.
 - O kit do piloto (`docs/piloto/`) parte de um escritório típico: as regras de cálculo listadas em
   `docs/piloto/regras-para-validar.md` valem só depois de o contador do escritório conferir.
 - A imagem Docker foi construída e testada aqui com base Ubuntu 24.04 no lugar da Debian, porque

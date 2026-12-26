@@ -77,6 +77,14 @@ pub struct CompararCnae {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct CompararNotas {
+    /// Mês no formato AAAA-MM, por exemplo 2026-11.
+    pub competencia: String,
+    /// Id do cliente. Obrigatório só quando a conversa é do escritório todo; ignorado quando a conversa já é de um cliente.
+    pub cliente_id: Option<i64>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct EstimarDas {
     /// Mês de apuração no formato AAAA-MM, por exemplo 2026-11.
     pub competencia: String,
@@ -513,6 +521,31 @@ pub async fn executar(
                 }
                 Ok(None) => erro(nome, entrada, "sem extrato nem pagamentos lançados: não há base para prever o caixa".into()),
                 Err(err) => erro(nome, entrada, format!("falha ao prever o caixa: {err}")),
+            }
+        }
+        "comparar_notas" => {
+            let Ok(e) = serde_json::from_value::<CompararNotas>(entrada.clone()) else {
+                return erro(nome, entrada, "entrada inválida: informe {\"competencia\": \"AAAA-MM\"}".into());
+            };
+            let cliente = match escopo.resolver(e.cliente_id) {
+                Ok(c) => c,
+                Err(m) => return erro(nome, entrada, m),
+            };
+            match dados::notas::do_mes(pool, cliente, &e.competencia).await {
+                Ok(Some(d)) => {
+                    let r = &d.resumo;
+                    let reais = |c: i64| dados::util::formatar_reais(c as f64 / 100.0);
+                    let resumo = format!("Notas {}: {} em notas, {} de receita, diferença {}", e.competencia, reais(r.notas_centavos), reais(r.receita_centavos), reais(r.diferenca_centavos));
+                    Execucao {
+                        para_modelo: serde_json::to_string(&d.para_ia()).unwrap_or_default(),
+                        erro: false,
+                        passo: json!({"ferramenta": nome, "entrada": entrada, "resumo": resumo}),
+                        sql_executado: None,
+                        resumo,
+                    }
+                }
+                Ok(None) => erro(nome, entrada, "competência inválida; use AAAA-MM".into()),
+                Err(err) => erro(nome, entrada, format!("não foi possível comparar: {err}")),
             }
         }
         "estimar_das" => {

@@ -3,7 +3,7 @@
 // estrutura e sugere as contas; o motor aplica a leitura a todas as linhas e
 // confere a soma ao centavo; o contador revisa empresas, destino e contas e
 // só então o pipeline grava (bruto → padronizado → SQL) e gera o fechamento.
-// Extrato OFX e XML de NF-e têm layout fixo e vão direto para o cliente.
+// Extrato OFX e notas fiscais (XML ou .zip) têm layout fixo e vão direto para o cliente.
 // Leitura e gravação rodam em segundo plano no servidor: a tela acompanha as
 // etapas e pode ser fechada; ao voltar, retoma a importação em andamento.
 
@@ -18,7 +18,27 @@ import { Icone } from "./Icone";
 import { Badge, CaixaErro, Cartao, Spinner } from "./ui";
 
 const PLANILHAS = [".xlsx", ".xlsm", ".xls", ".xlsb", ".ods", ".csv", ".txt"];
-const LAYOUT_FIXO = [".ofx", ".xml"];
+const LAYOUT_FIXO = [".ofx", ".xml", ".zip"];
+/** Tamanho de cada pedido ao enviar muitos XML de uma vez (o servidor aceita 60 MB). */
+const LOTE_XML = { bytes: 30 * 1024 * 1024, arquivos: 3000 };
+
+/** XML soltos vão juntos, em lotes; os outros arquivos, um por pedido. */
+function lotes(arquivos: File[]): File[][] {
+  const saida: File[][] = arquivos.filter((a) => extensao(a.name) !== ".xml").map((a) => [a]);
+  let atual: File[] = [];
+  let bytes = 0;
+  for (const a of arquivos.filter((a) => extensao(a.name) === ".xml")) {
+    if (atual.length && (bytes + a.size > LOTE_XML.bytes || atual.length >= LOTE_XML.arquivos)) {
+      saida.push(atual);
+      atual = [];
+      bytes = 0;
+    }
+    atual.push(a);
+    bytes += a.size;
+  }
+  if (atual.length) saida.push(atual);
+  return saida;
+}
 
 function extensao(nome: string) {
   return nome.includes(".") ? nome.slice(nome.lastIndexOf(".")).toLowerCase() : "";
@@ -490,18 +510,21 @@ export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number
       .filter((a) => !planilhas.includes(a) && !fixos.includes(a))
       .map((a) => ({ arquivo: a.name, ok: false, msg: `Formato ${extensao(a.name) || "desconhecido"} não suportado.` }));
 
-    // OFX e XML de NF-e: layout fixo, vão direto para o cliente
+    // OFX e notas fiscais: layout fixo, vão direto para o cliente
     if (fixos.length && clienteId === undefined) {
-      novos.push(...fixos.map((a) => ({ arquivo: a.name, ok: false, msg: "Extrato OFX e XML de NF-e entram num cliente: escolha o cliente e envie de novo." })));
+      novos.push(...fixos.map((a) => ({ arquivo: a.name, ok: false, msg: "Extrato OFX e notas fiscais entram num cliente: escolha o cliente e envie de novo." })));
     } else if (clienteId !== undefined && fixos.length) {
-      for (const a of fixos) {
-        setEnviando(a.name);
+      for (const lote of lotes(fixos)) {
+        const nome = lote.length === 1 ? lote[0].name : `${inteiro(lote.length)} arquivos XML`;
+        setEnviando(nome);
         try {
-          const ing = await api.enviarArquivo(clienteId, a);
+          const ing = await api.enviarArquivo(clienteId, lote);
+          const notas = ing.padronizados?.notas_fiscais;
           const total = Object.values(ing.padronizados ?? {}).reduce((s, n) => s + n, 0);
-          novos.push({ arquivo: a.name, ok: ing.status !== "erro", msg: ing.status === "erro" ? (ing.erro ?? "Falha na ingestão.") : `${numero(ing.brutos_novos)} registros novos, ${numero(total)} padronizados.` });
+          const lido = notas !== undefined ? qtd(notas, "nota lida", "notas lidas") : `${numero(ing.brutos_novos)} registros novos, ${numero(total)} padronizados`;
+          novos.push({ arquivo: nome, ok: ing.status !== "erro", msg: ing.status === "erro" ? (ing.erro ?? "Falha na leitura.") : [lido, ...ing.avisos.slice(0, 5)].join(". ") + "." });
         } catch (e) {
-          novos.push({ arquivo: a.name, ok: false, msg: textoErro(e) });
+          novos.push({ arquivo: nome, ok: false, msg: textoErro(e) });
         }
       }
       aoImportar?.(null);
@@ -540,7 +563,7 @@ export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number
       <p className="suave">
         Planilha de qualquer formato: livro caixa, extrato, contas a pagar e receber, DRE mês a mês, várias empresas no mesmo arquivo. A IA entende onde
         está cada informação e sugere as contas; o motor aplica a leitura a todas as linhas, confere a soma ao centavo e faz todas as contas. Você revisa
-        antes de gravar.{clienteId !== undefined && " Extrato OFX e XML de NF-e também entram por aqui, direto no cliente."}
+        antes de gravar.{clienteId !== undefined && " Extrato OFX e notas fiscais (XML soltos ou .zip) também entram por aqui, direto no cliente."}
       </p>
       <div
         className={`zona-drop${arrastando ? " arrastando" : ""}`}
@@ -557,7 +580,7 @@ export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number
         aria-label="Enviar arquivos"
       >
         {enviando ? (
-          <Spinner rotulo={LAYOUT_FIXO.includes(extensao(enviando)) ? `Processando ${enviando}…` : `Enviando ${enviando}…`} />
+          <Spinner rotulo={(enviando.endsWith("arquivos XML") || LAYOUT_FIXO.includes(extensao(enviando))) ? `Processando ${enviando}…` : `Enviando ${enviando}…`} />
         ) : (
           <>
             <Icone nome="upload" tamanho={26} />
