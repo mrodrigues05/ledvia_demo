@@ -13,30 +13,58 @@ const DEMO = import.meta.env.VITE_DEMO === "1";
 const LOCAL = import.meta.env.VITE_LOCAL === "1";
 const SO_SERVIDOR = new Set(["/saude-dados", "/fila", "/pendencias", "/equipe", "/agentes", "/piloto", "/oportunidades", "/diagnostico", "/memoria", "/notas"]);
 
-const NAV: { para: string; rotulo: string; icone: string; soSocio?: boolean; soEscritorio?: boolean }[] = [
-  { para: "/carteira", rotulo: "Carteira", icone: "carteira", soEscritorio: true },
-  { para: "/oportunidades", rotulo: "Oportunidades", icone: "oportunidade", soEscritorio: true },
-  { para: "/diagnostico", rotulo: "Diagnóstico do cliente", icone: "imprimir", soEscritorio: true },
-  { para: "/", rotulo: "Painel", icone: "painel" },
-  { para: "/assistente", rotulo: "Assistente", icone: "assistente" },
-  { para: "/fila", rotulo: "Fila de fechamentos", icone: "conferido", soEscritorio: true },
-  { para: "/checklist", rotulo: "Checklist de fechamento", icone: "checklist", soEscritorio: true },
-  { para: "/papeis", rotulo: "Papéis de trabalho", icone: "pasta", soEscritorio: true },
-  { para: "/ajustes", rotulo: "Ajustes do fechamento", icone: "ajuste", soEscritorio: true },
-  { para: "/fechamento", rotulo: "Fechamento", icone: "fechamento" },
-  { para: "/notas", rotulo: "Notas fiscais", icone: "xml", soEscritorio: true },
-  { para: "/fpa", rotulo: "FP&A", icone: "fpa" },
-  { para: "/cenarios", rotulo: "Impostos e cenários", icone: "imposto" },
-  { para: "/fontes", rotulo: "Fontes de dados", icone: "fontes" },
-  { para: "/saude-dados", rotulo: "Saúde dos dados", icone: "conferido", soEscritorio: true },
-  { para: "/contabilidade", rotulo: "Contabilidade", icone: "livro", soEscritorio: true },
-  { para: "/plano-contas", rotulo: "Plano de contas", icone: "plano", soEscritorio: true },
-  { para: "/pendencias", rotulo: "Pendências", icone: "alerta" },
-  { para: "/memoria", rotulo: "Memória", icone: "memoria", soEscritorio: true },
-  { para: "/agentes", rotulo: "Agentes", icone: "agente", soEscritorio: true },
-  { para: "/formulas", rotulo: "Como calculamos", icone: "formula" },
-  { para: "/piloto", rotulo: "Piloto", icone: "piloto", soSocio: true },
-  { para: "/equipe", rotulo: "Equipe e acesso", icone: "equipe", soSocio: true },
+type ItemMenu = { para: string; rotulo: string; icone: string; soSocio?: boolean; soEscritorio?: boolean };
+
+/** O menu segue a ordem do trabalho: a carteira, o cliente escolhido, o fechamento, os dados e o escritório. */
+const SECOES: { titulo: string; itens: ItemMenu[] }[] = [
+  {
+    titulo: "Carteira",
+    itens: [
+      { para: "/carteira", rotulo: "Carteira", icone: "carteira", soEscritorio: true },
+      { para: "/oportunidades", rotulo: "Oportunidades", icone: "oportunidade", soEscritorio: true },
+      { para: "/fila", rotulo: "Fila de fechamentos", icone: "conferido", soEscritorio: true },
+    ],
+  },
+  {
+    titulo: "Análise do cliente",
+    itens: [
+      { para: "/", rotulo: "Painel", icone: "painel" },
+      { para: "/assistente", rotulo: "Assistente", icone: "assistente" },
+      { para: "/diagnostico", rotulo: "Diagnóstico do cliente", icone: "imprimir", soEscritorio: true },
+      { para: "/fpa", rotulo: "FP&A", icone: "fpa" },
+      { para: "/cenarios", rotulo: "Impostos e cenários", icone: "imposto" },
+    ],
+  },
+  {
+    titulo: "Fechamento do mês",
+    itens: [
+      { para: "/pendencias", rotulo: "Pendências", icone: "alerta" },
+      { para: "/checklist", rotulo: "Checklist", icone: "checklist", soEscritorio: true },
+      { para: "/ajustes", rotulo: "Ajustes", icone: "ajuste", soEscritorio: true },
+      { para: "/papeis", rotulo: "Papéis de trabalho", icone: "pasta", soEscritorio: true },
+      { para: "/fechamento", rotulo: "Fechamento", icone: "fechamento" },
+    ],
+  },
+  {
+    titulo: "Dados e contabilidade",
+    itens: [
+      { para: "/fontes", rotulo: "Fontes de dados", icone: "fontes" },
+      { para: "/saude-dados", rotulo: "Saúde dos dados", icone: "conferido", soEscritorio: true },
+      { para: "/notas", rotulo: "Notas fiscais", icone: "xml", soEscritorio: true },
+      { para: "/contabilidade", rotulo: "Contabilidade", icone: "livro", soEscritorio: true },
+      { para: "/plano-contas", rotulo: "Plano de contas", icone: "plano", soEscritorio: true },
+    ],
+  },
+  {
+    titulo: "Escritório",
+    itens: [
+      { para: "/agentes", rotulo: "Agentes", icone: "agente", soEscritorio: true },
+      { para: "/memoria", rotulo: "Memória", icone: "memoria", soEscritorio: true },
+      { para: "/formulas", rotulo: "Como calculamos", icone: "formula" },
+      { para: "/piloto", rotulo: "Piloto", icone: "piloto", soSocio: true },
+      { para: "/equipe", rotulo: "Equipe e acesso", icone: "equipe", soSocio: true },
+    ],
+  },
 ];
 
 const PAPEL: Record<string, string> = { socio: "Sócio", analista: "Analista", cliente: "Cliente" };
@@ -50,6 +78,12 @@ export function Layout() {
   // no celular o menu fica recolhido; abre pelo botão e fecha ao trocar de página
   const [menuAberto, setMenuAberto] = useState(false);
   useEffect(() => setMenuAberto(false), [local.pathname]);
+
+  // o cliente final vê poucas telas: a lista vai sem os títulos das seções
+  const secoes = SECOES.map((sec) => ({
+    ...sec,
+    itens: sec.itens.filter((n) => (!LOCAL || !SO_SERVIDOR.has(n.para)) && (!n.soSocio || usuario.papel === "socio") && (!n.soEscritorio || !ehCliente)),
+  })).filter((sec) => sec.itens.length > 0);
 
   let conteudo;
   if (carregandoClientes && clientes.length === 0) {
@@ -120,11 +154,16 @@ export function Layout() {
         </label>
 
         <nav className="nav" aria-label="Principal">
-          {NAV.filter((n) => !LOCAL || !SO_SERVIDOR.has(n.para)).map((n) => (LOCAL && n.para === "/fontes" ? { ...n, rotulo: "Enviar planilha" } : n)).filter((n) => (!n.soSocio || usuario.papel === "socio") && (!n.soEscritorio || !ehCliente)).map((n) => (
-            <NavLink key={n.para} to={n.para} end={n.para === "/"} onClick={() => setMenuAberto(false)} className={({ isActive }) => `nav-item${isActive ? " ativo" : ""}`}>
-              <Icone nome={n.icone} />
-              <span>{n.rotulo}</span>
-            </NavLink>
+          {secoes.map((sec) => (
+            <div key={sec.titulo} className="nav-secao" {...(ehCliente ? {} : { role: "group", "aria-label": sec.titulo })}>
+              {!ehCliente && <span className="nav-titulo" aria-hidden="true">{sec.titulo}</span>}
+              {sec.itens.map((n) => (
+                <NavLink key={n.para} to={n.para} end={n.para === "/"} onClick={() => setMenuAberto(false)} className={({ isActive }) => `nav-item${isActive ? " ativo" : ""}`}>
+                  <Icone nome={n.icone} />
+                  <span>{LOCAL && n.para === "/fontes" ? "Enviar planilha" : n.rotulo}</span>
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
 

@@ -92,10 +92,10 @@ export function OportunidadeItem({ o, aoMudar, compacto }: { o: Oportunidade; ao
         )}
         {erro && <p className="texto-erro">{erro}</p>}
         <div className="acoes-linha">
-          <button type="button" className="btn btn-sec" aria-expanded={aberto === "conta"} onClick={() => setAberto(aberto === "conta" ? null : "conta")}>
+          <button type="button" className="oport-ver" aria-expanded={aberto === "conta"} onClick={() => setAberto(aberto === "conta" ? null : "conta")}>
             <Icone nome="formula" tamanho={15} /> {aberto === "conta" ? "Esconder a conta" : "Ver a conta"}
           </button>
-          <button type="button" className="btn btn-sec" aria-expanded={aberto === "mensagem"} onClick={() => setAberto(aberto === "mensagem" ? null : "mensagem")}>
+          <button type="button" className="oport-ver" aria-expanded={aberto === "mensagem"} onClick={() => setAberto(aberto === "mensagem" ? null : "mensagem")}>
             Mensagem para o cliente
           </button>
           {aberto === "mensagem" && (

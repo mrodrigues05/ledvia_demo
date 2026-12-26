@@ -79,7 +79,7 @@ function Linha({ l, aoAbrir }: { l: DecisaoReformaCliente; aoAbrir: (id: number)
           </div>
         )}
         <div className="acoes-linha">
-          <button type="button" className="btn btn-sec" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
+          <button type="button" className="oport-ver" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
             <Icone nome="formula" tamanho={15} /> {aberto ? "Esconder a conta" : "Ver a conta"}
           </button>
           <button type="button" className="btn btn-sec" onClick={() => aoAbrir(l.cliente_id)}>

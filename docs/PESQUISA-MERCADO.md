@@ -1,7 +1,7 @@
 # Pesquisa de mercado e velocidade — dezembro de 2026
 
 Objetivo: decidir o que construir sem virar commodity. Primeira versão em 20/12/2026; a
-seção 0 é a atualização de 25/12, depois dos 4 blocos do MVP (base contábil, checklist,
+seção 0 é a atualização de 25/12 (o design está na seção 6), depois dos 4 blocos do MVP (base contábil, checklist,
 papéis de trabalho e agente de fechamento). Fontes no fim. Números de empresas vêm de
 imprensa e do próprio fornecedor: são indícios, não auditoria.
 
@@ -165,6 +165,40 @@ da sua aprovação.
 5. Depois: por que mudou (causa em código), memória do escritório, caixa de 13 semanas,
    MCP, WhatsApp e benchmark interno.
 
+## 6. O design da demo faz sentido? (26/12/2026)
+
+**Resposta: a ideia central sim; a navegação e a hierarquia dos botões precisavam de ajuste.**
+
+**Limite desta pesquisa.** Os sites dos concorrentes estavam fora da rede liberada, então as telas
+deles **não foram vistas**. O que segue vem de resultados de busca (textos de fornecedores,
+avaliações e sistemas de design) e da observação das nossas telas. Não houve teste com contador:
+a prova final é o piloto.
+
+### O que a pesquisa sustenta (manter)
+
+| Escolha nossa | Indício no mercado |
+|---|---|
+| Cada valor com "Ver a conta" | Pedido recorrente de contadores: a Sage diz que eles não confiam em IA "caixa-preta"; a Basis vende "todo número volta à fonte" |
+| A IA prepara, o contador aprova | A Caseware/IDC (mais de 1.000 profissionais) aponta a exigência de julgamento humano; a Basis trabalha igual |
+| Fechamento com checklist e variação explicada | É o mais elogiado do Numeric no G2: uma lista só e análise de variação com texto editável |
+| Abrir em "Encontramos R$ X" | Auditor Simples e Revisco também partem do valor a recuperar e do período. **O valor sozinho não é exclusivo nosso**; a diferença é ele estar dentro do fechamento, com a conta aberta |
+
+### O que não fazia sentido (ajustado)
+
+| Problema observado | Ajuste |
+|---|---|
+| 23 telas em uma lista única, com as etapas do fechamento misturadas às demais | Menu em cinco seções com título, na ordem do trabalho. Os itens continuam visíveis, sem submenu |
+| Até quatro botões do mesmo peso por oportunidade | "Ver a conta" e "Mensagem para o cliente" viraram links; só a decisão (descartar ou levar ao cliente) fica como botão |
+
+### O que ainda vale fazer
+
+1. **Observar um contador usando**: achar um valor, conferir a conta e revisar um fechamento, sem ajuda.
+2. **Medir quais telas o piloto abre** antes de juntar ou esconder alguma. O menu ainda rola em
+   telas de 900 px de altura.
+3. **Selic na restituição do DAS**: o valor mostrado é o principal, sem a correção.
+4. **Demo curta para visitante**: os levantamentos divergem sobre o tamanho ideal (Navattic fala em
+   1 a 6 passos; a Arcade, em 12) e são de quem vende a ferramenta. Poucas telas primeiro, o resto a um toque.
+
 ## Fontes
 
 - [Anthropic: agentes para serviços financeiros](https://www.anthropic.com/news/finance-agents) · [The Register](https://www.theregister.com/2026/05/05/anthropic_unleashes_finance_agents_claude/) · [modelos de fechamento](https://dev.to/raxxostudios/claude-just-shipped-finance-agent-templates-pitches-valuations-and-month-end-close-3j0c)
@@ -187,3 +221,4 @@ da sua aprovação.
 - [Fathom, Jirav e Digits para consultoria](https://resources.rework.com/tools/ai-tools/best-ai-tools-for-virtual-cfo-services-2026) · [Jirav × Fathom](https://www.jirav.com/blog/jirav-vs-fathom-deep-fpa-vs-financial-reporting)
 - [MCP do QuickBooks](https://numeric.io/blog/quickbooks-mcp) · [servidores MCP de contabilidade](https://chatforest.com/reviews/accounting-bookkeeping-mcp-servers/) · [Xero MCP](https://mcpservers.org/tr/servers/XeroAPI/xero-mcp-server)
 - [Agentes de IA no atendimento de escritórios](https://www.contabeis.com.br/noticias/77278/como-escritorios-contabeis-podem-usar-agentes-de-ia-para-melhorar-o-atendimento-ao-cliente/) · [WhatsApp como risco operacional](https://contadores.cnt.br/projetos/54/noticias/tecnicas/2026/05/06/whatsapp-nos-escritorios-contabeis-solucao-improvisada-ou-risco-operacional.html)
+- Design (seção 6): [Sage: contadores e a IA "caixa-preta"](https://www.accountingweb.co.uk/tech/accounting-software/sage-ceo-accountants-wont-trust-black-box-ai) · [Caseware/IDC](https://caseware.com/news/new-research-shows-two-thirds-of-audit-and-accounting-professionals-actively-embrace-ai-but-insist-on-human-judgment-and-accountability) · [Basis para escritórios](https://www.getbasis.ai/accounting-firms) · [Numeric no G2](https://www.g2.com/products/numeric/reviews?qs=pros-and-cons) · [Auditor Simples](https://auditorsimples.com.br/recuperacao-tributaria-do-simples-nacional-monofasicos/) · [Revisco](https://revisco.com.br/) · [NN/g: menu vertical](https://www.nngroup.com/articles/vertical-nav/) · [Visa: seções com título](https://design.visa.com/components/vertical-navigation/usage/) · [Navattic](https://navattic.com/report/state-of-the-interactive-product-demo-2026) · [Arcade](https://www.arcade.software/post/interactive-demo-benchmarks)
