@@ -93,6 +93,9 @@ function Telas({ grupo }: { grupo: Grupo | undefined }) {
   );
 }
 
+/** Telas do escritório que já servem antes do primeiro cliente (convidar a equipe, ligar o segundo fator…). */
+const SEM_CLIENTE = new Set(["/equipe", "/conta", "/piloto", "/memoria", "/formulas"]);
+
 export function Layout() {
   const { clientes, carregandoClientes, erroClientes, recarregarClientes, cliente, selecionar, saude } = useEstado();
   const { usuario } = useAcesso();
@@ -103,6 +106,13 @@ export function Layout() {
   // no celular o menu do escritório fica recolhido; fecha ao trocar de página
   const [menuAberto, setMenuAberto] = useState(false);
   useEffect(() => setMenuAberto(false), [pathname]);
+  // no celular as abas rolam de lado: a aberta precisa estar à vista, senão a pessoa não sabe onde está
+  useEffect(() => {
+    document.querySelectorAll(".sub .abas .ativo, .sub .telas .active").forEach((a) => {
+      const faixa = a.parentElement;
+      if (faixa && faixa.scrollWidth > faixa.clientWidth) faixa.scrollLeft = (a as HTMLElement).offsetLeft - faixa.offsetLeft - 16;
+    });
+  }, [pathname, cliente?.id, clientes.length]);
 
   const principal = visiveis(ehCliente ? CLIENTE_FINAL : ESCRITORIO, socio, LOCAL);
   const abas = ehCliente ? [] : visiveis(DO_CLIENTE, socio, LOCAL);
@@ -128,11 +138,14 @@ export function Layout() {
         <CaixaErro mensagem={erroClientes} aoTentar={() => void recarregarClientes()} />
       </div>
     );
-  } else if (clientes.length === 0 && !(LOCAL && pathname === "/fontes")) {
+  } else if (clientes.length === 0 && !(LOCAL ? pathname === "/fontes" : !ehCliente && SEM_CLIENTE.has(pathname))) {
     conteudo = LOCAL ? (
       <Navigate to="/fontes" replace />
     ) : ehCliente ? (
       <div className="pagina"><h1>Ledvia</h1><p className="suave">Sua empresa ainda não está disponível. Fale com o seu escritório.</p></div>
+    ) : pathname === "/" ? (
+      // sai do início antes: ao chegar o primeiro cliente, o redirecionamento de "/" para a carteira atropelaria o próximo passo
+      <Navigate to="/carteira" replace />
     ) : (
       <BoasVindas />
     );

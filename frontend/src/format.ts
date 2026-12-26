@@ -195,6 +195,15 @@ export function documentoFiscal(d: string | null | undefined): string {
   return [0, 11, 14].includes(n.length) ? n : t;
 }
 
+/** Como o resultado mudou, em palavras do dono: "a mais" num prejuízo que diminuiu diria o contrário. */
+export function mudouDesde(atual: number, variacao: number, mesAnterior: string): string {
+  const v = moeda(Math.abs(variacao));
+  const antes = atual - variacao;
+  if (atual >= 0 && antes >= 0) return `${v} a ${variacao < 0 ? "menos" : "mais"} que em ${mesAnterior}.`;
+  if (atual < 0 && antes < 0) return `O prejuízo ${variacao < 0 ? "aumentou" : "diminuiu"} ${v} em relação a ${mesAnterior}.`;
+  return `Em ${mesAnterior}, foi ${antes < 0 ? "prejuízo" : "lucro"} de ${moeda(Math.abs(antes))}: o resultado ${variacao < 0 ? "caiu" : "subiu"} ${v}.`;
+}
+
 /** O que há de errado com o CNPJ digitado (aviso, não impede salvar); vazio quando está certo. */
 export function avisoCnpj(digitado: string): string {
   const d = documentoFiscal(digitado);

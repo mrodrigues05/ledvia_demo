@@ -12,6 +12,7 @@ critérios e veredito); este kit é o lado das pessoas.
 | [Roteiro da primeira conversa](roteiro-conversa.md) | o fundador | na primeira conversa (45 min) |
 | [Termo do piloto](../lgpd/termo-de-piloto.md) e [DPA](../lgpd/dpa.md) (minutas) | o escritório, depois do advogado | antes de qualquer dado real |
 | [Entrada no piloto](entrada.md) | o fundador e o sócio | dia 0 e semana 1 |
+| [Primeiro dia](primeiro-dia.md): do cadastro ao primeiro mês aprovado, passo a passo | o sócio e a equipe | dia 0 |
 | [Regras para o contador validar](regras-para-validar.md) | o contador responsável do escritório | semanas 1 e 2 |
 | [Acompanhamento](acompanhamento.md) | o fundador e o sócio | toda semana e no dia 30 |
 

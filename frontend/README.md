@@ -14,7 +14,7 @@ O back-end Rust precisa estar em `:8080` (veja `docs/contrato-api.md`). Para apo
 endereço: `API_URL=http://localhost:9000 npm run dev`.
 
 Sem back-end a interface abre normalmente e mostra mensagens de erro amigáveis.
-Sem clientes cadastrados, a tela inicial oferece **Carregar dados de demonstração** (`POST /api/demo`).
+Sem clientes cadastrados, a tela inicial começa pelo cadastro do cliente e oferece, no fim, **Carregar dados de demonstração** (`POST /api/demo`).
 
 ## Scripts
 

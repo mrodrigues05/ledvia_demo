@@ -275,8 +275,8 @@ export function Fontes() {
         </div>
       )}
 
-      <ImportarPlanilha clienteId={id} aoImportar={atualizar} />
-      {!ehCliente && <ConferenciaDados key={`conf-${id}-${ingestoes.dados?.[0]?.id ?? 0}`} clienteId={id} />}
+      <ImportarPlanilha key={`imp-${id}`} clienteId={id} aoImportar={atualizar} />
+      {!ehCliente && <ConferenciaDados key={`conf-${id}-${ingestoes.dados?.[0]?.id ?? 0}`} clienteId={id} semDados={ingestoes.dados?.length === 0} />}
       {!ehCliente && <Duplicidades key={`dup-${id}-${ingestoes.dados?.[0]?.id ?? 0}`} clienteId={id} />}
       {!ehCliente && <div className="grade-2">
         <ArquivosDoCliente key={`arq-${id}-${ingestoes.dados?.[0]?.id ?? 0}`} clienteId={id} aoReler={atualizar} />

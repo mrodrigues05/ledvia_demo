@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api, type PontoSerie } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
-import { competencia, competenciaLonga, moeda, pct, qtd } from "../format";
+import { competencia, competenciaLonga, moeda, mudouDesde, pct, qtd } from "../format";
 import { AvisoPrevia, useMesAprovado } from "../components/MesAprovado";
 import { ReciboModal } from "../components/Recibo";
 import { CaixaErro, Skeleton, Vazio } from "../components/ui";
@@ -72,7 +72,7 @@ export function MeuMes() {
           <h1>{d.resultado < 0 ? "Prejuízo" : "Lucro"} de {moeda(Math.abs(d.resultado))}</h1>
           <p className="meu-frase">
             {pq && Math.abs(pq.variacao) >= 0.005
-              ? `${moeda(Math.abs(pq.variacao))} a ${pq.variacao < 0 ? "menos" : "mais"} que em ${competenciaLonga(pq.competencia_anterior)}.${pesou ? ` O que mais pesou: ${pesou.titulo[0].toLowerCase()}${pesou.titulo.slice(1)}.` : ""}`
+              ? `${mudouDesde(d.resultado, pq.variacao, competenciaLonga(pq.competencia_anterior))}${pesou ? ` O que mais pesou: ${pesou.titulo[0].toLowerCase()}${pesou.titulo.slice(1)}.` : ""}`
               : `De cada R$ 100 vendidos, ${d.resultado < 0 ? "faltaram" : "sobraram"} ${moeda(Math.abs(d.margem) * 100)}.`}
           </p>
         </header>
