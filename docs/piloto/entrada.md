@@ -13,7 +13,7 @@ número a número.
 - [ ] [Termo do piloto](../lgpd/termo-de-piloto.md) e [DPA](../lgpd/dpa.md) revisados pelo
       advogado e assinados pelo escritório. Sem isso, nenhum dado real entra.
 - [ ] Data de início combinada. Exemplo: começar na segunda 11/01/2027 (dia 0), conferir
-      **dezembro de 2026** (já fechado pelo escritório; último mês de PIS/Cofins) e fechar
+      **dezembro de 2026** (já fechado pelo escritório) e fechar
       **janeiro de 2027** pela Ledvia (prazo no 5º dia útil, 05/02/2027). O dia 30 cai em
       10/02/2027, antes da janela do Simples de 01 a 31/03/2027.
 
@@ -42,7 +42,7 @@ Uma mistura que teste o produto de verdade:
 |---|---|---|
 | 2 a 4 | Simples, comércio ou serviço, com ERP (Omie, Conta Azul ou Bling) | coleta automática desde o primeiro dia |
 | 1 a 2 | Simples sujeito ao fator R (Anexo III ou V) | oportunidade de fator R e decisão de março |
-| 1 a 2 | Lucro Presumido | dezembro é o último mês de PIS/Cofins |
+| 1 a 2 | Lucro Presumido | PIS/Cofins seguem até 28/02/2027 (acordo homologado no STF em 21/12/2026, falta o Plenário) |
 | 1 a 2 | Cliente que manda tudo por planilha ou extrato | leitura de planilha e conciliação pelo OFX |
 
 Evite no piloto: empresa com mais de um anexo do Simples, receita com ST ou monofásico

@@ -44,7 +44,7 @@ pelo contador do escritório na primeira semana.
 | Semana 4 | Oportunidades em R$ levadas aos clientes; lista da decisão de março de 2027 para os clientes do Simples |
 | Dia 30 | Resultado medido e decisão conjunta: continuar, ajustar ou parar |
 
-Exemplo: começando em 11/01/2027, conferimos dezembro de 2026 (último mês de PIS/Cofins),
+Exemplo: começando em 11/01/2027, conferimos dezembro de 2026,
 fechamos janeiro (5º dia útil: 05/02) e decidimos em 10/02. Quando a janela do Simples abrir
 (01 a 31/03/2027), a decisão de cada cliente já está pronta.
 

@@ -95,7 +95,7 @@ São Paulo e IPM) iguais a uma leitura de referência independente (`scripts/sit
 
 | Quando | Gancho | Peça |
 |---|---|---|
-| Janeiro de 2027 | Fechamento de dezembro, o último mês de PIS/Cofins | Checklist da transição (já no produto: itens com o valor de cada um para Lucro Presumido e Real) e conteúdo curto |
+| Março de 2027 | Fechamento de fevereiro, o último mês de PIS/Cofins (adiado pelo STF em 21/12/2026; falta o Plenário) | Checklist da transição (já no produto: itens com o valor de cada um para Lucro Presumido e Real) e conteúdo curto |
 | Fevereiro de 2027 | Diagnóstico para março | Página com contagem regressiva e aulão ao vivo |
 | 1º a 31/03/2027 | Janela do Simples (IBS/CBS por fora de julho a dezembro) | "A lista da sua carteira está pronta" |
 | Setembro de 2027 | Nova janela, para janeiro a junho de 2028 | O diagnóstico volta: **o gancho se repete a cada semestre** |
