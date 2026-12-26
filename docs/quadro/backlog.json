@@ -92,9 +92,10 @@
    "id": "P4",
    "titulo": "PDF \"Como funciona\" na marca nova",
    "area": "design",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Material de venda sem a marca antiga",
-   "pronto": "PDF refeito e conferido"
+   "pronto": "PDF refeito e conferido",
+   "entrega": "PDF de 6 páginas, em linguagem de contador, com telas reais"
   },
   {
    "id": "P5",

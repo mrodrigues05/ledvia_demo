@@ -16,7 +16,7 @@ gerar explicações e responder perguntas do Escritório e de seus clientes.
 **4. Suboperadores.**
 | Suboperador | Finalidade | Dados enviados |
 |---|---|---|
-| Anthropic (API de IA) | redigir explicações e respostas | métricas do mês, perguntas e resultados de consultas da empresa em questão |
+| Anthropic (API de IA) | ler planilhas, redigir explicações e respostas | métricas do mês, perguntas, resultados de consultas da empresa em questão e um trecho das planilhas enviadas |
 | Resend (e-mail) | enviar avisos e e-mails de conta | e-mail do destinatário, assunto e texto |
 | Sentry (rastreamento de erros) | corrigir falhas do sistema | mensagem técnica do erro e a tela em que ocorreu, sem dados pessoais (e-mail, CPF/CNPJ, telefone e valores são removidos antes do envio) |
 | Cloudflare (R2 e DNS) | cópia de segurança do banco e dos arquivos originais | todos, no bucket privado da cópia de segurança |

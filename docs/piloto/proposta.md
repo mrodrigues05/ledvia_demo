@@ -87,8 +87,8 @@ régua.
 
 ## Segurança e dados
 
-- As contas são feitas no servidor da Ledvia. A IA (API da Anthropic) recebe as métricas do mês
-  e as perguntas, só para escrever o texto.
+- As contas são feitas no servidor da Ledvia. A IA (API da Anthropic) recebe os números do mês, as
+  perguntas, os dados que consulta para responder e um trecho das planilhas a ler; ela não faz conta.
 - Cada escritório só enxerga os próprios clientes; o cliente final, só a própria empresa.
 - Senhas com argon2id, segundo fator no login, credenciais de ERP cifradas, auditoria de toda
   ação e cópia de segurança diária fora do servidor.

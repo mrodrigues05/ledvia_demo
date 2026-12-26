@@ -116,7 +116,7 @@ você já fechou, para compararmos número a número?"*
 
 | Ele diz | Você responde |
 |---|---|
-| **E os dados dos meus clientes?** | "Na calculadora, as notas são lidas no seu navegador e não saem do seu computador. Não me mande arquivo. No piloto é diferente: os dados ficam no nosso servidor, e a IA recebe as métricas do mês e as perguntas para escrever o texto. Por isso, só com termo e acordo de LGPD assinados." |
+| **E os dados dos meus clientes?** | "Na calculadora, as notas são lidas no seu navegador e não saem do seu computador. Não me mande arquivo. No piloto é diferente: os dados ficam no nosso servidor, e a IA recebe os números do mês, as perguntas, os dados que consulta e um trecho das planilhas, para ler e escrever o texto. Por isso, só com termo e acordo de LGPD assinados." |
 | **Não tenho tempo.** | "Entendo. São 20 minutos, com as notas de um cliente só. Qual semana é mais calma para você?" Se ele não quiser marcar, pare. |
 | **Já uso Domínio / Omie.** | "Continue usando. A Ledvia não substitui o sistema contábil nem transmite obrigação. Ela lê os dados do Omie e gera um arquivo de lançamentos para o Domínio. Os dois ainda precisam ser testados com contas reais, e o piloto serve para isso." |
 | **IA erra.** | "Erra, por isso ela não faz conta. O cálculo é código, e você abre a conta de cada número. No fechamento, a IA só escreve o texto, e nada sai sem você revisar. A regra também pode ter erro: quero que você procure." |
