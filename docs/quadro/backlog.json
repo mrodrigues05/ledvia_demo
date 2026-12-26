@@ -49,10 +49,11 @@
    "id": "P6",
    "titulo": "Ler os lançamentos da conta corrente do Omie",
    "area": "backend",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Traz o extrato sem pagar agregador",
    "pronto": "Leitura testada com respostas simuladas",
-   "depende": "Uma conta Omie de teste para provar com dado real"
+   "depende": "Uma conta Omie de teste para provar com dado real",
+   "entrega": "Lê os lançamentos de conta do Omie, separados do extrato do banco para não contar duas vezes"
   },
   {
    "id": "P7",
