@@ -8,6 +8,8 @@ use motor::fiscal::{Comparacao, DIAS_JANELA, NotaVenda, ReceitaLancada, comparar
 use serde::Serialize;
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 
+use crate::util::de_json_em_lote;
+
 /// Quantos itens de cada lista vão para a tela (os totais contam todos).
 const MAX_LISTA: usize = 100;
 
@@ -71,17 +73,18 @@ fn dia(t: &str) -> Option<NaiveDate> {
 }
 
 async fn vendas(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str) -> Result<Vec<NotaVenda>, sqlx::Error> {
-    let l: Vec<LinhaNota> = sqlx::query_as(
-        "SELECT n.id, n.numero, n.modelo, n.data_emissao, n.venda_centavos, p.documento, p.nome
+    let lote: Option<String> = sqlx::query_scalar(
+        "SELECT json_group_array(json_array(id, numero, modelo, data_emissao, venda_centavos, documento, nome)) FROM (
+         SELECT n.id, n.numero, n.modelo, n.data_emissao, n.venda_centavos, p.documento, p.nome
          FROM vw_notas_validas n LEFT JOIN contrapartes p ON p.id = n.contraparte_id
-         WHERE n.cliente_id = ? AND n.data_emissao >= ? AND n.data_emissao <= ? AND n.venda_centavos <> 0 ORDER BY n.data_emissao, n.id",
+         WHERE n.cliente_id = ? AND n.data_emissao >= ? AND n.data_emissao <= ? AND n.venda_centavos <> 0 ORDER BY n.data_emissao, n.id)",
     )
     .bind(cliente_id)
     .bind(de)
     .bind(ate)
-    .fetch_all(pool)
+    .fetch_one(pool)
     .await?;
-    Ok(l.into_iter().filter_map(nota).collect())
+    Ok(de_json_em_lote::<LinhaNota>(lote)?.into_iter().filter_map(nota).collect())
 }
 
 async fn canceladas(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str) -> Result<Vec<NotaVenda>, sqlx::Error> {
@@ -103,18 +106,20 @@ async fn canceladas(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str) -> 
 
 async fn receitas(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str) -> Result<Vec<ReceitaLancada>, sqlx::Error> {
     type Linha = (i64, String, i64, Option<String>, Option<String>, Option<String>, Option<String>);
-    let l: Vec<Linha> = sqlx::query_as(
-        "SELECT l.id, l.data_competencia, CAST(ROUND(l.valor * 100) AS INTEGER), l.documento, l.descricao, p.documento, p.nome
+    let lote: Option<String> = sqlx::query_scalar(
+        "SELECT json_group_array(json_array(id, dia, centavos, documento, descricao, parte_documento, parte)) FROM (
+         SELECT l.id, l.data_competencia AS dia, CAST(ROUND(l.valor * 100) AS INTEGER) AS centavos, l.documento, l.descricao, p.documento AS parte_documento, p.nome AS parte
          FROM lancamentos l JOIN categorias c ON c.id = l.categoria_id LEFT JOIN contrapartes p ON p.id = l.contraparte_id
          WHERE l.cliente_id = ? AND l.data_competencia >= ? AND l.data_competencia <= ? AND l.tipo = 'receita' AND l.status <> 'cancelado'
-           AND c.grupo_dre = 'receita_bruta' ORDER BY l.data_competencia, l.id",
+           AND c.grupo_dre = 'receita_bruta' ORDER BY l.data_competencia, l.id)",
     )
     .bind(cliente_id)
     .bind(de)
     .bind(ate)
-    .fetch_all(pool)
+    .fetch_one(pool)
     .await?;
-    Ok(l.into_iter()
+    Ok(de_json_em_lote::<Linha>(lote)?
+        .into_iter()
         .filter_map(|(id, data, centavos, documento, descricao, contraparte_documento, contraparte)| {
             Some(ReceitaLancada { id, data: dia(&data)?, centavos, documento, descricao, contraparte_documento, contraparte })
         })

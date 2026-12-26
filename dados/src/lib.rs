@@ -62,6 +62,10 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePo
 /// Migrações do esquema (camadas + tabelas da aplicação).
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
+/// Quanto do arquivo o SQLite lê direto da memória do sistema (256 MB). O cache padrão é de 2 MB
+/// por conexão: em leituras grandes, metade do tempo ia em reler páginas do disco.
+const MMAP: &str = "268435456";
+
 /// Abre o banco (criando o arquivo se preciso), liga chaves estrangeiras e
 /// aplica as migrações.
 pub async fn conectar(url: &str) -> anyhow::Result<SqlitePool> {
@@ -69,6 +73,7 @@ pub async fn conectar(url: &str) -> anyhow::Result<SqlitePool> {
         .create_if_missing(true)
         .foreign_keys(true)
         .journal_mode(SqliteJournalMode::Wal)
+        .pragma("mmap_size", MMAP)
         .busy_timeout(Duration::from_secs(10));
     let pool = SqlitePoolOptions::new()
         .max_connections(8)
@@ -84,6 +89,7 @@ pub async fn conectar_leitura(url: &str) -> anyhow::Result<SqlitePool> {
     let opcoes = SqliteConnectOptions::from_str(url)?
         .read_only(true)
         .busy_timeout(Duration::from_secs(5))
+        .pragma("mmap_size", MMAP)
         .pragma("query_only", "ON");
     let pool = SqlitePoolOptions::new()
         .max_connections(4)

@@ -348,6 +348,7 @@ escrito: confira na hora de criar a conta.
 ## Testes
 
 ```bash
+# o GitHub roda tudo isto a cada push: .github/workflows/testes.yml
 cargo test --workspace     # inclui as avaliações (números e repetição) e os testes de acesso
 cd frontend && npm test && npm run build
 sh scripts/testar-backup.sh
@@ -393,6 +394,16 @@ no cliente da demo e num cliente com 200 mil lançamentos):
 | Oportunidades do cliente (mês atual) | 1,4 s | 0,22 s | títulos lidos em lote |
 | Oportunidades da carteira (5 clientes) | 1,6 s | 0,22 s | lote + clientes em paralelo |
 | Painel, FP&A, por que mudou, recibos | 0,05–0,26 s | 0,05–0,15 s | — |
+
+**Notas e DAS em volume** (100 mil lançamentos, 40 mil notas e 120 mil itens; `carga.py <banco> 100000 "Carga" 40000`):
+
+| Rota | Antes | Depois | O que mudou |
+|---|---|---|---|
+| Notas fiscais do mês | 304 ms | 84 ms | notas e receitas lidas em lote |
+| DAS com as receitas separadas (24 meses) | 399 ms | 297 ms | itens em lote, soma no Rust em vez de `GROUP BY` de sete textos |
+| Soma de 34 rotas de leitura (200 mil lançamentos) | 1.130 ms | 837 ms | `mmap_size` de 256 MB: o cache padrão do SQLite, de 2 MB, relia as páginas |
+
+Um .zip com 5.000 XML de NF-e entra em 1,4 s, do envio à gravação. Na empresa da demo, essas telas levam de 5 a 7 ms.
 
 **Leitura em lote** (`dados::util::de_json_em_lote`): o sqlx entrega cada linha do SQLite por um
 canal, cerca de 16 µs por linha. Com 30 mil títulos isso dá 500 ms, enquanto o SQLite acha as

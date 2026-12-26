@@ -1,14 +1,14 @@
 //! DAS com as receitas separadas: lê as notas item a item, a receita e o DAS lançado, mês a
 //! mês, e entrega a conta ao motor (`motor::segregacao`). Aqui só tem consulta.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use motor::segregacao::{Historico, Insumos, MESES_RECUPERAVEIS, Separacao, VendaItem, historico, separar};
 use serde::Serialize;
 use sqlx::SqlitePool;
 
 use crate::simples::{Base, ErroSimples};
-use crate::util::{normalizar_texto, somar_meses};
+use crate::util::{de_json_em_lote, normalizar_texto, somar_meses};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Painel {
@@ -51,8 +51,8 @@ fn mes_na_descricao(t: &str) -> Option<String> {
 async fn das_lancado(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str) -> Result<BTreeMap<String, i64>, sqlx::Error> {
     // a guia de um mês pode ter sido lançada no mês seguinte, com o mês escrito na descrição
     let fim = somar_meses(ate, 2).unwrap_or_else(|| ate.to_string());
-    let linhas: Vec<(String, String, String, i64)> = sqlx::query_as(
-        "SELECT substr(l.data_competencia, 1, 7), COALESCE(c.nome, ''), COALESCE(l.descricao, ''), CAST(ROUND(l.valor * 100) AS INTEGER)
+    let lote: Option<String> = sqlx::query_scalar(
+        "SELECT json_group_array(json_array(substr(l.data_competencia, 1, 7), COALESCE(c.nome, ''), COALESCE(l.descricao, ''), CAST(ROUND(l.valor * 100) AS INTEGER)))
          FROM lancamentos l LEFT JOIN categorias c ON c.id = l.categoria_id
          WHERE l.cliente_id = ? AND l.data_competencia >= ? AND l.data_competencia < ? AND l.tipo = 'despesa' AND l.status <> 'cancelado'
            AND (c.nome LIKE '%das%' OR c.nome LIKE '%simples%' OR l.descricao LIKE '%das%' OR l.descricao LIKE '%simples%')",
@@ -60,8 +60,9 @@ async fn das_lancado(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str) ->
     .bind(cliente_id)
     .bind(format!("{de}-01"))
     .bind(format!("{fim}-01"))
-    .fetch_all(pool)
+    .fetch_one(pool)
     .await?;
+    let linhas: Vec<(String, String, String, i64)> = de_json_em_lote(lote)?;
     let mut por: BTreeMap<String, i64> = BTreeMap::new();
     for (mes, cat, desc, centavos) in linhas {
         if e_das(&cat, &desc) {
@@ -71,23 +72,30 @@ async fn das_lancado(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str) ->
     Ok(por)
 }
 
-type LinhaItem = (String, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, i64, i64);
+/// (mês, CFOP, NCM, ICMS, PIS, serviço, ISS retido)
+type Classe = (String, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, i64);
 
 /// Vendas por classificação fiscal em cada mês (só notas válidas que vieram com os itens).
 async fn itens_por_mes(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str) -> Result<BTreeMap<String, Vec<VendaItem>>, sqlx::Error> {
-    let linhas: Vec<LinhaItem> = sqlx::query_as(
-        "SELECT substr(n.data_emissao, 1, 7), i.cfop, i.ncm, i.icms, i.pis, i.servico, i.iss_retido, SUM(i.centavos)
+    // itens em lote e soma aqui: com 120 mil itens, o GROUP BY de sete textos do SQLite levava 340 ms
+    let lote: Option<String> = sqlx::query_scalar(
+        "SELECT json_group_array(json_array(json_array(substr(n.data_emissao, 1, 7), i.cfop, i.ncm, i.icms, i.pis, i.servico, i.iss_retido), i.centavos))
          FROM vw_notas_validas n JOIN notas_itens i ON i.nota_id = n.id
-         WHERE n.cliente_id = ? AND n.data_emissao >= ? AND n.data_emissao < ?
-         GROUP BY 1, 2, 3, 4, 5, 6, 7 ORDER BY 1, 2, 3, 4, 5, 6, 7",
+         WHERE n.cliente_id = ? AND n.data_emissao >= ? AND n.data_emissao < ?",
     )
     .bind(cliente_id)
     .bind(format!("{de}-01"))
     .bind(format!("{}-01", somar_meses(ate, 1).unwrap_or_else(|| ate.to_string())))
-    .fetch_all(pool)
+    .fetch_one(pool)
     .await?;
+    let mut soma: HashMap<Classe, i64> = HashMap::new();
+    for (classe, centavos) in de_json_em_lote::<(Classe, i64)>(lote)? {
+        *soma.entry(classe).or_default() += centavos;
+    }
+    let mut linhas: Vec<(Classe, i64)> = soma.into_iter().collect();
+    linhas.sort_unstable();
     let mut por: BTreeMap<String, Vec<VendaItem>> = BTreeMap::new();
-    for (mes, cfop, ncm, icms, pis, servico, iss_retido, centavos) in linhas {
+    for ((mes, cfop, ncm, icms, pis, servico, iss_retido), centavos) in linhas {
         let cfop = cfop.unwrap_or_default();
         por.entry(mes).or_default().push(VendaItem {
             // NFS-e não tem CFOP; na nota conjugada o serviço usa o x.933
