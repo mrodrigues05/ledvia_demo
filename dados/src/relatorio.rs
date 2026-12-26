@@ -158,8 +158,8 @@ impl Estilos {
             secao: base().set_font_size(12).set_bold(),
             cab: cab(),
             cab_num: cab().set_align(FormatAlign::Right),
-            cab_recuo: cab().set_indent(1),
-            recuo: fio(base()).set_text_wrap().set_font_color("#46524C").set_indent(1),
+            cab_recuo: cab().set_align(FormatAlign::Left).set_indent(1),
+            recuo: fio(base()).set_text_wrap().set_font_color("#46524C").set_align(FormatAlign::Left).set_indent(1),
             texto: fio(base()).set_text_wrap(),
             suave: fio(base()).set_text_wrap().set_font_color("#46524C"),
             dinheiro: fio(base()).set_num_format(DINHEIRO),
@@ -423,7 +423,7 @@ impl Relatorio {
             ("A receber vencido", m.a_receber_vencido.valor, None, titulos(&m.a_receber_vencido)),
             ("A pagar vencido", m.a_pagar_vencido.valor, None, titulos(&m.a_pagar_vencido)),
         ];
-        let total_recuo = e.total.clone().set_indent(1);
+        let total_recuo = e.total.clone().set_align(FormatAlign::Left).set_indent(1);
         let margem = e.dinheiro.clone().set_num_format("0.0%");
         for (i, (rotulo, valor, conta, nota)) in numeros.iter().enumerate() {
             let l = 5 + i as u32;
