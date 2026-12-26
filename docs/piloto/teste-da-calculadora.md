@@ -39,7 +39,7 @@ que não foi medido.
 
 ## Antes da conversa
 
-- [ ] O link da calculadora funcionando: o [artifact da decisão de março](https://claude.ai/artifact/8986368d-ac8a-4561-b8af-cfa78fefcb6b)
+- [ ] O link da calculadora funcionando: o [artifact da decisão de março](https://claude.ai/artifact/HyxjD1JC2V2RWTfjui4T8e)
       compartilhado por você (ele nasce privado), ou o domínio, quando houver.
 - [ ] Pedir ao contador, por escrito: os XML de venda (NF-e, NFC-e, NFS-e) de 12 meses de 3 a 5
       clientes, como o sistema emissor, a prefeitura ou o Portal Nacional da NFS-e entregarem
