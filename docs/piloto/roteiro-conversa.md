@@ -67,7 +67,7 @@ Use os dados fictícios da demo e siga a ordem do trabalho do escritório. Em ca
 | Pergunta | Resposta |
 |---|---|
 | Os dados dos meus clientes vão para a IA? | As contas são feitas no nosso servidor. A IA recebe as métricas do mês e as perguntas, só para escrever o texto; ela não decide número nenhum. A Anthropic é suboperadora listada no DPA. Credenciais de ERP ficam cifradas. |
-| Já temos sistema contábil. Isso substitui? | Não. A Ledvia prepara, confere e explica o mês; a escrituração oficial e as obrigações (PGDAS-D, SPED, eSocial) continuam no sistema do escritório. Exportar os lançamentos aprovados para o sistema contábil é um próximo passo, não existe ainda. |
+| Já temos sistema contábil. Isso substitui? | Não. A Ledvia prepara, confere e explica o mês; a escrituração oficial e as obrigações (PGDAS-D, SPED, eSocial) continuam no sistema do escritório. A Ledvia já gera um arquivo de lançamentos para o Domínio, que ainda precisa ser testado com uma conta real. |
 | E se errar um número? | O verificador barra número do texto que não bate com o cálculo; nada vai ao cliente sem revisão; um número errado que chegue a um cliente para o piloto. As regras contábeis são conferidas pelo contador de vocês na primeira semana. |
 | O DAS é o oficial? | Não. É uma estimativa para planejar, marcada assim na tela; o oficial é o do PGDAS-D. |
 | Quanto vai custar depois? | Um preço por cliente fechado, proposto no dia 30 com as horas medidas no piloto. Se não valer, vocês saem com os dados exportados e apagamos tudo. |
