@@ -11,7 +11,7 @@ import { Icone } from "./Icone";
 
 export const INDICACAO: Record<IndicacaoReforma, { rotulo: string; tom: Tom }> = {
   optar_por_fora: { rotulo: "Optar por fora", tom: "bom" },
-  confirmar_vendas: { rotulo: "Confirmar vendas a empresas", tom: "atencao" },
+  confirmar_vendas: { rotulo: "Confirmar os compradores", tom: "atencao" },
   avaliar_com_clientes: { rotulo: "Avaliar com os clientes", tom: "info" },
   ficar_no_das: { rotulo: "Ficar no DAS", tom: "neutro" },
 };
@@ -46,7 +46,9 @@ function Linha({ l, aoAbrir }: { l: DecisaoReformaCliente; aoAbrir: (id: number)
   // o valor em destaque: a economia de quem deve optar; o crédito dos clientes de quem deve conversar
   const destaque =
     d.indicacao === "avaliar_com_clientes"
-      ? { valor: d.credito_extra_semestre, legenda: "de crédito aos clientes no semestre" }
+      ? d.b2b_minima < d.b2b_maxima
+        ? { valor: d.credito_minimo_semestre, legenda: "de crédito, no mínimo, aos clientes no semestre" }
+        : { valor: d.credito_extra_semestre, legenda: "de crédito aos clientes no semestre" }
       : d.economia_semestre >= 0
         ? { valor: d.economia_semestre, legenda: "de economia no semestre" }
         : { valor: -d.economia_semestre, legenda: "a mais no semestre, se optar" };
@@ -66,8 +68,8 @@ function Linha({ l, aoAbrir }: { l: DecisaoReformaCliente; aoAbrir: (id: number)
         </div>
         <p>{d.resumo}</p>
         <p className="suave">
-          Vendas a empresas: {pct(d.b2b_estimada)}
-          {d.b2b_minima !== d.b2b_maxima && ` (entre ${pct(d.b2b_minima)} e ${pct(d.b2b_maxima)})`}
+          Vendas a empresas que tomam crédito: {d.b2b_minima === d.b2b_maxima ? pct(d.b2b_estimada) : `entre ${pct(d.b2b_minima)} e ${pct(d.b2b_maxima)}`}
+          {!!l.vendas?.desconhecidas && ` · ${moeda(l.vendas.desconhecidas)} a compradores a confirmar (podem ser do Simples)`}
         </p>
         {aberto && (
           <div className="oport-conta">
@@ -114,7 +116,7 @@ export function DecisaoReforma() {
       : `abre em ${data(j.abre)} · faltam ${qtd(j.dias, "dia", "dias")}`;
   const contagem = [
     t.optar_por_fora > 0 && `${t.optar_por_fora} para optar por fora (${moeda(t.economia_semestre)} de economia no semestre)`,
-    t.confirmar_vendas > 0 && `${t.confirmar_vendas} para confirmar as vendas a empresas`,
+    t.confirmar_vendas > 0 && `${t.confirmar_vendas} para confirmar o regime dos compradores`,
     t.avaliar_com_clientes > 0 && `${t.avaliar_com_clientes} para conversar sobre o preço`,
     t.ficar_no_das > 0 && `${t.ficar_no_das} para ficar no DAS`,
     t.sem_dados > 0 && `${t.sem_dados} sem dados para simular`,

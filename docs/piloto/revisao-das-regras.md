@@ -80,40 +80,51 @@ link é oficial. "Quem pega" é o perfil atingido; não temos a contagem de clie
 
 ## Erros no código, com caso de teste
 
-Nada foi corrigido. Quem corrige é o backend, com o teste antes.
+**Corrigidos em 26/12/2026, com o teste antes:** 2, 3, 4, 5, 6 e 8, as palavras curtas das regras 7 e 10, e a
+ressalva do IRPF na regra 20. **Abertos, à espera do contador:** 1 (datas), 7 (mês sem venda; a tela já avisa que a
+conta supõe início de atividade) e 9 (janela de 2027). As linhas e os valores "hoje" abaixo são de antes da correção.
+
+O que ficou diferente do proposto:
+
+- **Palavra inteira não bastava.** "Manutenção das máquinas" tem a palavra "das" inteira, e "Cesta básica", a palavra
+  "cesta". "DAS" só vale como guia pela posição no nome ("DAS 10/2026", "Guia DAS"), e a cesta básica ficou de fora.
+- **Comprador:** só a S.A. conta como quem toma crédito. Falta guardar, por cliente, o regime de cada comprador.
+- **Categorias já gravadas** são refeitas uma vez (migração 0058). As que uma pessoa escolheu e as de planilha revisada
+  na importação ficam como estão: vale procurar nelas "Venda de ativo" e "Juros de empréstimo".
+- **Devolução que só está na nota** abate o mês na conta separada, mas não o RBT12, que vem dos lançamentos.
 
 1. **Datas da transição.** `motor/src/transicao.rs:17` (`ULTIMA_COMPETENCIA = "2026-12"`) e
    `motor/src/segregacao.rs:31` (`FIM_PIS_COFINS = "2027-01"`).
    *Teste:* `aplica("2026-12", Some("lucro_real"))` → `false`; `aplica("2027-02", Some("lucro_real"))` →
    `true`. Na separação, revenda com CST 04 em "2027-01" e em "2027-02" ainda tira PIS e Cofins; em
    "2027-03", não. Esperar a resposta do contador sobre a retenção.
-2. **Juros contados como folha.** `motor/src/simples.rs:180` (trecho `" encargos"`), usado em
+2. **Juros contados como folha.** *(corrigido)* `motor/src/simples.rs:180` (trecho `" encargos"`), usado em
    `dados/src/simples.rs:73` e `motor/src/livro.rs:520`.
    *Teste:* `e_folha("Juros e encargos")` → `false` (hoje `true`); `e_folha("Encargos sociais")` → `true`.
    RBT12 de R$ 600.000, salários de R$ 150.000 e "Juros e encargos" de R$ 20.000 → fator R de 0,25 e Anexo V
    (hoje 0,2833 e Anexo III). *Efeito colateral:* alta de juros nunca aparece na regra 21
    (`dados/src/oportunidades.rs:90`).
-3. **Comprador do Simples como quem toma crédito.** `motor/src/reforma.rs:224` (todo CNPJ) e `:238` ("me",
+3. **Comprador do Simples como quem toma crédito.** *(corrigido)* `motor/src/reforma.rs:224` (todo CNPJ) e `:238` ("me",
    "epp"). *Teste:* `comprador(Some("Padaria Sol ME"), None)` → `Desconhecido` (hoje `Empresa`). CNPJ sem
    regime conhecido → `Desconhecido`, o que leva a decisão a "confirmar as vendas". CNPJ informado como
    Simples sem opção → `SemCredito`.
-4. **Guia comparada com o mês errado.** `dados/src/segregacao.rs:71` usa o mês do lançamento quando a
+4. **Guia comparada com o mês errado.** *(corrigido)* `dados/src/segregacao.rs:71` usa o mês do lançamento quando a
    descrição não traz o mês. *Teste:* Anexo I, RBT12 de R$ 1.000.000 nos dois meses, 30% da venda com ST e
    monofásico. Outubro R$ 120.000 (DAS separado de R$ 8.649,42), novembro R$ 100.000 (separado de
    R$ 7.207,85). Guia de R$ 8.649,42 lançada em 20/11 como "DAS - Simples Nacional" → a recuperar **0**, situação
    "a conferir" (hoje R$ 1.242,15, "pago_a_mais").
-5. **Venda de bem como receita bruta.** `motor/src/classificar.rs`, em `classificar`: o teste de "venda" e
+5. **Venda de bem como receita bruta.** *(corrigido)* `motor/src/classificar.rs`, em `classificar`: o teste de "venda" e
    "receita" vem antes do teste de "outras receitas" e "venda de ativo".
    *Teste:* `classificar("Venda de ativo imobilizado", "receita")` e `classificar("Outras receitas", "receita")`
    → `outras_receitas` (hoje `receita_bruta`).
-6. **Juros de empréstimo fora da DRE.** Mesma função: a lista de "nao_operacional" é testada antes de "juros".
+6. **Juros de empréstimo fora da DRE.** *(corrigido)* Mesma função: a lista de "nao_operacional" é testada antes de "juros".
    *Teste:* `classificar("Juros de empréstimo", "despesa")` → `despesas_financeiras` (hoje `nao_operacional`).
    `classificar("Manutenção das máquinas", "despesa")` → `despesas_operacionais` (hoje `deducoes`).
    `classificar("Empréstimo bancário", "despesa")` continua `nao_operacional`.
 7. **Mês sem venda como início de atividade.** `motor/src/simples.rs:268` conta só os meses com receita, e a
    linha 274 anualiza. *Teste:* empresa aberta há 10 anos, 8 meses de R$ 100.000 e 4 de zero, Anexo I,
    receita do mês de R$ 100.000 → RBT12 de R$ 800.000 e DAS de **R$ 7.887,50** (hoje R$ 1.200.000 e R$ 8.825,00).
-8. **Devolução não abatida.** `dados/src/simples.rs:54` soma só `receita_bruta`; em
+8. **Devolução não abatida.** *(corrigido)* `dados/src/simples.rs:54` soma só `receita_bruta`; em
    `motor/src/segregacao.rs:246`, o que a devolução tirou das notas volta como "receita sem nota".
    *Teste:* RBT12 de R$ 1.000.000, venda de R$ 100.000 e devolução de R$ 5.000 no mês, Anexo I → DAS de
    **R$ 8.027,50** (hoje R$ 8.450,00).

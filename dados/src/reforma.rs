@@ -8,7 +8,7 @@ pub use motor::reforma::*;
 use crate::simples::{e_folha, estimar, janela_12m, ErroSimples};
 
 /// Receita bruta de 12 meses (meses `de` a `ate`, AAAA-MM) por tipo de comprador
-/// (`motor::reforma::comprador`: CNPJ ou forma jurídica no nome).
+/// (`motor::reforma::comprador`: documento e nome).
 pub async fn vendas_por_comprador(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str) -> Result<VendasPorComprador, sqlx::Error> {
     let ate_excl = crate::util::somar_meses(ate, 1).unwrap_or_default();
     let linhas: Vec<(Option<String>, Option<String>, i64)> = sqlx::query_as(
@@ -37,14 +37,16 @@ pub async fn vendas_por_comprador(pool: &SqlitePool, cliente_id: i64, de: &str, 
 
 fn premissa_b2b(v: &VendasPorComprador) -> String {
     let (min, est, max) = v.faixa();
-    if v.empresas + v.sem_credito <= 0.0 {
-        return format!("Vendas a empresas em {} da receita: os compradores não têm CNPJ nem forma jurídica no nome; informe a parte real.", crate::simples::pct(est, 0));
+    let pct = |p: f64| crate::simples::pct(p, 0);
+    if min == max {
+        return format!("Vendas a empresas que tomam crédito: {} da receita, pelo documento e pelo nome dos compradores.", pct(est));
     }
     format!(
-        "Vendas a empresas estimadas em {} pelos compradores com CNPJ ou forma jurídica no nome (Ltda, ME, S.A.); entre {} e {} conforme os sem identificação. Informe a parte real para afinar.",
-        crate::simples::pct(est, 0),
-        crate::simples::pct(min, 0),
-        crate::simples::pct(max, 0)
+        "Vendas a empresas que tomam crédito: entre {} e {} da receita. {} são de compradores a confirmar (CNPJ de regime desconhecido ou sem identificação), e quem está no Simples não toma crédito cheio. A conta usa o meio, {}; informe a parte real.",
+        pct(min),
+        pct(max),
+        crate::simples::brl(v.desconhecidas),
+        pct(est)
     )
 }
 
@@ -107,7 +109,7 @@ pub async fn decisao_carteira(pool: &SqlitePool, clientes: &[i64], hoje: chrono:
     let premissas = vec![
         format!("CBS {} e IBS {} em {} (LC 214/2025; referência da CBS em 10,5%, fixada pelo Senado em dez/2026).", crate::simples::pct(parametros.cbs, 2), crate::simples::pct(parametros.ibs, 2), parametros.ano),
         "Cada cliente no último mês fechado: receita e compras dos próximos 12 meses iguais às dos últimos 12; o semestre é metade do ano.".into(),
-        "Vendas a empresas: compradores com CNPJ ou forma jurídica no nome (Ltda, ME, EPP, S.A., Eireli); consumidor final, CPF e condomínio não tomam crédito (o condomínio pode optar por ser contribuinte: conferir); os demais entram como faixa.".into(),
+        PREMISSA_COMPRADORES.into(),
         "Se o cliente já optou na janela anterior, conferir no Portal do Simples se a opção continua valendo.".into(),
         "Calendário das janelas do CGSN e alíquotas a conferir a cada semestre; recomendar só depois de um especialista tributário revisar.".into(),
     ];
@@ -152,18 +154,22 @@ pub async fn preparar(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> 
     Ok(Preparo { nome, estimativa: e, compras, vendas })
 }
 
-/// Simula com o que foi lido; sem `fracao_b2b`, usa a parte estimada pelos compradores.
+/// Simula com o que foi lido; sem `fracao_b2b`, usa a faixa dos compradores e, se a indicação
+/// muda dentro dela, pede para confirmar.
 pub fn simular_preparado(p: &Preparo, fracao_b2b: Option<f64>, parametros: Parametros) -> Result<Simulacao, ErroSimples> {
     let e = &p.estimativa;
-    let (_, estimada, _) = p.vendas.faixa();
-    let mut s = simular(&Insumos {
+    let insumos = Insumos {
         empresa: &p.nome,
         anexo: &e.anexo_aplicado,
         rbt12: e.rbt12,
         compras_creditaveis: p.compras,
-        fracao_b2b: fracao_b2b.unwrap_or(estimada),
+        fracao_b2b: fracao_b2b.unwrap_or_default(),
         parametros,
-    })
+    };
+    let mut s = match fracao_b2b {
+        Some(_) => simular(&insumos),
+        None => simular_faixa(&insumos, &p.vendas).map(|(_, estimada, _)| estimada),
+    }
     .map_err(ErroSimples::Invalido)?;
     s.premissas.insert(0, format!("Compras com crédito = custos e despesas sem folha, impostos e financeiras de 12 meses: {}.", crate::simples::brl(p.compras)));
     if fracao_b2b.is_none() {
@@ -200,9 +206,9 @@ mod testes {
         let s = simular_cliente(&pool, padaria, &comp, None, Parametros::default()).await.unwrap();
         assert_eq!(s.anexo, "I");
         assert!(s.dentro.custo_empresa > 0.0 && s.por_fora.custo_empresa > 0.0);
-        // vendas a empresas estimadas pelos compradores (Ltda, ME), com a faixa dos sem identificação
-        assert!(s.premissas.iter().any(|p| p.starts_with("Vendas a empresas estimadas em")), "{:?}", s.premissas);
-        assert!(s.fracao_b2b > 0.2 && s.fracao_b2b < 0.6, "{}", s.fracao_b2b);
+        // os compradores Ltda e ME ficam a confirmar: a conta usa o meio da faixa e diz isso
+        assert!(s.premissas.iter().any(|p| p.contains("compradores a confirmar")), "{:?}", s.premissas);
+        assert!(s.fracao_b2b > 0.1 && s.fracao_b2b < 0.5, "{}", s.fracao_b2b);
         assert!(s.premissas.iter().any(|p| p.starts_with("Compras com crédito")));
         assert!(!s.legislacao.is_empty());
         let s2 = simular_cliente(&pool, padaria, &comp, Some(1.0), Parametros::default()).await.unwrap();
@@ -231,6 +237,8 @@ mod testes {
             let s = simular_cliente(&pool, l.cliente_id, &l.competencia, None, Parametros::default()).await.unwrap();
             assert!((dec.economia_semestre + s.custo_extra / 2.0).abs() < 0.01);
             assert!((dec.credito_extra_semestre - s.credito_extra / 2.0).abs() < 0.01);
+            assert_eq!(dec.indicacao, s.indicacao, "a carteira e o simulador dizem o mesmo");
+            assert!(dec.credito_minimo_semestre <= dec.credito_extra_semestre && dec.credito_extra_semestre <= dec.credito_maximo_semestre);
         }
         // só os clientes pedidos entram
         let d1 = decisao_carteira(&pool, &simples[..1], hoje).await.unwrap();

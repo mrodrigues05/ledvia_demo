@@ -169,6 +169,7 @@ const INDICACAO: Record<SimulacaoReforma["indicacao"], { rotulo: string; tom: "b
   ficar_no_das: { rotulo: "Ficar no DAS", tom: "info" },
   optar_por_fora: { rotulo: "Optar por fora", tom: "bom" },
   avaliar_com_clientes: { rotulo: "Avaliar com os clientes", tom: "atencao" },
+  confirmar_vendas: { rotulo: "Confirmar os compradores", tom: "atencao" },
 };
 
 const numeroBr = (t: string) => (t.trim() ? Number(t.replace(",", ".")) : null);
@@ -192,6 +193,8 @@ function Reforma({ id, comp }: { id: number; comp: string }) {
   const r = useAssincrono(() => api.reforma(id, comp, consulta), [id, comp, consulta]);
   const s = r.dados;
   const ind = s ? INDICACAO[s.indicacao] : null;
+  // sem mexer no deslizante, a conta usa o meio da faixa dos compradores
+  const parte = b2bMexido || !s ? b2b : Math.round(s.fracao_b2b * 100);
   const p = (v: number, casas = 2) => `${(v * 100).toFixed(casas).replace(".", ",")}%`;
 
   return (
@@ -202,9 +205,9 @@ function Reforma({ id, comp }: { id: number; comp: string }) {
         <div className="ese">
           <div className="ese-controles">
             <label className="deslizante">
-              <span>Vendas a empresas <strong>{b2b}%</strong></span>
-              <input type="range" min={0} max={100} step={10} value={b2b} onChange={(e) => { setB2b(Number(e.target.value)); setB2bMexido(true); }} />
-              {!b2bMexido && <small className="suave">Padrão de 50%: ajuste para a carteira real do cliente.</small>}
+              <span>Vendas a empresas que tomam crédito <strong>{parte}%</strong></span>
+              <input type="range" min={0} max={100} step={10} value={parte} onChange={(e) => { setB2b(Number(e.target.value)); setB2bMexido(true); }} />
+              {!b2bMexido && <small className="suave">Estimada pelos compradores. Quem está no Simples não toma crédito cheio: confirme o regime dos maiores e ajuste.</small>}
             </label>
             <div className="reforma-aliquotas">
               <label className="campo"><span>CBS (%)</span><input inputMode="decimal" placeholder={p(s.parametros.cbs).replace("%", "")} value={cbs} onChange={(e) => setCbs(e.target.value)} /></label>
@@ -217,12 +220,12 @@ function Reforma({ id, comp }: { id: number; comp: string }) {
               <div>
                 <span className="suave">{s.dentro.nome}: custo em 12 meses</span>
                 <strong>{moeda(s.dentro.custo_empresa)}</strong>
-                <small className="suave">crédito dos clientes {moeda(s.dentro.credito_clientes)}</small>
+                <small className="suave">crédito dos clientes, com {parte}%: {moeda(s.dentro.credito_clientes)}</small>
               </div>
               <div>
                 <span className="suave">{s.por_fora.nome}: custo em 12 meses</span>
                 <strong>{moeda(s.por_fora.custo_empresa)}</strong>
-                <small className="suave">crédito dos clientes {moeda(s.por_fora.credito_clientes)}</small>
+                <small className="suave">crédito dos clientes, com {parte}%: {moeda(s.por_fora.credito_clientes)}</small>
               </div>
             </div>
             <p className="reforma-indicacao"><Badge tom={ind.tom}>{ind.rotulo}</Badge> {s.resumo}</p>

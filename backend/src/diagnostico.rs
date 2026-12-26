@@ -166,9 +166,11 @@ pub fn reforma_cliente(janela: &Janela, parametros: &Parametros, linha: &LinhaDe
     let d = linha.decisao.as_ref()?;
     let (abre, fecha) = (data_br(&janela.abre), data_br(&janela.fecha));
     let economia = d.economia_semestre;
-    let credito = d.credito_extra_semestre;
+    // com comprador a confirmar, o crédito é uma faixa: promete-se só o mínimo
+    let faixa = d.b2b_minima < d.b2b_maxima;
+    let (credito, credito_max) = if faixa { (d.credito_minimo_semestre, d.credito_maximo_semestre) } else { (d.credito_extra_semestre, d.credito_extra_semestre) };
     let (valor, legenda) = if d.indicacao == "avaliar_com_clientes" {
-        (credito, "de crédito aos clientes empresa no semestre")
+        (credito, if faixa { "de crédito, no mínimo, aos clientes empresa no semestre" } else { "de crédito aos clientes empresa no semestre" })
     } else if d.indicacao == "ficar_no_das" {
         // o que a recomendação evita: optar custaria isso a mais
         (economia.abs(), "evitados no semestre, ficando no DAS")
@@ -184,16 +186,17 @@ pub fn reforma_cliente(janela: &Janela, parametros: &Parametros, linha: &LinhaDe
                 "Por fora, a empresa paga {} a menos no semestre ({}) e os clientes que são empresas ganham {} de crédito, o que torna a sua venda mais atraente para eles.",
                 brl(economia),
                 janela.descricao,
-                brl(credito)
+                if faixa { format!("de {} a {}", brl(credito), brl(credito_max)) } else { brl(credito) }
             ),
             format!("Autorizar o escritório a fazer a opção no Portal do Simples Nacional entre {abre} e {fecha}."),
         ),
         "avaliar_com_clientes" => (
             "Conversar com os clientes empresa antes de decidir".to_string(),
             format!(
-                "Por fora, a empresa paga {} a mais no semestre ({}), mas os clientes que são empresas ganham {} de crédito. Se eles aceitarem dividir parte desse ganho no preço, optar pode compensar.",
+                "Por fora, a empresa paga {} a mais no semestre ({}), mas os clientes que são empresas ganham {}{} de crédito. Se eles aceitarem dividir parte desse ganho no preço, optar pode compensar.",
                 brl(-economia),
                 janela.descricao,
+                if faixa { "pelo menos " } else { "" },
                 brl(credito)
             ),
             format!("Conversar com os principais clientes empresa e decidir com o escritório até {fecha}."),
@@ -201,29 +204,31 @@ pub fn reforma_cliente(janela: &Janela, parametros: &Parametros, linha: &LinhaDe
         "ficar_no_das" => (
             "Continuar recolhendo tudo no DAS".to_string(),
             format!(
-                "Por fora, a empresa pagaria {} a mais no semestre ({}), e o crédito a mais dos clientes empresa ({}) não compensa.",
+                "Por fora, a empresa pagaria {} a mais no semestre ({}), e o crédito a mais dos clientes empresa ({}{}) não compensa.",
                 brl(-economia),
                 janela.descricao,
-                brl(credito)
+                if faixa { "no máximo " } else { "" },
+                brl(credito_max)
             ),
             "Nada a fazer nesta janela; o escritório refaz a conta antes da próxima.".to_string(),
         ),
         _ => (
-            "Informar quanto das vendas vai para empresas".to_string(),
+            "Confirmar quais compradores estão no Simples".to_string(),
             format!(
-                "Pelas notas, entre {} e {} das vendas foram para empresas (com CNPJ), e a recomendação muda dentro dessa faixa.",
+                "Por fora, a empresa paga {} a mais no semestre ({}). O ganho seria o crédito dos compradores, e quem está no Simples não aproveita o crédito cheio: entre {} e {} das vendas foram para empresas que aproveitam, e a recomendação muda dentro dessa faixa.",
+                brl(-economia),
+                janela.descricao,
                 pct(d.b2b_minima, 0),
                 pct(d.b2b_maxima, 0)
             ),
-            format!("Informar ao escritório quais compradores sem identificação são empresas, antes de {fecha}."),
+            format!("Informar ao escritório, antes de {fecha}, quais dos principais compradores estão no Simples."),
         ),
     };
     let vendas_a_empresas = if d.b2b_minima == d.b2b_maxima {
-        format!("Vendas a empresas: {} (todos os compradores identificados).", pct(d.b2b_estimada, 1))
+        format!("Vendas a empresas que aproveitam o crédito: {} (nenhum comprador a confirmar).", pct(d.b2b_estimada, 1))
     } else {
         format!(
-            "Vendas a empresas: estimadas em {}, entre {} e {} conforme os compradores sem identificação.",
-            pct(d.b2b_estimada, 1),
+            "Vendas a empresas que aproveitam o crédito: entre {} e {}, conforme o regime dos compradores a confirmar.",
             pct(d.b2b_minima, 1),
             pct(d.b2b_maxima, 1)
         )
@@ -249,7 +254,7 @@ pub fn reforma_cliente(janela: &Janela, parametros: &Parametros, linha: &LinhaDe
             "Base: o último mês fechado ({}); receita e compras dos próximos 12 meses iguais às dos últimos 12; o semestre é metade do ano.",
             mes_extenso(&linha.competencia)
         ),
-        "Vendas a empresas: compradores com CNPJ; consumidor final, CPF e condomínio não tomam crédito.".into(),
+        dados::reforma::PREMISSA_COMPRADORES.into(),
         "Se a empresa já optou na janela anterior, o escritório confere no Portal do Simples se a opção continua valendo.".into(),
     ];
     Some(ReformaCliente {
@@ -733,6 +738,8 @@ mod testes {
                 passos: vec!["passo 1".into(), "passo 2".into()],
                 custo_das_ano: 120_000.0,
                 custo_por_fora_ano: 120_000.0 - economia * 2.0,
+                credito_minimo_semestre: credito * 0.75,
+                credito_maximo_semestre: credito * 1.25,
             }),
             motivo: None,
         }
@@ -800,7 +807,7 @@ mod testes {
         assert_eq!((r.valor_centavos, r.legenda.as_str()), (933_225, "de economia no semestre"));
         assert!(r.texto.contains("R$ 9.332,25 a menos no semestre (julho a dezembro de 2027)"), "{}", r.texto);
         assert!(r.proximo_passo.contains("entre 01/03/2027 e 31/03/2027"));
-        assert!(r.vendas_a_empresas.contains("estimadas em 70,0%, entre 60,0% e 80,0%"), "{}", r.vendas_a_empresas);
+        assert!(r.vendas_a_empresas.contains("entre 60,0% e 80,0%"), "{}", r.vendas_a_empresas);
         assert_eq!(r.passos.len(), 2);
         // o gráfico: custo no semestre nas duas opções, a mais barata em destaque
         let c = r.comparacao.as_ref().unwrap();
@@ -812,11 +819,17 @@ mod testes {
         // confirmar com economia negativa: sem presumir a decisão
         let r = reforma_cliente(&janela(), &Parametros::default(), &linha("confirmar_vendas", -800.0, 300.0)).unwrap();
         assert_eq!((r.valor_centavos, r.legenda.as_str()), (80_000, "a mais no semestre, se optar"));
-        // avaliar com os clientes: o crédito dos clientes empresa
-        let r = reforma_cliente(&janela(), &Parametros::default(), &linha("avaliar_com_clientes", -500.0, 4000.0)).unwrap();
+        // avaliar com os clientes: com comprador a confirmar, só o crédito mínimo; sem, o crédito
+        let mut l = linha("avaliar_com_clientes", -500.0, 4000.0);
+        let r = reforma_cliente(&janela(), &Parametros::default(), &l).unwrap();
+        assert_eq!((r.valor_centavos, r.legenda.as_str()), (300_000, "de crédito, no mínimo, aos clientes empresa no semestre"));
+        assert!(r.texto.contains("ganham pelo menos R$ 3.000,00"), "{}", r.texto);
+        let d = l.decisao.as_mut().unwrap();
+        (d.b2b_minima, d.b2b_maxima) = (0.7, 0.7);
+        let r = reforma_cliente(&janela(), &Parametros::default(), &l).unwrap();
         assert_eq!((r.valor_centavos, r.legenda.as_str()), (400_000, "de crédito aos clientes empresa no semestre"));
         // confirmar: pede a informação que falta, com a faixa
-        let r = reforma_cliente(&janela(), &Parametros::default(), &linha("confirmar_vendas", 100.0, 900.0)).unwrap();
+        let r = reforma_cliente(&janela(), &Parametros::default(), &linha("confirmar_vendas", -100.0, 900.0)).unwrap();
         assert!(r.texto.contains("entre 60% e 80%"), "{}", r.texto);
         assert!(r.proximo_passo.contains("antes de 31/03/2027"));
         // sem simulação, não há o que levar

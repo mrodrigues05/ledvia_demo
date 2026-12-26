@@ -89,6 +89,8 @@ button{cursor:pointer}
 .mix small em::before{content:"";width:10px;height:10px;border-radius:4px;background:var(--c)}
 .campos{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:16px}
 .campos label{display:grid;gap:4px;align-content:start;font-size:13.5px;font-weight:600;color:var(--ink2)}
+.campos .parte{grid-column:1/-1}
+.campos .parte input{max-width:180px}
 .campos small{font-weight:500;font-size:13px}
 .campos select,.campos input,.form input,.form select{min-height:44px;font-size:16px;border:1.5px solid var(--line);border-radius:4px;padding:8px 12px;background:var(--bg);width:100%}
 .confirme{color:var(--aviso);font-weight:600}
@@ -146,7 +148,7 @@ summary{cursor:pointer;font-weight:600;color:var(--uink);min-height:44px;display
         Ledvia
       </div>
       <h1>IBS e CBS no DAS ou por fora? A decisão de cada cliente do Simples, com a conta</h1>
-      <p class="lead">Solte os XML das notas de venda de 12 meses da carteira. Para cada empresa do Simples, a página separa quem compra (empresa ou consumidor), simula os dois caminhos e mostra o valor no semestre e cada passo do cálculo.</p>
+      <p class="lead">Solte os XML das notas de venda de 12 meses da carteira. Para cada empresa do Simples, a página separa quem compra (toma crédito, não toma ou a confirmar), simula os dois caminhos e mostra o valor no semestre e cada passo do cálculo.</p>
       <div class="prazo" id="prazo"><b id="prazo-dias">&nbsp;</b><span id="prazo-texto">Calculando a próxima janela…</span></div>
     </div>
 
@@ -205,9 +207,9 @@ summary{cursor:pointer;font-weight:600;color:var(--uink);min-height:44px;display
       <form class="form" id="form-digitar">
         <label class="larga">Nome da empresa<input id="d-nome" required autocomplete="off"></label>
         <label>Anexo do Simples<select id="d-anexo"><option>I</option><option>II</option><option selected>III</option><option>IV</option><option>V</option></select></label>
-        <label>Vendas a empresas (CNPJ), 12 meses<input id="d-empresas" inputmode="decimal" placeholder="R$ 0,00" required></label>
-        <label>Vendas a consumidor ou CPF, 12 meses<input id="d-pf" inputmode="decimal" placeholder="R$ 0,00"></label>
-        <label>Vendas sem saber o comprador<input id="d-desconhecidas" inputmode="decimal" placeholder="R$ 0,00"></label>
+        <label>Vendas a empresas fora do Simples, 12 meses<input id="d-empresas" inputmode="decimal" placeholder="R$ 0,00"></label>
+        <label>Vendas a consumidor, CPF ou empresa do Simples<input id="d-pf" inputmode="decimal" placeholder="R$ 0,00"></label>
+        <label>Vendas a CNPJ sem saber o regime, ou sem saber o comprador<input id="d-desconhecidas" inputmode="decimal" placeholder="R$ 0,00"></label>
         <label>RBT12 do PGDAS-D (opcional)<input id="d-rbt12" inputmode="decimal" placeholder="soma das vendas"></label>
         <label>Compras com crédito, 12 meses<input id="d-compras" inputmode="decimal" placeholder="R$ 0,00"></label>
         <div class="envio"><button class="bt" type="submit">Adicionar à lista</button><button class="bt sec" type="button" id="d-fechar">Fechar</button></div>

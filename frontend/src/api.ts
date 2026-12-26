@@ -767,11 +767,15 @@ export interface DecisaoReformaCliente {
   competencia: string;
   anexo: string | null;
   rbt12: number | null;
+  /** empresas = quem toma crédito cheio (S.A.); desconhecidas = a confirmar (CNPJ de regime desconhecido ou sem identificação). */
   vendas: { empresas: number; sem_credito: number; desconhecidas: number } | null;
   decisao: {
     indicacao: IndicacaoReforma;
     economia_semestre: number;
     credito_extra_semestre: number;
+    /** O crédito nos extremos da faixa de compradores; só o mínimo é certo. */
+    credito_minimo_semestre: number;
+    credito_maximo_semestre: number;
     b2b_minima: number;
     b2b_estimada: number;
     b2b_maxima: number;
@@ -907,7 +911,7 @@ export interface SimulacaoReforma {
   por_fora: CenarioReforma;
   custo_extra: number;
   credito_extra: number;
-  indicacao: "ficar_no_das" | "optar_por_fora" | "avaliar_com_clientes";
+  indicacao: IndicacaoReforma;
   resumo: string;
   passos: string[];
   premissas: string[];
