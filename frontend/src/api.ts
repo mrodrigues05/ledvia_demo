@@ -338,6 +338,10 @@ export interface ItemFila {
   alertas: number;
   alertas_altos: number;
   edicoes: number;
+  /** R$ de receita e despesa em conta sem grupo da DRE (a gravação antiga da demonstração não tem). */
+  sem_grupo?: number;
+  /** Nenhum lançamento no mês. */
+  sem_lancamento?: boolean;
 }
 
 export interface LoteFechamento {
@@ -351,7 +355,7 @@ export interface LoteFechamento {
   gerados: number;
   pulados: number;
   falhas: number;
-  detalhes: { cliente_id: number; nome: string; resultado: "gerado" | "pulado" | "falhou"; erro: string | null }[] | null;
+  detalhes: { cliente_id: number; nome: string; resultado: "gerado" | "pulado" | "sem_lancamento" | "falhou"; erro: string | null }[] | null;
 }
 
 export interface EdicaoFechamento {
@@ -394,6 +398,22 @@ export interface Fechamento {
     perguntas_para_o_cliente: string[];
     pendencias: string[];
   };
+}
+
+/** Algo por resolver no mês, mostrado antes de aprovar. */
+export interface PendenciaMes {
+  origem: "sem_lancamento" | "sem_grupo" | "checklist";
+  titulo: string;
+  detalhe: string;
+  /** R$ em jogo (0 = item sem valor calculado). */
+  centavos: number;
+  /** Rota da tela onde se resolve. */
+  link: string;
+}
+
+export interface PendenciasMes {
+  itens: PendenciaMes[];
+  centavos: number;
 }
 
 // ---------- FP&A ----------
@@ -1823,10 +1843,13 @@ export const api = {
     req<LeituraFpa>(`/api/clientes/${id}/orcamento`, json("PUT", { competencia, linhas })),
 
   fechamentos: (id: number) => req<Fechamento[]>(`/api/clientes/${id}/fechamentos`),
-  gerarFechamento: (id: number, competencia: string) =>
-    req<Fechamento>(`/api/clientes/${id}/fechamentos`, json("POST", { competencia })),
-  revisarFechamento: (id: number, competencia: string, nota?: string, minutos?: number | null) =>
-    req<Fechamento & { avisos_enfileirados: number }>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, json("POST", { nota: nota ?? null, minutos: minutos ?? null })),
+  /** Mês sem lançamento é recusado, a menos que o contador confirme `semMovimento`. */
+  gerarFechamento: (id: number, competencia: string, semMovimento = false) =>
+    req<Fechamento>(`/api/clientes/${id}/fechamentos`, json("POST", { competencia, sem_movimento: semMovimento })),
+  pendenciasMes: (id: number, competencia: string) => req<PendenciasMes>(`/api/clientes/${id}/fechamentos/${competencia}/pendencias`),
+  /** Com item por resolver, só aprova com `confirmar` (409 traz a lista em `pendencias`). */
+  revisarFechamento: (id: number, competencia: string, nota?: string, minutos?: number | null, confirmar = false) =>
+    req<Fechamento & { avisos_enfileirados: number }>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, json("POST", { nota: nota ?? null, minutos: minutos ?? null, confirmar_pendencias: confirmar })),
   reabrirFechamento: (id: number, competencia: string) =>
     req<Fechamento>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, { method: "DELETE" }),
 

@@ -52,7 +52,7 @@ export function ReciboModal({ cliente, comp, grupo, rotulo, aoFechar }: { client
                     <tr>
                       <th>Data</th>
                       <th>Descrição</th>
-                      <th>Fonte</th>
+                      <th className="so-largo">Fonte</th>
                       <th className="num">Valor</th>
                     </tr>
                   </thead>
@@ -66,7 +66,7 @@ export function ReciboModal({ cliente, comp, grupo, rotulo, aoFechar }: { client
                             {[l.contraparte, l.categoria].filter(Boolean).join(" · ")}
                           </small>
                         </td>
-                        <td className="suave">{l.fonte}</td>
+                        <td className="suave so-largo">{l.fonte}</td>
                         <td className="num">{moeda(l.valor)}</td>
                       </tr>
                     ))}

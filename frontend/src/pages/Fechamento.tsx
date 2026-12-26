@@ -1,17 +1,18 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 const LOCAL = import.meta.env.VITE_LOCAL === "1";
 /** Telas que a versão no navegador não tem. */
 const SEM_NO_NAVEGADOR = new Set(["/notas", "/pendencias"]);
 const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-import { api, textoErro, type Cliente, type Fechamento as TFechamento, type PorQueMudou as TPorQue } from "../api";
+import { api, ErroApi, textoErro, type Cliente, type Fechamento as TFechamento, type PendenciasMes, type PorQueMudou as TPorQue } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competencia, competenciaAnterior, competenciaLonga, dataHora, inteiro, moeda, pct, rotuloModelo, variacao, qtd } from "../format";
 import { Icone } from "../components/Icone";
 import { FolhaFechamento } from "../components/FolhaFechamento";
 import { FilaRevisao } from "../components/FilaRevisao";
+import { PendenciasAprovacao } from "../components/PendenciasAprovacao";
 import { Situacao } from "../components/Situacao";
 import { PonteResultado, PorQueMudou, ValorComRecibo } from "../components/Recibo";
 import { useAcesso } from "../components/Acesso";
@@ -117,9 +118,12 @@ function RetornoAlerta({ clienteId, referencia }: { clienteId: number; referenci
 }
 
 /** Faixa de revisão: o rascunho vira o número oficial quando o contador revisa. */
-function Revisao({ f, cliente, proximo, aoAtualizar }: { f: TFechamento; cliente: Cliente; proximo: ReactNode; aoAtualizar: (f: TFechamento) => void }) {
-  const ehCliente = useAcesso().usuario.papel === "cliente";
+function Revisao({ f, cliente, proximo, gerando, aoGerar, aoAtualizar }: { f: TFechamento; cliente: Cliente; proximo: ReactNode; gerando: boolean; aoGerar: () => void; aoAtualizar: (f: TFechamento) => void }) {
+  const { papel } = useAcesso().usuario;
+  const ehCliente = papel === "cliente";
   const [abrindo, setAbrindo] = useState(false);
+  const [faltando, setFaltando] = useState<PendenciasMes | null>(null);
+  const [confirmado, setConfirmado] = useState(false);
   const [nota, setNota] = useState("");
   const [minutos, setMinutos] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -136,15 +140,43 @@ function Revisao({ f, cliente, proximo, aoAtualizar }: { f: TFechamento; cliente
       setAbrindo(false);
       setNota("");
     } catch (e) {
+      // algo novo apareceu depois de abrir: mostra a lista de agora e pede a confirmação de novo
+      const lista = e instanceof ErroApi ? (e.dados?.pendencias as PendenciasMes | undefined) : undefined;
+      if (lista) {
+        setFaltando(lista);
+        setConfirmado(false);
+      }
       setErro(textoErro(e));
     } finally {
       setOcupado(false);
     }
   }
 
+  async function abrir() {
+    setOcupado(true);
+    setErro(null);
+    setConfirmado(false);
+    try {
+      setFaltando(await api.pendenciasMes(cliente.id, f.competencia));
+      setAbrindo(true);
+    } catch (e) {
+      setErro(textoErro(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+  // a lista fecha ao aprovar e a página encolhe: traz o resultado de volta para a vista
+  const caixa = useRef<HTMLDivElement>(null);
+  const statusAntes = useRef(f.status);
+  useEffect(() => {
+    if (statusAntes.current !== f.status) caixa.current?.scrollIntoView({ block: "center" });
+    statusAntes.current = f.status;
+  }, [f.status]);
+  const comPendencia = (faltando?.itens.length ?? 0) > 0;
+
   if (f.status === "revisado") {
     return (
-      <div className="revisao revisado">
+      <div className="revisao revisado" ref={caixa}>
         <Icone nome="conferido" tamanho={16} />
         <div>
           <strong>Revisado por {f.revisado_por}</strong> em {dataHora(f.revisado_em)}. Este é o número oficial do mês:
@@ -154,7 +186,9 @@ function Revisao({ f, cliente, proximo, aoAtualizar }: { f: TFechamento; cliente
             <p className="nota-revisao">
               {avisos > 0
                 ? `${avisos} ${avisos === 1 ? "aviso por e-mail entrou" : "avisos por e-mail entraram"} na fila para o cliente.`
-                : "Nenhum acesso de cliente cadastrado para esta empresa: crie um em Equipe e acesso para avisá-la."}
+                : papel === "socio" && !LOCAL
+                  ? <>Nenhum acesso de cliente cadastrado para esta empresa: crie um em <Link to="/equipe">Equipe e acesso</Link> para avisá-la.</>
+                  : "Nenhum acesso de cliente cadastrado para esta empresa: o sócio cria um em Equipe e acesso para avisá-la."}
             </p>
           )}
         </div>
@@ -177,19 +211,20 @@ function Revisao({ f, cliente, proximo, aoAtualizar }: { f: TFechamento; cliente
           <strong>Os lançamentos mudaram depois deste rascunho.</strong> Os números e o texto abaixo são de {dataHora(f.gerado_em)}.
           Gere de novo para conferir os valores de agora; até lá, o mês não pode ser marcado como revisado.
         </div>
-        <button type="button" className="btn btn-pri btn-sm" disabled={ocupado} onClick={() => executar(() => api.gerarFechamento(cliente.id, f.competencia))}>
-          {ocupado ? <Spinner rotulo="Gerando…" /> : "Gerar de novo"}
+        <button type="button" className="btn btn-pri btn-sm" disabled={gerando} onClick={aoGerar}>
+          {gerando ? <Spinner rotulo="Gerando…" /> : "Gerar de novo"}
         </button>
         {erro && <CaixaErro mensagem={erro} />}
       </div>
     );
   }
   return (
-    <div className="revisao rascunho nao-imprimir">
+    <div className={`revisao rascunho nao-imprimir${abrindo ? " aprovando" : ""}`} ref={caixa}>
       <Icone nome="info" tamanho={16} />
       <div>
         <strong>Rascunho.</strong> Confira os números e a explicação. Ao aprovar, o fechamento fica congelado,
         passa a alimentar o planejamento e aparece para o cliente.
+        {abrindo && faltando && <PendenciasAprovacao p={faltando} confirmado={confirmado} aoConfirmar={setConfirmado} />}
         {abrindo && (
           <label className="campo nota-campo">
             <span>Nota da revisão (opcional)</span>
@@ -206,13 +241,13 @@ function Revisao({ f, cliente, proximo, aoAtualizar }: { f: TFechamento; cliente
       {abrindo ? (
         <div className="acoes-linha">
           <button type="button" className="btn btn-sec btn-sm" onClick={() => setAbrindo(false)} disabled={ocupado}>Cancelar</button>
-          <button type="button" className="btn btn-pri btn-sm" disabled={ocupado} onClick={() => executar(() => api.revisarFechamento(cliente.id, f.competencia, nota, minutos ? Number(minutos) : null))}>
-            {ocupado ? <Spinner rotulo="Salvando…" /> : "Confirmar revisão"}
+          <button type="button" className="btn btn-pri btn-sm" disabled={ocupado || (comPendencia && !confirmado)} onClick={() => executar(() => api.revisarFechamento(cliente.id, f.competencia, nota, minutos ? Number(minutos) : null, comPendencia && confirmado))}>
+            {ocupado ? <Spinner rotulo="Salvando…" /> : comPendencia ? "Aprovar com pendências" : "Confirmar revisão"}
           </button>
         </div>
       ) : (
-        <button type="button" className="btn btn-pri btn-sm" onClick={() => setAbrindo(true)}>
-          Aprovar o mês
+        <button type="button" className="btn btn-pri btn-sm" disabled={ocupado} onClick={abrir}>
+          {ocupado ? <Spinner rotulo="Conferindo…" /> : "Aprovar o mês"}
         </button>
       )}
       {erro && <CaixaErro mensagem={erro} />}
@@ -225,9 +260,11 @@ function Conferencias({ f }: { f: TFechamento }) {
   const { notas_vs_receita: n, qualidade: q } = f.metricas;
   const v = f.verificacao;
   const divergente = Math.abs(n.diferenca) >= 0.01;
+  const semGrupo = f.metricas.dre.filter((l) => l.grupo.startsWith("nao_classificado")).reduce((s, l) => s + Math.abs(l.valor), 0);
   const itens: { ok: boolean; texto: string; valor: string; para?: string }[] = [
     ...(v && v.total > 0 ? [{ ok: v.nao_verificados.length === 0, texto: "Números do texto com origem", valor: `${v.total - v.nao_verificados.length} de ${v.total}`, para: "/formulas" }] : []),
     ...(n.notas_saida > 0 ? [{ ok: !divergente, texto: "Notas × receita", valor: divergente ? moeda(n.diferenca) : "confere", para: "/notas" }] : []),
+    { ok: semGrupo < 0.005, texto: "Sem grupo da DRE", valor: moeda(semGrupo), para: "/plano-contas" },
     { ok: q.sem_categoria === 0, texto: "Lançamentos sem categoria", valor: inteiro(q.sem_categoria), para: "/pendencias" },
     { ok: q.movimentos_nao_conciliados === 0, texto: "Extrato sem conciliar", valor: inteiro(q.movimentos_nao_conciliados), para: "/pendencias" },
     { ok: q.duplicidades_suspeitas === 0, texto: "Possíveis duplicados", valor: inteiro(q.duplicidades_suspeitas), para: "/fontes" },
@@ -249,7 +286,7 @@ function Conferencias({ f }: { f: TFechamento }) {
   );
 }
 
-function Relatorio({ f, cliente, seletor, proximo, aoAtualizar }: { f: TFechamento; cliente: Cliente; seletor: ReactNode; proximo: ReactNode; aoAtualizar: (f: TFechamento) => void }) {
+function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar }: { f: TFechamento; cliente: Cliente; seletor: ReactNode; proximo: ReactNode; gerando: boolean; aoGerar: () => void; aoAtualizar: (f: TFechamento) => void }) {
   const [copiado, setCopiado] = useState<"" | "ok" | "erro">("");
   const [editando, setEditando] = useState(false);
   const [versaoHist, setVersaoHist] = useState(0);
@@ -319,7 +356,7 @@ function Relatorio({ f, cliente, seletor, proximo, aoAtualizar }: { f: TFechamen
         </div>
       </header>
       {erroBaixar && <CaixaErro mensagem={erroBaixar} />}
-      <Revisao f={f} cliente={cliente} proximo={proximo} aoAtualizar={aoAtualizar} />
+      <Revisao f={f} cliente={cliente} proximo={proximo} gerando={gerando} aoGerar={aoGerar} aoAtualizar={aoAtualizar} />
       {editando && (
         <EditorExplicacao
           f={f}
@@ -635,12 +672,17 @@ export function Fechamento() {
   const [params, setParams] = useSearchParams();
   const [gerando, setGerando] = useState(false);
   const [erroGerar, setErroGerar] = useState<string | null>(null);
+  /** O mês não tem lançamento: a mensagem do servidor, com a opção de confirmar que não houve movimento. */
+  const [semDados, setSemDados] = useState<string | null>(null);
   // um só mês na tela: o do endereço; sem ele, o último fechado (o cliente, o último aprovado)
   const fechamentos = lista.dados?.id === id ? lista.dados.l : null;
   const comp = params.get("competencia") ?? (comFila ? competenciaAnterior() : fechamentos?.[0]?.competencia ?? competenciaAnterior());
   const fila = useAssincrono(comFila ? () => api.filaFechamentos(comp) : null, [comFila, comp]);
 
-  useEffect(() => setErroGerar(null), [id, comp]);
+  useEffect(() => {
+    setErroGerar(null);
+    setSemDados(null);
+  }, [id, comp]);
 
   if (selecao === "todos") return <PrecisaCliente titulo="Fechamento" />;
   if (!cliente || id === null) return null;
@@ -648,16 +690,18 @@ export function Fechamento() {
   const atual = fechamentos?.find((f) => f.competencia === comp) ?? null;
   const irPara = (c: string) => setParams({ competencia: c }, { replace: true });
 
-  async function gerar() {
+  async function gerar(semMovimento = false) {
     if (id === null) return;
     setGerando(true);
     setErroGerar(null);
+    setSemDados(null);
     try {
-      const f = await api.gerarFechamento(id, comp);
+      const f = await api.gerarFechamento(id, comp, semMovimento);
       lista.definir((d) => (d && d.id === id ? { id, l: [f, ...d.l.filter((x) => x.competencia !== f.competencia)] } : d));
       fila.recarregar();
     } catch (e) {
-      setErroGerar(textoErro(e));
+      if (e instanceof ErroApi && e.dados?.sem_lancamento) setSemDados(e.message);
+      else setErroGerar(textoErro(e));
     } finally {
       setGerando(false);
     }
@@ -681,6 +725,18 @@ export function Fechamento() {
     <div className="fech-conteudo">
       {lista.erro && <CaixaErro mensagem={lista.erro} aoTentar={lista.recarregar} />}
       {erroGerar && <CaixaErro mensagem={erroGerar} />}
+      {semDados && (
+        <div className="revisao rascunho nao-imprimir" role="alert">
+          <Icone nome="alerta" tamanho={16} />
+          <div>
+            <strong>Mês sem dados.</strong> {semDados}
+          </div>
+          <div className="acoes-linha">
+            <Link to="/fontes" className="btn btn-sec btn-sm">Fontes de dados</Link>
+            <button type="button" className="btn btn-sec btn-sm" onClick={() => gerar(true)}>Sem movimento: gerar zerado</button>
+          </div>
+        </div>
+      )}
       {gerando && (
         <div className="aviso-gerando nao-imprimir" role="status">
           <Spinner /> Calculando o mês de {competencia(comp)} e escrevendo a explicação. Leva alguns segundos.
@@ -694,6 +750,8 @@ export function Fechamento() {
           cliente={cliente}
           seletor={seletor}
           proximo={proximo && <button type="button" className="btn btn-pri btn-sm nao-imprimir" onClick={() => selecionar(proximo.cliente_id)}>Próximo: {proximo.cliente}</button>}
+          gerando={gerando}
+          aoGerar={() => gerar()}
           aoAtualizar={(n) => {
             lista.definir((d) => (d && d.id === id ? { id, l: d.l.map((x) => (x.id === n.id || x.competencia === n.competencia ? n : x)) } : d));
             fila.recarregar();
@@ -717,7 +775,7 @@ export function Fechamento() {
           ) : (
             <Vazio titulo="Este mês ainda não foi gerado" icone="fechamento">
               <p>O motor calcula a DRE, o caixa e os vencidos; o texto explica o mês. Depois é só conferir e aprovar.</p>
-              <button type="button" className="btn btn-pri" onClick={gerar} disabled={gerando}>{gerando ? <Spinner rotulo="Gerando…" /> : "Gerar fechamento"}</button>
+              <button type="button" className="btn btn-pri" onClick={() => gerar()} disabled={gerando}>{gerando ? <Spinner rotulo="Gerando…" /> : "Gerar fechamento"}</button>
             </Vazio>
           )}
         </>
