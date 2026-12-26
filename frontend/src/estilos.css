@@ -1538,6 +1538,41 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .meu-lista small { display: block; color: var(--texto-2); font-size: var(--letra-2); }
 .meu-lista .num { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
+/* Dia a dia: a situação é dada pelo preenchimento (cheio, vazio, listrado, tracejado), não só pela cor */
+.dia-numeros { grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); }
+.dia-numeros .tile-delta { font-size: var(--letra-2); color: var(--texto-2); display: block; max-width: 48ch; }
+.dia-principal { font-size: var(--letra-6); }
+.dia-titulo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.dia-premissa { margin-top: 8px; font-size: var(--letra-2); }
+.dia-avisos { list-style: none; margin: 0; padding: 10px 14px; background: var(--atencao-suave); border-radius: var(--raio); display: flex; flex-direction: column; gap: 6px; }
+.dia-avisos li { display: flex; gap: 8px; align-items: baseline; }
+.dia-avisos .icone { color: var(--atencao); align-self: flex-start; margin-top: 3px; }
+.dia-duas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px 48px; margin-top: 14px; }
+.dia-duas .lista-def dd { white-space: nowrap; }
+.dia-grafico { margin: 0 0 18px; }
+.dia-leitura { font-size: var(--letra-2); color: var(--texto-2); margin-bottom: 14px; min-height: 3em; }
+.dia-leitura strong { font-size: var(--letra-4); color: var(--texto); }
+.dia-area { display: flex; gap: 8px; height: 240px; padding: 8px 0 22px; }
+.dia-eixo { position: relative; width: 48px; flex-shrink: 0; font-size: var(--letra-1); color: var(--texto-3); }
+.dia-eixo span { position: absolute; right: 0; transform: translateY(50%); white-space: nowrap; line-height: 1; }
+.dia-plano { position: relative; flex: 1; min-width: 0; display: flex; }
+.dia-fio { position: absolute; left: 0; right: 0; height: 1px; background: var(--borda); }
+.dia-fio.zero { background: var(--texto-3); }
+.dia-coluna { position: relative; flex: 1; min-width: 0; display: flex; justify-content: center; }
+.dia-coluna.atual { background: color-mix(in srgb, var(--texto-3) 14%, transparent); }
+.dia-coluna b { position: absolute; width: calc(100% - 2px); max-width: 24px; min-height: 2px; }
+.dia-coluna > span { position: absolute; top: calc(100% + 6px); font-size: var(--letra-1); line-height: 1; color: var(--texto-3); white-space: nowrap; }
+.dia-com_dado { background: var(--graf); }
+.dia-sem_lancamento { background: var(--superficie); border: 1.5px solid var(--graf); }
+.dia-parcial { background: repeating-linear-gradient(135deg, var(--graf) 0 3px, var(--superficie) 3px 6px); border: 1.5px solid var(--graf); }
+.dia-previsto { background: var(--pri-suave); border: 1.5px dashed var(--graf); }
+.dia-faixa { position: absolute; width: 8px; border: solid var(--texto); border-width: 2px 0; background: linear-gradient(var(--texto), var(--texto)) center / 2px 100% no-repeat; }
+.dia-situacao { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.dia-situacao i { width: 10px; height: 10px; flex-shrink: 0; }
+.dia-tabela td { padding-top: 6px; padding-bottom: 6px; }
+.dia-pe { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 10px; font-size: var(--letra-2); }
+@media (max-width: 600px) { .dia-tabela :is(th, td) { padding-left: 4px; padding-right: 4px; } .dia-tabela :is(th, td):first-child { padding-left: 0; } }
+
 @media (max-width: 1080px) { .topo { gap: 22px; } .topo-nav { gap: 18px; } .busca input { width: 130px; } }
 @media (max-width: 860px) {
   .app { --margem: 16px; }

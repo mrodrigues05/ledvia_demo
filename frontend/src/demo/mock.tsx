@@ -53,6 +53,11 @@ function atualizar(url: string, b: unknown): unknown {
     const f = b as { competencia: string; itens: { cliente_id: number; status: string }[] };
     return { ...f, itens: f.itens.map((i) => (aprovados.has(`${i.cliente_id}|${f.competencia}`) ? { ...i, status: "revisado", revisado_por: "Sofia Martins" } : i)) };
   }
+  const dia = /^\/api\/clientes\/(\d+)\/resultado-por-dia\?/.exec(url)?.[1];
+  if (dia) {
+    const r = b as { competencia: string; situacao: string; previa: boolean };
+    return r.situacao === "completo" && aprovados.has(`${dia}|${r.competencia}`) ? { ...r, previa: false } : r;
+  }
   if (url === "/api/carteira")
     return (b as { cliente_id: number; competencia: string }[]).map((l) => (aprovados.has(`${l.cliente_id}|${l.competencia}`) ? { ...l, fechamento: "revisado" } : l));
   return b;

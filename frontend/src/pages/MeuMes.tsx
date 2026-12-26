@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api, type PontoSerie } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
-import { competencia, competenciaLonga, moeda, mudouDesde, pct, qtd } from "../format";
+import { competencia, competenciaLonga, diaMes, moeda, mudouDesde, pct, qtd } from "../format";
 import { AvisoPrevia, useMesAprovado } from "../components/MesAprovado";
 import { ReciboModal } from "../components/Recibo";
 import { CaixaErro, Skeleton, Vazio } from "../components/ui";
@@ -38,6 +38,7 @@ export function MeuMes() {
   const comp = verPrevia || !mes.ultimo ? novo.dados?.competencia ?? "" : mes.ultimo;
   const r = useAssincrono(id !== null && mes.pronto && comp ? () => api.resumo(id, comp) : null, [id, mes.pronto, comp]);
   const causa = useAssincrono(id !== null && mes.pronto && comp ? () => api.porQueMudou(id, comp) : null, [id, mes.pronto, comp]);
+  const porDia = useAssincrono(id !== null && !LOCAL ? () => api.resultadoPorDia(id, "dia") : null, [id]);
   const pedidos = useAssincrono(id !== null && !LOCAL ? () => api.pedidos(id) : null, [id]);
   if (!cliente || id === null) return null;
   const d = r.dados;
@@ -58,6 +59,8 @@ export function MeuMes() {
   const pesou = pq?.causas.find((c) => c.tipo !== "outras" && Math.sign(c.efeito) === Math.sign(pq.variacao));
   const abertos = (pedidos.dados ?? []).filter((p) => p.status === "enviado");
   const faltam = abertos.reduce((s, p) => s + (p.valor?.itens_faltando ?? p.itens.length), 0);
+  // o mês que ainda está correndo; o completo já é o de cima
+  const emCurso = porDia.dados && porDia.dados.situacao !== "completo" && porDia.dados.dado_ate ? porDia.dados : null;
   const caixa = d.caixa_entradas - d.caixa_saidas;
   const linha = (rotulo: string, valor: number, sub: string, grupo?: string) => {
     const corpo = <><span>{grupo ? <strong>{rotulo}</strong> : rotulo}<small>{sub}</small></span><span className={`num${valor < 0 ? " negativo" : ""}`}>{moeda(valor)}</span></>;
@@ -85,6 +88,22 @@ export function MeuMes() {
           </p>
         )}
         <Barras serie={d.serie.slice(-6)} atual={d.competencia} />
+        {emCurso && (
+          <section>
+            <h2>{competenciaLonga(emCurso.competencia)}, dia a dia</h2>
+            <ul className="meu-lista">
+              <li>
+                <Link to="/dia-a-dia">
+                  <span>
+                    <strong>Até {diaMes(emCurso.dado_ate)}, {emCurso.acumulado_ate_o_dado < 0 ? "prejuízo" : "lucro"}</strong>
+                    <small>Prévia.{emCurso.projecao && ` Deve terminar com ${emCurso.projecao.resultado < 0 ? "prejuízo" : "lucro"} de ${moeda(Math.abs(emCurso.projecao.resultado))}.`} Os gastos fixos entram um pouco por dia.</small>
+                  </span>
+                  <span className={`num${emCurso.acumulado_ate_o_dado < 0 ? " negativo" : ""}`}>{moeda(Math.abs(emCurso.acumulado_ate_o_dado))}</span>
+                </Link>
+              </li>
+            </ul>
+          </section>
+        )}
         {faltam > 0 && (
           <section>
             <h2>Seu contador precisa de você</h2>

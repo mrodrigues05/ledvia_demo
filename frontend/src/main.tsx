@@ -35,6 +35,7 @@ if (typeof window !== "undefined") {
 }
 const Importar = pagina("/fontes", () => import("./pages/Importar").then((m) => m.Importar));
 const MeuMes = pagina("/", () => import("./pages/MeuMes").then((m) => m.MeuMes));
+const DiaADia = pagina("/dia-a-dia", () => import("./pages/DiaADia").then((m) => m.DiaADia));
 const Pagar = pagina("/pagar", () => import("./pages/Pagar").then((m) => m.Pagar));
 const Painel = pagina("/resumo", () => import("./pages/Painel").then((m) => m.Painel));
 const Assistente = pagina("/assistente", () => import("./pages/Assistente").then((m) => m.Assistente));
@@ -105,6 +106,7 @@ function App() {
         <Route element={<Layout />}>
           <Route index element={<Inicio />} />
           <Route path="resumo" element={<SoEscritorio><Painel /></SoEscritorio>} />
+          {!LOCAL && <Route path="dia-a-dia" element={<DiaADia />} />}
           <Route path="pagar" element={<SoCliente><Pagar /></SoCliente>} />
           <Route path="assistente" element={<Assistente />} />
           <Route path="fechamento" element={<Fechamento />} />

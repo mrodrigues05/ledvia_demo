@@ -22,7 +22,7 @@ export const ESCRITORIO: Grupo[] = [
 
 /** Nível do cliente aberto. No Fechamento, a ordem é a do trabalho. */
 export const DO_CLIENTE: Grupo[] = [
-  { rotulo: "Resumo", telas: [{ para: "/resumo", rotulo: "Painel" }, { para: "/diagnostico", rotulo: "Diagnóstico para o cliente" }] },
+  { rotulo: "Resumo", telas: [{ para: "/resumo", rotulo: "Painel" }, { para: "/dia-a-dia", rotulo: "Dia a dia" }, { para: "/diagnostico", rotulo: "Diagnóstico para o cliente" }] },
   {
     rotulo: "Fechamento",
     telas: [
@@ -46,6 +46,7 @@ export const CLIENTE_FINAL: Grupo[] = [
     icone: "casa",
     telas: [
       { para: "/", rotulo: "Resumo" },
+      { para: "/dia-a-dia", rotulo: "Dia a dia" },
       { para: "/fechamento", rotulo: "Resultado detalhado" },
       { para: "/fpa", rotulo: "Planejamento" },
       { para: "/cenarios", rotulo: "E se…" },
@@ -56,7 +57,7 @@ export const CLIENTE_FINAL: Grupo[] = [
   { rotulo: "Perguntar", icone: "assistente", telas: [{ para: "/assistente", rotulo: "Perguntar" }] },
 ];
 
-const SO_SERVIDOR = new Set(["/saude-dados", "/fila", "/pendencias", "/equipe", "/agentes", "/piloto", "/oportunidades", "/diagnostico", "/memoria", "/notas"]);
+const SO_SERVIDOR = new Set(["/dia-a-dia", "/saude-dados", "/fila", "/pendencias", "/equipe", "/agentes", "/piloto", "/oportunidades", "/diagnostico", "/memoria", "/notas"]);
 
 /** Tira o que o papel não vê e o que a versão no navegador não tem. */
 export function visiveis(grupos: Grupo[], socio: boolean, local: boolean): Grupo[] {
