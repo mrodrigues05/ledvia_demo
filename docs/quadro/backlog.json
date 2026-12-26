@@ -24,9 +24,10 @@
    "id": "F2",
    "titulo": "Relatório do fechamento em Excel e PDF",
    "area": "backend",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "O contador confere e envia sem copiar nada",
-   "pronto": "Dois botões no fechamento; números iguais aos da tela; mês não aprovado sai como prévia"
+   "pronto": "Dois botões no fechamento; números iguais aos da tela; mês não aprovado sai como prévia",
+   "entrega": "Dois botões no fechamento: Excel com a conta em fórmula e folha A4 em PDF; prévia marcada até o contador aprovar"
   },
   {
    "id": "F3",
@@ -227,6 +228,22 @@
    "area": "aquisicao",
    "estado": "feito",
    "valor": "Material pronto para a primeira conversa"
+  },
+  {
+   "id": "P10",
+   "titulo": "Resumo de revisão no topo do fechamento",
+   "area": "frontend",
+   "valor": "Aprovar um mês leva menos tempo: o que foi decidido, o que foi suposto, o que precisa de olhar",
+   "pronto": "Três linhas montadas em código no topo do fechamento, cada uma levando ao item",
+   "estado": "proximo"
+  },
+  {
+   "id": "P11",
+   "titulo": "Regras de comportamento da IA, conferidas em código",
+   "area": "backend",
+   "valor": "Resposta com número sem origem não chega ao contador",
+   "pronto": "Cinco ou seis regras escritas e checadas nas respostas gravadas, sem gastar com IA",
+   "estado": "proximo"
   }
  ]
 }

@@ -1600,7 +1600,7 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
   .folha-cab { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 6px; border-bottom: 1px solid var(--d-tinta); font-size: var(--letra-1); }
   .folha-previa { margin-top: 6px; padding: 5px 10px; border: 1px solid; border-radius: var(--raio); font-weight: 600; color: var(--d-previa); --d-previa: #8A4B00; }
   .folha-paginas > thead > tr > td { padding-bottom: 16px; }
-  .folha-titulo h1 { font-family: var(--serifa); font-size: var(--letra-6); font-weight: 600; line-height: 1.2; margin: 0 0 4px; color: var(--d-tinta); }
+  .folha-titulo h1 { font-size: var(--letra-6); font-weight: 600; line-height: 1.2; margin: 0 0 4px; color: var(--d-tinta); }
   .folha-titulo p { color: var(--d-texto-2); }
   .folha-numeros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 18px 0 0; }
   .folha-numeros dt { color: var(--d-texto-2); font-size: var(--letra-1); }
