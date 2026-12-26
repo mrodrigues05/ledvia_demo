@@ -63,10 +63,11 @@
    "id": "P2",
    "titulo": "Lista de escritórios e mensagem para o primeiro piloto",
    "area": "aquisicao",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Traz o primeiro escritório real",
    "pronto": "Perfil, critérios de busca e três mensagens prontas",
-   "depende": "Você enviar as mensagens"
+   "depende": "Você enviar as mensagens",
+   "entrega": "Perfil, onde achar 20 escritórios, três mensagens e respostas para seis objeções"
   },
   {
    "id": "P3",
