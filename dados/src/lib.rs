@@ -6,6 +6,7 @@
 //! NORMALIZADOR (converte um registro bruto no modelo contábil padronizado,
 //! sem credenciais, o que permite reprocessar a partir da camada bruta).
 
+pub mod cadastro;
 pub mod carteira;
 pub mod checklist;
 pub mod caixa;

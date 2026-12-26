@@ -48,6 +48,8 @@ export interface RegistroAuditoria {
   caminho: string;
   cliente_id: number | null;
   status: number;
+  /** O que mudou, de → para (hoje, a edição do cadastro do cliente). */
+  detalhe?: string | null;
 }
 
 export interface Cliente {
@@ -63,6 +65,21 @@ export interface NovoCliente {
   cnpj?: string;
   regime_tributario?: string;
   segmento?: string;
+}
+
+/** O que a troca do CNPJ ou do regime afeta; vem no 409 antes de salvar. */
+export interface EfeitoCadastro {
+  muda_regime: boolean;
+  meses_aprovados: string[];
+  notas: {
+    lidas: number;
+    mudam: number;
+    de_outras_antes: number;
+    de_outras_depois: number;
+    vendas_antes_centavos: number;
+    vendas_depois_centavos: number;
+    meses: string[];
+  } | null;
 }
 
 export interface PontoSerie {
@@ -1831,6 +1848,8 @@ export const api = {
   formulas: () => req<Formula[]>("/api/formulas"),
   clientes: () => req<Cliente[]>("/api/clientes"),
   criarCliente: (c: NovoCliente) => req<Cliente>("/api/clientes", json("POST", c)),
+  /** Texto vazio apaga o campo. Sem `confirmar`, a troca que afeta notas ou mês aprovado volta 409 com `efeito`. */
+  editarCliente: (id: number, c: Required<NovoCliente> & { confirmar: boolean }) => req<Cliente>(`/api/clientes/${id}`, json("PATCH", c)),
   demo: () => req<{ clientes: Cliente[] }>("/api/demo", json("POST", {})),
 
   resumo: (id: number, competencia?: string) =>

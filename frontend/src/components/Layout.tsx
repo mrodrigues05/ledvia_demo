@@ -4,7 +4,9 @@ import { Falha } from "./Falha";
 import { useEstado } from "../estado";
 import { Icone } from "./Icone";
 import { BoasVindas } from "./BoasVindas";
-import { CaixaErro, Spinner } from "./ui";
+import { CaixaErro, Modal, Spinner } from "./ui";
+import { EDITA_CADASTRO, EditarCliente } from "./NovoCliente";
+import { faltaNoCadastro } from "../cadastro";
 import { Assinatura } from "./Marca";
 import { useAcesso } from "./Acesso";
 import { CLIENTE_FINAL, DO_CLIENTE, ESCRITORIO, grupoDe, visiveis, type Grupo } from "./navegacao";
@@ -104,6 +106,9 @@ export function Layout() {
   const { pathname } = useLocation();
   const navegar = useNavigate();
   // no celular o menu do escritório fica recolhido; fecha ao trocar de página
+  const [editando, setEditando] = useState(false);
+  // cadastro salvo: a página aberta busca os números de novo
+  const [edicoes, setEdicoes] = useState(0);
   const [menuAberto, setMenuAberto] = useState(false);
   useEffect(() => setMenuAberto(false), [pathname]);
   // no celular as abas rolam de lado: a aberta precisa estar à vista, senão a pessoa não sabe onde está
@@ -152,7 +157,7 @@ export function Layout() {
   } else {
     conteudo = (
       // trocar de página limpa uma falha da anterior
-      <Falha key={pathname}>
+      <Falha key={`${pathname}|${edicoes}`}>
         <Suspense fallback={<div className="carregando-pagina" aria-busy="true" />}>
           <Outlet />
         </Suspense>
@@ -190,7 +195,13 @@ export function Layout() {
 
       {aba && cliente ? (
         <div className="sub nao-imprimir">
-          <span className="sub-cliente">{cliente.nome}</span>
+          <div className="sub-topo">
+            <span className="sub-cliente">{cliente.nome}</span>
+            {EDITA_CADASTRO && <button type="button" className="link" onClick={() => setEditando(true)}>Editar cadastro</button>}
+            {EDITA_CADASTRO && faltaNoCadastro(cliente) && (
+              <button type="button" className="sub-falta" onClick={() => setEditando(true)}><Icone nome="info" tamanho={16} /> {faltaNoCadastro(cliente)}</button>
+            )}
+          </div>
           <nav className="abas" aria-label={`Telas de ${cliente.nome}`}>
             {abas.map((g) => (
               <Link key={g.rotulo} to={g.telas[0].para} className={g === aba ? "ativo" : ""} aria-current={g === aba ? "page" : undefined}>{g.rotulo}</Link>
@@ -200,6 +211,12 @@ export function Layout() {
         </div>
       ) : (
         grupo && grupo.telas.length > 1 && <div className="sub sub-leve nao-imprimir"><Telas grupo={grupo} /></div>
+      )}
+
+      {editando && cliente && (
+        <Modal titulo="Editar cadastro" aoFechar={() => setEditando(false)}>
+          <EditarCliente cliente={cliente} aoSalvar={() => { setEditando(false); setEdicoes((n) => n + 1); }} />
+        </Modal>
       )}
 
       <main className="principal">

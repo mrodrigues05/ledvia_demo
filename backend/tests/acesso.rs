@@ -239,6 +239,81 @@ async fn lgpd_exportar_e_excluir() {
     assert!(caminhos.contains(&format!("GET /api/clientes/{c1}/exportar")), "{caminhos:?}");
 }
 
+#[tokio::test]
+async fn editar_o_cadastro_do_cliente() {
+    let (est, _d) = estado(None).await;
+    let app = rotas(est.clone());
+    let a = configurar(&app).await;
+    let (_, demo) = req(&app, "POST", "/api/demo", Some(&a), None).await;
+    let padaria = demo["clientes"].as_array().unwrap().iter().find(|c| c["regime_tributario"] == "simples_nacional").unwrap().clone();
+    let id = padaria["id"].as_i64().unwrap();
+    let rota = format!("/api/clientes/{id}");
+    for (nome, email, papel, cli) in [("Nina", "nina@a.com.br", "analista", None), ("Carla", "carla@padaria.com.br", "cliente", Some(id))] {
+        let (s, v) = req(&app, "POST", "/api/usuarios", Some(&a), Some(json!({"nome": nome, "email": email, "senha": "senha-comprida-1", "papel": papel, "cliente_id": cli}))).await;
+        assert_eq!(s, StatusCode::CREATED, "{v}");
+    }
+    let mut tokens = vec![];
+    for email in ["nina@a.com.br", "carla@padaria.com.br"] {
+        let (_, v) = req(&app, "POST", "/api/login", None, Some(json!({"email": email, "senha": "senha-comprida-1"}))).await;
+        tokens.push(v["token"].as_str().unwrap().to_string());
+    }
+    let (nina, carla) = (&tokens[0], &tokens[1]);
+    let b = escritorio_b(&est, &app).await;
+    assert_eq!(req(&app, "PATCH", &rota, Some(carla), Some(json!({"nome": "X"}))).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(req(&app, "PATCH", &rota, Some(&b), Some(json!({"nome": "X"}))).await.0, StatusCode::NOT_FOUND);
+
+    // outubro aprovado, novembro em rascunho
+    for comp in ["2026-10", "2026-11"] {
+        let (s, v) = req(&app, "POST", &format!("{rota}/fechamentos"), Some(&a), Some(json!({"competencia": comp}))).await;
+        assert!(s.is_success(), "{v}");
+    }
+    let (s, v) = req(&app, "POST", &format!("{rota}/fechamentos/2026-10/revisao"), Some(&a), Some(json!({}))).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let mes = |lista: &Value, comp: &str| lista.as_array().unwrap().iter().find(|f| f["competencia"] == comp).unwrap().clone();
+    let (_, antes) = req(&app, "GET", &format!("{rota}/fechamentos"), Some(&a), None).await;
+    assert_eq!(mes(&antes, "2026-11")["desatualizado"], false);
+
+    // regime: a decisão de março some e volta na hora, e o mês aprovado pede confirmação
+    let decisao = |v: &Value| v["itens"].as_array().unwrap().iter().any(|i| i["cliente_id"] == id);
+    let vazio = json!({"regime_tributario": ""});
+    let (s, v) = req(&app, "PATCH", &rota, Some(nina), Some(vazio.clone())).await;
+    assert_eq!((s, &v["efeito"]["meses_aprovados"], &v["efeito"]["muda_regime"]), (StatusCode::CONFLICT, &json!(["2026-10"]), &json!(true)), "{v}");
+    let (_, v) = req(&app, "GET", "/api/reforma/decisao", Some(&a), None).await;
+    assert!(decisao(&v), "nada gravado sem confirmar: {v}");
+    let (s, v) = req(&app, "PATCH", &rota, Some(nina), Some(json!({"regime_tributario": "", "confirmar": true}))).await;
+    assert_eq!((s, &v["regime_tributario"], &v["cnpj"]), (StatusCode::OK, &Value::Null, &padaria["cnpj"]), "{v}");
+    let (_, v) = req(&app, "GET", "/api/reforma/decisao", Some(&a), None).await;
+    assert!(!decisao(&v), "{v}");
+    let (s, _) = req(&app, "PATCH", &rota, Some(nina), Some(json!({"regime_tributario": "simples_nacional", "confirmar": true}))).await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, v) = req(&app, "GET", "/api/reforma/decisao", Some(&a), None).await;
+    assert!(decisao(&v), "{v}");
+
+    // CNPJ que não está nas notas: elas saem da conta, o rascunho fica velho, o aprovado não muda
+    let (_, notas) = req(&app, "GET", &format!("{rota}/notas?competencia=2026-10"), Some(&a), None).await;
+    assert!(notas["resumo"]["notas"].as_i64().unwrap() > 0, "{notas}");
+    let (s, v) = req(&app, "PATCH", &rota, Some(nina), Some(json!({"cnpj": "12.ABC.345/01DE-35"}))).await;
+    assert_eq!((s, &v["efeito"]["notas"]["vendas_depois_centavos"], &v["efeito"]["meses_aprovados"]), (StatusCode::CONFLICT, &json!(0), &json!(["2026-10"])), "{v}");
+    let (s, v) = req(&app, "PATCH", &rota, Some(nina), Some(json!({"cnpj": "12.ABC.345/01DE-35", "nome": "Padaria Nova", "confirmar": true}))).await;
+    assert_eq!((s, &v["cnpj"], &v["nome"]), (StatusCode::OK, &json!("12ABC34501DE35"), &json!("Padaria Nova")), "{v}");
+    let (_, notas) = req(&app, "GET", &format!("{rota}/notas?competencia=2026-10"), Some(&a), None).await;
+    assert_eq!(notas["resumo"]["notas"], 0, "{notas}");
+    let (_, depois) = req(&app, "GET", &format!("{rota}/fechamentos"), Some(&a), None).await;
+    assert_eq!(mes(&antes, "2026-10"), mes(&depois, "2026-10"), "o mês aprovado é o mesmo, byte a byte");
+    assert_eq!(mes(&depois, "2026-11")["desatualizado"], true, "o rascunho pede para gerar de novo");
+
+    // auditoria: quem, de → para; excluir o cliente apaga o detalhe (LGPD) e mantém o registro
+    let (_, aud) = req(&app, "GET", "/api/auditoria", Some(&a), None).await;
+    let detalhes: Vec<&str> = aud.as_array().unwrap().iter().filter(|r| r["usuario_email"] == "nina@a.com.br").filter_map(|r| r["detalhe"].as_str()).collect();
+    let cnpj = dados::util::formatar_documento(padaria["cnpj"].as_str().unwrap());
+    assert_eq!(detalhes[0], format!("nome: {} → Padaria Nova; CNPJ: {cnpj} → 12.ABC.345/01DE-35", padaria["nome"].as_str().unwrap()));
+    assert_eq!(detalhes[2], "regime: Simples Nacional → não informado");
+    assert_eq!(req(&app, "DELETE", &rota, Some(&a), None).await.0, StatusCode::NO_CONTENT);
+    let (_, aud) = req(&app, "GET", "/api/auditoria", Some(&a), None).await;
+    let dela: Vec<&Value> = aud.as_array().unwrap().iter().filter(|r| r["metodo"] == "PATCH").collect();
+    assert!(!dela.is_empty() && dela.iter().all(|r| r["detalhe"].is_null()), "{aud}");
+}
+
 /// Chamada ao servidor MCP com uma chave pessoal.
 async fn mcp(app: &Router, chave: &str, metodo: &str, params: Value) -> (StatusCode, Value) {
     req(app, "POST", "/mcp", Some(chave), Some(json!({"jsonrpc": "2.0", "id": 7, "method": metodo, "params": params}))).await

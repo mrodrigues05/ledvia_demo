@@ -25,8 +25,9 @@ Dado real de cliente só entra depois do termo e do DPA assinados ([entrada no p
    de recuperação: eles aparecem uma vez só.
 3. **Convide a equipe.** Na tela de boas-vindas, "Convide quem prepara e quem revisa", ou
    Escritório → Equipe e acesso → Novo acesso. A pessoa recebe um link que vale 72 horas.
-4. **Cadastre o cliente.** Confira o CNPJ e o regime **antes** de criar: a tela ainda não deixa corrigir
-   depois. Cliente criado direto pela planilha fica sem os dois.
+4. **Cadastre o cliente.** Confira o CNPJ e o regime. Cliente criado direto pela planilha entra sem CNPJ e
+   pode entrar sem regime: complete em **Editar cadastro**, no topo do cliente. Sem o regime não há decisão
+   de março.
 5. **Envie a planilha.** Uma por vez, em Documentos → Fontes de dados. Nada é gravado ainda. Confira:
    - em "Gravar em", se o cliente é o certo;
    - em "Contas", o grupo de cada uma. As **sem grupo** vêm primeiro: resolva todas. Uma venda sem grupo
@@ -55,7 +56,7 @@ O próximo cliente entra em Carteira → **Novo cliente**.
 | "Sem dados para este cliente ainda", depois de enviar o OFX | Falta a planilha ou o ERP. Quem só tem extrato lança os movimentos em Ajustes, escolhendo o mês |
 | O convite não chegou | Olhar o spam; depois, Reenviar convite |
 | Código do autenticador incorreto | Acertar o horário do celular (automático) e usar o código novo |
-| CNPJ ou regime errado depois de criar | Ainda não há edição. Sem dados enviados: o sócio exclui em Equipe e acesso e cria de novo. Com dados: fale com a Ledvia antes |
+| CNPJ ou regime errado depois de criar | **Editar cadastro**, no topo do cliente. Se a troca mexer em nota fiscal já lida ou em mês aprovado, a tela diz o quê antes de salvar. O fechamento aprovado não muda; a edição fica na auditoria |
 | Receita bruta zerada, com "Receitas não classificadas" | Contabilidade → Plano de contas → Não classificadas; depois, Gerar de novo |
 
 ---
@@ -89,8 +90,7 @@ que a espera do sistema é pequena. "Interações" soma cliques e campos preench
    lançamentos sem categoria, não categorias sem grupo. Falta a pendência no texto, na fila e na aprovação.
 2. **Um mês sem nenhum dado também é gerado e aprovado, tudo em zero.** Crie um cliente, não envie nada,
    Fechamento → Gerar → Aprovar. `POST /api/clientes/{id}/fechamentos` deveria recusar mês sem lançamento.
-3. **Não dá para editar o cliente.** Nome, CNPJ e regime só entram na criação: em `/api/clientes/{id}` só
-   existe DELETE. Quem entra pela planilha fica sem regime e, por isso, sem a decisão de março.
+3. **Resolvido:** nome, CNPJ, regime e segmento podem ser editados (sócio e analista).
 4. **Só com o OFX não há DRE.** Os movimentos viram ajustes, mês a mês, e quase todos pedem categoria à
    mão. A tela agora explica; o caminho continua longo.
 5. **A aprovação não olha o checklist.** O mês foi aprovado com 6 de 14 itens pendentes e R$ 36.226,00 em

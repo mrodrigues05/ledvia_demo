@@ -115,6 +115,8 @@ async fn excluir_do_banco(pool: &SqlitePool, cliente_id: i64) -> Result<(), sqlx
     let arquivos: Vec<i64> = sqlx::query_scalar("SELECT arquivo_id FROM arquivo_clientes WHERE cliente_id = ?").bind(cliente_id).fetch_all(&mut *tx).await?;
     // importações pedidas para esta empresa (a prévia guarda nomes e valores)
     sqlx::query("DELETE FROM importacoes WHERE cliente_id = ?").bind(cliente_id).execute(&mut *tx).await?;
+    // a auditoria fica, sem o dado: o detalhe guarda nome e CNPJ antigos
+    sqlx::query("UPDATE auditoria SET detalhe = NULL WHERE cliente_id = ?").bind(cliente_id).execute(&mut *tx).await?;
     sqlx::query("DELETE FROM clientes WHERE id = ?").bind(cliente_id).execute(&mut *tx).await?;
     for a in arquivos {
         sqlx::query("DELETE FROM arquivos_enviados WHERE id = ? AND NOT EXISTS (SELECT 1 FROM arquivo_clientes WHERE arquivo_id = ?)")
