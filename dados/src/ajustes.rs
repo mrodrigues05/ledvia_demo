@@ -685,14 +685,18 @@ pub struct Candidatos {
 /// Regras de palavras-chave do extrato → (trechos do nome da categoria, grupo da DRE, motivo).
 fn palavra_chave(desc: &str, tipo: &str) -> Option<(&'static [&'static str], &'static str, &'static str, &'static str)> {
     let tem = |ps: &[&str]| ps.iter().any(|p| desc.contains(p));
+    // palavra curta só vale inteira: "mora" não é "moradia", "iof" não é "biofarma"
+    let palavra = |p: &str| motor::classificar::tem_palavra(desc, &[p]);
     if tipo == "despesa" {
-        if tem(&["tarifa", "tar ", "pacote serv", "cesta", "manut conta", "manutencao conta", "anuidade"]) {
+        // cesta de serviços do banco, não a cesta básica nem a de Natal
+        let cesta_do_banco = palavra("cesta") && !tem(&["cesta basica", "natal", "aliment"]);
+        if cesta_do_banco || tem(&["tarifa", "tar ", "pacote serv", "manut conta", "manutencao conta", "anuidade"]) {
             return Some((&["tarifa", "banc"], "despesas_financeiras", "o extrato descreve tarifa bancária", "Tarifas bancárias"));
         }
-        if tem(&["iof"]) {
+        if palavra("iof") {
             return Some((&["iof", "tarifa", "banc"], "despesas_financeiras", "o extrato descreve IOF", "IOF"));
         }
-        if tem(&["juros", "encargo", "mora"]) {
+        if tem(&["juros"]) || palavra("mora") || (tem(&["encargo"]) && !motor::simples::e_folha(desc)) {
             return Some((&["juros", "financeir"], "despesas_financeiras", "o extrato descreve juros", "Juros e encargos"));
         }
     } else if tem(&["rendimento", "rend pago", "remuneracao", "rentab"]) {
@@ -1175,6 +1179,12 @@ mod testes {
         assert_eq!(palavra_chave("rendimento aplic automatica", "receita").map(|p| p.1), Some("receitas_financeiras"));
         assert!(palavra_chave("pix recebido joao", "receita").is_none());
         assert!(palavra_chave("tarifa", "receita").is_none());
+        for d in ["cesta de servicos", "tar cesta b expresso", "encargos limite cheque", "mora de operacao"] {
+            assert_eq!(palavra_chave(d, "despesa").map(|p| p.1), Some("despesas_financeiras"), "{d}");
+        }
+        for d in ["cesta basica funcionarios", "cestas de natal", "cesta natal", "auxilio moradia", "encargos sociais", "biofarma ltda"] {
+            assert!(palavra_chave(d, "despesa").is_none(), "{d}");
+        }
     }
 }
 
