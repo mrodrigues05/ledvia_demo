@@ -143,6 +143,7 @@ function EquipeSocio() {
 
       <Cartao titulo="Dados dos clientes (LGPD)">
         <p className="suave">Exporte todos os dados de uma empresa (pedido do titular) ou exclua tudo de forma definitiva. As duas ações ficam na auditoria.</p>
+        {clientes.length === 0 && <p className="suave">Nenhum cliente cadastrado ainda.</p>}
         <ul className="lista-lgpd">
           {clientes.map((c) => (
             <li key={c.id}>
@@ -177,7 +178,7 @@ function EquipeSocio() {
         )}
       </Cartao>
 
-      {novo && <NovoAcesso aoFechar={() => setNovo(false)} aoCriar={(convite) => { setNovo(false); setAviso(convite ? "Convite enfileirado: a pessoa recebe um link por e-mail para definir a senha." : null); equipe.recarregar(); auditoria.recarregar(); }} />}
+      {novo && <NovoAcesso aoFechar={() => setNovo(false)} aoCriar={(convite) => { setNovo(false); setAviso(convite ? "Convite a caminho: em cerca de um minuto a pessoa recebe por e-mail um link para definir a senha. Se não chegar, peça para olhar o spam ou use Reenviar convite." : null); equipe.recarregar(); auditoria.recarregar(); }} />}
       {excluindo && (
         <ConfirmarExclusao
           cliente={excluindo}
@@ -235,6 +236,7 @@ function NovoAcesso({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: (con
           ))}
         </fieldset>
         {d.papel === "cliente" && (
+          clientes.length === 0 ? <p className="suave">Cadastre a empresa antes, em Carteira. Depois volte aqui para dar o acesso a ela.</p> :
           <label className="campo"><span>Empresa</span>
             <select value={d.cliente_id ?? ""} onChange={(e) => setD({ ...d, cliente_id: Number(e.target.value) })}>
               {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
@@ -242,7 +244,7 @@ function NovoAcesso({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: (con
           </label>
         )}
         {erro && <p className="erro-acesso" role="alert">{erro}</p>}
-        <button className="btn btn-pri" type="submit" disabled={enviando}>{enviando ? <Spinner rotulo="Criando…" /> : convite ? "Enviar convite" : "Criar acesso"}</button>
+        <button className="btn btn-pri" type="submit" disabled={enviando || (d.papel === "cliente" && clientes.length === 0)}>{enviando ? <Spinner rotulo="Criando…" /> : convite ? "Enviar convite" : "Criar acesso"}</button>
       </form>
     </Modal>
   );

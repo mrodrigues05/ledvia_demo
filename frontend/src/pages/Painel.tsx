@@ -142,8 +142,8 @@ function TabelaSerie({ serie, atual }: { serie: PontoSerie[]; atual: string }) {
   );
 }
 
-function Qualidade({ q, duplicidades }: { q: Resumo["qualidade"]; duplicidades: number }) {
-  const ok = q.sem_categoria === 0 && q.movimentos_nao_conciliados === 0 && duplicidades === 0;
+function Qualidade({ q, duplicidades, semGrupo }: { q: Resumo["qualidade"]; duplicidades: number; semGrupo: number }) {
+  const ok = semGrupo === 0 && q.sem_categoria === 0 && q.movimentos_nao_conciliados === 0 && duplicidades === 0;
   return (
     <Cartao titulo="Qualidade dos dados" acao={<Link to="/fontes" className="link">Ver fontes →</Link>}>
       <div className="qualidade">
@@ -153,6 +153,12 @@ function Qualidade({ q, duplicidades }: { q: Resumo["qualidade"]; duplicidades: 
             <dt>Lançamentos sem categoria</dt>
             <dd>{inteiro(q.sem_categoria)}</dd>
           </div>
+          {semGrupo > 0 && (
+            <div>
+              <dt><Link to="/plano-contas" className="link">Contas sem grupo da DRE</Link></dt>
+              <dd>{inteiro(semGrupo)}</dd>
+            </div>
+          )}
           <div>
             <dt>Movimentos não conciliados</dt>
             <dd>{inteiro(q.movimentos_nao_conciliados)}</dd>
@@ -174,6 +180,9 @@ export function Painel() {
   const [comp, setComp] = useState("");
   const id = cliente?.id ?? null;
   const res = useAssincrono(id !== null ? () => api.resumo(id, comp || undefined) : null, [id, comp]);
+  // uma venda sem grupo fica fora da receita bruta e do imposto: não pode passar por "tudo em ordem"
+  const plano = useAssincrono(id !== null && !LOCAL ? () => api.planoContas(id) : null, [id]);
+  const semGrupo = (plano.dados?.contas ?? []).filter((c) => c.grupo === "nao_classificado" && c.lancamentos > 0).length;
   const dup = useAssincrono(id !== null ? () => api.duplicidades(id) : null, [id]);
 
   if (selecao === "todos") return <PrecisaCliente titulo="Painel" />;
@@ -220,7 +229,14 @@ export function Painel() {
         <div className={`pilha${res.carregando ? " atualizando" : ""}`}>
           {r.serie.length === 0 && r.receita === 0 && r.despesa === 0 ? (
             <Vazio titulo="Sem dados para este cliente ainda" icone="fontes">
-              <p>Envie uma planilha, extrato OFX ou notas fiscais, ou conecte um ERP.</p>
+              <p>
+                A DRE sai dos lançamentos: envie a planilha ou conecte o ERP. O extrato OFX confere os lançamentos, mas sozinho não monta o mês.
+              </p>
+              {!LOCAL && (
+                <p className="suave">
+                  Só tem o extrato? Em <Link className="link" to="/ajustes">Ajustes</Link>, escolha o mês e lance os movimentos dele.
+                </p>
+              )}
               <Link to="/fontes" className="btn btn-pri">Ir para Fontes de dados</Link>
             </Vazio>
           ) : (
@@ -231,7 +247,7 @@ export function Painel() {
                 <Cartao titulo="Últimos 12 meses">
                   <TabelaSerie serie={r.serie} atual={r.competencia} />
                 </Cartao>
-                <Qualidade q={r.qualidade} duplicidades={dup.dados?.pares.length ?? 0} />
+                <Qualidade q={r.qualidade} duplicidades={dup.dados?.pares.length ?? 0} semGrupo={semGrupo} />
               </div>
             </>
           )}

@@ -1,23 +1,20 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { api, textoErro } from "../api";
-import { avisoCnpj } from "../format";
 import { useEstado } from "../estado";
-import { CaixaErro, Spinner } from "./ui";
+import { useAcesso } from "./Acesso";
+import { CaixaErro, Cartao, Spinner } from "./ui";
 import { Simbolo } from "./Marca";
 import { ImportarPlanilha } from "./ImportarPlanilha";
-import { useNavigate } from "react-router-dom";
+import { NovoCliente } from "./NovoCliente";
 
-/** Estado vazio: nenhum cliente cadastrado. */
+/** Estado vazio: nenhum cliente cadastrado. O trabalho de verdade vem antes da demonstração. */
 export function BoasVindas() {
   const { recarregarClientes, selecionar } = useEstado();
+  const socio = useAcesso().usuario.papel === "socio";
   const navegar = useNavigate();
   const [carregandoDemo, setCarregandoDemo] = useState(false);
-  const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [nome, setNome] = useState("");
-  const [cnpj, setCnpj] = useState("");
-  const [regime, setRegime] = useState("");
-  const [segmento, setSegmento] = useState("");
 
   async function demo() {
     setCarregandoDemo(true);
@@ -35,89 +32,43 @@ export function BoasVindas() {
     }
   }
 
-  async function criar(e: FormEvent) {
-    e.preventDefault();
-    if (!nome.trim()) return;
-    setSalvando(true);
-    setErro(null);
-    try {
-      const c = await api.criarCliente({
-        nome: nome.trim(),
-        cnpj: cnpj.trim() || undefined,
-        regime_tributario: regime || undefined,
-        segmento: segmento.trim() || undefined,
-      });
-      await recarregarClientes();
-      selecionar(c.id);
-    } catch (err) {
-      setErro(textoErro(err));
-    } finally {
-      setSalvando(false);
-    }
-  }
-
   return (
     <div className="pagina boas-vindas">
       <div className="bv-hero">
         <Simbolo tamanho={56} />
         <h1>Bem-vindo à Ledvia</h1>
         <p>
-          Conecte os dados dos seus clientes — ERPs, planilhas, extratos e notas — e deixe a IA organizar, responder perguntas e
-          explicar o fechamento de cada mês.
+          Para chegar ao primeiro mês fechado: cadastre um cliente, envie a planilha e o extrato dele, confira a leitura e aprove o mês.
         </p>
-        <button type="button" className="btn btn-pri btn-grande" onClick={demo} disabled={carregandoDemo}>
-          {carregandoDemo ? <Spinner rotulo="Carregando 12 meses de dados…" /> : "Carregar dados de demonstração"}
-        </button>
-        <small className="suave">Cria 4 empresas fictícias com planilha, extrato OFX e NF-e passando pelo pipeline real, e abre no que o código encontrou em reais.</small>
+        {socio && (
+          <p>
+            Quer trabalhar em equipe? <Link className="link" to="/equipe">Convide quem prepara e quem revisa</Link>.
+          </p>
+        )}
       </div>
 
-      {erro && <CaixaErro mensagem={erro} />}
+      <Cartao titulo="Cadastre o primeiro cliente">
+        <NovoCliente />
+      </Cartao>
 
       <ImportarPlanilha
+        titulo="Ou comece por uma planilha com várias empresas"
         aoImportar={(r) => {
           if (r?.empresas[0]) selecionar(r.empresas[0].cliente_id);
           navegar("/fontes");
         }}
       />
 
-      <form className="cartao bv-form" onSubmit={criar}>
-        <h2>Ou cadastre um cliente</h2>
-        <div className="grade-form">
-          <label className="campo">
-            <span>Nome / razão social *</span>
-            <input value={nome} onChange={(e) => setNome(e.target.value)} required placeholder="Padaria Pão Quente Ltda" />
-          </label>
-          <label className="campo">
-            <span>CNPJ</span>
-            <input
-              value={cnpj}
-              onChange={(e) => setCnpj(e.target.value)}
-              placeholder="00.000.000/0001-00"
-              autoCapitalize="characters"
-              autoComplete="off"
-              aria-describedby={avisoCnpj(cnpj) ? "bv-cnpj" : undefined}
-            />
-            {avisoCnpj(cnpj) && <small id="bv-cnpj" className="suave">{avisoCnpj(cnpj)}</small>}
-          </label>
-          <label className="campo">
-            <span>Regime tributário</span>
-            <select value={regime} onChange={(e) => setRegime(e.target.value)}>
-              <option value="">—</option>
-              <option value="simples_nacional">Simples Nacional</option>
-              <option value="lucro_presumido">Lucro Presumido</option>
-              <option value="lucro_real">Lucro Real</option>
-              <option value="mei">MEI</option>
-            </select>
-          </label>
-          <label className="campo">
-            <span>Segmento</span>
-            <input value={segmento} onChange={(e) => setSegmento(e.target.value)} placeholder="Comércio, serviços…" />
-          </label>
-        </div>
-        <button type="submit" className="btn btn-sec" disabled={salvando || !nome.trim()}>
-          {salvando ? <Spinner rotulo="Salvando…" /> : "Criar cliente"}
+      <Cartao titulo="Só quer conhecer?">
+        <p className="suave">
+          Cria 4 empresas fictícias com 12 meses de dados na carteira deste escritório. Para tirar depois, o sócio exclui uma por uma em
+          Equipe e acesso.
+        </p>
+        {erro && <CaixaErro mensagem={erro} />}
+        <button type="button" className="btn btn-sec" onClick={demo} disabled={carregandoDemo}>
+          {carregandoDemo ? <Spinner rotulo="Carregando 12 meses de dados…" /> : "Carregar dados de demonstração"}
         </button>
-      </form>
+      </Cartao>
     </div>
   );
 }

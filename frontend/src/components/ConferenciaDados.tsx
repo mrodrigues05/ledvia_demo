@@ -119,7 +119,8 @@ function Exclusoes({ itens, clienteId, aoMudar }: { itens: ExclusaoOrigem[]; cli
   );
 }
 
-export function ConferenciaDados({ clienteId }: { clienteId: number }) {
+/** `semDados`: nenhuma leitura ainda. "Tudo confere" sobre uma base vazia enganaria. */
+export function ConferenciaDados({ clienteId, semDados = false }: { clienteId: number; semDados?: boolean }) {
   const c = useAssincrono(() => api.conferencia(clienteId), [clienteId]);
   const ex = useAssincrono(() => api.exclusoesOrigem(clienteId), [clienteId]);
   const [ocupado, setOcupado] = useState(false);
@@ -160,7 +161,9 @@ export function ConferenciaDados({ clienteId }: { clienteId: number }) {
             Roda depois de cada leitura: o extrato bate com o saldo do banco, datas impossíveis, valores fora do padrão da conta, mês que veio
             incompleto e totais mensais. {c.dados.calculado_em ? `Última conferência: ${dataHora(c.dados.calculado_em)}.` : ""}
           </p>
-          {achados.length === 0 ? (
+          {semDados ? (
+            <p className="suave">Ainda não há dados deste cliente para conferir. Envie o primeiro arquivo acima.</p>
+          ) : achados.length === 0 ? (
             <p className="conf-ok">
               <Badge tom="bom">Tudo confere</Badge> nenhum problema encontrado nos dados deste cliente.
             </p>

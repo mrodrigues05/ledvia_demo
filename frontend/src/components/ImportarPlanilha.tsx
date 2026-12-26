@@ -211,7 +211,9 @@ function Revisao({
   const erro = erroLocal ?? (registro.estado === "revisao" ? registro.erro : null);
 
   const contas = useMemo(() => {
-    const ordem = [...p.contas].sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
+    // as sem grupo primeiro: são as que mudam a DRE e o imposto se passarem
+    const semGrupoAntes = (c: (typeof p.contas)[number]) => (c.grupo === "nao_classificado" ? 0 : 1);
+    const ordem = [...p.contas].sort((a, b) => semGrupoAntes(a) - semGrupoAntes(b) || Math.abs(b.total) - Math.abs(a.total));
     // "só as novas": o que não veio de decisão anterior do contador nem da memória
     return soNovas ? ordem.filter((c) => c.origem === "ia" || c.origem === "regras" || c.grupo === "nao_classificado") : ordem;
   }, [p.contas, soNovas]);
@@ -318,6 +320,12 @@ function Revisao({
                         <input value={x.nome} onChange={(ev) => setEscolhas((s) => ({ ...s, [e.nome]: { modo: "novo", nome: ev.target.value } }))} />
                       </label>
                     )}
+                    {x.modo === "novo" && (
+                      <small className="suave">
+                        O cliente criado por aqui fica sem CNPJ e sem regime, e a tela ainda não deixa completar depois. Se precisar deles, cadastre
+                        antes em Carteira → Novo cliente.
+                      </small>
+                    )}
                   </div>
                 )}
               </div>
@@ -334,6 +342,11 @@ function Revisao({
           </label>
           {semGrupo > 0 && <Badge tom="atencao">{semGrupo} sem grupo</Badge>}
         </div>
+        {semGrupo > 0 && (
+          <p className="suave">
+            Escolha o grupo das contas sem grupo antes de gravar. Sem ele, uma venda fica fora da receita bruta e do imposto estimado.
+          </p>
+        )}
         <div className="tabela-rolagem imp-contas">
           <table className="tabela tabela-compacta">
             <thead>
@@ -438,8 +451,14 @@ type Envio = { arquivo: string; ok: boolean; msg: string };
 // o último estado sobrevive à troca de tela (ex.: boas-vindas → fontes)
 let ultimo: RegistroImportacao | null = null;
 
+/** A importação desta tela: a de um cliente não aparece na de outro. A que veio sem cliente (boas-vindas) segue para onde foi gravada. */
+function daTela(r: RegistroImportacao | null, clienteId?: number): RegistroImportacao | null {
+  if (!r || clienteId === undefined || r.cliente_id === clienteId) return r;
+  return r.cliente_id === null && (!r.resultado || r.resultado.empresas.some((e) => e.cliente_id === clienteId)) ? r : null;
+}
+
 /** `aoImportar` recebe o resultado da planilha gravada, ou `null` depois de OFX/XML. */
-export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number; aoImportar?: (r: Importacao | null) => void }) {
+export function ImportarPlanilha({ clienteId, titulo = "Enviar arquivos", aoImportar }: { clienteId?: number; titulo?: string; aoImportar?: (r: Importacao | null) => void }) {
   const { recarregarClientes } = useEstado();
   const { usuario } = useAcesso();
   const restrito = usuario.papel === "cliente";
@@ -447,7 +466,7 @@ export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number
   const [arrastando, setArrastando] = useState(false);
   const [enviando, setEnviando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  const [registro, setRegistro] = useState<RegistroImportacao | null>(() => ultimo);
+  const [registro, setRegistro] = useState<RegistroImportacao | null>(() => daTela(ultimo, clienteId));
   const [envios, setEnvios] = useState<Envio[]>([]);
 
   function guardar(r: RegistroImportacao | null) {
@@ -457,7 +476,7 @@ export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number
 
   // ao abrir sem nada na memória da tela: retoma a importação em andamento (ex.: depois de recarregar a página)
   useEffect(() => {
-    if (ultimo) return;
+    if (daTela(ultimo, clienteId)) return;
     let vivo = true;
     api
       .importacoes()
@@ -465,7 +484,7 @@ export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number
         const ativa = lista.find((x) => ["lendo", "revisao", "gravando"].includes(x.estado) && (clienteId === undefined || x.cliente_id === clienteId));
         if (ativa && vivo) {
           const r = await api.importacao(ativa.id);
-          if (vivo && !ultimo) guardar(r);
+          if (vivo && !daTela(ultimo, clienteId)) guardar(r);
         }
       })
       .catch(() => undefined);
@@ -521,7 +540,7 @@ export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number
           const ing = await api.enviarArquivo(clienteId, lote);
           const notas = ing.padronizados?.notas_fiscais;
           const total = Object.values(ing.padronizados ?? {}).reduce((s, n) => s + n, 0);
-          const lido = notas !== undefined ? qtd(notas, "nota lida", "notas lidas") : `${numero(ing.brutos_novos)} registros novos, ${numero(total)} padronizados`;
+          const lido = notas !== undefined ? qtd(notas, "nota lida", "notas lidas") : `${numero(ing.brutos_novos)} registros novos, ${numero(total)} padronizados${!restrito && extensao(nome) === ".ofx" ? ". O extrato confere os lançamentos; a DRE do mês sai da planilha ou do ERP" : ""}`;
           novos.push({ arquivo: nome, ok: ing.status !== "erro", msg: ing.status === "erro" ? (ing.erro ?? "Falha na leitura.") : [lido, ...ing.avisos.slice(0, 5)].join(". ") + "." });
         } catch (e) {
           novos.push({ arquivo: nome, ok: false, msg: textoErro(e) });
@@ -559,7 +578,7 @@ export function ImportarPlanilha({ clienteId, aoImportar }: { clienteId?: number
   const aceitos = [...PLANILHAS, ...(clienteId !== undefined ? LAYOUT_FIXO : [])].join(",");
 
   return (
-    <Cartao titulo="Enviar arquivos">
+    <Cartao titulo={titulo}>
       {restrito ? <p className="suave">Mande do jeito que está: planilha, extrato do banco (OFX) ou notas (XML ou .zip). O seu escritório confere antes de usar.</p> : <p className="suave">
         Planilha de qualquer formato: livro caixa, extrato, contas a pagar e receber, DRE mês a mês, várias empresas no mesmo arquivo. A IA entende onde
         está cada informação e sugere as contas; o motor aplica a leitura a todas as linhas, confere a soma ao centavo e faz todas as contas. Você revisa

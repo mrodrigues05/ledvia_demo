@@ -1,14 +1,20 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, type LinhaCarteira } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competencia, moeda, pct, qtd } from "../format";
 import { Situacao } from "../components/Situacao";
-import { CaixaErro, Skeleton, Vazio } from "../components/ui";
+import { NovoCliente } from "../components/NovoCliente";
+import { CaixaErro, Modal, Skeleton, Vazio } from "../components/ui";
+
+/** Mês sem nenhum número: gerar daria um fechamento zerado. */
+const semNumeros = (l: LinhaCarteira) => l.receita === 0 && l.resultado === 0 && l.a_receber_vencido === 0 && l.a_pagar_vencido === 0;
 
 /** Regra fixa: primeiro o dado, depois o fechamento, depois o que os sinais do motor apontam. */
 function passo(l: LinhaCarteira): { texto: string; para: string } | null {
   if (l.fontes_com_problema > 0) return { texto: "Resolver fonte de dados", para: "/fontes" };
+  if (l.fechamento === null && semNumeros(l)) return { texto: "Enviar os dados do mês", para: "/fontes" };
   if (l.fechamento === null) return { texto: "Gerar fechamento", para: `/fechamento?competencia=${l.competencia}` };
   if (l.fechamento === "rascunho") return { texto: "Revisar fechamento", para: `/fechamento?competencia=${l.competencia}` };
   if (l.sinais.length > 0) return { texto: "Ver pontos de atenção", para: "/resumo" };
@@ -22,7 +28,8 @@ export function Carteira() {
   const navegar = useNavigate();
   const linhas = res.dados ?? [];
   const n = (f: LinhaCarteira["fechamento"]) => linhas.filter((l) => l.fechamento === f).length;
-  const proximo = linhas.find((l) => l.fechamento === "rascunho") ?? linhas.find((l) => l.fechamento === null);
+  const proximo = linhas.find((l) => l.fechamento === "rascunho") ?? linhas.find((l) => l.fechamento === null && !semNumeros(l));
+  const [novo, setNovo] = useState(false);
   const meses = new Set(linhas.map((l) => l.competencia));
 
   function abrir(id: number, para: string) {
@@ -39,11 +46,14 @@ export function Carteira() {
             {res.dados ? `${qtd(linhas.length, "cliente", "clientes")}: ${n(null)} para gerar, ${n("rascunho")} para revisar, ${qtd(n("revisado"), "revisado", "revisados")}` : "Carregando a carteira…"}
           </p>
         </div>
-        {proximo && (
-          <button type="button" className="btn btn-pri" onClick={() => abrir(proximo.cliente_id, `/fechamento?competencia=${proximo.competencia}`)}>
-            {proximo.fechamento === "rascunho" ? "Revisar o próximo" : "Gerar o próximo"}
-          </button>
-        )}
+        <div className="acoes-linha">
+          <button type="button" className="btn btn-sec" onClick={() => setNovo(true)}>Novo cliente</button>
+          {proximo && (
+            <button type="button" className="btn btn-pri" onClick={() => abrir(proximo.cliente_id, `/fechamento?competencia=${proximo.competencia}`)}>
+              {proximo.fechamento === "rascunho" ? "Revisar o próximo" : "Gerar o próximo"}
+            </button>
+          )}
+        </div>
       </header>
 
       {res.erro && <CaixaErro mensagem={res.erro} aoTentar={res.recarregar} />}
@@ -91,6 +101,7 @@ export function Carteira() {
         A ordem vem de regras fixas sobre os números do motor: prejuízo; margem abaixo de 5%; vencidos a receber acima de 10% da
         receita (crítico acima de 30%); fonte com erro ou desatualizada; fechamento não gerado ou não revisado; pendências de dados.
       </p>
+      {novo && <Modal titulo="Novo cliente" aoFechar={() => setNovo(false)}><NovoCliente /></Modal>}
     </div>
   );
 }

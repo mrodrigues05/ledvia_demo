@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  avisoCnpj, celula, competencia, competenciaAnterior, paraCentavos, competenciaLonga, data, documentoFiscal, enumerar, moeda, nomeFerramenta, pct, rotuloModelo, variacao,
+  avisoCnpj, celula, competencia, competenciaAnterior, paraCentavos, competenciaLonga, data, documentoFiscal, enumerar, moeda, mudouDesde, nomeFerramenta, pct, rotuloModelo, variacao,
 } from "./format";
 
 describe("format", () => {
@@ -13,6 +13,16 @@ describe("format", () => {
     expect(avisoCnpj("00.000.000/0001-91")).toBe("");
     expect(avisoCnpj("12.ABC.345/01DE-36")).toContain("dígito verificador");
     expect(avisoCnpj("12.ABC.345/01D")).toContain("14 posições");
+  });
+
+  it("mudança do resultado sem dizer que um prejuízo menor é \"a mais\"", () => {
+    const sp = (t: string) => t.replace(/\u00a0/g, " ");
+    expect(sp(mudouDesde(500, 100, "outubro"))).toBe("R$ 100,00 a mais que em outubro.");
+    expect(sp(mudouDesde(500, -100, "outubro"))).toBe("R$ 100,00 a menos que em outubro.");
+    expect(sp(mudouDesde(-12286.02, 9305.05, "outubro"))).toBe("O prejuízo diminuiu R$ 9.305,05 em relação a outubro.");
+    expect(sp(mudouDesde(-300, -100, "outubro"))).toBe("O prejuízo aumentou R$ 100,00 em relação a outubro.");
+    expect(sp(mudouDesde(200, 500, "outubro"))).toBe("Em outubro, foi prejuízo de R$ 300,00: o resultado subiu R$ 500,00.");
+    expect(sp(mudouDesde(-200, -500, "outubro"))).toBe("Em outubro, foi lucro de R$ 300,00: o resultado caiu R$ 500,00.");
   });
 
   it("moeda em BRL", () => {
