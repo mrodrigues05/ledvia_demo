@@ -77,6 +77,27 @@ export function data(d: string | null | undefined): string {
   return `${m[3]}/${m[2]}/${m[1]}`;
 }
 
+/** "2026-11-05" → "05/11". */
+export function diaMes(d: string | null | undefined): string {
+  return data(d).slice(0, 5);
+}
+
+/** "+R$ 10,00", "−R$ 10,00", "R$ 0,00". */
+export function moedaComSinal(v: number): string {
+  return `${v > 0 ? "+" : v < 0 ? "−" : ""}${moeda(Math.abs(v))}`;
+}
+
+/** Marcas redondas de um eixo que cobre todos os valores (de 3 a 7, em ordem crescente). */
+export function marcasEixo(valores: number[]): number[] {
+  const [min, max] = [Math.min(...valores), Math.max(...valores)];
+  const bruto = (max - min || 1) / 4;
+  const ordem = 10 ** Math.floor(Math.log10(bruto));
+  const passo = ordem * ([1, 2, 5].find((k) => k * ordem >= bruto) ?? 10);
+  const de = Math.floor(min / passo);
+  const ate = Math.max(Math.ceil(max / passo), de + 1);
+  return Array.from({ length: ate - de + 1 }, (_, i) => (de + i) * passo);
+}
+
 /** ISO com hora → "05/11/2026 14:32" (hora local). */
 export function dataHora(d: string | null | undefined): string {
   if (!d) return "—";

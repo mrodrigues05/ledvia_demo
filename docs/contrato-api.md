@@ -639,13 +639,15 @@ ficam fora. **Conferir o leiaute na primeira importação real (regras-para-vali
   "resultado"|"extrato"|"notas", ate, dias_atras}], total: VALORES, acumulado_ate_o_dado, periodos: [{inicio, fim, estado:
   "com_dado"|"sem_lancamento"|"parcial"|"previsto", dias_com_dado, dias_previstos, ...VALORES, acumulado, passos}],
   projecao: {resultado, minimo, maximo, erro_mediano, sem_faixa, testes: [{competencia, dia, projetado, realizado, erro}]} | null,
-  sem_projecao, equilibrio: {estado: "ja_se_pagou"|"previsto"|"nao_se_paga"|"sem_base", data, falta_vender, a_cobrir, texto},
+  sem_projecao, equilibrio: {estado: "ja_se_pagou"|"previsto"|"nao_se_paga"|"sem_base", data, falta_vender, a_cobrir, texto, passos},
   mudanca: {data, data_anterior, acumulado_anterior, acumulado, projecao_anterior, projecao, variacao, causas: [{rotulo, efeito}],
   lancamentos: [{descricao, conta, tipo, valor}]} | null, custos_fixos: [{conta, estado: "chegou"|"parcial"|"previsto"|"nao_chegou",
   previsto, lancado, usado}], fora_do_padrao: [{conta, data, valor, motivo}], contas: [{chave, titulo, valor, passos, premissas}],
   avisos}`. `VALORES` = `receita, custo_variavel, custo_fixo, fora_do_padrao, imposto, resultado`. Valores em reais.
 - Σ `periodos` == `total`, ao centavo. Mês completo: `total.resultado` == resultado da DRE. Mês em curso: `total` é a projeção e os
   dias depois de `dado_ate` são previstos. Sem 2 meses anteriores: só o lançado, até `dado_ate`, com o motivo em `sem_projecao`.
+- `contas[].chave`: `acumulado` (a conta de `acumulado_ate_o_dado`), `receita`, `custo_variavel`, `imposto`, `custo_fixo`, `fora_do_padrao`
+  e `resultado`. `equilibrio.passos` é a conta de `falta_vender`.
 - `minimo`, `maximo` e `erro_mediano` são null quando não há 3 testes (`sem_faixa` diz por quê). `mudanca` só existe com projeção.
 - `previa` só é false no mês aprovado cujo resultado ainda é o da base. Sem `competencia`: o último mês com lançamento, inclusive o
   em curso; sem `periodo`: dia. Semana = segunda a domingo, cortada no mês; quinzena = 1 a 15 e 16 ao fim.

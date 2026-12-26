@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  avisoCnpj, celula, competencia, competenciaAnterior, paraCentavos, competenciaLonga, data, documentoFiscal, enumerar, moeda, mudouDesde, nomeFerramenta, pct, rotuloModelo, variacao,
+  avisoCnpj, celula, competencia, competenciaAnterior, paraCentavos, competenciaLonga, data, diaMes, documentoFiscal, enumerar, marcasEixo, moeda, moedaComSinal, mudouDesde, nomeFerramenta, pct, rotuloModelo, variacao,
 } from "./format";
 
 describe("format", () => {
@@ -95,5 +95,17 @@ describe("enumerar", () => {
     expect(enumerar(["R$ 1,00"])).toBe("R$ 1,00");
     expect(enumerar(["R$ 1,00", "R$ 2,00"])).toBe("R$ 1,00 e R$ 2,00");
     expect(enumerar(["R$ 1,00", "R$ 2,00", "R$ 3,00"])).toBe("R$ 1,00, R$ 2,00 e R$ 3,00");
+  });
+});
+
+describe("eixo e sinal do dia a dia", () => {
+  it("marcas redondas que cobrem os valores", () => {
+    expect(marcasEixo([0, 28511.71, 8556.31])).toEqual([0, 10000, 20000, 30000]);
+    expect(marcasEixo([0, -25439.81, 10284.5])).toEqual([-30000, -20000, -10000, 0, 10000, 20000]);
+    expect(marcasEixo([0, 0])).toEqual([0, 0.5]);
+  });
+  it("sinal na frente e zero sem sinal", () => {
+    expect([moedaComSinal(10), moedaComSinal(-10), moedaComSinal(0)]).toEqual(["+R$ 10,00", "−R$ 10,00", "R$ 0,00"]);
+    expect(diaMes("2026-12-15")).toBe("15/12");
   });
 });

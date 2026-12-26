@@ -19,6 +19,9 @@ const B = process.argv[2] ?? "http://localhost:8091";
 const SAIDA = process.argv[3] ?? "demo-dados";
 const MESES = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"];
 const ULTIMO = MESES[MESES.length - 1];
+// os dados fictícios param em 15/12/2026; "em curso" depende da data do servidor na gravação
+const EM_CURSO = "2026-12";
+const PERIODOS = ["dia", "semana", "quinzena", "mes"];
 
 async function chamar(token, metodo, caminho, corpo) {
   const r = await fetch(B + caminho, {
@@ -108,6 +111,11 @@ async function chamar(token, metodo, caminho, corpo) {
         "/caixa-13-semanas", "/benchmark", "/whatsapp", "/contabil/balancete", "/checklist", "/notas",
         "/arquivos", "/duplicidades", "/conferencia", "/exclusoes-origem"]) await gravar(papel, token, base + p);
       for (const m of MESES) await gravar(papel, token, `${base}/checklist?competencia=${m}`);
+      // o mês em curso: a tela abre nele quando não se pede a competência
+      const dia = await gravar(papel, token, `${base}/resultado-por-dia?periodo=dia`);
+      if (dia.b.competencia !== EM_CURSO || dia.b.situacao !== "em_curso")
+        console.warn(`ATENÇÃO: empresa ${id} abre o dia a dia em ${dia.b.competencia} (${dia.b.situacao}). Para mostrar o mês em curso, grave com a data do servidor em ${EM_CURSO}.`);
+      for (const p of PERIODOS) await gravar(papel, token, `${base}/resultado-por-dia?competencia=${EM_CURSO}&periodo=${p}`);
       await gravar(papel, token, `${base}/papeis`);
       await gravar(papel, token, `${base}/ajustes`);
       for (const m of MESES) await gravar(papel, token, `${base}/ajustes?competencia=${m}`);
@@ -132,6 +140,7 @@ async function chamar(token, metodo, caminho, corpo) {
           await gravar(papel, token, `${base}/reforma?competencia=${m}`);
           for (let b = 0; b <= 100; b += 10) await gravar(papel, token, `${base}/reforma?competencia=${m}&b2b=${b}`);
         }
+        for (const p of PERIODOS) await gravar(papel, token, `${base}/resultado-por-dia?competencia=${m}&periodo=${p}`);
         const f = await gravar(papel, token, `${base}/fechamentos`);
         const fm = Array.isArray(f.b) ? f.b.find((x) => x.competencia === m) : null;
         const grupos = ["receita", "despesa", ...(fm ? fm.metricas.dre.map((l) => l.grupo) : [])];
@@ -181,9 +190,9 @@ async function chamar(token, metodo, caminho, corpo) {
     await pagina.goto(B);
     await pagina.evaluate((t) => localStorage.setItem("ledvia:sessao", t), token);
     const rotas = papel === "socio"
-      ? ["/carteira", "/oportunidades", "/diagnostico", "/resumo", "/fila", "/fechamento", "/fpa", "/cenarios", "/fontes", "/notas", "/plano-contas", "/pendencias", "/memoria", "/agentes",
+      ? ["/carteira", "/oportunidades", "/diagnostico", "/resumo", "/dia-a-dia", "/fila", "/fechamento", "/fpa", "/cenarios", "/fontes", "/notas", "/plano-contas", "/pendencias", "/memoria", "/agentes",
          "/formulas", "/piloto", "/equipe", "/conta"]
-      : ["/", "/pagar", "/fechamento", "/fpa", "/cenarios", "/fontes", "/pendencias", "/formulas", "/conta"];
+      : ["/", "/dia-a-dia", "/pagar", "/fechamento", "/fpa", "/cenarios", "/fontes", "/pendencias", "/formulas", "/conta"];
     const ids = papel === "socio" ? clientes.map((c) => c.id) : [padaria.id];
     for (const id of ids) {
       await pagina.evaluate((i) => localStorage.setItem("contabil-ia:cliente", String(i)), id);

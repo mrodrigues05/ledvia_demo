@@ -1501,6 +1501,73 @@ export interface PorQueMudou {
   sem_nao_recorrentes?: SemNaoRecorrentes | null;
 }
 
+export type TipoPeriodo = "dia" | "semana" | "quinzena" | "mes";
+export interface ValoresDiarios {
+  receita: number;
+  custo_variavel: number;
+  custo_fixo: number;
+  fora_do_padrao: number;
+  imposto: number;
+  resultado: number;
+}
+export interface PeriodoDiario extends ValoresDiarios {
+  inicio: string;
+  fim: string;
+  estado: "com_dado" | "sem_lancamento" | "parcial" | "previsto";
+  dias_com_dado: number;
+  dias_previstos: number;
+  acumulado: number;
+  passos: string[];
+}
+export interface ContaDiaria {
+  chave: string;
+  titulo: string;
+  valor: number;
+  passos: string[];
+  premissas: string[];
+}
+/** Resultado por dia, semana, quinzena ou mês, com a projeção do fim do mês. */
+export interface ResultadoDiario {
+  competencia: string;
+  periodo: TipoPeriodo;
+  previa: boolean;
+  situacao: "completo" | "em_curso" | "faltam_dados";
+  dado_ate: string | null;
+  fontes: { nome: string; tipo: string; alimenta: "resultado" | "extrato" | "notas"; ate: string | null; dias_atras: number | null }[];
+  total: ValoresDiarios;
+  acumulado_ate_o_dado: number;
+  periodos: PeriodoDiario[];
+  projecao: {
+    resultado: number;
+    minimo: number | null;
+    maximo: number | null;
+    erro_mediano: number | null;
+    sem_faixa: string | null;
+    testes: { competencia: string; dia: number; projetado: number; realizado: number; erro: number }[];
+  } | null;
+  sem_projecao: string | null;
+  equilibrio: {
+    estado: "ja_se_pagou" | "previsto" | "nao_se_paga" | "sem_base";
+    data: string | null;
+    falta_vender: number | null;
+    a_cobrir: number;
+    texto: string;
+    passos: string[];
+  };
+  mudanca: {
+    data: string;
+    data_anterior: string;
+    projecao_anterior: number;
+    projecao: number;
+    variacao: number;
+    causas: { rotulo: string; efeito: number }[];
+    lancamentos: { descricao: string; conta: string; tipo: "receita" | "despesa"; valor: number }[];
+  } | null;
+  fora_do_padrao: { conta: string; data: string; valor: number; motivo: string }[];
+  contas: ContaDiaria[];
+  avisos: string[];
+}
+
 export interface Ponte {
   competencia: string;
   competencia_anterior: string;
@@ -1878,6 +1945,9 @@ export const api = {
   origem: (id: number, lancamento: number) => req<Origem>(`/api/clientes/${id}/lancamentos/${lancamento}/origem`),
   ponte: (id: number, competencia: string) => req<Ponte>(`/api/clientes/${id}/ponte?competencia=${competencia}`),
   porQueMudou: (id: number, competencia: string) => req<PorQueMudou>(`/api/clientes/${id}/por-que-mudou?competencia=${competencia}`),
+  /** Sem competência: o último mês com lançamento, inclusive o em curso. */
+  resultadoPorDia: (id: number, periodo: TipoPeriodo, competencia?: string) =>
+    req<ResultadoDiario>(`/api/clientes/${id}/resultado-por-dia?${competencia ? `competencia=${competencia}&` : ""}periodo=${periodo}`),
   caixa13: (id: number) => req<PrevisaoCaixa>(`/api/clientes/${id}/caixa-13-semanas`),
   benchmark: (id: number) => req<Benchmark>(`/api/clientes/${id}/benchmark`),
   definirCnae: (id: number, cnae: string) => req<Benchmark>(`/api/clientes/${id}/cnae`, json("PUT", { cnae })),
