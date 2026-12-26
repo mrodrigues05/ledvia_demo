@@ -106,6 +106,13 @@ export function Layout() {
   // no celular o menu do escritório fica recolhido; fecha ao trocar de página
   const [menuAberto, setMenuAberto] = useState(false);
   useEffect(() => setMenuAberto(false), [pathname]);
+  // no celular as abas rolam de lado: a aberta precisa estar à vista, senão a pessoa não sabe onde está
+  useEffect(() => {
+    document.querySelectorAll(".sub .abas .ativo, .sub .telas .active").forEach((a) => {
+      const faixa = a.parentElement;
+      if (faixa && faixa.scrollWidth > faixa.clientWidth) faixa.scrollLeft = (a as HTMLElement).offsetLeft - faixa.offsetLeft - 16;
+    });
+  }, [pathname, cliente?.id, clientes.length]);
 
   const principal = visiveis(ehCliente ? CLIENTE_FINAL : ESCRITORIO, socio, LOCAL);
   const abas = ehCliente ? [] : visiveis(DO_CLIENTE, socio, LOCAL);

@@ -19,20 +19,23 @@ número a número.
 
 ## Dia 0 com o sócio (1 hora)
 
+O caminho tela a tela, até o primeiro mês aprovado, está em [primeiro dia](primeiro-dia.md).
+
 1. **Conta do escritório:** cadastro, segundo fator do sócio e convite da equipe (quem prepara
    e quem revisa; o papel de trabalho exige pessoas diferentes).
-2. **Piloto → Parâmetros do piloto** (só o sócio vê): data de início; fechamentos que a equipe
+2. **Escritório → Resultados → Parâmetros do piloto** (só o sócio vê): data de início; fechamentos que a equipe
    faz por mês na carteira inteira e honorário médio por cliente (para a página converter os
    minutos poupados em fechamentos a mais e em R$); o custo da hora da equipe e o que o
    escritório já paga por cliente às plataformas (para o teto do preço por cliente fechado). O
    preço da Ledvia por cliente fechado entra no dia 30, depois da conversa; ele também serve ao
    critério interno "custo da IA por CNPJ" (fora do veredito do escritório).
-3. **Mês zero:** em Piloto → Mês zero, um registro por cliente com os minutos que um
+3. **Mês zero:** em Escritório → Resultados → Mês zero, um registro por cliente com os minutos que um
    fechamento leva hoje, sem a Ledvia (o número dito na primeira conversa; se o escritório
    tiver controle de horas, melhor). Sem o mês zero, o critério de tempo fica "sem dados".
 4. **Modelo do checklist** (Checklist de fechamento): o sócio confere prazos e itens manuais (folha, guias, provisões) e
    acrescenta o que o escritório já faz.
-5. **Dia do fechamento automático:** combinar o dia útil em que a fila prepara o mês sozinha.
+5. **Dia do fechamento automático:** em Fechamentos → Fila do mês, escolher o dia do
+   mês (1 a 28) em que os rascunhos do mês anterior são gerados. É dia corrido, não dia útil.
 
 ## Escolher os clientes (5 a 10)
 
@@ -53,9 +56,9 @@ relevante, filiais ou mais de um CNPJ consolidado. A estimativa do DAS não trat
 
 | Dado | Formato que a Ledvia lê | Para quê | Obrigatório? |
 |---|---|---|---|
-| Cadastro: regime, anexo do Simples, CNAE | digitado na Ledvia | DAS estimado, benchmark | sim |
+| Cadastro: CNPJ e regime (ao criar o cliente; **a tela ainda não deixa corrigir depois**), anexo do Simples (Impostos e cenários) e CNAE (comparação com o setor) | digitado na Ledvia | DAS estimado, benchmark | sim |
 | Movimento do ERP (vendas, compras, contas a pagar e receber) | conexão com Omie, Conta Azul ou Bling (credencial do cliente, com autorização por escrito); ou planilha CSV/XLSX; ou planilha de qualquer formato (a IA lê a estrutura, o código aplica) | base do fechamento | sim |
-| Extrato de **todas** as contas bancárias dos meses do piloto | OFX | conciliação, ajustes, papéis de trabalho | sim |
+| Extrato de **todas** as contas bancárias dos meses do piloto | OFX | conciliação, ajustes, papéis de trabalho; sozinho não monta a DRE | sim |
 | Notas fiscais emitidas | XML de NF-e | conferir receita | não |
 | 12 meses de faturamento anteriores | ERP ou planilha | RBT12 do DAS, fator R, decisão de março | sim, para clientes do Simples |
 | CNPJ dos compradores | no cadastro do ERP ou na planilha | estimar quanto se vende a empresas (decisão de março) | não, mas melhora a estimativa |

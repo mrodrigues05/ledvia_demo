@@ -418,7 +418,6 @@ function Resultado({ r }: { r: Importacao }) {
   }
   return (
     <div className="imp-resultado">
-      <Etapas etapas={r.etapas} />
       {r.empresas.map((e) => (
         <div key={e.cliente_id} className="imp-empresa">
           <div className="imp-etapa-cab">
@@ -440,6 +439,10 @@ function Resultado({ r }: { r: Importacao }) {
         </div>
       ))}
       {r.ignoradas && r.ignoradas.length > 0 && <p className="suave">Não gravadas, por decisão sua: {r.ignoradas.join(", ")}.</p>}
+      <details className="imp-detalhe">
+        <summary>Como a planilha foi gravada ({r.etapas.length} etapas)</summary>
+        <Etapas etapas={r.etapas} />
+      </details>
     </div>
   );
 }
