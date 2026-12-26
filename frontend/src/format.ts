@@ -145,6 +145,7 @@ export function rotuloModelo(geradoPor: string): "IA" | "Regras" {
 const ROTULOS_TABELA: Record<string, string> = {
   lancamentos: "lançamentos",
   movimentos_bancarios: "movimentos bancários",
+  movimentos_erp: "lançamentos de conta do ERP",
   notas_fiscais: "notas fiscais",
   contas_bancarias: "contas bancárias",
   categorias: "categorias",

@@ -135,7 +135,7 @@ async fn saldos_fim_de_mes(pool: &SqlitePool, cliente_id: i64, meses: &[String])
     let base: f64 = sqlx::query_scalar(
         "SELECT (SELECT COALESCE(SUM(CAST(ROUND(saldo_inicial * 100) AS INTEGER)), 0) / 100.0 FROM contas_bancarias WHERE cliente_id = ?1)
               + (SELECT COALESCE(SUM(CASE WHEN tipo = 'credito' THEN CAST(ROUND(valor * 100) AS INTEGER) ELSE -CAST(ROUND(valor * 100) AS INTEGER) END), 0) / 100.0
-                 FROM movimentos_bancarios WHERE cliente_id = ?1 AND data < ?2)",
+                 FROM movimentos_bancarios WHERE cliente_id = ?1 AND origem = 'banco' AND data < ?2)",
     )
     .bind(cliente_id)
     .bind(&inicio)
@@ -143,7 +143,7 @@ async fn saldos_fim_de_mes(pool: &SqlitePool, cliente_id: i64, meses: &[String])
     .await?;
     let liquidos: HashMap<String, f64> = sqlx::query_as::<_, (String, f64)>(
         "SELECT substr(data, 1, 7), SUM(CASE WHEN tipo = 'credito' THEN CAST(ROUND(valor * 100) AS INTEGER) ELSE -CAST(ROUND(valor * 100) AS INTEGER) END) / 100.0
-         FROM movimentos_bancarios WHERE cliente_id = ? AND data >= ? AND data < ? GROUP BY 1",
+         FROM movimentos_bancarios WHERE cliente_id = ? AND origem = 'banco' AND data >= ? AND data < ? GROUP BY 1",
     )
     .bind(cliente_id)
     .bind(&inicio)

@@ -45,8 +45,9 @@ id, cliente_id, nome, documento (CPF ou CNPJ sem pontuação; o CNPJ pode ter le
 ## contas_bancarias
 id, cliente_id, nome, banco, agencia, numero, saldo_inicial, data_saldo_inicial.
 
-## movimentos_bancarios — o que de fato passou no extrato (OFX)
-id, cliente_id, conta_bancaria_id, data, tipo ('credito' | 'debito'), valor, descricao, lancamento_id (preenchido = conciliado com o lançamento; NULL = não conciliado).
+## movimentos_bancarios — extrato do banco (origem = 'banco') e lançamentos de conta do ERP (origem = 'erp')
+id, cliente_id, conta_bancaria_id, data, tipo ('credito' | 'debito'), valor, descricao, lancamento_id (preenchido = conciliado com o lançamento; NULL = não conciliado), origem ('banco' = extrato OFX | 'erp' = lançado ou baixado no Omie).
+Regras: em saldo, caixa e conciliação use sempre origem = 'banco'. As linhas 'erp' são o registro do próprio ERP: não provam que o dinheiro passou no banco, nunca são conciliadas, podem repetir o OFX da mesma conta e incluem transferências entre contas (não são receita nem despesa).
 
 ## notas_fiscais — NF-e, NFC-e e NFS-e emitidas e recebidas (para somar, use vw_notas_validas)
 id, cliente_id, chave, numero, serie, modelo (nfe | nfce | nfse), tipo ('saida' = emitida pela empresa, 'entrada' = recebida), data_emissao, valor_total, valor_impostos, situacao ('autorizada' | 'cancelada' | 'substituida' | 'homologacao' | 'nao_autorizada' | 'de_terceiros' | 'sem_valor'), contraparte_id.

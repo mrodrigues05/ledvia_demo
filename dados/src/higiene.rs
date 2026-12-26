@@ -332,7 +332,7 @@ pub async fn candidatos_do_movimento(pool: &SqlitePool, cliente_id: i64, mid: i6
 pub async fn sugestoes_conciliacao(pool: &SqlitePool, cliente_id: i64, limite: usize) -> Result<Vec<SugestaoConciliacao>, sqlx::Error> {
     let movimentos: Vec<(i64, String, String, f64, Option<String>)> = sqlx::query_as(
         "SELECT id, data, tipo, valor, descricao FROM movimentos_bancarios
-         WHERE cliente_id = ? AND lancamento_id IS NULL ORDER BY data DESC, id DESC LIMIT 500",
+         WHERE cliente_id = ? AND origem = 'banco' AND lancamento_id IS NULL ORDER BY data DESC, id DESC LIMIT 500",
     )
     .bind(cliente_id)
     .fetch_all(pool)
@@ -358,11 +358,17 @@ pub enum ErroConciliacao {
     Banco(#[from] sqlx::Error),
 }
 
+/// O lançamento de conta do ERP nasce da mesma baixa que quitou o título: ligar os dois não prova nada.
+pub const MOVIMENTO_DO_ERP: &str = "este movimento foi lançado no ERP, não veio do banco: para conciliar, envie o extrato OFX da conta";
+
 /// Liga um movimento a um lançamento escolhido pelo escritório.
 pub async fn conciliar_manual(pool: &SqlitePool, cliente_id: i64, movimento: i64, lancamento: i64) -> Result<(), ErroConciliacao> {
-    let mov: Option<(String, Option<i64>)> =
-        sqlx::query_as("SELECT tipo, lancamento_id FROM movimentos_bancarios WHERE id = ? AND cliente_id = ?").bind(movimento).bind(cliente_id).fetch_optional(pool).await?;
-    let Some((tipo, atual)) = mov else { return Err(ErroConciliacao::Invalido("movimento não encontrado".into())) };
+    let mov: Option<(String, Option<i64>, String)> =
+        sqlx::query_as("SELECT tipo, lancamento_id, origem FROM movimentos_bancarios WHERE id = ? AND cliente_id = ?").bind(movimento).bind(cliente_id).fetch_optional(pool).await?;
+    let Some((tipo, atual, origem)) = mov else { return Err(ErroConciliacao::Invalido("movimento não encontrado".into())) };
+    if origem != "banco" {
+        return Err(ErroConciliacao::Invalido(MOVIMENTO_DO_ERP.into()));
+    }
     if atual.is_some() {
         return Err(ErroConciliacao::Invalido("este movimento já está conciliado; desfaça antes".into()));
     }

@@ -130,8 +130,8 @@ Pela cadeia mais curta, começar a conversa pela Pluggy. Malvo só se a dúvida 
 
 ## Integração no modelo de fontes atual
 
-1. **Omie:** novo recurso em `omie.rs`, com o campo confirmado numa conta real (E1). Descartar previsões. Não tratar como prova do banco:
-   conciliar o ERP com ele mesmo sempre "bate". Trazer só o que não veio de título, para não contar duas vezes.
+1. **Omie (feito, falta validar com conta real, E1):** `omie.rs` lê o extrato de conta corrente do ERP e descarta as previsões. Não é prova do
+   banco: conciliar o ERP com ele mesmo sempre "bate". Por isso entra com `origem = 'erp'`, fora da conciliação, do caixa e da DRE.
 2. **Agregador (depois):** `fontes/agregador.rs` com `Extrator` e `normalizar`, registrado em `catalogo()`, `criar_extrator()` e
    `normalizar()`. Sai em `ContaBancaria` e `Movimento`, como o OFX. Conciliação e caixa já leem esses registros.
 3. **Credencial:** a chave do agregador é da Ledvia e fica no servidor. Na fonte do cliente fica só o código da conexão.

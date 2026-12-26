@@ -665,7 +665,7 @@ pub async fn qualidade(pool: &SqlitePool, cliente_id: Option<i64>) -> Result<Val
             "Movimentos do extrato sem lançamento correspondente",
             "SELECT m.cliente_id, COUNT(*) AS qtd, SUM(CAST(ROUND(m.valor * 100) AS INTEGER)) / 100.0 AS valor,
                     group_concat(m.data || ' ' || m.tipo || ' ' || m.valor || ' ' || COALESCE(m.descricao, ''), '; ') AS exemplos
-             FROM movimentos_bancarios m WHERE m.lancamento_id IS NULL
+             FROM movimentos_bancarios m WHERE m.origem = 'banco' AND m.lancamento_id IS NULL
                AND (?1 IS NULL OR m.cliente_id = ?1) GROUP BY m.cliente_id",
         ),
         (
@@ -711,8 +711,8 @@ pub async fn qualidade(pool: &SqlitePool, cliente_id: Option<i64>) -> Result<Val
     Ok(Value::Array(saida))
 }
 
-/// (fonte, cliente, nome do cliente, tipo, status, última ingestão, brutos, lançamentos, movimentos, notas)
-type LinhaFonte = (i64, i64, String, String, String, Option<String>, i64, i64, i64, i64);
+/// (fonte, cliente, nome do cliente, tipo, status, última ingestão, brutos, lançamentos, movimentos do banco, movimentos do ERP, notas)
+type LinhaFonte = (i64, i64, String, String, String, Option<String>, i64, i64, i64, i64, i64);
 
 /// Fontes, últimas ingestões e volumes por camada.
 pub async fn fontes(pool: &SqlitePool, cliente_id: Option<i64>) -> Result<Value, sqlx::Error> {
@@ -720,7 +720,8 @@ pub async fn fontes(pool: &SqlitePool, cliente_id: Option<i64>) -> Result<Value,
         "SELECT f.id, f.cliente_id, c.nome, f.tipo, f.status, f.ultima_ingestao,
                 (SELECT COUNT(*) FROM registros_brutos r WHERE r.fonte_id = f.id),
                 (SELECT COUNT(*) FROM lancamentos l WHERE l.fonte_id = f.id),
-                (SELECT COUNT(*) FROM movimentos_bancarios m WHERE m.fonte_id = f.id),
+                (SELECT COUNT(*) FROM movimentos_bancarios m WHERE m.fonte_id = f.id AND m.origem = 'banco'),
+                (SELECT COUNT(*) FROM movimentos_bancarios m WHERE m.fonte_id = f.id AND m.origem = 'erp'),
                 (SELECT COUNT(*) FROM notas_fiscais n WHERE n.fonte_id = f.id)
          FROM fontes f JOIN clientes c ON c.id = f.cliente_id
          WHERE (?1 IS NULL OR f.cliente_id = ?1) ORDER BY f.cliente_id, f.id",
@@ -729,7 +730,7 @@ pub async fn fontes(pool: &SqlitePool, cliente_id: Option<i64>) -> Result<Value,
     .fetch_all(pool)
     .await?;
     let mut saida = Vec::new();
-    for (id, cli, cli_nome, tipo, status, ultima, brutos, lanc, movs, nfs) in linhas {
+    for (id, cli, cli_nome, tipo, status, ultima, brutos, lanc, movs, movs_erp, nfs) in linhas {
         let ultima_ing: Option<(String, String, i64, i64, Option<String>)> = sqlx::query_as(
             "SELECT status, iniciada_em, brutos_novos, brutos_iguais, erro FROM ingestoes WHERE fonte_id = ? ORDER BY id DESC LIMIT 1",
         )
@@ -740,7 +741,7 @@ pub async fn fontes(pool: &SqlitePool, cliente_id: Option<i64>) -> Result<Value,
             "fonte_id": id, "cliente_id": cli, "cliente": cli_nome, "tipo": tipo, "status": status,
             "ultima_ingestao": ultima,
             "camada_bruta": {"registros": brutos},
-            "camada_padronizada": {"lancamentos": lanc, "movimentos_bancarios": movs, "notas_fiscais": nfs},
+            "camada_padronizada": {"lancamentos": lanc, "movimentos_bancarios": movs, "movimentos_erp": movs_erp, "notas_fiscais": nfs},
             "ultima_execucao": ultima_ing.map(|(s, em, n, i, e)| json!({"status": s, "em": em, "brutos_novos": n, "brutos_iguais": i, "erro": e})),
         }));
     }

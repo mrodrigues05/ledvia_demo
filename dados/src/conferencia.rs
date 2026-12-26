@@ -130,7 +130,7 @@ async fn extratos(pool: &SqlitePool, cliente_id: i64) -> Result<Vec<Achado>, sql
         let data = motor::util::iso(data);
         let movs: i64 = sqlx::query_scalar(
             "SELECT COALESCE(SUM(CASE WHEN tipo = 'credito' THEN 1 ELSE -1 END * CAST(ROUND(valor * 100) AS INTEGER)), 0)
-             FROM movimentos_bancarios WHERE conta_bancaria_id = ? AND substr(data, 1, 10) <= ?",
+             FROM movimentos_bancarios WHERE conta_bancaria_id = ? AND origem = 'banco' AND substr(data, 1, 10) <= ?",
         )
         .bind(id)
         .bind(&data)
@@ -453,7 +453,7 @@ pub async fn definir_saldo_inicial(pool: &SqlitePool, cliente_id: i64, conta_id:
         "UPDATE contas_bancarias SET saldo_inicial = ?1,
             -- sem data informada: véspera do primeiro movimento (o saldo é o de antes do extrato)
             data_saldo_inicial = COALESCE(?2,
-                (SELECT date(MIN(substr(data, 1, 10)), '-1 day') FROM movimentos_bancarios WHERE conta_bancaria_id = ?3), date('now'))
+                (SELECT date(MIN(substr(data, 1, 10)), '-1 day') FROM movimentos_bancarios WHERE conta_bancaria_id = ?3 AND origem = 'banco'), date('now'))
          WHERE id = ?3 AND cliente_id = ?4",
     )
     .bind(crate::util::arred2(valor))

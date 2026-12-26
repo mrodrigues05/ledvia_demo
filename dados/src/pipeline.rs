@@ -470,6 +470,12 @@ fn eh_api(fonte: &DadosFonte) -> bool {
     fontes::plugin(&fonte.tipo).is_some_and(|p| p.modo == "api")
 }
 
+/// Lançamento de conta corrente do ERP: complemento da leitura. Uma mudança no formato dele vira
+/// aviso, mas não entra no contrato do conector (que seguraria também os títulos).
+fn do_extrato(r: &RegistroBruto) -> bool {
+    r.entidade == fontes::omie::LANCAMENTO_CC
+}
+
 /// Normaliza cada registro bruto; o que não normaliza vira aviso.
 fn normalizar_lote(fonte: &DadosFonte, registros: &[(i64, RegistroBruto)], avisos: &mut Vec<String>) -> Lote {
     let ctx = Contexto { cliente_cnpj: fonte.cliente_cnpj.clone() };
@@ -479,7 +485,7 @@ fn normalizar_lote(fonte: &DadosFonte, registros: &[(i64, RegistroBruto)], aviso
         match fontes::normalizar(&fonte.tipo, reg, &ctx) {
             Ok(ps) => itens.extend(ps.into_iter().map(|p| (*bruto_id, p))),
             Err(e) => {
-                falhas += 1;
+                falhas += usize::from(!do_extrato(reg));
                 if avisos.len() < MAX_AVISOS {
                     avisos.push(e);
                 }
@@ -489,7 +495,7 @@ fn normalizar_lote(fonte: &DadosFonte, registros: &[(i64, RegistroBruto)], aviso
     if falhas > 0 && avisos.len() >= MAX_AVISOS {
         avisos.push(format!("{falhas} registros não puderam ser normalizados no total"));
     }
-    Lote { registros: registros.len(), falhas, itens }
+    Lote { registros: registros.iter().filter(|(_, r)| !do_extrato(r)).count(), falhas, itens }
 }
 
 /// Grava a camada padronizada, concilia e finaliza a ingestão.
@@ -725,11 +731,11 @@ async fn gravar_padronizados(
                 let conta = resolver(tx, &mapa, "contas_bancarias", fonte_id, m.conta_bancaria.as_ref(), avisos, &mut avisados).await?;
                 // a conciliação (lancamento_id) é preservada no update
                 sqlx::query_scalar(
-                    "INSERT INTO movimentos_bancarios (cliente_id, conta_bancaria_id, data, tipo, valor, descricao, fonte_id, id_externo, bruto_id)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    "INSERT INTO movimentos_bancarios (cliente_id, conta_bancaria_id, data, tipo, valor, descricao, origem, fonte_id, id_externo, bruto_id)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                      ON CONFLICT (fonte_id, id_externo) DO UPDATE SET
                         conta_bancaria_id = excluded.conta_bancaria_id, data = excluded.data, tipo = excluded.tipo,
-                        valor = excluded.valor, descricao = excluded.descricao, bruto_id = excluded.bruto_id
+                        valor = excluded.valor, descricao = excluded.descricao, origem = excluded.origem, bruto_id = excluded.bruto_id
                      RETURNING id",
                 )
                 .bind(cliente_id)
@@ -738,6 +744,7 @@ async fn gravar_padronizados(
                 .bind(&m.tipo)
                 .bind(crate::util::arred2(m.valor))
                 .bind(&m.descricao)
+                .bind(&m.origem)
                 .bind(fonte_id)
                 .bind(&m.id_externo)
                 .bind(bruto_id)
@@ -826,18 +833,25 @@ async fn gravar_padronizados(
     for (tabela, _) in tocados {
         *contagem.entry(tabela.to_string()).or_insert(0) += 1;
     }
+    // o resumo da sincronização não chama de "movimento bancário" o que foi lançado no ERP
+    if itens.iter().any(|(_, p)| matches!(p, Padronizado::Movimento(m) if m.origem == "erp"))
+        && let Some(n) = contagem.remove("movimentos_bancarios")
+    {
+        contagem.insert("movimentos_erp".into(), n);
+    }
     Ok(contagem)
 }
 
 /// Conciliação bancária automática do cliente: liga cada movimento ainda não
 /// conciliado a um lançamento quitado de mesmo sentido (crédito↔receita,
 /// débito↔despesa), mesmo valor (±0,01) e pagamento a até 3 dias do
-/// movimento. Cada lançamento é usado uma única vez. Retorna quantos ligou.
+/// movimento. Cada lançamento é usado uma única vez. Só entra movimento do banco: o que foi
+/// lançado no ERP bateria sempre com o título do próprio ERP. Retorna quantos ligou.
 pub async fn conciliar(pool: &SqlitePool, cliente_id: i64) -> Result<i64, sqlx::Error> {
     let mut tx = pool.begin().await?;
     let movimentos: Vec<(i64, String, f64, String)> = sqlx::query_as(
         "SELECT id, tipo, valor, data FROM movimentos_bancarios
-         WHERE cliente_id = ? AND lancamento_id IS NULL ORDER BY data, id",
+         WHERE cliente_id = ? AND origem = 'banco' AND lancamento_id IS NULL ORDER BY data, id",
     )
     .bind(cliente_id)
     .fetch_all(&mut *tx)

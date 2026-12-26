@@ -133,7 +133,7 @@ pub async fn rascunho(pool: &SqlitePool, cliente_id: i64, escritorio: &str) -> R
 
     let movs: Vec<(i64, String, Option<String>, i64)> = sqlx::query_as(
         "SELECT id, data, descricao, CAST(ROUND(valor * 100) AS INTEGER) FROM movimentos_bancarios
-         WHERE cliente_id = ? AND lancamento_id IS NULL ORDER BY valor DESC, id",
+         WHERE cliente_id = ? AND origem = 'banco' AND lancamento_id IS NULL ORDER BY valor DESC, id",
     )
     .bind(cliente_id)
     .fetch_all(pool)

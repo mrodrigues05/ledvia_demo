@@ -203,7 +203,7 @@ async fn extratos(pool: &SqlitePool, cliente_id: i64, fim: &str, bancos: &crate:
                 SUM(m.lancamento_id IS NULL),
                 COALESCE(SUM(CASE WHEN m.lancamento_id IS NULL THEN (CASE m.tipo WHEN 'credito' THEN 1 ELSE -1 END) * CAST(ROUND(m.valor * 100) AS INTEGER) END), 0)
          FROM movimentos_bancarios m JOIN contas_bancarias cb ON cb.id = m.conta_bancaria_id
-         WHERE m.cliente_id = ? AND m.data < ? GROUP BY cb.nome, m.data",
+         WHERE m.cliente_id = ? AND m.origem = 'banco' AND m.data < ? GROUP BY cb.nome, m.data",
     )
     .bind(cliente_id)
     .bind(fim)
@@ -445,7 +445,7 @@ pub async fn detalhe(pool: &SqlitePool, cliente_id: i64, competencia: &str, cont
                  SELECT 'extrato' AS origem, 'No extrato, sem lançamento no livro' AS motivo, m.data, COALESCE(m.descricao, 'Movimento do extrato') AS descricao,
                         -(CASE m.tipo WHEN 'credito' THEN 1 ELSE -1 END) * CAST(ROUND(m.valor * 100) AS INTEGER) AS centavos
                  FROM movimentos_bancarios m JOIN contas_bancarias cb ON cb.id = m.conta_bancaria_id
-                 WHERE m.cliente_id = ?1 AND cb.nome IN (SELECT value FROM json_each(?2)) AND m.lancamento_id IS NULL AND m.data < ?3 AND m.data >= ?4
+                 WHERE m.cliente_id = ?1 AND cb.nome IN (SELECT value FROM json_each(?2)) AND m.origem = 'banco' AND m.lancamento_id IS NULL AND m.data < ?3 AND m.data >= ?4
                  ORDER BY ABS(centavos) DESC LIMIT 50)
                UNION ALL
                SELECT * FROM (

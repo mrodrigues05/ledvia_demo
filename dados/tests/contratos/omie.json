@@ -1,5 +1,5 @@
 {
-  "formato": "Omie API (app.omie.com.br/api/v1), conforme a documentação pública. Dados fictícios. Trocar por respostas gravadas de uma conta real (com dados anonimizados) quando houver.",
+  "formato": "Omie API (app.omie.com.br/api/v1), conforme a documentação pública; o extrato (financas/extrato), conforme código público de terceiros. Dados fictícios. Trocar por respostas gravadas de uma conta real (com dados anonimizados) quando houver.",
   "respostas": [
     {"metodo": "POST", "caminho": "/geral/categorias/", "corpo": {"pagina": 1, "total_de_paginas": 1, "categoria_cadastro": [
       {"codigo": "1.01.01", "descricao": "Vendas de produtos", "conta_receita": "S"},
@@ -18,6 +18,15 @@
        "status_titulo": "A VENCER", "codigo_categoria": "1.01.01", "id_conta_corrente": 3001, "codigo_cliente_fornecedor": 501}]}},
     {"metodo": "POST", "caminho": "/financas/contapagar/", "corpo": {"pagina": 1, "total_de_paginas": 1, "conta_pagar_cadastro": [
       {"codigo_lancamento_omie": 9101, "valor_documento": 312.4, "data_emissao": "20/11/2026", "data_vencimento": "15/12/2026",
-       "status_titulo": "CANCELADO", "codigo_categoria": "2.01.03", "codigo_cliente_fornecedor": 502}]}}
+       "status_titulo": "CANCELADO", "codigo_categoria": "2.01.03", "codigo_cliente_fornecedor": 502}]}},
+    {"metodo": "POST", "caminho": "/financas/extrato/", "corpo": {"nCodCC": 3001, "nSaldoAnterior": 2500.0, "listaMovimentos": [
+      {"nCodLancamento": 1, "dDataLancamento": "01/11/2026", "cDesCliente": "SALDO ANTERIOR", "nValorDocumento": 0, "nSaldo": 2500.0},
+      {"nCodLancamento": 9501, "dDataLancamento": "10/11/2026", "nValorDocumento": 1500.0, "cNatureza": "R", "cSituacao": "Conciliado",
+       "cOrigem": "Conta Recebida", "cRazCliente": "Cliente Exemplo Ltda", "cObservacoes": "Venda balcão", "nSaldo": 4000.0},
+      {"nCodLancamento": 9502, "dDataLancamento": "12/11/2026", "nValorDocumento": -400.0, "cNatureza": "P", "cSituacao": "Não conciliado",
+       "cOrigem": "Transferência", "nSaldo": 3600.0},
+      {"nCodLancamento": 9503, "dDataLancamento": "15/12/2026", "nValorDocumento": -312.4, "cNatureza": "P", "cSituacao": "Previsto",
+       "cOrigem": "Conta a Pagar"},
+      {"nCodLancamento": 2, "dDataLancamento": "15/12/2026", "cDesCliente": "SALDO", "nValorDocumento": 0, "nSaldo": 3600.0}]}}
   ]
 }

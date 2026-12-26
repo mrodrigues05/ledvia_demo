@@ -141,6 +141,7 @@ pub fn normalizar(r: &RegistroBruto, _ctx: &Contexto) -> Result<Vec<Padronizado>
                 tipo: tipo.into(),
                 valor: arred2(valor.abs()),
                 descricao,
+                origem: "banco".into(),
             })])
         }
         outra => Err(format!("entidade OFX desconhecida: {outra}")),
