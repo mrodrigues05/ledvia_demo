@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { api, textoErro, type Balancete, type LinhaBalancete, type PreparoDominio } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
@@ -73,13 +73,6 @@ export function Contabilidade() {
         </div>
       </header>
 
-      <p className="nota-pagina">
-        Cada título vira lançamentos em partidas dobradas: na competência, contra Clientes ou Fornecedores; no pagamento,
-        contra o banco. O plano de contas segue os grupos da DRE. Nada é digitado à mão, então balancete, DRE e títulos em
-        aberto sempre batem — e as conferências abaixo provam isso. As regras de lançamento são um ponto de partida: valide
-        com o contador responsável antes de usar para fins fiscais.
-      </p>
-
       <div className="segmentado" role="tablist" aria-label="Relatório">
         {(["balancete", "razao", "diario", "dominio"] as const).map((a) => (
           <button key={a} type="button" role="tab" aria-selected={aba === a} className={aba === a ? "ativo" : ""} onClick={() => setAba(a)}>
@@ -111,6 +104,18 @@ export function Contabilidade() {
       {aba === "diario" && deEf && <PainelDiario cliente={id} de={deEf} ate={ateEf} aoAbrir={abrirRazao} />}
 
       {aba === "dominio" && ateEf && <PainelDominio key={`${id}|${ateEf}`} cliente={id} competencia={ateEf} />}
+
+      <div>
+        <p className="suave">As regras de lançamento são um ponto de partida: valide com o contador responsável antes de usar para fins fiscais.</p>
+        <details className="recolhe-acoes">
+          <summary>Como os lançamentos são feitos</summary>
+          <p className="nota-pagina">
+            Cada título vira lançamentos em partidas dobradas: na competência, contra Clientes ou Fornecedores; no pagamento,
+            contra o banco. O plano de contas segue os grupos da DRE. Nada é digitado à mão, então balancete, DRE e títulos em
+            aberto sempre batem. As conferências do balancete provam isso.
+          </p>
+        </details>
+      </div>
     </div>
   );
 }
@@ -118,11 +123,29 @@ export function Contabilidade() {
 function PainelBalancete({ b, aoAbrir }: { b: Balancete; aoAbrir: (codigo: string) => void }) {
   const [soMovimento, setSoMovimento] = useState(true);
   const falhas = b.conferencias.filter((c) => !c.ok);
+  const certas = b.conferencias.filter((c) => c.ok);
   const linhas = b.linhas.filter(
     (l) => !soMovimento || l.sintetica || Math.abs(l.saldo_anterior) + Math.abs(l.debitos) + Math.abs(l.creditos) + Math.abs(l.saldo_final) >= 0.005,
   );
   return (
     <>
+      {falhas.length > 0 && (
+        <Cartao titulo={`${qtd(falhas.length, "conferência", "conferências")} para olhar`}>
+          <ul className="contabil-conferencias">
+            {falhas.map((c) => {
+              const conta = b.linhas.find((l) => !l.sintetica && c.detalhe.includes(`(conta ${l.codigo})`));
+              return (
+                <li key={c.nome}>
+                  <Badge tom="atencao">{c.nome}</Badge>
+                  <span className="suave">{c.detalhe}</span>
+                  {conta && <button type="button" className="link" onClick={() => aoAbrir(conta.codigo)}>Ver os lançamentos</button>}
+                </li>
+              );
+            })}
+          </ul>
+        </Cartao>
+      )}
+
       <div className="tiles contabil-tiles">
         <Kpi rotulo="Ativo" valor={b.ativo} />
         <Kpi rotulo="Passivo" valor={b.passivo} />
@@ -134,16 +157,19 @@ function PainelBalancete({ b, aoAbrir }: { b: Balancete; aoAbrir: (codigo: strin
         <Kpi rotulo="Resultado do período" valor={b.resultado} />
       </div>
 
-      <Cartao titulo={falhas.length === 0 ? "Conferências: tudo fecha" : `Conferências: ${falhas.length} para olhar`}>
-        <ul className="contabil-conferencias">
-          {b.conferencias.map((c) => (
-            <li key={c.nome}>
-              <Badge tom={c.ok ? "bom" : "atencao"}>{c.nome}</Badge>
-              <span className="suave">{c.detalhe}</span>
-            </li>
-          ))}
-        </ul>
-      </Cartao>
+      {certas.length > 0 && (
+        <details className="recolhe">
+          <summary><h2>{falhas.length === 0 ? "Conferências: tudo fecha" : `${qtd(certas.length, "conferência fecha", "conferências fecham")}`}</h2></summary>
+          <ul className="contabil-conferencias">
+            {certas.map((c) => (
+              <li key={c.nome}>
+                <Badge tom="bom">{c.nome}</Badge>
+                <span className="suave">{c.detalhe}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       <Cartao
         titulo="Balancete de verificação"
@@ -477,14 +503,14 @@ function PainelDominio({ cliente, competencia }: { cliente: number; competencia:
         {d.avisos.map((a) => (
           <p key={a} className="suave dominio-nota">{a}</p>
         ))}
+        {d.abertura_fora > 0 && <p className="suave dominio-nota">Saldos de abertura ficam fora: no Domínio, o saldo já existe.</p>}
         <div className="acoes-linha">
-          <button type="button" className="btn btn-pri" disabled={!d.pronto || ocupado !== null} onClick={baixar}>
+          {d.fechamento !== "revisado" && (
+            <Link to={`/fechamento?competencia=${competencia}`} className="btn btn-pri">{d.fechamento ? "Revisar o fechamento" : "Gerar o fechamento"}</Link>
+          )}
+          <button type="button" className={`btn ${d.pronto ? "btn-pri" : "btn-sec"}`} disabled={!d.pronto || ocupado !== null} onClick={baixar}>
             {ocupado === "baixar" ? <Spinner rotulo="Gerando…" /> : "Baixar arquivo para o Domínio"}
           </button>
-          <span className="suave">
-            Leiaute "Domínio Sistemas com Separador", um lote por par débito/crédito.
-            {d.abertura_fora > 0 && " Saldos de abertura ficam fora: no Domínio, o saldo já existe."}
-          </span>
         </div>
         {erro && <CaixaErro mensagem={erro} />}
         <details className="dominio-como">
@@ -494,14 +520,14 @@ function PainelDominio({ cliente, competencia }: { cliente: number; competencia:
             <li>Utilitários → Importação → Importação Padrão, leiaute "Domínio Sistemas com Separador", conjunto de lançamentos contábeis em lote.</li>
             <li>Escolha o arquivo baixado e confira o total importado: {moeda(d.total)} em {qtd(d.lotes, "lançamento", "lançamentos")}.</li>
           </ol>
+          <p className="suave">Leiaute "Domínio Sistemas com Separador", um lote por par débito/crédito.</p>
           <p className="suave">O caminho do menu pode variar com a versão do Domínio. Na primeira importação, faça numa empresa de teste.</p>
         </details>
       </Cartao>
 
-      <Cartao titulo={`De-para das contas${sem ? ` · ${inteiro(sem)} sem código` : ""}`}>
-        <p className="suave">
-          O código reduzido de cada conta no plano do Domínio, uma vez por cliente. Vale enquanto a conta tiver o mesmo nome: renomeada ou reclassificada, pede de novo.
-        </p>
+      <details className="recolhe" open={sem > 0 || salvo || Object.keys(codigos).length > 0}>
+        <summary><h2>Código de cada conta no Domínio</h2> {sem > 0 ? <Badge tom="atencao">{inteiro(sem)} sem código</Badge> : <span className="suave">todas com código</span>}</summary>
+        <p className="suave">O código reduzido, uma vez por cliente. Se a conta mudar de nome ou de grupo, pede de novo.</p>
         <div className="tabela-rolagem">
           <table className="tabela tabela-compacta dominio-tabela">
             <thead>
@@ -541,12 +567,12 @@ function PainelDominio({ cliente, competencia }: { cliente: number; competencia:
           </table>
         </div>
         <div className="acoes-linha">
-          <button type="button" className="btn btn-sec" disabled={ocupado !== null || (alterados.length === 0 && !d.contas.some((c) => c.mudou))} onClick={salvar}>
-            {ocupado === "salvar" ? <Spinner rotulo="Salvando…" /> : "Salvar de-para"}
+          <button type="button" className={`btn ${d.fechamento === "revisado" && !d.pronto ? "btn-pri" : "btn-sec"}`} disabled={ocupado !== null || (alterados.length === 0 && !d.contas.some((c) => c.mudou))} onClick={salvar}>
+            {ocupado === "salvar" ? <Spinner rotulo="Salvando…" /> : "Salvar códigos"}
           </button>
-          {salvo && alterados.length === 0 && <span className="suave">De-para salvo.</span>}
+          {salvo && alterados.length === 0 && <span className="suave">Códigos salvos.</span>}
         </div>
-      </Cartao>
+      </details>
     </div>
   );
 }
