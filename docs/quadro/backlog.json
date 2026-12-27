@@ -280,7 +280,7 @@
    "area": "contabil",
    "valor": "Problema visto a tempo de corrigir: conta que faltou, gasto fora do padrão, venda sem nota",
    "pronto": "Três avisos, cada um com valor em R$ e a conta",
-   "estado": "proximo"
+   "estado": "fazendo"
   },
   {
    "id": "P16",
