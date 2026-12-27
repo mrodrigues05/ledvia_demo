@@ -202,12 +202,17 @@ export async function importar(
           total: c.total,
           por: origemClasse[c.chave],
         })),
+        grupos_do_tipo: m.livro.grupos_do_tipo,
         conferencia: m.conferencia,
       };
       if (existente) {
         // mesmo arquivo de novo: substitui os lançamentos dele; outro arquivo: soma
         existente.livro.lancamentos = [...existente.livro.lancamentos.filter((l) => l.fonte !== nome), ...m.livro.lancamentos];
         existente.livro.grupos = { ...m.livro.grupos, ...existente.livro.grupos };
+        // o que já valia (e o que o contador mudou) fica na frente do que a leitura nova sugere
+        const antes = existente.livro.grupos_do_tipo ?? {};
+        const novos = m.livro.grupos_do_tipo ?? {};
+        existente.livro.grupos_do_tipo = Object.fromEntries([...new Set([...Object.keys(novos), ...Object.keys(antes)])].map((t) => [t, { ...novos[t], ...antes[t] }]));
         existente.leituras = [registro, ...existente.leituras.filter((r) => r.arquivo !== nome)];
         await gravarLivro(existente);
         regs.push({ m, e: existente, nova: false });
