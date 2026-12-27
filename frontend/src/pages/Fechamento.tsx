@@ -11,6 +11,7 @@ import { useAssincrono } from "../hooks";
 import { competencia, competenciaAnterior, competenciaLonga, dataHora, inteiro, moeda, pct, rotuloModelo, variacao, qtd } from "../format";
 import { Icone } from "../components/Icone";
 import { FolhaFechamento } from "../components/FolhaFechamento";
+import { useMarca } from "../marca";
 import { FilaRevisao } from "../components/FilaRevisao";
 import { PendenciasAprovacao } from "../components/PendenciasAprovacao";
 import { Situacao } from "../components/Situacao";
@@ -292,6 +293,7 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
   const [versaoHist, setVersaoHist] = useState(0);
   const { usuario } = useAcesso();
   const ehCliente = usuario.papel === "cliente";
+  const marca = useMarca(usuario.escritorio);
   const [causas, setCausas] = useState<TPorQue | null>(null);
   const [baixando, setBaixando] = useState(false);
   const [erroBaixar, setErroBaixar] = useState<string | null>(null);
@@ -329,7 +331,7 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
 
   return (
     <article className="relatorio">
-      <FolhaFechamento f={f} cliente={cliente} escritorio={usuario.escritorio} porQue={porQue} />
+      <FolhaFechamento f={f} cliente={cliente} marca={marca} porQue={porQue} />
       <header className="pagina-cab">
         <div>
           <h1>{maiuscula(competenciaLonga(f.competencia))}</h1>
@@ -345,7 +347,7 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
           <button type="button" className="btn btn-sec btn-sm" onClick={baixarExcel} disabled={LOCAL || baixando || f.desatualizado}>
             <Icone nome="planilha" tamanho={15} /> {baixando ? "Baixando…" : "Baixar Excel"}
           </button>
-          <button type="button" className="btn btn-sec btn-sm" onClick={() => window.print()} disabled={!porQue || f.desatualizado}>
+          <button type="button" className="btn btn-sec btn-sm" onClick={() => window.print()} disabled={!porQue || marca.carregando || f.desatualizado}>
             <Icone nome="imprimir" tamanho={15} /> Imprimir ou salvar em PDF
           </button>
           {!ehCliente && f.status === "rascunho" && !editando && (
@@ -353,6 +355,7 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
           )}
           {LOCAL ? <span className="baixar-nota">O Excel sai na versão instalada; aqui, use o PDF.</span>
             : f.status === "rascunho" && !f.desatualizado && <span className="baixar-nota">O Excel e o PDF saem marcados como prévia até você aprovar o mês.</span>}
+          {marca.falhou && <span className="baixar-nota">O logo do escritório não carregou: o PDF sai só com o nome. Para tentar de novo, recarregue a página.</span>}
         </div>
       </header>
       {erroBaixar && <CaixaErro mensagem={erroBaixar} />}

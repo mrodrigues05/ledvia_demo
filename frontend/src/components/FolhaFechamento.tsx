@@ -37,7 +37,23 @@ function Bloco({ titulo, children }: { titulo: string; children: ReactNode }) {
   );
 }
 
-export function FolhaFechamento({ f, cliente, escritorio, porQue }: { f: Fechamento; cliente: Cliente; escritorio: string; porQue: PorQueMudou | null }) {
+/** O topo de cada página: a marca do escritório, a empresa e, se for o caso, o aviso de prévia. */
+export function CabecalhoFolha({ nome, logo, direita, previa }: { nome: string; logo: string | null; direita: string; previa: boolean }) {
+  return (
+    <>
+      <div className="folha-cab">
+        <span className="folha-marca">
+          {logo && <img src={logo} alt="" />}
+          <strong>{nome}</strong>
+        </span>
+        <span>{direita}</span>
+      </div>
+      {previa && <p className="folha-previa">{PREVIA}</p>}
+    </>
+  );
+}
+
+export function FolhaFechamento({ f, cliente, marca, porQue }: { f: Fechamento; cliente: Cliente; marca: { nome: string; logo: string | null }; porQue: PorQueMudou | null }) {
   const m = f.metricas;
   const e = f.explicacao;
   const previa = f.status !== "revisado";
@@ -68,11 +84,7 @@ export function FolhaFechamento({ f, cliente, escritorio, porQue }: { f: Fechame
         <thead>
           <tr>
             <td>
-              <div className="folha-cab">
-                <strong>{escritorio}</strong>
-                <span>{cliente.nome} · {competencia(f.competencia)}</span>
-              </div>
-              {previa && <p className="folha-previa">{PREVIA}</p>}
+              <CabecalhoFolha nome={marca.nome} logo={marca.logo} direita={`${cliente.nome} · ${competencia(f.competencia)}`} previa={previa} />
             </td>
           </tr>
         </thead>
@@ -175,7 +187,7 @@ export function FolhaFechamento({ f, cliente, escritorio, porQue }: { f: Fechame
             <Bloco titulo="Pendências"><ul>{e.pendencias.map((p, i) => <li key={i}>{p}</li>)}</ul></Bloco>
           )}
           <tr>
-            <td><p className="folha-rodape">Números calculados a partir dos lançamentos do mês. Gerado em {dataHora(f.gerado_em)} com a Ledvia.</p></td>
+            <td><p className="folha-rodape">Números calculados a partir dos lançamentos do mês. Gerado em {dataHora(f.gerado_em)}. Preparado com Ledvia.</p></td>
           </tr>
         </tbody>
       </table>

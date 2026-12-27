@@ -142,6 +142,10 @@ if (DEMO) {
       if (!p || (papel === "cliente" && p.previa)) return resposta(404, { erro: "A planilha deste mês não foi gravada na demonstração (tente outro mês)." });
       return new Response(Uint8Array.from(atob(p.b64), (c) => c.charCodeAt(0)), { status: 200, headers: { "content-disposition": `attachment; filename="${p.nome}"` } });
     }
+    if (url === "/api/escritorio/marca/logo") {
+      const l = await baixar<{ tipo: string; b64: string }>("logo");
+      return new Response(Uint8Array.from(atob(l.b64), (c) => c.charCodeAt(0)), { status: 200, headers: { "content-type": l.tipo } });
+    }
     const id = empresaDe(url);
     const g = papel === "cliente" ? (await baixar<Respostas>("cliente"))[url] : id ? (await baixar<Empresa>(`empresa-${id}`)).r[url] : (await baixar<Respostas>("geral"))[url];
     if (g && papel === "cliente" && id && url.endsWith("/fechamentos") && aprovados.size > 0) {
