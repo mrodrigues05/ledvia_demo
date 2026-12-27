@@ -54,7 +54,7 @@ São 4 pedidos, nenhum para fora. Sem JavaScript.
 
 ## 4. Roteiro do vídeo da demo (85 segundos)
 
-Gravação da tela com voz. Cerca de 190 palavras. Legenda fixa o tempo todo: **"Empresas e números fictícios"**.
+Gravação da tela com voz. Cerca de 170 palavras. Legenda fixa o tempo todo: **"Empresas e números fictícios"**.
 
 **Antes de gravar:** abrir a demo do escritório, em tela larga e tema claro. **Não clicar nem passar o mouse em
 "Conversar 20 minutos"**: o endereço traz o contato do fundador e aparece no canto do navegador. Cortar a barra na edição.
