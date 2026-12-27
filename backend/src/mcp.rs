@@ -24,7 +24,8 @@ const VERSOES: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05
 const INSTRUCOES: &str = "Ledvia: dados contábeis e financeiros dos clientes de um escritório de contabilidade brasileiro. \
 Todo número que estas ferramentas devolvem foi calculado em código pelo motor da Ledvia, com a conta à mostra: \
 cite os valores como vieram e não refaça contas de cabeça; para qualquer soma, diferença, média ou percentual que \
-não veio pronto, use a ferramenta `calcular`. Comece por `listar_clientes` para saber os ids. Percentuais vêm em \
+não veio pronto, use a ferramenta `calcular`. Quando o resultado trouxer `aviso_previa`, o mês ainda não foi aprovado \
+pelo contador: diga que é prévia ao citar os números. Comece por `listar_clientes` para saber os ids. Percentuais vêm em \
 fração (0.12 = 12%). Valores em reais.";
 
 fn titulo(nome: &str) -> &'static str {
@@ -175,12 +176,32 @@ async fn chamar_ferramenta(e: &AppEstado, u: &Usuario, params: &Value) -> Result
             return Err(format!("ferramenta desconhecida: {nome}"));
         }
         let x = ia::ferramentas::executar(&e.pool, &e.pool_leitura, &escopo, nome, &entrada).await;
-        (x.para_modelo, x.erro)
+        let aviso = if x.erro { None } else { aviso_previa(e, &escopo, nome, &entrada, &x.para_modelo).await };
+        (com_aviso(x.para_modelo, aviso.as_deref()), x.erro)
     };
     let cliente = entrada["cliente_id"].as_i64().or(u.cliente_id);
     let status = if erro { StatusCode::UNPROCESSABLE_ENTITY } else { StatusCode::OK };
     acesso::auditar(&e.pool, u, &Method::POST, &format!("/mcp/{nome}"), cliente.filter(|c| escopo.permitidos.contains(c)), status).await;
     Ok(json!({"content": [{"type": "text", "text": texto}], "isError": erro}))
+}
+
+/// Mês que o contador não aprovou é prévia também aqui: o assistente de fora não passa pela
+/// conferência das respostas da Ledvia, então o aviso vai junto do número.
+async fn aviso_previa(e: &AppEstado, escopo: &ia::Escopo, nome: &str, entrada: &Value, resultado: &str) -> Option<String> {
+    let mut conversa = ia::regras::Conversa::nova(&e.pool, escopo).await;
+    conversa.ferramenta(nome, entrada, resultado, false);
+    ia::regras::aviso_do_resultado(nome, entrada, resultado, &conversa.ctx)
+}
+
+/// O aviso como primeiro campo do JSON. Emendado no texto: reler e regravar mexeria nos decimais.
+fn com_aviso(texto: String, aviso: Option<&str>) -> String {
+    let Some(aviso) = aviso else { return texto };
+    let campo = format!("\"aviso_previa\":{}", Value::from(aviso));
+    match texto.strip_prefix('{') {
+        Some("}") => format!("{{{campo}}}"),
+        Some(resto) => format!("{{{campo},{resto}"),
+        None => format!("{aviso}\n{texto}"),
+    }
 }
 
 async fn listar_clientes(e: &AppEstado, escopo: &ia::Escopo) -> Result<Value, String> {
