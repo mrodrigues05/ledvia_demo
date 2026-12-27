@@ -16,13 +16,17 @@ import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Spinner } from 
 
 /** Impostos (DAS do Simples) e simulação "e se". Toda conta é do motor; a tela só mostra. */
 export function Cenarios() {
-  const { cliente, selecao } = useEstado();
+  const { cliente, selecao, recarregarClientes } = useEstado();
   const ehCliente = useAcesso().usuario.papel === "cliente";
   const mes = useMesAprovado();
   const [escolha, setComp] = useState("");
   // salvar os dados tributários num cartão recalcula os outros
   const [versao, setVersao] = useState(0);
-  const mudou = () => setVersao((v) => v + 1);
+  const mudou = () => {
+    setVersao((v) => v + 1);
+    // sem regime no cadastro, informar o anexo pode defini-lo (versão local)
+    if (!cliente?.regime_tributario) void recarregarClientes();
+  };
   const comp = escolha || (mes.pronto && (mes.ultimo || competenciaAnterior())) || "";
   if (selecao === "todos") return <PrecisaCliente titulo="Impostos e cenários" />;
   if (!cliente || !comp) return null;

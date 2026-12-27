@@ -736,6 +736,8 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
 .das-conta { margin-top: 10px; }
 .das-conta summary { cursor: pointer; font-size: var(--letra-2); font-weight: 600; color: var(--ligacao); padding: 4px 0; }
 .das-conta .das-passos { margin-top: 6px; }
+.das-conta ol.das-passos { padding-left: 26px; }
+.das .das-passos + p { margin-top: 8px; }
 .tributacao { border: 1px solid var(--borda); border-radius: var(--raio); padding: 12px 14px; margin-bottom: 14px; }
 .tributacao .acoes-linha { align-items: flex-end; flex-wrap: wrap; }
 .atividade-linha { margin-bottom: 10px; }
