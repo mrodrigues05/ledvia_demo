@@ -628,6 +628,7 @@ pub async fn gravar(e: &AppEstado, escritorio_id: i64, previa: &Previa, decisao:
             arquivo: previa.arquivo.clone(),
             lancamentos: m.livro.lancamentos.clone(),
             grupos: m.livro.grupos.clone().into_iter().collect(),
+            grupos_do_tipo: m.livro.grupos_do_tipo.clone(),
             arquivo_id: Some(previa.arquivo_id),
             leitura: Some(json!({"impressao": previa.impressao, "leitura_id": previa.leitura_id})),
         };

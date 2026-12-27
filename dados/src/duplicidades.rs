@@ -73,6 +73,11 @@ fn de_planilha(tipo: &str) -> bool {
 
 /// Pares suspeitos ainda sem decisão (até `limite`).
 pub async fn listar(pool: &SqlitePool, cliente_id: i64, limite: i64) -> Result<Vec<Par>, sqlx::Error> {
+    listar_do_mes(pool, cliente_id, None, limite).await
+}
+
+/// Como [`listar`]; com `competencia`, só os pares com ao menos um lado no mês.
+pub async fn listar_do_mes(pool: &SqlitePool, cliente_id: i64, competencia: Option<&str>, limite: i64) -> Result<Vec<Par>, sqlx::Error> {
     // duplicidade é entre fontes: com uma fonte só, nem cruza os lançamentos (200 mil: 0,5 s → ms)
     let duas_fontes: Option<i64> = sqlx::query_scalar(
         "SELECT 1 FROM lancamentos WHERE cliente_id = ?1 AND status <> 'cancelado'
@@ -97,6 +102,7 @@ pub async fn listar(pool: &SqlitePool, cliente_id: i64, limite: i64) -> Result<V
               AND (b.fonte_id = (SELECT id FROM maior) OR b.id > a.id)
          WHERE a.cliente_id = ?1 AND a.fonte_id <> (SELECT id FROM maior)
            AND a.status <> 'cancelado' AND b.status <> 'cancelado'
+           AND (?4 IS NULL OR substr(a.data_competencia, 1, 7) = ?4 OR substr(b.data_competencia, 1, 7) = ?4)
            AND NOT EXISTS (SELECT 1 FROM duplicidades d
                            WHERE (d.lancamento_id = a.id AND d.outro_id = b.id) OR (d.lancamento_id = b.id AND d.outro_id = a.id))
          ORDER BY MAX(a.data_competencia, b.data_competencia) DESC, 1 LIMIT ?3",
@@ -104,6 +110,7 @@ pub async fn listar(pool: &SqlitePool, cliente_id: i64, limite: i64) -> Result<V
     .bind(cliente_id)
     .bind(DIAS_DE_TOLERANCIA)
     .bind(limite)
+    .bind(competencia)
     .fetch_all(pool)
     .await?;
     let mut saida = Vec::with_capacity(pares.len());

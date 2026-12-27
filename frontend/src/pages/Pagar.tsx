@@ -4,7 +4,7 @@ import { api } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competenciaLonga, moeda } from "../format";
-import { AvisoPrevia, useMesAprovado } from "../components/MesAprovado";
+import { AvisoPrevia, comoAprovado, useMesAprovado } from "../components/MesAprovado";
 import { CaixaErro, Modal, Skeleton } from "../components/ui";
 
 /** O que o cliente tem a pagar: a estimativa do imposto e as contas vencidas. Não emite guia. */
@@ -15,7 +15,9 @@ export function Pagar() {
   const id = cliente?.id ?? null;
   const simples = !!cliente && (cliente.regime_tributario == null || cliente.regime_tributario === "simples_nacional");
   const base = useAssincrono(id !== null && mes.pronto ? () => api.resumo(id, mes.ultimo || undefined) : null, [id, mes.pronto, mes.ultimo]);
-  const comp = base.dados?.competencia ?? "";
+  // mês aprovado: o número é o que o contador aprovou, igual ao Início
+  const { resumo, mudou } = base.dados ? comoAprovado(base.dados, mes.aprovados) : { resumo: null, mudou: false };
+  const comp = resumo?.competencia ?? "";
   const das = useAssincrono(id !== null && simples && comp ? () => api.simples(id, comp) : null, [id, simples, comp]);
   if (!cliente) return null;
   const d = das.dados;
@@ -27,9 +29,10 @@ export function Pagar() {
           <p className="suave">{comp ? `Com os números de ${competenciaLonga(comp)}` : "Carregando…"}</p>
         </header>
         {mes.previa(comp) && <AvisoPrevia comp={comp} />}
+        {mudou && <p className="aviso-previa" role="status">Entraram mudanças depois da revisão. As contas vencidas são as que o seu contador aprovou{simples && "; a estimativa do imposto já usa os lançamentos de agora"}.</p>}
         {base.erro && <CaixaErro mensagem={base.erro} aoTentar={base.recarregar} />}
-        {!base.dados && !base.erro && <Skeleton altura={160} />}
-        {base.dados && (
+        {!resumo && !base.erro && <Skeleton altura={160} />}
+        {resumo && (
           <ul className="meu-lista">
             {simples ? (
               das.erro ? (
@@ -40,7 +43,7 @@ export function Pagar() {
             ) : (
               <li><div><span>Impostos<small>A estimativa ainda não cobre o regime da sua empresa. Peça os valores ao seu escritório.</small></span></div></li>
             )}
-            <li><div><span>Contas vencidas<small>o que já venceu e ainda não foi pago</small></span><span className="num">{moeda(base.dados.a_pagar_vencido)}</span></div></li>
+            <li><div><span>Contas vencidas<small>o que já venceu e ainda não foi pago</small></span><span className="num">{moeda(resumo.a_pagar_vencido)}</span></div></li>
           </ul>
         )}
         <p className="suave">A estimativa serve para você se programar. A guia, com o valor final e o vencimento, é a que o seu escritório envia. Dúvida? <Link className="link" to="/assistente">Pergunte</Link>.</p>

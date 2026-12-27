@@ -434,6 +434,8 @@ Tudo contado em código; nada é estimado pela IA. Sem amostra suficiente (5 cas
   Lançamentos; totais em fórmula), com o nome e o logo do escritório (`/api/escritorio/marca`). Mês não revisado sai marcado como prévia em todas as abas e com `-previa` no nome;
   para o papel `cliente`, mês não revisado → **404**. Rascunho desatualizado → **409**. Cada download fica na auditoria.
 - `Fechamento.desatualizado`: os lançamentos (ou as notas fiscais de venda do mês) mudaram depois do rascunho. Revisar devolve `409`; gere de novo antes.
+- `Fechamento.mudou_depois: {dre, caixa}` (só em mês aprovado): a base mudou depois da aprovação? `dre` olha o resultado e
+  cada linha da DRE; `caixa`, entradas e saídas. Os números aprovados seguem congelados.
 - Gerar de novo um fechamento revisado → **409** (reabra antes).
 - `GET /api/clientes/:id/avisos` (escritório) → `[{id, canal, destino, assunto, corpo, status: "pendente"|"enviado"|"falhou", criado_em, enviado_em, erro}]`
 
@@ -679,6 +681,7 @@ ficam fora. **Conferir o leiaute na primeira importação real (regras-para-vali
 - `GET /api/clientes/:id/por-que-mudou?competencia=` → `{competencia, competencia_anterior, resultado_anterior,
   resultado_atual, variacao, causas: [{tipo, titulo, efeito, detalhe, passos}], confere, resumo, mensagem_cliente}`.
   `tipo` ∈ `volume` (nº de vendas × ticket anterior), `valor_medio` (Δticket × vendas atuais), `receita`,
+  `devolucao` (devolução lançada na conta de receita; não conta como venda),
   `proporcional` (custo que acompanhou a receita), `fora_da_proporcao`, `conta` (categoria), `outras`.
   Σ efeitos == variação ao centavo (`confere`). Calculado em `motor::causas::explicar`; sem IA.
   Causas do tipo `conta` trazem `conta` (nome da categoria). Para o escritório, a resposta traz também a **memória do

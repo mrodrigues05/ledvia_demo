@@ -76,7 +76,8 @@ export function FolhaFechamento({ f, cliente, marca, porQue }: { f: Fechamento; 
       window.removeEventListener("afterprint", fechar);
     };
   }, [nome]);
-  const mudouDepois = !previa && porQue !== null && Math.abs(porQue.resultado_atual - m.resultado) >= 0.005;
+  const outroResultado = porQue !== null && Math.abs(porQue.resultado_atual - m.resultado) >= 0.005;
+  const mudouDepois = !previa && porQue !== null && (outroResultado || f.mudou_depois?.dre === true);
 
   return createPortal(
     <div className="folha">
@@ -135,7 +136,7 @@ export function FolhaFechamento({ f, cliente, marca, porQue }: { f: Fechamento; 
             ) : (
               <>
                 <p>{porQue.resumo}</p>
-                {mudouDepois && <p className="folha-previa">Os lançamentos mudaram depois da aprovação: as causas usam os de agora e somam {moeda(porQue.resultado_atual)}.</p>}
+                {mudouDepois && <p className="folha-previa">Os lançamentos mudaram depois da aprovação: as causas usam os de agora{outroResultado ? ` e somam ${moeda(porQue.resultado_atual)}` : "; o resultado é o mesmo, mas algum valor está em outra linha da DRE"}.</p>}
                 {porQue.causas.length > 0 && (
                   <table className="folha-tab">
                     <thead><tr><th>Causa</th><th className="num">Efeito no resultado</th></tr></thead>

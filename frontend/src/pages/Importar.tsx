@@ -7,7 +7,7 @@ import { useNavigate } from "react-router-dom";
 import { useEstado } from "../estado";
 import { Badge, Cartao, CaixaErro, Spinner } from "../components/ui";
 import { Icone } from "../components/Icone";
-import { moeda, numero, inteiro } from "../format";
+import { moeda, inteiro, qtd } from "../format";
 import { apagarTudo, aoMudar, avisoDeArmazenamento, empresas, remover, type EmpresaLocal } from "../local/base";
 import { estadoIa, obterIa } from "../local/ia";
 import { descreverMapeamento, importar, type Etapa, type ResultadoImportacao } from "../local/importar";
@@ -88,7 +88,7 @@ function Resultado({ r, aoAbrir }: { r: ResultadoImportacao; aoAbrir: (id: numbe
             </div>
             <ul className="imp-fatos">
               <li>
-                {numero(e.conferencia.linhas)} lançamentos · entradas {moeda(e.conferencia.entradas)} · saídas {moeda(e.conferencia.saidas)}
+                {qtd(e.conferencia.linhas, "lançamento", "lançamentos")} · entradas {moeda(e.conferencia.entradas)} · saídas {moeda(e.conferencia.saidas)}
               </li>
               <li>
                 {e.conferencia.confere ? (
@@ -144,7 +144,7 @@ function Leituras({ e, aoAbrir }: { e: EmpresaLocal; aoAbrir: (id: number, para:
     <div className="imp-leitura">
       <div className="imp-empresa-cab">
         <strong>{e.nome}</strong>
-        <span className="suave">{numero(e.livro.lancamentos.length)} lançamentos{e.atividade ? ` · ${e.atividade}` : ""}</span>
+        <span className="suave">{qtd(e.livro.lancamentos.length, "lançamento", "lançamentos")}{e.atividade ? ` · ${e.atividade}` : ""}</span>
         <span className="imp-acoes-dir">
           <button type="button" className="btn btn-sec btn-sm" onClick={() => aoAbrir(e.id, "/resumo")}>Abrir</button>
           <button type="button" className="btn btn-sec btn-sm" onClick={() => aoAbrir(e.id, "/plano-contas")}>Corrigir classificação</button>
@@ -161,7 +161,7 @@ function Leituras({ e, aoAbrir }: { e: EmpresaLocal; aoAbrir: (id: number, para:
       {e.leituras.map((l) => (
         <details key={l.arquivo} className="imp-detalhe">
           <summary>
-            {l.arquivo} · {l.em} · leitura {l.por === "ia" ? "pela IA" : "por regras"} · {numero(l.lidas)} lançamentos
+            {l.arquivo} · {l.em} · leitura {l.por === "ia" ? "pela IA" : "por regras"} · {qtd(l.lidas, "lançamento", "lançamentos")}
           </summary>
           <p className="suave">{descreverMapeamento(l.mapeamento)}</p>
           <table className="tabela">

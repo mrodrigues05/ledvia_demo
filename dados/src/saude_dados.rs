@@ -298,7 +298,7 @@ mod testes {
     }
 
     fn achado(g: &str, c: i64) -> Achado {
-        Achado { regra: "r".into(), gravidade: g.into(), titulo: format!("t{c}"), mensagem: "m".into(), centavos: c, conta: vec![], acao: None }
+        Achado { regra: "r".into(), gravidade: g.into(), titulo: format!("t{c}"), mensagem: "m".into(), centavos: c, conta: vec![], acao: None, meses: vec![] }
     }
 
     #[test]

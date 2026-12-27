@@ -272,7 +272,7 @@ pub fn gastos_fora_do_padrao(e: &Entrada, achados: Option<Vec<ForaDoPadrao>>) ->
     let mut avisos = Vec::new();
     for (conta, itens) in por_conta {
         let valor: i64 = itens.iter().map(|f| f.valor).sum();
-        let do_mes = |movs: &[crate::diario::Movimento]| movs.iter().filter(|m| !m.receita && m.conta == conta).map(|m| m.centavos).sum::<i64>();
+        let do_mes = |movs: &[crate::diario::Movimento]| movs.iter().filter(|m| m.conta == conta).filter_map(crate::diario::gasto).sum::<i64>();
         let maior = e.anteriores.iter().map(|m| (do_mes(&m.movimentos), &m.competencia)).max().filter(|(v, _)| *v > 0);
         let total = do_mes(&e.atual.movimentos);
         if valor < minimo || maior.is_some_and(|(m, _)| total as f64 <= m as f64 * (1.0 + ALTA_MINIMA_DESPESA)) {
@@ -284,7 +284,7 @@ pub fn gastos_fora_do_padrao(e: &Entrada, achados: Option<Vec<ForaDoPadrao>>) ->
         }
         passos.push(format!("Total da conta em {}: {}. Fora do padrão: {}.", mes_br(&e.atual.competencia), rs(total), rs(valor)));
         if let Some((m, c)) = maior {
-            passos.push(format!("Maior mês dos {} anteriores: {} em {}.", e.anteriores.len(), rs(m), mes_br(c)));
+            passos.push(format!("Maior mês dos {} anteriores: {} em {}.", e.anteriores.iter().filter(|m| !m.movimentos.is_empty()).count(), rs(m), mes_br(c)));
         }
         let sem_categoria = conta.starts_with("Sem categoria");
         avisos.push(Aviso {
@@ -510,7 +510,7 @@ mod testes {
             anteriores,
             fontes: vec![Fonte { nome: "p".into(), tipo: "planilha".into(), alimenta: "resultado", ultima: Some(d("2026-12-11")), ultima_receita: Some(d("2026-12-02")) }],
             dado_depois: false,
-            aprovado: None,
+            aprovado: None, dre_mudou: false,
             do_dia: vec![],
         };
         let achados = fora_do_padrao(&e);
@@ -523,6 +523,12 @@ mod testes {
             ("Possível gasto fora do padrão: Aluguel", 200_000, "/contabilidade"),
             ("Possível gasto fora do padrão: Sem categoria: João", 180_000, "/pendencias"),
         ]);
+        // "anteriores" são só os meses com lançamento (dois vazios no começo não contam)
+        let mut vazios = e.clone();
+        vazios.anteriores = [mes("2026-06", &[]), mes("2026-07", &[])].into_iter().chain(e.anteriores.clone()).collect();
+        let (a, _) = gastos_fora_do_padrao(&vazios, fora_do_padrao(&vazios));
+        let aluguel = a.iter().find(|a| a.titulo.ends_with("Aluguel")).unwrap();
+        assert!(aluguel.conta.iter().any(|p| p.starts_with("Maior mês dos 4 anteriores")), "{:?}", aluguel.conta);
         let (a, m) = gastos_fora_do_padrao(&e, None);
         assert!(a.is_empty() && m[0].contains("2 meses"));
     }

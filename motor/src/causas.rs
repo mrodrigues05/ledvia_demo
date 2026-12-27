@@ -6,6 +6,7 @@
 //! - **Receita bruta** = efeito do número de vendas (vendas a mais ou a menos
 //!   ao valor médio do mês anterior) + efeito do valor médio por venda.
 //!   Também diz quais clientes mais pesaram (informação, não soma de novo).
+//!   A devolução não é venda: tem causa própria e não entra na contagem nem no valor médio.
 //! - **Custos e deduções** = o que acompanhou a receita (mesma proporção da
 //!   receita do mês anterior) + o que saiu da proporção (eficiência ou preço
 //!   de compra).
@@ -17,9 +18,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::simples::{brl, pct};
-use crate::util::parse_competencia;
+use crate::util::{parse_competencia, qtd};
 
-/// Lançamentos de um mês agregados por linha da DRE, categoria e contraparte.
+/// Lançamentos de um mês agregados por linha da DRE, categoria, contraparte e tipo.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Movimento {
     /// Linha da DRE (receita_bruta, custos, ..., nao_classificado_despesa).
@@ -34,7 +35,7 @@ pub struct Movimento {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Causa {
-    /// volume | valor_medio | receita | proporcional | fora_da_proporcao | conta | outras
+    /// volume | valor_medio | receita | devolucao | proporcional | fora_da_proporcao | conta | outras
     pub tipo: String,
     pub titulo: String,
     /// Quanto mudou o resultado, em reais (+ ajudou, − atrapalhou).
@@ -100,6 +101,14 @@ fn soma<'a>(m: impl Iterator<Item = &'a Movimento>) -> (i64, i64) {
     m.fold((0, 0), |(c, q), x| (c + x.centavos, q + x.qtd))
 }
 
+fn venda(x: &Movimento) -> bool {
+    x.linha == "receita_bruta" && x.centavos >= 0
+}
+
+fn devolucao(x: &Movimento) -> bool {
+    x.linha == "receita_bruta" && x.centavos < 0
+}
+
 /// a ÷ b arredondado para o inteiro mais próximo (meio centavo para longe do zero).
 fn div_arred(a: i128, b: i128) -> i64 {
     let (a, b) = if b < 0 { (-a, -b) } else { (a, b) };
@@ -119,8 +128,8 @@ pub fn explicar(competencia: &str, competencia_anterior: &str, atual: &[Moviment
     let mut causas: Vec<(Causa, i64)> = Vec::new();
 
     // ---- receita bruta: número de vendas × valor médio
-    let (rec0, n0) = soma(anterior.iter().filter(|x| x.linha == "receita_bruta"));
-    let (rec1, n1) = soma(atual.iter().filter(|x| x.linha == "receita_bruta"));
+    let (rec0, n0) = soma(anterior.iter().filter(|x| venda(x)));
+    let (rec1, n1) = soma(atual.iter().filter(|x| venda(x)));
     let d_rec = rec1 - rec0;
     let quem = clientes_que_pesaram(atual, anterior);
     if d_rec != 0 {
@@ -133,7 +142,7 @@ pub fn explicar(competencia: &str, competencia_anterior: &str, atual: &[Moviment
                     "volume",
                     format!("{} vendas", if n1 > n0 { "Mais" } else { "Menos" }),
                     volume,
-                    format!("{n0} vendas em {m0} → {n1} em {m1}.{quem}"),
+                    format!("{} em {m0} → {n1} em {m1}.{quem}", qtd(n0, "venda", "vendas")),
                     vec![
                         format!("Valor médio por venda em {m0} = {} ÷ {n0} = {}.", brl(r(rec0)), brl(t0)),
                         format!("Efeito do número de vendas = ({n1} − {n0}) × {} = {}.", brl(t0), sinal(volume)),
@@ -162,6 +171,24 @@ pub fn explicar(competencia: &str, competencia_anterior: &str, atual: &[Moviment
             ));
         }
     }
+
+    // ---- devoluções lançadas na conta de receita
+    let (dev0, nd0) = soma(anterior.iter().filter(|x| devolucao(x)));
+    let (dev1, nd1) = soma(atual.iter().filter(|x| devolucao(x)));
+    if dev0 != dev1 {
+        let quantas = if nd0 == 0 { "Nenhuma devolução".to_string() } else { qtd(nd0, "devolução", "devoluções") };
+        let somando = |c: i64| if c == 0 { String::new() } else { format!(", somando {}", brl(r(-c))) };
+        let depois = if nd1 == 0 { "nenhuma".to_string() } else { qtd(nd1, "devolução", "devoluções") };
+        causas.push(causa(
+            "devolucao",
+            format!("{} devoluções", if dev1 < dev0 { "Mais" } else { "Menos" }),
+            dev1 - dev0,
+            format!("{quantas} em {m0}{} → {depois} em {m1}{}.", somando(dev0), somando(dev1)),
+            vec![format!("Devoluções: {} → {} = efeito {} no resultado.", brl(r(-dev0)), brl(r(-dev1)), sinal(dev1 - dev0))],
+        ));
+    }
+    // custos e deduções acompanham a receita já sem as devoluções
+    let (rec0, rec1) = (rec0 + dev0, rec1 + dev1);
 
     // ---- custos e deduções: o que acompanhou a receita e o que saiu da proporção
     let mut fora: Vec<&str> = Vec::new();
@@ -249,9 +276,9 @@ pub fn explicar(competencia: &str, competencia_anterior: &str, atual: &[Moviment
     if resto.0 > 0 && resto.1 != 0 {
         causas.push(causa(
             "outras",
-            format!("Outras {} contas", resto.0),
+            if resto.0 == 1 { "Outra conta".into() } else { format!("Outras {} contas", resto.0) },
             resto.1,
-            "Somadas, porque cada uma mexeu pouco.".into(),
+            if resto.0 == 1 { "Mexeu pouco." } else { "Somadas, porque cada uma mexeu pouco." }.into(),
             vec![format!("Soma das demais variações = {}.", sinal(resto.1))],
         ));
     } else if resto.0 > 0 {
@@ -352,11 +379,11 @@ pub fn sem_nao_recorrentes(p: &PorQueMudou, contas: &[String]) -> Option<SemNaoR
     })
 }
 
-/// " Quem mais pesou: A (−R$ x), B (+R$ y)." — clientes com maior variação na receita bruta.
+/// " Quem mais pesou: A (−R$ x), B (+R$ y)." — clientes com maior variação nas vendas.
 fn clientes_que_pesaram(atual: &[Movimento], anterior: &[Movimento]) -> String {
     let mut v: Vec<(String, i64)> = Vec::new();
     for (lista, s) in [(anterior, -1i64), (atual, 1)] {
-        for x in lista.iter().filter(|x| x.linha == "receita_bruta") {
+        for x in lista.iter().filter(|x| venda(x)) {
             let nome = x.contraparte.clone().unwrap_or_else(|| "Sem cliente identificado".into());
             match v.iter_mut().find(|(n, _)| *n == nome) {
                 Some(e) => e.1 += s * x.centavos,
@@ -427,6 +454,14 @@ mod testes {
         assert!(p.causas.windows(2).all(|w| w[0].efeito.abs() >= w[1].efeito.abs()));
     }
 
+    /// Baixa da P8: seis contas mudaram, a sexta sobrava como "Outras 1 contas".
+    #[test]
+    fn uma_conta_so_de_resto_fica_no_singular() {
+        let atu: Vec<Movimento> = (1..=6).map(|i| m("despesas_operacionais", &format!("Conta {i}"), None, -10.0 * i as f64, 1)).collect();
+        let p = explicar("2026-11", "2026-10", &atu, &[]);
+        assert!(p.confere && p.causas.iter().any(|c| c.titulo == "Outra conta"), "{:?}", p.causas);
+    }
+
     #[test]
     fn receita_em_volume_e_valor_medio() {
         let (atu, ant) = cenario();
@@ -476,5 +511,25 @@ mod testes {
         assert_eq!(div_arred(-5, 2), -3);
         assert_eq!(div_arred(7, 3), 2);
         assert_eq!(div_arred(-7, 3), -2);
+    }
+
+    /// Média 7 da P8: devolução não é venda. Antes, uma devolução aparecia como "Mais vendas".
+    #[test]
+    fn devolucao_nao_conta_como_venda() {
+        let ant = vec![m("receita_bruta", "Vendas", None, 10_000.0, 10), m("custos", "Insumos", None, -3000.0, 1)];
+        let mut atu = ant.clone();
+        atu.push(m("receita_bruta", "Vendas", None, -100.0, 1));
+        let p = explicar("2026-11", "2026-10", &atu, &ant);
+        assert!(p.confere, "{p:#?}");
+        assert!(!p.causas.iter().any(|c| c.tipo == "volume" || c.tipo == "valor_medio"), "nada mudou nas vendas: {:#?}", p.causas);
+        let d = p.causas.iter().find(|c| c.titulo == "Mais devoluções").expect("a devolução é a causa");
+        assert_eq!(d.efeito, -100.0);
+        assert_eq!(d.detalhe, "Nenhuma devolução em outubro/2026 → 1 devolução em novembro/2026, somando R$ 100,00.");
+        // o mês seguinte sem devolução melhora por isso, e não por vender menos
+        let p = explicar("2026-12", "2026-11", &ant, &atu);
+        assert!(p.confere && p.causas.iter().any(|c| c.titulo == "Menos devoluções" && c.efeito == 100.0), "{p:#?}");
+        // uma venda só: singular
+        let p = explicar("2026-11", "2026-10", &ant, &[m("receita_bruta", "Vendas", None, 900.0, 1)]);
+        assert!(p.causas.iter().any(|c| c.detalhe.starts_with("1 venda em outubro/2026 → 10 em")), "{p:#?}");
     }
 }

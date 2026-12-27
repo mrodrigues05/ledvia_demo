@@ -3,6 +3,7 @@
 //! Somar os lançamentos por dia engana: aluguel e salários caem num dia só e o
 //! mês parece perdido na primeira semana. Aqui cada gasto entra no ritmo certo:
 //!
+//! - **Estorno** (receita lançada em conta de gasto): abate o gasto da conta; não é venda.
 //! - **Receita**: no dia da competência. Receitas financeiras e outras também,
 //!   mas ficam fora do ritmo de vendas.
 //! - **Custo variável** (grupo "Custos" da DRE, menos folha): anda com a
@@ -27,6 +28,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{Datelike, NaiveDate};
 use serde::{Serialize, Serializer};
 
+use crate::classificar::tipo_do_grupo;
 use crate::oportunidades::{ALTA_MINIMA_DESPESA, PICO_MINIMO};
 use crate::simples::{brl, e_folha};
 use crate::util::{competencia_de, fim_do_mes, iso, qtd};
@@ -107,6 +109,8 @@ pub struct Entrada {
     pub dado_depois: bool,
     /// Resultado do fechamento aprovado pelo contador, se houver.
     pub aprovado: Option<i64>,
+    /// As linhas da DRE aprovada já não são as da base (o resultado pode até ser o mesmo).
+    pub dre_mudou: bool,
     /// Maiores lançamentos do dia do corte (ver [`corte`]).
     pub do_dia: Vec<Lancamento>,
 }
@@ -317,7 +321,7 @@ pub struct Conta {
 pub struct Resultado {
     pub competencia: String,
     pub periodo: &'static str,
-    /// Sempre true, menos no mês aprovado cujo resultado ainda é o da base.
+    /// Sempre true, menos no mês aprovado cujo resultado e cujas linhas da DRE ainda são os da base.
     pub previa: bool,
     /// completo | em_curso | faltam_dados (o mês acabou, mas o dado não chegou até o fim)
     pub situacao: &'static str,
@@ -410,10 +414,15 @@ enum Natureza {
     Fixo,
 }
 
+/// Receita lançada em conta de gasto (devolução de compra, reembolso): abate o gasto.
+fn estorno(m: &Movimento) -> bool {
+    m.receita && tipo_do_grupo(&m.grupo) == Some("despesa")
+}
+
 /// A natureza sai do grupo da DRE; folha lançada em "Custos" é fixa.
 fn natureza(m: &Movimento) -> Natureza {
-    match (m.receita, m.grupo.as_str()) {
-        (true, "receitas_financeiras" | "outras_receitas" | "deducoes") => Natureza::OutraReceita,
+    match (m.receita && !estorno(m), m.grupo.as_str()) {
+        (true, "receitas_financeiras" | "outras_receitas") => Natureza::OutraReceita,
         (true, _) => Natureza::Venda,
         (false, "deducoes" | "impostos_sobre_lucro") => Natureza::Imposto,
         (false, "custos" | "receita_bruta") if !e_folha(&m.conta) => Natureza::Variavel,
@@ -421,8 +430,23 @@ fn natureza(m: &Movimento) -> Natureza {
     }
 }
 
+/// O valor dentro da natureza: o estorno entra negativo.
+fn valor(m: &Movimento) -> i64 {
+    if estorno(m) { -m.centavos } else { m.centavos }
+}
+
+/// Quantos lançamentos contam para saber se a conta já chegou: o estorno não é a conta.
+fn vezes(m: &Movimento) -> i64 {
+    if estorno(m) { 0 } else { m.qtd }
+}
+
+/// O gasto do movimento, já com o estorno abatido. `None`: é receita.
+pub fn gasto(m: &Movimento) -> Option<i64> {
+    (!m.receita || estorno(m)).then(|| valor(m))
+}
+
 fn soma(mes: &[Movimento], filtro: impl Fn(&Movimento) -> bool) -> i64 {
-    mes.iter().filter(|m| filtro(m)).map(|m| m.centavos).sum()
+    mes.iter().filter(|m| filtro(m)).map(valor).sum()
 }
 
 fn vendas(mes: &Mes) -> i64 {
@@ -453,7 +477,7 @@ fn historico_por_conta(hist: &[&Mes], n: Natureza) -> BTreeMap<String, Historico
         let mut do_mes: BTreeMap<&str, (i64, i64, u32)> = BTreeMap::new();
         for m in mes.movimentos.iter().filter(|m| natureza(m) == n) {
             let e = do_mes.entry(&m.conta).or_insert((0, 0, 31));
-            *e = (e.0 + m.centavos, e.1 + m.qtd, e.2.min(m.dia));
+            *e = (e.0 + valor(m), e.1 + vezes(m), e.2.min(m.dia));
         }
         for (c, (total, q, dia)) in do_mes {
             let h = saida.entry(c.to_string()).or_insert_with(|| Historico { primeiro_dia: 31, ..Default::default() });
@@ -475,6 +499,8 @@ struct Estimativa {
     /// Vendas por dia: reais até o corte, previstas depois.
     vendas: Vec<i64>,
     outras: Vec<i64>,
+    /// Receita lançada em conta de gasto, já abatida dos gastos.
+    estornos: i64,
     vendas_ate: i64,
     vendas_resto: i64,
     /// Média do que entrou depois do corte nos meses anteriores e o ritmo do mês (10.000 = igual).
@@ -600,9 +626,9 @@ fn estimar(competencia: &str, movs: &[Movimento], hist: &[&Mes], corte: u32, com
     let de = |n: Natureza| movs.iter().filter(move |m| natureza(m) == n);
     let hist_de = |n: Natureza| hist.iter().map(|h| soma(&h.movimentos, |m| natureza(m) == n)).sum::<i64>();
     let (hist_variavel, hist_imposto) = (hist_de(Natureza::Variavel), hist_de(Natureza::Imposto));
-    let variavel_lancado: i64 = de(Natureza::Variavel).map(|m| m.centavos).sum();
+    let variavel_lancado: i64 = de(Natureza::Variavel).map(|m| valor(m)).sum();
     let variavel = if projeta { variavel_lancado.max(proporcao(hist_variavel, vendas_mes, hist_vendas)) } else { variavel_lancado };
-    let imposto_lancado: i64 = de(Natureza::Imposto).map(|m| m.centavos).sum();
+    let imposto_lancado: i64 = de(Natureza::Imposto).map(|m| valor(m)).sum();
     let mut faltando = Vec::new();
     let mut imposto = imposto_lancado;
     if com_historico {
@@ -610,7 +636,7 @@ fn estimar(competencia: &str, movs: &[Movimento], hist: &[&Mes], corte: u32, com
         let contas: BTreeSet<&String> = habitos.keys().chain(de(Natureza::Imposto).map(|m| &m.conta)).collect();
         imposto = 0;
         for c in contas {
-            let (lancado, q) = de(Natureza::Imposto).filter(|m| m.conta == *c).fold((0, 0), |a, m| (a.0 + m.centavos, a.1 + m.qtd));
+            let (lancado, q) = de(Natureza::Imposto).filter(|m| m.conta == *c).fold((0, 0), |a, m| (a.0 + valor(m), a.1 + vezes(m)));
             let h = habitos.get(c);
             let total_h: i64 = h.map_or(0, |h| h.totais.iter().sum());
             if completo {
@@ -638,8 +664,8 @@ fn estimar(competencia: &str, movs: &[Movimento], hist: &[&Mes], corte: u32, com
     for c in nomes {
         let mut da_conta: Vec<&&Movimento> = de(Natureza::Fixo).filter(|m| m.conta == *c).collect();
         da_conta.sort_by_key(|m| m.dia);
-        let lancado: i64 = da_conta.iter().map(|m| m.centavos).sum();
-        let q: i64 = da_conta.iter().map(|m| m.qtd).sum();
+        let lancado: i64 = da_conta.iter().map(|m| valor(m)).sum();
+        let q: i64 = da_conta.iter().map(|m| vezes(m)).sum();
         if !com_historico {
             fixas.push(ContaFixa { conta: c.clone(), estado: "chegou", previsto: None, lancado, usado: lancado });
             continue;
@@ -652,17 +678,17 @@ fn estimar(competencia: &str, movs: &[Movimento], hist: &[&Mes], corte: u32, com
                 format!("Apareceu em {vezes} dos {} meses anteriores: não é conta de todo mês.", hist.len())
             };
             for m in da_conta {
-                fora.push((m.dia, ForaDoPadrao { conta: c.clone(), data: data(m.dia), valor: m.centavos, motivo: motivo.clone() }));
+                fora.push((m.dia, ForaDoPadrao { conta: c.clone(), data: data(m.dia), valor: valor(m), motivo: motivo.clone() }));
             }
             continue;
         };
-        let previsto = mediana(&h.totais);
+        let previsto = mediana(&h.totais).max(0);
         let habitual = mediana(&h.qtds);
         let total = if completo {
             lancado
         } else if habitual > MAX_MENSAL {
             // conta frequente: o que já veio mais o previsto dos dias que faltam
-            let ate: i64 = da_conta.iter().filter(|m| m.dia <= corte).map(|m| m.centavos).sum();
+            let ate: i64 = da_conta.iter().filter(|m| m.dia <= corte).map(|m| valor(m)).sum();
             lancado.max(ate + proporcao(previsto, restam, dias as i64))
         } else if q >= habitual {
             lancado
@@ -672,14 +698,16 @@ fn estimar(competencia: &str, movs: &[Movimento], hist: &[&Mes], corte: u32, com
         let alto = lancado as f64 > previsto as f64 * (1.0 + ALTA_MINIMA_DESPESA);
         let excesso = if alto && lancado - previsto >= (PICO_MINIMO * 100.0) as i64 { lancado - previsto } else { 0 };
         if excesso > 0 {
-            // o que passou do habitual cai no dia em que passou
-            let mut acumulado = 0;
+            // o que passou do habitual cai no dia em que passou (com estorno no meio, até o excesso líquido)
+            let (mut acumulado, mut resta) = (0, excesso);
             for m in &da_conta {
                 let antes = acumulado.max(previsto);
-                acumulado += m.centavos;
-                if acumulado > antes {
+                acumulado += valor(m);
+                if acumulado > antes && resta > 0 {
+                    let passou = (acumulado - antes).min(resta);
+                    resta -= passou;
                     let motivo = format!("{} no mês contra {} de costume (mediana dos {} meses anteriores).", rs(lancado), rs(previsto), hist.len());
-                    fora.push((m.dia, ForaDoPadrao { conta: c.clone(), data: data(m.dia), valor: acumulado - antes, motivo }));
+                    fora.push((m.dia, ForaDoPadrao { conta: c.clone(), data: data(m.dia), valor: passou, motivo }));
                 }
             }
         }
@@ -703,6 +731,7 @@ fn estimar(competencia: &str, movs: &[Movimento], hist: &[&Mes], corte: u32, com
         completo,
         vendas: vendas_dia,
         outras,
+        estornos: movs.iter().filter(|m| estorno(m)).map(|m| m.centavos).sum(),
         vendas_ate,
         vendas_resto,
         resto_habitual,
@@ -1052,6 +1081,9 @@ fn contas(e: &Estimativa, hist: usize, projecao: Option<&Projecao>) -> Vec<Conta
         receita.push(format!("Outras receitas lançadas: {}.", rs(outras)));
     }
     receita.push(format!("Receita do mês: {}.", rs(t.receita)));
+    if e.estornos != 0 {
+        receita.push(format!("Estornos de gasto: {}. Aqui eles abatem o gasto; nas outras telas, a \"Receita do mês\" soma os dois: {}.", rs(e.estornos), rs(t.receita + e.estornos)));
+    }
     let que_anda = |historico: i64, lancado: i64, total: i64, nome: &str| {
         if !projeta {
             return vec![format!("{nome} no mês: {}.", rs(total))];
@@ -1186,9 +1218,12 @@ pub fn montar(e: &Entrada, periodo: Periodo) -> Option<Resultado> {
     if hist.is_empty() || !com_historico {
         avisos.push("Sem meses anteriores suficientes, nenhum gasto é apontado como fora do padrão.".into());
     }
-    let previa = !(completo && e.aprovado == Some(total.resultado));
+    let previa = !(completo && e.aprovado == Some(total.resultado) && !e.dre_mudou);
     if let Some(a) = e.aprovado.filter(|a| *a != total.resultado) {
         avisos.push(format!("O fechamento aprovado tem resultado de {} e a base hoje dá {}: os dados mudaram depois da aprovação.", rs(a), rs(total.resultado)));
+    }
+    if e.dre_mudou && e.aprovado == Some(total.resultado) {
+        avisos.push(format!("O resultado ainda é o do fechamento aprovado ({}), mas algum valor mudou de linha na DRE depois da aprovação.", rs(total.resultado)));
     }
     let ultima = e.atual.movimentos.iter().map(|m| m.dia).max().filter(|_| completo).unwrap_or(dia);
     Some(Resultado {
@@ -1261,6 +1296,7 @@ mod testes {
             fontes: vec![Fonte { nome: "Planilha".into(), tipo: "planilha".into(), alimenta: "resultado", ultima: dia(false), ultima_receita: dia(true) }],
             dado_depois: false,
             aprovado: None,
+            dre_mudou: false,
             do_dia: vec![],
             atual,
         }
@@ -1510,5 +1546,42 @@ mod testes {
     fn json_em_reais() {
         let v = serde_json::to_value(montar(&completa("2026-11"), Periodo::Mes).unwrap()).unwrap();
         assert_eq!((v["total"]["resultado"].as_f64(), v["periodos"][0]["custo_fixo"].as_f64()), (Some(600.0), Some(2400.0)));
+    }
+
+    /// Média 6 da P8: receita lançada em conta de gasto é estorno. Abate o gasto; não é venda.
+    #[test]
+    fn estorno_abate_o_gasto_e_nao_mexe_no_ritmo() {
+        let estorno = |dia, reais, conta: &str, grupo: &str| Movimento { receita: true, ..mov(dia, reais, conta, grupo) };
+        let mut e = completa("2026-11");
+        e.atual.movimentos.push(estorno(12, 50, "Insumos", "custos"));
+        e.atual.movimentos.push(estorno(12, 100, "Aluguel", "despesas_operacionais"));
+        e.atual.movimentos.push(estorno(12, 30, "DAS", "deducoes"));
+        let r = montar(&e, Periodo::Dia).unwrap();
+        assert_eq!(r.total, Valores { receita: 500_000, custo_variavel: 145_000, custo_fixo: 230_000, fora_do_padrao: 0, imposto: 47_000, resultado: 78_000 });
+        assert_eq!(r.total.resultado, resultado_lancado(&e.atual.movimentos), "igual à DRE");
+        let conta = r.contas.iter().find(|c| c.chave == "receita").unwrap();
+        assert!(conta.passos.iter().any(|p| p.contains("R$ 180,00") && p.contains("R$ 5.180,00")), "{:?}", conta.passos);
+
+        // no meio do mês: o estorno não acelera o ritmo das vendas
+        let meio = |extra: Vec<Movimento>| {
+            let mut m = ate(mes("2026-11"), 15);
+            m.movimentos.extend(extra);
+            montar(&entrada(m, 3, "2026-11-16"), Periodo::Dia).unwrap()
+        };
+        let (sem, com) = (meio(vec![]), meio(vec![estorno(12, 900, "Insumos", "custos")]));
+        assert_eq!(com.total.receita, sem.total.receita, "estorno de compra não é venda");
+    }
+
+    /// Conta que passou do habitual com um estorno no meio: o que está fora do padrão é o líquido.
+    #[test]
+    fn estorno_no_meio_do_excesso_fecha() {
+        let mut e = completa("2026-11");
+        e.atual.movimentos.push(mov(8, 3000, "Aluguel", "despesas_operacionais"));
+        e.atual.movimentos.push(Movimento { receita: true, ..mov(9, 500, "Aluguel", "despesas_operacionais") });
+        e.atual.movimentos.push(mov(10, 200, "Aluguel", "despesas_operacionais"));
+        let r = montar(&e, Periodo::Dia).unwrap();
+        assert_eq!(r.total.resultado, resultado_lancado(&e.atual.movimentos));
+        assert_eq!((r.total.fora_do_padrao, r.total.custo_fixo), (270_000, 240_000));
+        assert_eq!(r.fora_do_padrao.iter().map(|f| f.valor).sum::<i64>(), 270_000);
     }
 }

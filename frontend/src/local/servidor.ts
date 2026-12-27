@@ -75,7 +75,10 @@ const rotas: [string, RegExp, Rota][] = [
     return chamar("resumo", { id: +m[1], competencia: q.get("competencia") ?? "", hoje: hoje() });
   }],
   // fechamentos
-  ["GET", /^\/api\/clientes\/(\d+)\/fechamentos$/, (m) => obter(+m[1]).fechamentos],
+  ["GET", /^\/api\/clientes\/(\d+)\/fechamentos$/, async (m) => {
+    const e = obter(+m[1]);
+    return Promise.all(e.fechamentos.map(async (f) => (f.status === "revisado" ? { ...f, mudou_depois: await chamar("mudou_depois", { id: e.id, competencia: f.competencia, metricas: f.metricas }) } : f)));
+  }],
   ["POST", /^\/api\/clientes\/(\d+)\/fechamentos$/, async (m, _q, c) => {
     obter(+m[1]);
     const comp = String((c as { competencia?: string })?.competencia ?? "").trim();
@@ -161,8 +164,9 @@ const rotas: [string, RegExp, Rota][] = [
     const conta = (await plano(e)).contas.find((x) => x.id === +m[2]);
     if (!conta) throw new Http(404, "conta não encontrada");
     const grupo = (c as { grupo: string | null }).grupo;
-    if (grupo) e.livro.grupos[conta.nome] = grupo;
-    else e.livro.grupos[conta.nome] = conta.sugerido;
+    // só este lado da conta: "Juros" recebidos e pagos têm cada um o seu grupo
+    const doTipo = (e.livro.grupos_do_tipo ??= {});
+    doTipo[conta.tipo] = { ...doTipo[conta.tipo], [conta.nome]: grupo ?? conta.sugerido };
     await gravarLivro(e);
     return (await plano(e)).contas.find((x) => x.id === +m[2]);
   }],
@@ -180,6 +184,8 @@ const rotas: [string, RegExp, Rota][] = [
 async function plano(e: EmpresaLocal) {
   const contas = await chamar<{ categoria: string; tipo: string; grupo: string; qtd: number; total: number }[]>("plano", { id: e.id });
   const sugerido: Record<string, string> = {};
+  const lados = e.leituras.map((l) => l.grupos_do_tipo ?? {});
+  const doLado = (c: { categoria: string; tipo: string }) => lados.find((g) => g[c.tipo]?.[c.categoria])?.[c.tipo][c.categoria] ?? sugerido[c.categoria];
   for (const r of e.leituras.flatMap((l) => l.classes)) {
     sugerido[r.categoria] ??= r.grupo;
     sugerido[r.rotulo] ??= r.grupo;
@@ -192,8 +198,8 @@ async function plano(e: EmpresaLocal) {
       tipo: c.tipo,
       grupo: c.grupo,
       rotulo_grupo: ROTULO_GRUPO[c.grupo] ?? c.grupo,
-      manual: sugerido[c.categoria] !== undefined && c.grupo !== sugerido[c.categoria],
-      sugerido: sugerido[c.categoria] ?? c.grupo,
+      manual: doLado(c) !== undefined && c.grupo !== doLado(c),
+      sugerido: doLado(c) ?? c.grupo,
       lancamentos: c.qtd,
       total: c.total,
     })),

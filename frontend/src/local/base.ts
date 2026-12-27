@@ -29,6 +29,8 @@ export interface Livro {
   empresa: { nome: string; regime_tributario?: string | null; anexo_simples?: string | null; fator_r?: boolean; atividades_presumido?: ParteAtividade[] };
   lancamentos: Lancamento[];
   grupos: Record<string, string>;
+  /** O mesmo por tipo ("receita" | "despesa"): "Juros" recebidos e pagos são contas diferentes. Vale antes de `grupos`. */
+  grupos_do_tipo?: Record<string, Record<string, string>>;
   saldo_inicial?: number | null;
   orcamentos: Record<string, Record<string, number>>;
   revisados: Record<string, Record<string, number>>;
@@ -68,6 +70,8 @@ export interface RegistroLeitura {
   lidas: number;
   descartes: { local: string; motivo: string; conteudo: string }[];
   classes: { chave: string; rotulo: string; categoria: string; grupo: string; tipo: string; qtd: number; total: number; por: "ia" | "regras" | "contador" }[];
+  /** Contas de mesmo nome com um grupo em cada lado, como a leitura sugeriu. */
+  grupos_do_tipo?: Record<string, Record<string, string>>;
   conferencia: { linhas: number; soma_lida: number; soma_no_livro: number; entradas: number; saidas: number; confere: boolean };
 }
 

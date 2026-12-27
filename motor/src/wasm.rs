@@ -293,6 +293,7 @@ fn consultar(l: &Livro, op: &str, v: &Value) -> Result<Value, String> {
             let c: Cenario = de(v, "cenario")?;
             val(l.simular(&comp()?, &c)?)
         }
+        "mudou_depois" => val(l.base_do_mes(&comp()?).mudou_depois(&v["metricas"])),
         "ponte" => val(l.ponte(&comp()?)),
         "por_que_mudou" => val(l.por_que_mudou(&comp()?)),
         "caixa_13_semanas" => val(l.caixa_13_semanas().ok_or("sem pagamentos lançados: não há base para prever o caixa")?),

@@ -670,7 +670,16 @@ pub fn montar(leitura: &Leitura, classes: &HashMap<String, Classe>, primeiro_id:
                     Some(c) => c.grupo.clone(),
                     None => classificar(cat, &tipo).to_string(),
                 };
-                livro.grupos.entry(cat.clone()).or_insert(grupo);
+                let do_nome = livro.grupos.entry(cat.clone()).or_insert(grupo);
+                // "Juros" recebidos e pagos: mesmo nome, duas contas. Nos outros casos, o lançamento
+                // do lado contrário é estorno e fica na linha da conta.
+                let deste_lado = classificar(cat, &tipo);
+                if matches!(
+                    (deste_lado, do_nome.as_str()),
+                    ("receitas_financeiras", "despesas_financeiras") | ("despesas_financeiras", "receitas_financeiras") | ("outras_receitas", "outras_despesas") | ("outras_despesas", "outras_receitas")
+                ) {
+                    livro.grupos_do_tipo.entry(tipo.clone()).or_default().insert(cat.clone(), deste_lado.to_string());
+                }
             }
             lidas_c += l.centavos;
             if tipo == "receita" { rec_c += l.centavos } else { desp_c += l.centavos }
@@ -1295,6 +1304,30 @@ fn nome_do_arquivo(nome: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+#[cfg(test)]
+mod testes_dois_lados {
+    use super::*;
+
+    /// Média 12 da P8: "Juros" recebidos e pagos são contas diferentes; devolução em Vendas segue nas Vendas.
+    #[test]
+    fn conta_de_mesmo_nome_tem_um_grupo_em_cada_lado() {
+        let csv = "Data;Categoria;Entrada;Saída\n03/11/2026;Vendas;1.000,00;\n04/11/2026;Vendas;;100,00\n05/11/2026;Juros;30,00;\n06/11/2026;Juros;;50,00\n";
+        let a = ler("padaria.csv", csv.as_bytes()).unwrap();
+        let l = aplicar(&a, &sugerir(&a)).unwrap();
+        assert_eq!(l.linhas.len(), 4, "{l:?}");
+        // com e sem a classificação da IA (que responde uma conta por nome)
+        let ia = HashMap::from([
+            ("Juros".to_string(), Classe { categoria: None, grupo: "despesas_financeiras".into(), tipo: "despesa".into() }),
+            ("Vendas".to_string(), Classe { categoria: None, grupo: "receita_bruta".into(), tipo: "receita".into() }),
+        ]);
+        for classes in [HashMap::new(), ia] {
+            let livro = &montar(&l, &classes, 1)[0].livro;
+            let dre: HashMap<String, f64> = livro.dre_mes("2026-11").into_iter().collect();
+            assert_eq!((dre.get("receitas_financeiras"), dre.get("despesas_financeiras"), dre.get("receita_bruta")), (Some(&30.0), Some(&50.0), Some(&900.0)), "{dre:?}");
+        }
+    }
 }
 
 #[cfg(test)]

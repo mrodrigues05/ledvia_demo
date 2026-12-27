@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { api, textoErro, type AchadoConferencia, type Conferencia, type ExclusaoOrigem } from "../api";
 import { useAssincrono } from "../hooks";
-import { data, dataHora, moeda } from "../format";
+import { data, dataHora, moeda, qtd } from "../format";
 import { Badge, CaixaErro, Cartao, Skeleton } from "./ui";
 
 const TOM = { alta: "critico", media: "atencao", info: "info" } as const;
@@ -83,7 +83,7 @@ function Exclusoes({ itens, clienteId, aoMudar }: { itens: ExclusaoOrigem[]; cli
       {[...porLeitura.entries()].map(([ing, xs]) => (
         <div key={ing} className="conf-suspensas">
           <p>
-            <strong>{xs.length} lançamentos ({moeda(xs.reduce((s, x) => s + x.valor, 0))}) não vieram da fonte em {dataHora(xs[0].criado_em)}.</strong>{" "}
+            <strong>{qtd(xs.length, "lançamento", "lançamentos")} ({moeda(xs.reduce((s, x) => s + x.valor, 0))}) não {xs.length === 1 ? "veio" : "vieram"} da fonte em {dataHora(xs[0].criado_em)}.</strong>{" "}
             Foi muita coisa de uma vez: parece falha da fonte, então nada foi alterado. Se foram mesmo excluídos no ERP, aplique.
           </p>
           <button type="button" className="btn btn-sec btn-sm" disabled={ocupado} onClick={() => void agir(() => api.aplicarExclusoes(clienteId, ing))}>

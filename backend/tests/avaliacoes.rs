@@ -136,6 +136,7 @@ async fn ia_recebe_a_memoria_do_mes_anterior() {
 #[tokio::test]
 async fn carteira_e_avisos_do_fechamento_revisado() {
     let (est, _d) = estado(None).await;
+    let pool = est.pool.clone();
     let app = rotas(est);
     let t = socio(&app).await;
     let (_, demo) = req(&app, "POST", "/api/demo", Some(&t), None).await;
@@ -162,6 +163,14 @@ async fn carteira_e_avisos_do_fechamento_revisado() {
     assert_eq!(s, StatusCode::OK, "{r}");
     assert_eq!(r["status"], "revisado");
     assert_eq!(r["avisos_enfileirados"], 1);
+    // reabrir antes de o e-mail sair: o cliente não é chamado para um mês que não está mais disponível
+    let revisao = format!("/api/clientes/{id}/fechamentos/{comp}/revisao");
+    let pendentes = || sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM avisos WHERE status = 'pendente'").fetch_one(&pool);
+    assert_eq!(pendentes().await.unwrap(), 1);
+    assert_eq!(req(&app, "DELETE", &revisao, Some(&t), None).await.0, StatusCode::OK);
+    assert_eq!(pendentes().await.unwrap(), 0, "o aviso pendente continuou na fila depois de reabrir");
+    let (s, r) = req(&app, "POST", &revisao, Some(&t), Some(json!({"confirmar_pendencias": true}))).await;
+    assert_eq!((s, r["avisos_enfileirados"].as_i64()), (StatusCode::OK, Some(1)), "aprovar de novo avisa de novo");
     let (_, avisos) = req(&app, "GET", &format!("/api/clientes/{id}/avisos"), Some(&t), None).await;
     assert_eq!(avisos[0]["destino"], "rosa@padaria.com.br");
     assert_eq!(avisos[0]["status"], "pendente");

@@ -6,7 +6,7 @@ foi refeito somando os lançamentos gerados e comparado ao centavo. O teste fico
 (`dados/tests/numeros_refeitos.rs`, 20 empresas por padrão; `P8_EMPRESAS=70` roda todas). Mais uma
 sonda pela API com dois escritórios e a mesma empresa, e a leitura do código de cada alvo.
 
-**Grave** = número errado ou dado de outro escritório. Só as graves foram corrigidas.
+**Grave** = número errado ou dado de outro escritório. As graves foram corrigidas na hora; as médias e baixas, depois (ver cada seção).
 
 ## Graves, corrigidas
 
@@ -39,13 +39,14 @@ mudaram depois". A regra está nos itens 7, 34 e 37 de `docs/piloto/regras-para-
 | Ponte e "o que mudou" | líquido | soma refeita |
 | Balancete | movimento líquido do grupo igual à linha da DRE | grupo a grupo |
 | Planejamento e motor da página | leem a mesma linha da DRE | motor testado; planejamento, leitura do código |
-| "Receita do mês" e "Despesa do mês" | por tipo: 1.000 e 100, sem abater | igual em resumo, Excel, dia a dia |
-| Dia a dia | **resultado igual**, mas a devolução em Vendas aparece como custo variável e o estorno de despesa como receita | resultado refeito; ver média 6 |
+| "Receita do mês" e "Despesa do mês" | por tipo: 1.000 e 100, sem abater | igual em resumo e Excel; o dia a dia mostra a receita sem estorno de gasto e a conta que leva de um número ao outro |
+| Dia a dia | resultado igual; o estorno de gasto abate o gasto; a devolução em Vendas ainda aparece como custo variável | resultado refeito em 70 empresas; ver média 6 |
 | DAS estimado e Notas fiscais | **não** abatem a devolução lançada em Vendas | ver média 5 |
 
 ## Médias
 
-**Corrigidas depois deste relatório: 1, 2 e 3.** As outras seguem abertas.
+**Corrigidas depois deste relatório: todas, menos a 5**, que é decisão do contador (item 44 de
+`docs/piloto/regras-para-validar.md`). A tabela mostra como era; o que mudou em cada uma vem logo abaixo.
 
 | # | O que acontece | Como repetir | Esperado |
 |---|---|---|---|
@@ -53,7 +54,7 @@ mudaram depois". A regra está nos itens 7, 34 e 37 de `docs/piloto/regras-para-
 | 2 | Aprova-se um rascunho que não é o da tela: a tela não envia qual versão mostrou. | Ana abre o mês; Bruno muda a base e gera de novo; Ana aprova sem recarregar. | Recusar e pedir para recarregar. |
 | 3 | Excel de mês aprovado: a aba Resumo mostra "O que mudou" com os dados de agora, sem o aviso das outras abas. | Aprovar, importar mais um lançamento, baixar o Excel. | O mesmo aviso no Resumo. |
 | 4 | O aviso "mudaram depois" só olha o resultado. | Aprovar e trocar o grupo de uma conta: o resultado é o mesmo, as linhas não. | Avisar também quando a linha muda. |
-| 5 | DAS, Notas fiscais e comparação por CNAE usam regra própria: devolução lançada em Vendas não abate o DAS nem a receita da tela de Notas. | O caso da grave 1: DRE 900, base do DAS 1.000. | O contador decide se abate (item 19 das regras). |
+| 5 | DAS, Notas fiscais e comparação por CNAE usam regra própria: devolução lançada em Vendas não abate o DAS nem a receita da tela de Notas. | O caso da grave 1: DRE 900, base do DAS 1.000. | O contador decide se abate (item 44 das regras). |
 | 6 | Dia a dia: estorno de compra conta como venda e muda o ritmo da projeção. O resultado do mês fecha. | Receita de R$ 50 em conta de custos. | Abater o custo. |
 | 7 | "O que mudou" conta a devolução como mais uma venda. | 1 venda de 1.000 e 1 devolução de 100: "Mais vendas", 2 vendas, valor médio de R$ 450. | 1 venda e 1 devolução. |
 | 8 | "Entradas" e "Saídas" do caixa incluem transferência entre contas da empresa. O saldo está certo. | R$ 900 de uma conta para outra, com data de pagamento. | Transferência fora das duas. |
@@ -62,13 +63,41 @@ mudaram depois". A regra está nos itens 7, 34 e 37 de `docs/piloto/regras-para-
 | 11 | O checklist conta duplicidades e achados de outros meses como pendência deste. | Duplicidade em outubro, abrir novembro. | Só as do mês, ou dizer que são de outros. |
 | 12 | No modo sem servidor (só no navegador), conta de mesmo nome nos dois lados ainda fica com um grupo só. | Planilha com "Juros" recebidos e pagos. | Um grupo para cada lado. |
 
-Só a média 7 foi vista rodando. As outras vêm da leitura do código; não foram repetidas em teste.
+No teste original só a média 7 foi vista rodando. Da 4 à 12 (menos a 5), cada uma foi repetida agora
+com um teste que falhou antes da correção e passou depois. Todas se confirmaram.
+
+| # | O que mudou | Commit |
+|---|---|---|
+| 4 | O aviso compara cada linha da DRE e o caixa, não só o resultado. Mês aprovado antes de o estorno abater a linha não dispara aviso à toa. | `ef3c791` |
+| 6 | Estorno de gasto abate o gasto e não entra no ritmo de vendas. A tela mostra a conta que liga a receita do dia a dia à "Receita do mês". | `e8b4506` |
+| 7 | Devolução não conta como venda e tem causa própria: "Mais devoluções". | `a494a0d` |
+| 8 | Transferência entre contas da empresa fica fora de entradas e saídas; o saldo é o mesmo (migração 0066). | `c1eb047` |
+| 9 | Em mês aprovado, Pagar mostra o número aprovado e avisa que a base mudou. | `a1de41b` |
+| 10 | Reabrir o mês cancela o aviso que ainda não saiu. | `897ad3b` |
+| 11 | O checklist conta só as duplicidades e os achados do próprio mês. | `3895dc2` |
+| 12 | "Juros" recebidos e pagos ficam com um grupo cada, na planilha lida pelo servidor e pelo navegador. | `dc70ab1` |
+
+**O que ficou de fora:**
+
+- Média 5: aguarda o contador.
+- A previsão de 13 semanas ainda conta a transferência entre contas. Só o caixa do mês foi corrigido.
+- A devolução lançada em Vendas continua como custo variável no dia a dia.
+- No modo sem servidor, planilha importada antes da correção 12 continua com um grupo só. É preciso trocar o grupo na tela ou importar de novo.
+- Na planilha lida sem IA, conta com lançamento dos dois lados é classificada como despesa. Por isso "Vendas" com devolução cai em "não classificado" e pede o grupo no Plano de contas. Já era assim.
+- "O que mudou" ainda junta contas de mesmo nome: "Juros" com R$ 30 recebidos e R$ 50 pagos aparece como um gasto de R$ 20, enquanto a DRE mostra os dois. A soma fecha.
+- Valor fora do padrão e mês incompleto são conferidos só no último mês fechado. Nos outros meses, o checklist diz isso.
+
+**Efeito na demonstração.** Fechamento, resumo, causas e dia a dia das 4 empresas em 20 meses saíram
+idênticos. Só o checklist mudou (visto de junho a dezembro de 2026): a nota cancelada da Padaria (R$ 3.354,36) era pendência em todo mês e
+agora só em novembro; a nota sem receita da Comercial Verde (R$ 18.400,00), só em outubro.
 
 ## Baixas
 
-- Plural errado: "1 lançamentos sem categoria", "1 vendas em janeiro", "(1 títulos)".
-- Aviso de gasto: "Maior mês dos N anteriores" conta também os meses vazios.
-- Balancete: "R$ 0,00 em transferências aguardam a conta certa" quando o saldo é de meses anteriores.
+**As três foram corrigidas**, cada uma com teste que falhou antes. Nos textos das telas (React), a
+troca do plural foi feita pela leitura do código, sem teste próprio.
+- Plural errado: "1 lançamentos sem categoria", "1 vendas em janeiro", "(1 títulos)". Commit `dd70021`; as vendas, no `a494a0d`; "Outras 1 contas", junto deste relatório.
+- Aviso de gasto: "Maior mês dos N anteriores" conta também os meses vazios. Commit `eb11ad2`.
+- Balancete: "R$ 0,00 em transferências aguardam a conta certa" quando o saldo é de meses anteriores. Commit `7937fd3`.
 
 ## O que resistiu
 

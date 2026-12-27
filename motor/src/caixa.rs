@@ -25,7 +25,7 @@ use chrono::{Datelike, Duration, NaiveDate};
 use serde::{Deserialize, Serialize};
 
 use crate::simples::brl;
-use crate::util::iso;
+use crate::util::{iso, qtd};
 
 pub const SEMANAS: i64 = 13;
 /// Recebível vencido há mais que isso fica fora da previsão (duvidoso).
@@ -211,9 +211,10 @@ pub fn prever(e: &EntradaCaixa) -> Option<PrevisaoCaixa> {
     if atraso_geral > 0 || atraso_de.values().any(|d| *d > 0) {
         let mut atrasados: Vec<(&String, &i64)> = atraso_de.iter().filter(|(_, d)| **d > 0).collect();
         atrasados.sort_by_key(|(c, d)| (-**d, (*c).clone()));
-        let lista: Vec<String> = atrasados.iter().take(3).map(|(c, d)| format!("{c} ({d} dias)")).collect();
+        let lista: Vec<String> = atrasados.iter().take(3).map(|(c, d)| format!("{c} ({})", qtd(**d, "dia", "dias"))).collect();
         premissas.push(format!(
-            "A receber: vencimento + atraso típico do cliente (mediana do histórico; geral: {atraso_geral} dias){}.",
+            "A receber: vencimento + atraso típico do cliente (mediana do histórico; geral: {}){}.",
+            qtd(atraso_geral, "dia", "dias"),
             if lista.is_empty() { String::new() } else { format!(". Quem mais atrasa: {}", lista.join(", ")) }
         ));
     } else {
@@ -234,7 +235,7 @@ pub fn prever(e: &EntradaCaixa) -> Option<PrevisaoCaixa> {
             let previsto = venc + Duration::days(a);
             if previsto > base {
                 let regra = if a > 0 {
-                    format!("Vence {}; {} costuma pagar {a} dias depois.", dm(venc), quem)
+                    format!("Vence {}; {} costuma pagar {} depois.", dm(venc), quem, qtd(a, "dia", "dias"))
                 } else {
                     format!("Vence {}.", dm(venc))
                 };
@@ -253,7 +254,7 @@ pub fn prever(e: &EntradaCaixa) -> Option<PrevisaoCaixa> {
                     });
                     continue;
                 }
-                (inicio, format!("Vencido há {vencido} dias: previsto para a primeira semana."))
+                (inicio, format!("Vencido há {}: previsto para a primeira semana.", qtd(vencido, "dia", "dias")))
             }
         } else if venc > base {
             (venc, format!("Vence {}.", dm(venc)))
@@ -392,7 +393,7 @@ pub fn prever(e: &EntradaCaixa) -> Option<PrevisaoCaixa> {
         ));
     }
     if fora_do_horizonte > 0 {
-        premissas.push(format!("{fora_do_horizonte} títulos vencem depois das 13 semanas e não entram."));
+        premissas.push(format!("{} depois das 13 semanas e não {}.", qtd(fora_do_horizonte, "título vence", "títulos vencem"), if fora_do_horizonte == 1 { "entra" } else { "entram" }));
     }
 
     // ---- semana a semana

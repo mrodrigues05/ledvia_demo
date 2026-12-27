@@ -39,6 +39,9 @@ pub struct Fechamento {
     /// Rascunho cujos números já não batem com os lançamentos (um ajuste entrou
     /// ou uma fonte foi atualizada depois): precisa ser gerado de novo.
     pub desatualizado: bool,
+    /// Mês aprovado: o que mudou na base depois (os números aprovados seguem congelados).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mudou_depois: Option<dados::metricas::MudouDepois>,
     /// Muda quando os números ou o texto mudam. A tela devolve ao aprovar: só se aprova o que se viu.
     pub versao: String,
 }
@@ -381,11 +384,18 @@ pub async fn listar_filtrado(pool: &SqlitePool, cliente_id: i64, so_revisados: b
             revisado_em: r.get(9),
             nota_revisao: r.get(10),
             desatualizado: false,
+            mudou_depois: None,
             versao: versao(r.get(4), r.get(5)),
         })
         .collect();
     for f in fechamentos.iter_mut().filter(|f| f.status == "rascunho") {
         f.desatualizado = numeros_mudaram(pool, cliente_id, &f.competencia, &f.metricas).await?;
+    }
+    if fechamentos.iter().any(|f| f.status == "revisado") {
+        let base = dados::metricas::base_por_mes(pool, cliente_id, None).await?;
+        for f in fechamentos.iter_mut().filter(|f| f.status == "revisado") {
+            f.mudou_depois = Some(base.get(&f.competencia).cloned().unwrap_or_default().mudou_depois(&f.metricas));
+        }
     }
     Ok(fechamentos)
 }
@@ -451,6 +461,7 @@ pub async fn definir_revisao(
             .execute(&mut *tx)
             .await?;
     }
+    let reabrindo = aprovacao.is_none();
     let afetadas = match aprovacao {
         Some(a) => sqlx::query(
             "UPDATE fechamentos SET status = 'revisado', revisado_por = ?, revisado_em = datetime('now'), nota_revisao = ?
@@ -478,6 +489,9 @@ pub async fn definir_revisao(
             status: StatusCode::CONFLICT,
             mensagem: "o rascunho mudou enquanto era aprovado; confira os números de novo".into(),
         }));
+    }
+    if reabrindo {
+        dados::avisos::fechamento_reaberto(&mut tx, cliente_id, competencia).await?;
     }
     tx.commit().await?;
     Ok(listar(pool, cliente_id)

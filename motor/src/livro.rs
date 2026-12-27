@@ -203,7 +203,15 @@ impl Livro {
     pub fn grupo_da_categoria(&self, categoria: Option<&str>, tipo: &str) -> String {
         match categoria {
             None => "nao_classificado".into(),
-            Some(c) => self.grupos_do_tipo.get(tipo).and_then(|g| g.get(c)).or_else(|| self.grupos.get(c)).cloned().unwrap_or_else(|| classificar(c, tipo).to_string()),
+            Some(c) => self
+                .grupos_do_tipo
+                .get(tipo)
+                .and_then(|g| g.get(c))
+                .or_else(|| self.grupos.get(c))
+                // estorno: o lançamento tem o tipo contrário ao da conta em que foi lançado
+                .or_else(|| self.grupos_do_tipo.get(if tipo == "receita" { "despesa" } else { "receita" }).and_then(|g| g.get(c)))
+                .cloned()
+                .unwrap_or_else(|| classificar(c, tipo).to_string()),
         }
     }
 
@@ -267,17 +275,38 @@ impl Livro {
         (r, d)
     }
 
-    fn caixa_c(&self, comp: &str) -> (i64, i64) {
+    /// Os números do mês na base de hoje, para comparar com os do mês aprovado.
+    pub fn base_do_mes(&self, comp: &str) -> crate::metricas::BaseDoMes {
+        let (entradas, saidas, entre_contas) = self.caixa_c(comp);
+        let mut b = crate::metricas::BaseDoMes { entradas, saidas, entre_contas, ..Default::default() };
+        for l in self.do_mes(comp).filter(|l| self.operacional(l)) {
+            b.somar(&self.linha(l), l.tipo == "receita", l.centavos);
+        }
+        b
+    }
+
+    /// (entradas, saídas, transferido entre contas): entradas e saídas do mês, sem a transferência entre contas da empresa. Desconta dos dois lados
+    /// só o que aparece nos dois (a menor das pontas): o saldo não muda e ponta sem par continua contando.
+    fn caixa_c(&self, comp: &str) -> (i64, i64, i64) {
         let (mut e, mut s) = (0, 0);
+        let (mut te, mut ts) = (0, 0);
         for l in self.lancamentos.iter().filter(|l| l.status == "quitado") {
             let Some(p) = l.data_pagamento.as_deref() else { continue };
             if competencia(p) != comp {
                 continue;
             }
             let v = l.centavos_pagos.unwrap_or(l.centavos);
-            if l.tipo == "receita" { e += v } else { s += v }
+            let transferencia = !self.operacional(l) && l.categoria.as_deref().is_some_and(|c| crate::util::normalizar_texto(c).contains("transfer"));
+            if l.tipo == "receita" {
+                e += v;
+                te += if transferencia { v } else { 0 };
+            } else {
+                s += v;
+                ts += if transferencia { v } else { 0 };
+            }
         }
-        (e, s)
+        let entre_contas = te.min(ts);
+        (e - entre_contas, s - entre_contas, entre_contas)
     }
 
     /// Vencidos na referência (fim do mês, ou hoje se o mês está em curso).
@@ -332,7 +361,7 @@ impl Livro {
         let (r, d) = self.receita_despesa_c(&comp);
         let (receita, despesa) = (reais(r), reais(d));
         let resultado = arred2(receita - despesa);
-        let (e, s) = self.caixa_c(&comp);
+        let (e, s, _) = self.caixa_c(&comp);
         let serie = self.serie_mensal(&comp, 12);
         Resumo {
             receita,
@@ -380,7 +409,7 @@ impl Livro {
         let (r, d) = self.receita_despesa_c(comp);
         let (receita, despesa) = (reais(r), reais(d));
         let resultado = arred2(receita - despesa);
-        let (e, s) = self.caixa_c(comp);
+        let (e, s, _) = self.caixa_c(comp);
         let (rv, rq) = self.vencidos(comp, "receita", hoje);
         let (pv, pq) = self.vencidos(comp, "despesa", hoje);
         let desp_atual = self.despesas_por_categoria(comp);
@@ -610,17 +639,19 @@ impl Livro {
         crate::simulacao::simular(comp, &self.contribuicoes(comp), cenario, das)
     }
 
-    /// Lançamentos do mês agregados por linha da DRE, categoria e contraparte (para `causas`).
+    /// Lançamentos do mês agregados por linha da DRE, categoria, contraparte e tipo (para `causas`).
     pub fn movimentos(&self, comp: &str) -> Vec<crate::causas::Movimento> {
-        let mut m: BTreeMap<(String, String, Option<String>), (i64, i64)> = BTreeMap::new();
+        // (linha, categoria, contraparte, tipo)
+        type Chave = (String, String, Option<String>, String);
+        let mut m: BTreeMap<Chave, (i64, i64)> = BTreeMap::new();
         for l in self.do_mes(comp).filter(|l| self.operacional(l)) {
             let cat = l.categoria.clone().unwrap_or_else(|| "Sem categoria".into());
-            let e = m.entry((self.linha(l), cat, l.contraparte.clone())).or_default();
+            let e = m.entry((self.linha(l), cat, l.contraparte.clone(), l.tipo.clone())).or_default();
             e.0 += if l.tipo == "receita" { l.centavos } else { -l.centavos };
             e.1 += 1;
         }
         m.into_iter()
-            .map(|((linha, categoria, contraparte), (centavos, qtd))| crate::causas::Movimento { linha, categoria, contraparte, centavos, qtd })
+            .map(|((linha, categoria, contraparte, _), (centavos, qtd))| crate::causas::Movimento { linha, categoria, contraparte, centavos, qtd })
             .collect()
     }
 

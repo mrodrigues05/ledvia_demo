@@ -288,7 +288,7 @@ function Revisao({
                   {e.confere ? <Badge tom="bom">soma confere ao centavo</Badge> : <Badge tom="critico">soma não confere</Badge>}
                 </div>
                 <p className="suave">
-                  {numero(e.lancamentos)} lançamentos{e.de && ` · ${e.de === e.ate ? e.de : `${e.de} a ${e.ate}`}`} · entradas {moeda(e.entradas)} · saídas {moeda(e.saidas)}
+                  {qtd(e.lancamentos, "lançamento", "lançamentos")}{e.de && ` · ${e.de === e.ate ? e.de : `${e.de} a ${e.ate}`}`} · entradas {moeda(e.entradas)} · saídas {moeda(e.saidas)}
                   {e.sugestao?.atividade && ` · ${e.sugestao.atividade}`}
                 </p>
                 {!restrito && (
@@ -427,8 +427,8 @@ function Resultado({ r }: { r: Importacao }) {
             {e.duplicidades > 0 && <Badge tom="atencao">{e.duplicidades === 1 ? "1 possível duplicidade" : `${inteiro(e.duplicidades)} possíveis duplicidades`} com outras fontes</Badge>}
           </div>
           <p className="suave">
-            {numero(e.conferencia.linhas)} lançamentos · entradas {moeda(e.conferencia.entradas)} · saídas {moeda(e.conferencia.saidas)} ·{" "}
-            {numero(e.ingestao.brutos_novos)} linhas novas na base, {numero(e.ingestao.brutos_iguais)} já existiam
+            {qtd(e.conferencia.linhas, "lançamento", "lançamentos")} · entradas {moeda(e.conferencia.entradas)} · saídas {moeda(e.conferencia.saidas)} ·{" "}
+            {qtd(e.ingestao.brutos_novos, "linha nova", "linhas novas")} na base, {numero(e.ingestao.brutos_iguais)} já {e.ingestao.brutos_iguais === 1 ? "existia" : "existiam"}
             {e.fechamento && (e.fechamento.erro ? ` · fechamento de ${e.fechamento.competencia}: ${e.fechamento.erro}` : ` · fechamento de ${e.fechamento.competencia} gerado (${e.fechamento.gerado_por === "regras" ? "texto por regras" : "texto da IA conferido"})`)}
           </p>
           <div className="acoes-linha">

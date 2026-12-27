@@ -11,7 +11,7 @@
 //! `{"arquivo": "nome.xlsx", "lancamentos": [motor::livro::Lancamento...],
 //!   "grupos": {"Aluguel": "despesas_operacionais", ...}}`
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -28,6 +28,9 @@ pub struct Pacote {
     /// Categoria → grupo da DRE (da IA ou das regras).
     #[serde(default)]
     pub grupos: BTreeMap<String, String>,
+    /// Contas de mesmo nome com um grupo em cada lado: tipo → categoria → grupo. Vale antes de `grupos`.
+    #[serde(default)]
+    pub grupos_do_tipo: HashMap<String, HashMap<String, String>>,
     /// Arquivo original guardado (`arquivos_enviados.id`), para rastrear e reler.
     #[serde(default)]
     pub arquivo_id: Option<i64>,
@@ -68,7 +71,7 @@ pub fn registros(p: &Pacote) -> Extracao {
             let ocorrencia = vistos.entry(conteudo.clone()).or_default();
             *ocorrencia += 1;
             let base = format!("{conteudo}#{ocorrencia}");
-            let grupo = l.categoria.as_ref().and_then(|c| p.grupos.get(c)).cloned();
+            let grupo = l.categoria.as_ref().and_then(|c| p.grupos_do_tipo.get(&l.tipo).and_then(|g| g.get(c)).or_else(|| p.grupos.get(c))).cloned();
             RegistroBruto {
                 entidade: "linha_planilha".into(),
                 id_externo: format!("pl:{}", &sha256_hex(base.as_bytes())[..24]),
@@ -194,6 +197,7 @@ mod testes {
             arquivo: "padaria pão.xlsx".into(),
             lancamentos: vec![lanc("Caixa!L5", "despesa", 300000, "Aluguel"), lanc("Caixa!L6", "receita", 12345, "Venda de pães")],
             grupos: BTreeMap::from([("Aluguel".into(), "despesas_operacionais".into()), ("Venda de pães".into(), "receita_bruta".into())]),
+            grupos_do_tipo: HashMap::from([("receita".into(), HashMap::from([("Aluguel".into(), "outras_receitas".into())]))]),
             arquivo_id: None,
             leitura: None,
         };
@@ -204,8 +208,12 @@ mod testes {
         assert_ne!(a.registros[0].id_externo, a.registros[1].id_externo);
         assert_eq!(a.registros[0].payload["bruto"]["C"], "-3.000,00");
         assert_eq!(a.substituir_competencias.as_deref(), Some(&["2026-11".to_string()][..]));
+        // o grupo do outro lado da conta não vale para este
+        assert_eq!(a.registros[0].payload["lida"]["grupo"], "despesas_operacionais");
+        let recebido = Pacote { lancamentos: vec![lanc("Caixa!L7", "receita", 100, "Aluguel")], arquivo: String::new(), grupos: p.grupos.clone(), grupos_do_tipo: p.grupos_do_tipo.clone(), arquivo_id: None, leitura: None };
+        assert_eq!(registros(&recebido).registros[0].payload["lida"]["grupo"], "outras_receitas");
         // a mesma linha em outra posição e outro arquivo: mesmo id
-        let mut movida = Pacote { arquivo: "outro nome.xlsx".into(), lancamentos: p.lancamentos.iter().rev().cloned().collect(), grupos: p.grupos.clone(), arquivo_id: None, leitura: None };
+        let mut movida = Pacote { arquivo: "outro nome.xlsx".into(), lancamentos: p.lancamentos.iter().rev().cloned().collect(), grupos: p.grupos.clone(), grupos_do_tipo: p.grupos_do_tipo.clone(), arquivo_id: None, leitura: None };
         movida.lancamentos[1].local = Some("Caixa!L40".into());
         let c = registros(&movida);
         assert_eq!(c.registros[1].id_externo, a.registros[0].id_externo);

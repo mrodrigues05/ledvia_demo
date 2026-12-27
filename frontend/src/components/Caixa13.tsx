@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, type PrevisaoCaixa, type SemanaCaixa } from "../api";
 import { useAssincrono } from "../hooks";
-import { data, moeda } from "../format";
+import { data, moeda, qtd } from "../format";
 import { Badge, Skeleton } from "./ui";
 
 const ORIGEM: Record<string, string> = { titulo: "título lançado", mensal: "conta mensal", frequente: "média semanal" };
@@ -83,7 +83,7 @@ function Itens({ w }: { w: SemanaCaixa }) {
       ))}
       {(w.outros_qtd ?? 0) > 0 && (
         <li className="suave">
-          Mais {w.outros_qtd} itens menores:
+          Mais {qtd(w.outros_qtd ?? 0, "item menor", "itens menores")}:
           {(w.outros_entradas ?? 0) > 0 && <> entradas de {moeda(w.outros_entradas ?? 0)}</>}
           {(w.outros_entradas ?? 0) > 0 && (w.outros_saidas ?? 0) > 0 && ";"}
           {(w.outros_saidas ?? 0) > 0 && <> saídas de {moeda(w.outros_saidas ?? 0)}</>}
@@ -182,7 +182,7 @@ export function Caixa13({ cliente }: { cliente: number }) {
               </li>
             ))}
             {(p.duvidosos_qtd ?? 0) > p.duvidosos.length && (
-              <li className="suave">Mais {(p.duvidosos_qtd ?? 0) - p.duvidosos.length} títulos menores, já somados no total acima.</li>
+              <li className="suave">Mais {qtd((p.duvidosos_qtd ?? 0) - p.duvidosos.length, "título menor, já somado", "títulos menores, já somados")} no total acima.</li>
             )}
           </ul>
         </details>

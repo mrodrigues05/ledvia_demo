@@ -144,7 +144,7 @@ export const PREVIA_COPIADA = "Prévia, ainda não revisada pelo contador. Os n�
 
 /** Por que o resultado mudou: as causas em reais (cascata), a conta de cada uma e
  * a memória do escritório (anotações; resultado sem o que não se repete). */
-export function PorQueMudou({ cliente, comp, aprovado, aoCarregar }: { cliente: number; comp: string; /** Resultado aprovado; `null` = mês aberto. */ aprovado: number | null; aoCarregar?: (d: TPorQue) => void }) {
+export function PorQueMudou({ cliente, comp, aprovado, linhasMudaram = false, aoCarregar }: { cliente: number; comp: string; /** Resultado aprovado; `null` = mês aberto. */ aprovado: number | null; /** Alguma linha da DRE aprovada já não é a da base. */ linhasMudaram?: boolean; aoCarregar?: (d: TPorQue) => void }) {
   const r = useAssincrono(() => api.porQueMudou(cliente, comp), [cliente, comp]);
   useEffect(() => {
     if (r.dados) aoCarregar?.(r.dados);
@@ -173,7 +173,7 @@ export function PorQueMudou({ cliente, comp, aprovado, aoCarregar }: { cliente: 
   };
   const visiveis = d.causas.map((c, i) => ({ c, i })).filter(({ c, i }) => todas || i < 3 || temNota(c.conta));
   const sem = d.sem_nao_recorrentes;
-  const mudou = aprovado !== null && Math.abs(d.resultado_atual - aprovado) >= 0.005;
+  const mudou = aprovado !== null && (linhasMudaram || Math.abs(d.resultado_atual - aprovado) >= 0.005);
   async function copiar() {
     try {
       await navigator.clipboard.writeText(aprovado === null ? `${PREVIA_COPIADA}\n\n${d!.mensagem_cliente}` : d!.mensagem_cliente);
@@ -235,7 +235,7 @@ export function PorQueMudou({ cliente, comp, aprovado, aoCarregar }: { cliente: 
         <button type="button" className="btn btn-sec btn-sm" onClick={copiar} disabled={mudou}>
           <Icone nome={copiado ? "ok" : "copiar"} tamanho={14} /> {copiado ? "Copiado" : "Copiar explicação para o cliente"}
         </button>
-        {mudou && <span className="suave">Os lançamentos mudaram depois da aprovação: esta explicação não bate mais com o número aprovado.</span>}
+        {mudou && <span className="suave">Os lançamentos mudaram depois da aprovação: esta explicação não bate mais com os números aprovados.</span>}
       </div>
     </div>
   );
