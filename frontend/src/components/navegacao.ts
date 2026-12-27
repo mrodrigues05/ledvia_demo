@@ -13,6 +13,7 @@ export const ESCRITORIO: Grupo[] = [
     rotulo: "Escritório",
     telas: [
       { para: "/equipe", rotulo: "Equipe e acesso", soSocio: true },
+      { para: "/marca", rotulo: "Marca do relatório", soSocio: true },
       { para: "/piloto", rotulo: "Resultados", soSocio: true },
       { para: "/memoria", rotulo: "Memória" },
       { para: "/formulas", rotulo: "Como calculamos" },
@@ -57,7 +58,7 @@ export const CLIENTE_FINAL: Grupo[] = [
   { rotulo: "Perguntar", icone: "assistente", telas: [{ para: "/assistente", rotulo: "Perguntar" }] },
 ];
 
-const SO_SERVIDOR = new Set(["/dia-a-dia", "/saude-dados", "/fila", "/pendencias", "/equipe", "/agentes", "/piloto", "/oportunidades", "/diagnostico", "/memoria", "/notas"]);
+const SO_SERVIDOR = new Set(["/dia-a-dia", "/saude-dados", "/fila", "/pendencias", "/equipe", "/marca", "/agentes", "/piloto", "/oportunidades", "/diagnostico", "/memoria", "/notas"]);
 
 /** Tira o que o papel não vê e o que a versão no navegador não tem. */
 export function visiveis(grupos: Grupo[], socio: boolean, local: boolean): Grupo[] {

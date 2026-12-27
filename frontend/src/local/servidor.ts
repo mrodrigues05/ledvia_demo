@@ -52,6 +52,7 @@ const rotas: [string, RegExp, Rota][] = [
     return { ok: true, acesso_configurado: true, cadastro_aberto: false, exige_2fa_socio: false, ia_configurada: estadoIa() === "pronta", modelo: "Claude da sua conta" };
   }],
   ["GET", /^\/api\/eu$/, () => ({ id: 1, escritorio_id: 1, escritorio: "Seu escritório", nome: "Você", email: "", papel: "socio", cliente_id: null, segundo_fator: false })],
+  ["GET", /^\/api\/escritorio\/marca$/, () => ({ nome: "Seu escritório", nome_padrao: "Seu escritório", logo: null })],
   ["POST", /^\/api\/logout$/, () => undefined],
   ["GET", /^\/api\/formulas$/, () => chamar("formulas")],
   ["GET", /^\/api\/clientes$/, () => empresas().map(cliente)],

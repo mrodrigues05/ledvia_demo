@@ -44,6 +44,7 @@ const Fontes = pagina("/fontes", () => import("./pages/Fontes").then((m) => m.Fo
 const Fpa = pagina("/fpa", () => import("./pages/Fpa").then((m) => m.Fpa));
 const Formulas = pagina("/formulas", () => import("./pages/Formulas").then((m) => m.Formulas));
 const Equipe = pagina("/equipe", () => import("./pages/Equipe").then((m) => m.Equipe));
+const Marca = pagina("/marca", () => import("./pages/Marca").then((m) => m.Marca));
 const Papeis = pagina("/papeis", () => import("./pages/Papeis").then((m) => m.Papeis));
 const Ajustes = pagina("/ajustes", () => import("./pages/Ajustes").then((m) => m.Ajustes));
 const Checklist = pagina("/checklist", () => import("./pages/Checklist").then((m) => m.Checklist));
@@ -114,6 +115,7 @@ function App() {
           <Route path="fontes" element={LOCAL ? <Importar /> : <Fontes />} />
           <Route path="formulas" element={<Formulas />} />
           <Route path="equipe" element={<Equipe />} />
+          <Route path="marca" element={LOCAL ? <Navigate to="/" replace /> : <Marca />} />
           <Route path="plano-contas" element={<PlanoContas />} />
           <Route path="contabilidade" element={<Contabilidade />} />
           <Route path="checklist" element={<Checklist />} />
