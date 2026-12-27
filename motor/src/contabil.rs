@@ -607,14 +607,15 @@ impl Contabilidade {
         // pendências para o contador (não são erro de conta, são decisões)
         let transitoria = -final_de(TRANSITORIA);
         if transitoria != 0 || mov.contains_key(TRANSITORIA) {
+            let no_periodo = mov.get(TRANSITORIA).map_or(0, |(d, c)| d + c);
             conferencias.push(Conferencia {
                 nome: "Movimentos fora do resultado classificados".into(),
                 ok: false,
-                detalhe: format!(
-                    "{} em transferências, aportes ou empréstimos aguardam a conta certa (saldo da conta {TRANSITORIA}: {})",
-                    fmt(mov.get(TRANSITORIA).map(|(d, c)| d + c).unwrap_or(0)),
-                    fmt(transitoria)
-                ),
+                detalhe: if no_periodo == 0 {
+                    format!("transferências, aportes ou empréstimos de meses anteriores aguardam a conta certa (saldo da conta {TRANSITORIA}: {})", fmt(transitoria))
+                } else {
+                    format!("{} em transferências, aportes ou empréstimos aguardam a conta certa (saldo da conta {TRANSITORIA}: {})", fmt(no_periodo), fmt(transitoria))
+                },
                 valor: reais(transitoria.abs()),
             });
         }
@@ -639,7 +640,10 @@ impl Contabilidade {
             conferencias.push(Conferencia {
                 nome: "Pagamentos com data".into(),
                 ok: false,
-                detalhe: format!("{} títulos quitados sem data de pagamento foram baixados na data de competência", self.pagos_sem_data),
+                detalhe: format!(
+                    "{} na data de competência",
+                    crate::util::qtd(self.pagos_sem_data, "título quitado sem data de pagamento foi baixado", "títulos quitados sem data de pagamento foram baixados")
+                ),
                 valor: 0.0,
             });
         }
@@ -961,6 +965,17 @@ mod testes {
         assert_eq!(linha(&b, ACUMULADOS).saldo_anterior, 400.0);
         assert_eq!(linha(&b, "3.1.001").saldo_anterior, 1000.0);
         assert_eq!(b.resultado_exercicio, 1145.0);
+    }
+
+    /// Baixa da P8: num mês sem movimento, o aviso dizia "R$ 0,00 em transferências aguardam a conta certa".
+    #[test]
+    fn fora_do_resultado_de_meses_anteriores_nao_diz_zero() {
+        let (livro, ctx) = livro();
+        let cont = Contabilidade::gerar(&livro, &ctx);
+        let aviso = |comp: &str| cont.balancete(comp, comp, &livro).unwrap().conferencias.into_iter().find(|c| c.nome.starts_with("Movimentos fora")).unwrap().detalhe;
+        assert!(aviso("2026-02").starts_with("R$ 2.000,00 em transferências"), "{}", aviso("2026-02"));
+        let depois = aviso("2026-03");
+        assert!(!depois.contains("R$ 0,00") && depois.contains("meses anteriores") && depois.contains("R$ 2.000,00"), "{depois}");
     }
 
     #[test]
