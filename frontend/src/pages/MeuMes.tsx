@@ -4,7 +4,7 @@ import { api, type PontoSerie } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competencia, competenciaLonga, diaMes, moeda, mudouDesde, pct, qtd } from "../format";
-import { AvisoPrevia, useMesAprovado } from "../components/MesAprovado";
+import { AvisoPrevia, comoAprovado, useMesAprovado } from "../components/MesAprovado";
 import { ReciboModal } from "../components/Recibo";
 import { CaixaErro, Skeleton, Vazio } from "../components/ui";
 import { LOCAL } from "../local/servidor";
@@ -41,7 +41,7 @@ export function MeuMes() {
   const porDia = useAssincrono(id !== null && !LOCAL ? () => api.resultadoPorDia(id, "dia") : null, [id]);
   const pedidos = useAssincrono(id !== null && !LOCAL ? () => api.pedidos(id) : null, [id]);
   if (!cliente || id === null) return null;
-  const d = r.dados;
+  const { resumo: d, mudou } = r.dados ? comoAprovado(r.dados, mes.aprovados) : { resumo: null, mudou: false };
   const erro = r.erro ?? novo.erro;
   if (erro) return <div className="pagina"><CaixaErro mensagem={erro} aoTentar={r.erro ? r.recarregar : novo.recarregar} /></div>;
   if (!d) return <div className="pagina"><div className="meu"><Skeleton altura={90} /><Skeleton altura={120} /><Skeleton altura={200} /></div></div>;
@@ -55,7 +55,7 @@ export function MeuMes() {
       </div>
     );
   // a maior causa que empurrou o resultado para o mesmo lado da mudança (a lista já vem da maior para a menor)
-  const pq = causa.dados?.competencia === d.competencia ? causa.dados : null;
+  const pq = causa.dados?.competencia === d.competencia && Math.abs(causa.dados.resultado_atual - d.resultado) < 0.005 ? causa.dados : null;
   const pesou = pq?.causas.find((c) => c.tipo !== "outras" && Math.sign(c.efeito) === Math.sign(pq.variacao));
   const abertos = (pedidos.dados ?? []).filter((p) => p.status === "enviado");
   const faltam = abertos.reduce((s, p) => s + (p.valor?.itens_faltando ?? p.itens.length), 0);
@@ -80,6 +80,7 @@ export function MeuMes() {
           </p>
         </header>
         {mes.previa(d.competencia) && <AvisoPrevia comp={d.competencia} />}
+        {mudou && <p className="aviso-previa" role="status">Entraram mudanças depois da revisão. Aqui valem os números que o seu contador aprovou; a conta de cada número já mostra os lançamentos de agora.</p>}
         {emAndamento && mes.ultimo && (
           <p>
             <button type="button" className="link" onClick={() => setVerPrevia(!verPrevia)}>

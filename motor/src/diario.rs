@@ -845,9 +845,8 @@ fn equilibrio(e: &Estimativa, competencia: &str, tem_base: bool) -> Equilibrio {
         if (i as u32) < e.corte {
             ate_corte = acumulado;
         }
-        if dia.is_none() && acumulado >= a_cobrir {
-            dia = Some(i as u32 + 1);
-        }
+        // o dia só vale se dali até o fim do mês a conta continuar coberta
+        dia = if acumulado >= a_cobrir { dia.or(Some(i as u32 + 1)) } else { None };
     }
     let data = dia.map(|d| format!("{competencia}-{d:02}"));
     let (venda, sobra): (i64, i64) = (e.vendas.iter().sum(), e.vendas.iter().sum::<i64>() - t.custo_variavel - t.imposto);
@@ -1320,6 +1319,25 @@ mod testes {
         // novembro de 2026 começa num domingo: a primeira semana tem um dia só
         let s = montar(&completa("2026-11"), Periodo::Semana).unwrap();
         assert_eq!((s.periodos[0].fim.as_str(), s.periodos[1].inicio.as_str(), s.periodos[1].fim.as_str()), ("2026-11-01", "2026-11-02", "2026-11-08"));
+    }
+
+    #[test]
+    fn mes_com_prejuizo_nao_se_pagou() {
+        // a venda de um bem no dia 2 cobre o aluguel, mas o insumo custa mais do que as vendas:
+        // 1.500 + 1.000 − 2.000 − 900 = −400
+        let mut e = completa("2026-11");
+        e.atual.movimentos = vec![
+            mov(2, 1500, "Venda de ativo", "outras_receitas"),
+            mov(20, 1000, "Vendas", "receita_bruta"),
+            mov(20, 2000, "Insumos", "custos"),
+            mov(5, 900, "Aluguel", "despesas_operacionais"),
+        ];
+        for m in &mut e.atual.movimentos {
+            m.receita = matches!(m.grupo.as_str(), "receita_bruta" | "outras_receitas");
+        }
+        let r = montar(&e, Periodo::Dia).unwrap();
+        assert_eq!(r.total.resultado, -40_000);
+        assert_eq!((r.equilibrio.estado, r.equilibrio.data), ("nao_se_paga", None), "{}", r.equilibrio.texto);
     }
 
     #[test]

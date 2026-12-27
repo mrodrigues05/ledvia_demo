@@ -66,7 +66,7 @@ id, cliente_id, competencia ('AAAA-MM'), grupo_dre (mesmo vocabulário de catego
 
 ## Views analíticas (prefira estas)
 - vw_lancamentos: lancamentos com nomes resolvidos — id, cliente_id, tipo, descricao, valor, valor_pago, data_competencia, competencia ('AAAA-MM'), data_vencimento, data_pagamento, mes_pagamento ('AAAA-MM'), status, documento, categoria (nome), grupo_dre, contraparte (nome), conta_bancaria (nome), fonte_tipo, fonte.
-- vw_dre_mensal: DRE gerencial por competência — cliente_id, competencia, grupo_dre, tipo ('receita' | 'despesa'), valor, qtd_lancamentos (exclui cancelados e não operacionais). Resultado = SUM(CASE WHEN tipo = 'receita' THEN valor ELSE -valor END); o grupo 'nao_classificado' pode ter linhas dos dois tipos.
+- vw_dre_mensal: DRE gerencial por competência — cliente_id, competencia, grupo_dre, tipo ('receita' | 'despesa'), valor, qtd_lancamentos (exclui cancelados e não operacionais). Resultado = SUM(CASE WHEN tipo = 'receita' THEN valor ELSE -valor END); o grupo 'nao_classificado' pode ter linhas dos dois tipos. Nos outros grupos, a linha de tipo contrário ao da conta é estorno e abate o grupo (receita_bruta de 1000 com devolução de 100 = 900).
 - vw_fluxo_caixa_mensal: caixa realizado — cliente_id, mes, entradas, saidas, saldo.
 - vw_notas_validas: uma linha por nota que vale (sem canceladas, de teste, de terceiros ou repetidas) — id, cliente_id, chave, numero, serie, modelo, data_emissao, valor_total, contraparte_id, venda_centavos e compra_centavos (em centavos: divida por 100.0; devolução = negativo; remessa e transferência = 0).
 - vw_titulos_abertos: títulos em aberto — id, cliente_id, tipo, descricao, valor, data_vencimento, contraparte, categoria, dias_atraso (relativo a hoje; > 0 = vencido).

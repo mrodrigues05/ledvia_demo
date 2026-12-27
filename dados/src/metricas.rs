@@ -186,19 +186,10 @@ pub async fn resumo(pool: &SqlitePool, cliente_id: i64, competencia: Option<Stri
 
 // ---------- fechamento ----------
 
+/// DRE do mês por linha, em reais. O estorno abate a linha: Σ que somam − Σ que subtraem = resultado.
 pub(crate) async fn dre_mes(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<Vec<(String, f64)>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT CASE WHEN COALESCE(c.grupo_dre, 'nao_classificado') = 'nao_classificado'
-                     THEN 'nao_classificado_' || a.tipo ELSE c.grupo_dre END AS g,
-                SUM(a.centavos) / 100.0
-         FROM agregado_mensal a LEFT JOIN categorias c ON c.id = a.categoria_id
-         WHERE a.cliente_id = ? AND a.competencia = ? AND a.qtd > 0 AND COALESCE(c.grupo_dre, '') <> 'nao_operacional'
-         GROUP BY g",
-    )
-        .bind(cliente_id)
-        .bind(competencia)
-        .fetch_all(pool)
-        .await
+    let linhas = crate::recibo::contribuicoes(pool, cliente_id, competencia).await?;
+    Ok(linhas.into_iter().map(|(g, c)| { let v = motor::classificar::sinal_da_linha(&g) * c; (g, v as f64 / 100.0) }).collect())
 }
 
 async fn despesas_por_categoria(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<Vec<(String, f64)>, sqlx::Error> {

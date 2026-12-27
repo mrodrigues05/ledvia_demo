@@ -42,6 +42,13 @@ pub fn tipo_do_grupo(g: &str) -> Option<&'static str> {
     }
 }
 
+/// 1 se a linha da DRE soma no resultado, −1 se subtrai. O valor mostrado na linha é
+/// a contribuição ao resultado vezes este sinal: o estorno (lançamento de sinal
+/// contrário ao da conta) abate a linha, em vez de somar.
+pub fn sinal_da_linha(grupo: &str) -> i64 {
+    if tipo_do_grupo(grupo) == Some("receita") || grupo == "nao_classificado_receita" { 1 } else { -1 }
+}
+
 /// Verdadeiro se alguma palavra-chave aparece como palavra (ou início de
 /// palavra) no nome normalizado.
 fn tem(nome: &str, chaves: &[&str]) -> bool {

@@ -277,11 +277,14 @@ pub async fn gerar(
         .bind(competencia)
         .fetch_optional(pool)
         .await?;
-    if status.as_deref() == Some("revisado") {
-        return Err(Recusa::Erro(ErroApi {
+    let ja_revisado = || {
+        Recusa::Erro(ErroApi {
             status: StatusCode::CONFLICT,
             mensagem: "este fechamento já foi revisado; reabra-o antes de gerar de novo".into(),
-        }));
+        })
+    };
+    if status.as_deref() == Some("revisado") {
+        return Err(ja_revisado());
     }
     let vazio = dados::aprovacao::sem_lancamento(pool, cliente_id, competencia).await?;
     if vazio && !sem_movimento {
@@ -321,11 +324,13 @@ pub async fn gerar(
     let metricas_json = serde_json::to_value(&metricas).unwrap_or_default();
     let explicacao_json = serde_json::to_value(&explicacao).unwrap_or_default();
     let verificacao = regras::revisar_explicacao(&explicacao, &metricas, &ctx);
-    let id: i64 = sqlx::query_scalar(
+    // a IA pode demorar: se o mês foi aprovado nesse meio-tempo, o número oficial não muda
+    let id: Option<i64> = sqlx::query_scalar(
         "INSERT INTO fechamentos (cliente_id, competencia, gerado_por, metricas, explicacao, verificacao) VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (cliente_id, competencia) DO UPDATE SET gerado_por = excluded.gerado_por,
             gerado_em = datetime('now'), metricas = excluded.metricas, explicacao = excluded.explicacao,
             verificacao = excluded.verificacao
+         WHERE fechamentos.status = 'rascunho'
          RETURNING id",
     )
     .bind(cliente_id)
@@ -334,8 +339,9 @@ pub async fn gerar(
     .bind(metricas_json.to_string())
     .bind(explicacao_json.to_string())
     .bind(serde_json::to_string(&verificacao).unwrap_or_default())
-    .fetch_one(pool)
+    .fetch_optional(pool)
     .await?;
+    let id = id.ok_or_else(ja_revisado)?;
     Ok(listar(pool, cliente_id).await?.into_iter().find(|f| f.id == id).expect("acabou de ser gravado"))
 }
 
@@ -395,6 +401,13 @@ pub async fn definir_revisao(
 ) -> Result<Fechamento, Recusa> {
     let nao_gerado = || ErroApi::nao_encontrado("fechamento não encontrado; gere-o primeiro");
     let mut faltando = Pendencias::default();
+    // o que vai ser conferido: a aprovação só vale para este rascunho
+    let conferido: Option<(String, String)> = sqlx::query_as("SELECT metricas, explicacao FROM fechamentos WHERE cliente_id = ? AND competencia = ?")
+        .bind(cliente_id)
+        .bind(competencia)
+        .fetch_optional(pool)
+        .await?;
+    let (metricas, explicacao) = conferido.ok_or_else(nao_gerado)?;
     if let Some(a) = &aprovacao {
         let atual = listar(pool, cliente_id).await?.into_iter().find(|f| f.competencia == competencia).ok_or_else(nao_gerado)?;
         // um rascunho com números velhos não pode virar o número oficial
@@ -426,12 +439,14 @@ pub async fn definir_revisao(
     let afetadas = match aprovacao {
         Some(a) => sqlx::query(
             "UPDATE fechamentos SET status = 'revisado', revisado_por = ?, revisado_em = datetime('now'), nota_revisao = ?
-             WHERE cliente_id = ? AND competencia = ?",
+             WHERE cliente_id = ? AND competencia = ? AND metricas = ? AND explicacao = ?",
         )
         .bind(&a.usuario.nome)
         .bind(a.nota.map(str::trim).filter(|n| !n.is_empty()))
         .bind(cliente_id)
         .bind(competencia)
+        .bind(metricas)
+        .bind(explicacao)
         .execute(&mut *tx)
         .await?,
         None => sqlx::query(
@@ -444,7 +459,10 @@ pub async fn definir_revisao(
         .await?,
     };
     if afetadas.rows_affected() == 0 {
-        return Err(nao_gerado().into());
+        return Err(Recusa::Erro(ErroApi {
+            status: StatusCode::CONFLICT,
+            mensagem: "o rascunho mudou enquanto era aprovado; confira os números de novo".into(),
+        }));
     }
     tx.commit().await?;
     Ok(listar(pool, cliente_id)

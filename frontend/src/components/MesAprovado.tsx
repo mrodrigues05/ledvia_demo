@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { api } from "../api";
+import { api, type Fechamento, type Resumo } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competencia } from "../format";
@@ -14,8 +14,32 @@ export function useMesAprovado() {
   const r = useAssincrono(ehCliente && id !== null ? () => api.fechamentos(id) : null, [ehCliente, id]);
   return useMemo(() => {
     const meses = (r.dados ?? []).filter((f) => f.status === "revisado").map((f) => f.competencia).sort();
-    return { pronto: !ehCliente || r.dados !== null || r.erro !== null, ultimo: meses.at(-1) ?? "", previa: (c: string) => ehCliente && !!c && !meses.includes(c) };
+    return { pronto: !ehCliente || r.dados !== null || r.erro !== null, ultimo: meses.at(-1) ?? "", previa: (c: string) => ehCliente && !!c && !meses.includes(c), aprovados: r.dados ?? [] };
   }, [r.dados, r.erro, ehCliente]);
+}
+
+/** O resumo com os números aprovados: o que muda na base depois da aprovação não vale como revisado. */
+export function comoAprovado(r: Resumo, fechamentos: Fechamento[]): { resumo: Resumo; mudou: boolean } {
+  const aprovado = (c: string) => fechamentos.find((f) => f.status === "revisado" && f.competencia === c)?.metricas;
+  const serie = r.serie.map((p) => {
+    const a = aprovado(p.competencia);
+    return a ? { ...p, receita: a.receita ?? p.receita, despesa: a.despesa ?? p.despesa, resultado: a.resultado } : p;
+  });
+  const m = aprovado(r.competencia);
+  if (!m) return { resumo: { ...r, serie }, mudou: false };
+  const resumo: Resumo = {
+    ...r,
+    serie,
+    receita: m.receita ?? r.receita,
+    despesa: m.despesa ?? r.despesa,
+    resultado: m.resultado,
+    margem: m.margem ?? r.margem,
+    caixa_entradas: m.caixa.entradas,
+    caixa_saidas: m.caixa.saidas,
+    a_receber_vencido: m.a_receber_vencido.valor,
+    a_pagar_vencido: m.a_pagar_vencido.valor,
+  };
+  return { resumo, mudou: (["receita", "despesa", "resultado", "caixa_entradas", "caixa_saidas"] as const).some((k) => Math.abs(resumo[k] - r[k]) >= 0.005) };
 }
 
 /** Aviso de mês que o contador ainda não aprovou. */

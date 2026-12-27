@@ -407,6 +407,9 @@ export interface Fechamento {
   /** Rascunho cujos lançamentos mudaram depois de gerado: precisa ser gerado de novo. */
   desatualizado?: boolean;
   metricas: {
+    /** Ausentes em fechamento antigo. */
+    receita?: number;
+    despesa?: number;
     dre: LinhaDre[];
     resultado: number;
     margem: number | null;

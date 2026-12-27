@@ -39,9 +39,6 @@ pub struct Relatorio {
 pub struct Base {
     pub por_que: PorQueMudou,
     pub lancamentos: Vec<Lancamento>,
-    /// Quanto os lançamentos de sinal contrário ao da conta (estornos) mudam o
-    /// resultado do mês anterior, além das linhas da DRE.
-    pub estornos_anterior: f64,
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -58,7 +55,7 @@ pub struct Lancamento {
 
 /// A linha entra somando no resultado? (as demais subtraem)
 fn soma(grupo: &str) -> bool {
-    motor::classificar::tipo_do_grupo(grupo) == Some("receita") || grupo == "nao_classificado_receita"
+    motor::classificar::sinal_da_linha(grupo) == 1
 }
 
 fn com_sinal(linhas: impl Iterator<Item = (String, f64)>) -> f64 {
@@ -67,11 +64,8 @@ fn com_sinal(linhas: impl Iterator<Item = (String, f64)>) -> f64 {
 
 /// Causas e lançamentos do mês. `None` = competência inválida.
 pub async fn base(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<Option<Base>, sqlx::Error> {
-    let (Some((ini, fim)), Some(anterior)) = (intervalo_mes(competencia), competencia_anterior(competencia)) else { return Ok(None) };
+    let Some((ini, fim)) = intervalo_mes(competencia) else { return Ok(None) };
     let Some(por_que) = crate::causas::por_que_mudou(pool, cliente_id, competencia).await? else { return Ok(None) };
-    let linhas = crate::metricas::linhas_dre();
-    let dre_anterior = crate::metricas::dre_mes(pool, cliente_id, &anterior).await?;
-    let mostradas = com_sinal(dre_anterior.into_iter().filter(|(g, _)| linhas.iter().any(|(l, _)| l == g)));
     // mesma base da DRE e do recibo: sem cancelados e sem o grupo não operacional
     let lancamentos = sqlx::query_as(
         "SELECT l.data_competencia, l.descricao, p.nome AS contraparte, c.nome AS categoria,
@@ -88,7 +82,7 @@ pub async fn base(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Resu
     .bind(fim)
     .fetch_all(pool)
     .await?;
-    Ok(Some(Base { estornos_anterior: arred2(por_que.resultado_anterior - mostradas), por_que, lancamentos }))
+    Ok(Some(Base { por_que, lancamentos }))
 }
 
 const MESES: [&str; 12] =
@@ -269,7 +263,10 @@ impl Relatorio {
         }
         let linhas_atual = com_sinal(m.dre.iter().map(|d| (d.grupo.clone(), d.valor)));
         let linhas_anterior = com_sinal(m.dre.iter().map(|d| (d.grupo.clone(), d.anterior)));
-        let estornos = (arred2(m.resultado - linhas_atual), self.base.estornos_anterior);
+        // zero no mês calculado hoje. Sobra diferença no mês aprovado antes de o estorno abater a
+        // conta, e quando o mês anterior mudou depois da aprovação deste
+        let resultado_anterior = self.base.por_que.resultado_anterior;
+        let ajuste = (arred2(m.resultado - linhas_atual), arred2(resultado_anterior - linhas_anterior));
         let mut l = 5u32;
         for d in &m.dre {
             a.write_string_with_format(l, 0, &d.rotulo, &e.texto)?;
@@ -284,12 +281,11 @@ impl Relatorio {
             }
             l += 1;
         }
-        // na tela, o estorno aparece dentro da conta com o valor cheio; aqui a soma precisa fechar
-        if estornos.0.abs() >= 0.005 || estornos.1.abs() >= 0.005 {
-            a.write_string_with_format(l, 0, "Estornos (lançamentos com sinal contrário ao da conta)", &e.texto)?;
+        if ajuste.0.abs() >= 0.005 || ajuste.1.abs() >= 0.005 {
+            a.write_string_with_format(l, 0, "Estornos e lançamentos que mudaram depois", &e.texto)?;
             a.write_string_with_format(l, 1, "soma", &e.suave)?;
-            a.write_number_with_format(l, 2, estornos.0, &e.dinheiro)?;
-            a.write_number_with_format(l, 3, estornos.1, &e.dinheiro)?;
+            a.write_number_with_format(l, 2, ajuste.0, &e.dinheiro)?;
+            a.write_number_with_format(l, 3, ajuste.1, &e.dinheiro)?;
             a.write_blank(l, 4, &e.traco)?;
             l += 1;
         }
@@ -297,7 +293,7 @@ impl Relatorio {
         a.write_blank(l, 1, &e.total)?;
         let conta = |c: char| format!("=ROUND(SUMIF(B6:B{l},\"soma\",{c}6:{c}{l})-SUMIF(B6:B{l},\"subtrai\",{c}6:{c}{l}),2)");
         formula(a, l, 2, &conta('C'), m.resultado, &e.total_dinheiro)?;
-        formula(a, l, 3, &conta('D'), arred2(linhas_anterior + estornos.1), &e.total_dinheiro)?;
+        formula(a, l, 3, &conta('D'), resultado_anterior, &e.total_dinheiro)?;
         a.write_blank(l, 4, &e.total)?;
         a.set_freeze_panes(5, 0)?;
         Ok(l + 1)
@@ -607,7 +603,8 @@ mod testes {
                 assert_eq!(v, r.metricas.resultado);
                 assert!(f.contains("SUMIF"), "{f}");
                 assert_eq!(celula(&mut l, "DRE", 0, "Resultado", 3).0, r.base.por_que.resultado_anterior);
-                assert_eq!(r.base.estornos_anterior != 0.0, i == 0);
+                // o estorno já abate a própria conta: a DRE fecha sem linha de ajuste
+                assert!(!l.worksheet_range("DRE").unwrap().used_cells().any(|(_, _, d)| matches!(d, Data::String(s) if s.starts_with("Estornos"))));
                 // refaz a conta da fórmula com as células do arquivo
                 let dre = l.worksheet_range("DRE").unwrap();
                 for (col, esperado) in [(2, r.metricas.resultado), (3, r.base.por_que.resultado_anterior)] {
