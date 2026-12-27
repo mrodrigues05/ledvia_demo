@@ -1,50 +1,60 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Árvore de agentes</title>
-<meta name="claude:search" content="Árvore dos agentes e subagentes da Ledvia, em verde e branco. Um ramo mostra os que trabalham dentro do produto e o outro os que constroem o produto, por área. Dá para abrir cada agente, ver o que cada subagente faz e filtrar os que usam IA. Parece um organograma.">
+<meta name="claude:search" content="Mapa interativo dos agentes e subagentes da Ledvia, em verde e branco. A pessoa clica em um agente e vê os subagentes dele, de quem ele recebe e para quem entrega. Também dá para seguir uma história passo a passo, buscar uma tarefa e ver quem constrói o produto. Parece um organograma clicável.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#101613);--ink:light-dark(#17201b,#e8eeea);--sub:light-dark(#526058,#a3b1a9);--lin:light-dark(#b9c6be,#43534a);--mar:light-dark(#0F4D3A,#7fcaa3);--col:light-dark(#f2f6f3,#18211c);--pede:light-dark(#fff1cf,#3c2f0e);--pt:light-dark(#6b4300,#f3cf87)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101613);--ink:light-dark(#17201b,#e8eeea);--sub:light-dark(#526058,#a3b1a9);--lin:light-dark(#b9c6be,#43534a);--mar:light-dark(#0F4D3A,#7fcaa3);--col:light-dark(#f2f6f3,#18211c);--no:light-dark(#fff,#101613);--pede:light-dark(#fff1cf,#3c2f0e);--pt:light-dark(#6b4300,#f3cf87)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif;overflow-x:clip}
-header{background:#0F4D3A;color:#fff;padding:28px max(16px,calc(50vw - 620px)) 0}
-h1{font-size:36px;line-height:1.05;font-weight:600;margin:0 0 8px}header p{margin:0;max-width:64ch}
-#voce{width:max-content;max-width:100%;margin:26px auto 0;background:#fff;color:#0F4D3A;border-radius:4px;padding:10px 20px;text-align:center;font-weight:600;font-size:20px}
-#voce small{display:block;font-weight:400;font-size:14px}
-.galho{height:46px;max-width:624px;margin:auto;position:relative}
-.galho i{position:absolute;background:#ffffffa6}
-.galho i:nth-child(1){left:50%;top:0;width:2px;height:22px}.galho i:nth-child(2){left:0;right:0;top:22px;height:2px}.galho i:nth-child(3){left:0;top:22px;width:2px;bottom:0}.galho i:nth-child(4){right:0;top:22px;width:2px;bottom:0}
-main{padding:0 max(16px,calc(50vw - 620px)) 56px}
-#ramos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px}
-#barra{display:flex;flex-wrap:wrap;gap:8px;padding:20px 0 4px}
-button{font:inherit;min-height:44px;padding:0 16px;border:1px solid var(--lin);border-radius:4px;background:none;color:var(--ink);cursor:pointer}
-button[aria-pressed=true]{background:#0F4D3A;color:#fff;border-color:#0F4D3A}
-:focus-visible{outline:3px solid var(--mar);outline-offset:2px}
-h2{font-size:24px;line-height:1.15;margin:0;font-weight:600}
-.topo{background:var(--col);border-top:4px solid var(--mar);padding:16px;margin-top:20px}.topo p{margin:6px 0 0;color:var(--sub)}
-ul{list-style:none;margin:0;padding:0}
-.r,.r ul{margin-left:14px}
-.r li{position:relative;padding:10px 0 0 24px}
-.r li::before{content:"";position:absolute;left:0;top:0;bottom:0;border-left:2px solid var(--lin)}
-.r li:last-child::before{bottom:auto;height:25px}
-.r li::after{content:"";position:absolute;left:0;top:24px;width:18px;border-top:2px solid var(--lin)}
-summary{cursor:pointer;list-style:none;padding:3px 0;min-height:44px}summary::-webkit-details-marker{display:none}
-summary b::before{content:"+";display:inline-block;width:1.1em;color:var(--mar);font-weight:600}details[open]>summary b::before{content:"–"}
-b{font-weight:600;font-size:17px}.f b{font-size:16px;font-weight:500}
-li p{margin:1px 0 0;color:var(--sub);font-size:15px}
-.t{display:inline-block;font-size:13px;line-height:20px;padding:0 8px;border-radius:4px;border:1px solid var(--lin);color:var(--sub);margin-left:6px;font-weight:400;white-space:nowrap}
+header,main{padding-inline:max(16px,calc(50vw - 620px))}
+header{background:#0F4D3A;color:#fff;padding-top:24px}
+h1{font-size:36px;line-height:1.05;font-weight:600;margin:0 0 8px}header p{margin:0;max-width:68ch}
+button,input{font:inherit;min-height:44px;border-radius:4px;color:inherit}button{cursor:pointer;background:none;border:1px solid var(--lin);padding:6px 14px;text-align:left}
+:focus-visible{outline:3px solid var(--mar);outline-offset:2px}header :focus-visible{outline-color:#fff}
+#abas{display:flex;gap:4px;margin-top:20px}#abas button{border:0;border-radius:4px 4px 0 0;font-weight:500;color:#fff;background:#ffffff1f}
+#abas button[aria-pressed=true]{background:var(--bg);color:var(--ink)}
+#hist{padding:18px 0 14px}#hist p{margin:0 0 8px;color:var(--sub)}#hist div{display:flex;flex-wrap:wrap;gap:8px}
+#hist button[aria-pressed=true]{background:#0F4D3A;color:#fff;border-color:#0F4D3A}
+#area{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px;align-items:start}
+#mapa{position:relative;background:var(--col);border-radius:6px;padding:16px;display:grid;gap:14px}
+#fios{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#fios path{fill:none;stroke:var(--mar);stroke-width:2}#fios .vem{stroke-dasharray:5 5}#fios marker path{fill:var(--mar);stroke:none}
+.g h2{position:relative;width:max-content;max-width:100%;background:var(--col);padding-right:6px;font-size:14px;font-weight:500;color:var(--sub);margin:0 0 6px}.g div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 22px}
+.n{position:relative;background:var(--no);width:100%;padding:8px 10px;line-height:1.2;font-weight:500;min-height:58px}
+.n small{display:block;font-weight:400;font-size:13px;color:var(--sub);margin-top:3px}
+.n.p{border-radius:28px;text-align:center}
+.n.liga{border:2px solid var(--mar)}.n.fora,.n.fora small{color:light-dark(#87938c,#7d8b83)}
+.n[aria-pressed=true]{background:#0F4D3A;color:#fff;border-color:#0F4D3A}.n[aria-pressed=true] small{color:#d5e6dd}
+#painel{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;padding:2px 4px 8px 2px}
+#painel h2{font-size:26px;line-height:1.1;margin:0;font-weight:600}#painel>p{margin:6px 0 0;color:var(--sub)}
+h3{font-size:16px;margin:18px 0 0;font-weight:600}
+.t{display:inline-block;font-size:13px;line-height:20px;padding:0 8px;border-radius:4px;border:1px solid var(--lin);color:var(--sub);font-weight:400;white-space:nowrap}
 .t.ia,.t.fazendo{background:#0F4D3A;color:#fff;border-color:#0F4D3A}.t.espera{background:var(--pede);color:var(--pt);border-color:transparent}
-#pe{border-top:1px solid var(--lin);margin-top:36px;padding-top:20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
-h3{font-size:18px;margin:0 0 4px}#pe p{margin:0;color:var(--sub)}a{color:var(--mar)}
-@media(max-width:860px){#ramos,#pe{grid-template-columns:minmax(0,1fr)}.galho{height:26px}.galho i:nth-child(1){height:26px}.galho i:nth-child(n+2){display:none}h1{font-size:32px}}
-#barra button{color:#fff;border-color:#ffffff8c}#barra button[aria-pressed=true]{background:#fff;color:#0F4D3A}#barra :focus-visible{outline-color:#fff}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+ul{list-style:none;margin:0;padding:0}
+.r{margin-left:10px}.r li{position:relative;padding:9px 0 0 22px}
+.r li::before{content:"";position:absolute;left:0;top:0;bottom:0;border-left:2px solid var(--lin)}.r li:last-child::before{bottom:auto;height:21px}
+.r li::after{content:"";position:absolute;left:0;top:20px;width:15px;border-top:2px solid var(--lin)}
+.r b{font-weight:500}.r p{margin:0;color:var(--sub);font-size:15px}
+.r .on{background:var(--col);outline:2px solid var(--mar);border-radius:4px;padding:4px 8px}.r .off{opacity:.55}
+.v{display:grid;gap:6px;margin-top:6px}.v button{width:100%;line-height:1.3}.v small{display:block;color:var(--sub);font-size:14px}
+.nav{display:flex;gap:8px;margin-top:16px}.nav .vai{background:#0F4D3A;color:#fff;border-color:#0F4D3A}.nav button:disabled{opacity:.4;cursor:default}
+.barra{display:flex;gap:4px;margin:0 0 12px}.barra i{flex:1;height:5px;border-radius:3px;background:var(--lin)}.barra i.f{background:var(--mar)}
+#painel .fala{font-size:18px;color:var(--ink);margin-top:10px}
+#busca{width:100%;border:1px solid var(--lin);background:var(--bg);padding:0 12px}#achados{display:grid;gap:6px;margin-top:8px}#achados p{margin:0;color:var(--sub)}
+#busca-area{margin:20px 0 0}label{display:block;margin-bottom:6px;font-weight:500}
+#pe{border-top:1px solid var(--lin);margin-top:32px;padding:20px 0 48px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}#pe h3{margin:0 0 4px}#pe p{margin:0;color:var(--sub)}
+#volta{display:none}
+@media(max-width:860px){#area,#pe{grid-template-columns:minmax(0,1fr)}.g div{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}#painel{position:static;max-height:none;overflow:visible;scroll-margin-top:12px}.hist #painel{order:-1}#volta{display:inline-block;margin-top:16px}h1{font-size:32px}.n{font-size:15px}}
+@media(prefers-reduced-motion:no-preference){#fios path[class]{stroke-dasharray:6 5;animation:anda 1s linear infinite}@keyframes anda{to{stroke-dashoffset:-22}}}
 </style></head><body>
-<header><h1>Árvore de agentes da Ledvia</h1><p id="resumo">Dois times diferentes: um trabalha dentro do produto, para o contador. O outro constrói o produto, para você.</p>
-<div id="barra"><button type="button" id="abrir">Abrir tudo</button><button type="button" id="fechar">Fechar tudo</button><button type="button" id="so-ia" aria-pressed="false">Só os que usam IA</button><button type="button" id="so-agora" aria-pressed="false">Só o que está andando</button></div>
-<div id="voce">Você<small>decide e aprova</small></div><div class="galho" aria-hidden="true"><i></i><i></i><i></i><i></i></div></header>
+<header><h1>Agentes da Ledvia</h1><p><b>Agente</b> cuida de um trabalho inteiro. <b>Subagente</b> faz uma parte desse trabalho e só entra quando o agente dele chama.</p>
+<div id="abas"><button type="button" id="aba-produto" aria-pressed="true">Dentro do produto</button><button type="button" id="aba-obra" aria-pressed="false">Construindo o produto</button></div></header>
 <main>
-<div id="ramos"><section><div class="topo"><h2>Dentro da Ledvia</h2><p id="s1"></p></div><ul class="r" id="produto"></ul></section>
-<section><div class="topo"><h2>Construindo a Ledvia</h2><p id="s2">Carregando as demandas.</p></div><ul class="r" id="obra"></ul></section></div>
+<div id="hist"><p id="dica"></p><div id="hs"></div></div>
+<div id="area"><section id="mapa" aria-label="Mapa dos agentes"></section><section id="painel" aria-live="polite"></section></div>
+<div id="busca-area"><label for="busca">Quem faz o quê? Procure uma tarefa</label><input id="busca" type="search" placeholder="Ex.: DAS, repetido, lembrete" autocomplete="off"><div id="achados"></div></div>
 <div id="pe"><div><h3>Quem faz a conta</h3><p>Sempre o motor de cálculo, em código. A IA lê, explica e sugere. O número nunca sai dela.</p></div><div><h3>Quem aprova</h3><p>No produto, o contador: os agentes deixam rascunhos e propostas, e nada vira oficial sem ele. Na construção, eu reviso antes de juntar e você decide o rumo.</p></div><div><h3>O que ainda não está ligado</h3><p>A Ledvia ainda não está no ar. Os agentes do produto existem e passam nos testes, com dados fictícios. A qualidade das respostas da IA de verdade ainda não foi medida: gasta créditos e espera o seu ok.</p></div></div>
 </main>
 <script>{
@@ -90,27 +100,70 @@ const P=[
 ["Carteiro","Envia as mensagens. Precisa do e-mail e do WhatsApp ligados na publicação.",0,[
 ["Avisos ao cliente","Fechamento aprovado."],["Pedidos e lembretes","Cobra depois de três dias, no máximo duas vezes."],["E-mails do sistema","Convite, senha e alertas ao escritório."]]]
 ];
+// ligações: de, para, o que passa
+const K={as:"Assistente",le:"Leitor de planilhas",re:"Redator do fechamento",tr:"Tradutor de rotinas",pr:"Preparador do mês",co:"Conferente dos dados",vi:"Vigia do mês",ca:"Caçador de oportunidades",fi:"Fiscal da IA",rl:"Relógio",cr:"Carteiro"};
+const INI={as:"Quando alguém pergunta na tela Perguntar.",le:"Quando chega um arquivo.",re:"Quando o contador pede, ou no dia marcado.",tr:"Quando o contador descreve a rotina em português.",pr:"Quando o contador pede, ou no dia marcado.",co:"Sozinho, depois de cada leitura ou atualização.",vi:"Ao abrir o mês do cliente.",ca:"Ao abrir as oportunidades.",fi:"Sozinho, sempre que a IA escreve uma resposta ou um fechamento.",rl:"Fica ligado o tempo todo.",cr:"Olha a fila de envio a cada minuto."};
+const N={};for(const k in K){const p=P.find(p=>p[0]===K[k]);N[k]={n:p[0],d:p[1],ia:p[2],f:p[3],ini:INI[k]}}
+Object.assign(N,{ct:{n:"Contador",d:"Quem usa a Ledvia no escritório. Revisa, aprova ou recusa o que os agentes deixam pronto.",p:1,s:"aprova"},cl:{n:"Cliente final",d:"A empresa atendida pelo escritório. Recebe o mês aprovado e responde aos pedidos.",p:1,s:"recebe"},mo:{n:"Motor de cálculo",d:"Não é agente: é o código com as fórmulas e as 50 regras. Toda conta passa por ele.",p:1,s:"faz as contas"}});
+const produto={g:[["Pessoas e motor",["ct","mo","cl"]],["Entram os dados",["le","co"]],["Cuidam do mês",["pr","tr","rl","vi","ca"]],["Escrevem e entregam",["as","re","fi","cr"]]],n:N,ini:"re",
+dica:"Clique em um agente para ver os subagentes dele e com quem ele trabalha. Ou siga uma história:",
+e:[["ct","le","manda a planilha"],["le","ct","mostra a leitura e pergunta o que não entendeu"],["mo","le","aplica a leitura em todas as linhas"],["le","co","dados gravados, depois do ok do contador"],["co","ct","o que parece errado, em reais"],
+["rl","co","fontes atualizadas"],["rl","pr","chegou o dia de preparar"],["rl","tr","chegou o dia da rotina"],["rl","re","chegou o dia dos rascunhos"],["ct","tr","descreve a rotina"],["tr","ct","mostra a rotina antes de ligar"],["tr","pr","manda preparar o mês"],["tr","re","manda gerar os rascunhos"],
+["pr","ct","propostas para aprovar"],["pr","re","pedido de fechamento, depois do ok"],["pr","cr","pedido ao cliente, depois do ok"],["vi","ct","avisos antes de o mês acabar"],["mo","ca","valores calculados"],["ca","ct","valor em reais e a conta"],
+["ct","as","pergunta"],["cl","as","pergunta sobre a própria empresa"],["mo","as","números calculados"],["as","fi","resposta para conferir"],["fi","as","aponta a regra quebrada"],["as","ct","resposta e propostas"],["as","re","pedido de fechamento, depois do ok"],
+["mo","re","números do mês"],["re","fi","texto para conferir"],["fi","re","aponta a regra quebrada"],["re","ct","rascunho do fechamento"],["ct","cr","fechamento aprovado"],["cr","cl","avisos, pedidos e lembretes"],["cl","ct","resposta ao pedido"]],
+h:[["Chegou uma planilha",[["ct","O contador manda o arquivo do jeito que o cliente enviou."],["le","O Leitor olha só uma amostra e diz o que é cada coluna. Se já leu uma planilha igual, usa a leitura guardada e nem chama a IA.",["Acha as colunas","Classifica as contas"]],["mo","O motor aplica essa leitura em todas as linhas e soma."],["le","Se a soma não fecha, ele tenta de novo. O que continuar em dúvida vira pergunta.",["Corrige a leitura"]],["ct","O contador revisa, responde às dúvidas e confirma. Só aqui os dados entram na base."],["co","O Conferente roda sozinho e mostra em reais o que parece errado.",["Data impossível","Valor fora do padrão","Mês incompleto"]]]],
+["Por que o lucro caiu?",[["ct","O contador pergunta em português."],["as","O Assistente entende a pergunta e chama o subagente certo.",["Explica a variação"]],["mo","O motor calcula a diferença e separa as causas."],["as","O Assistente escreve a resposta com esses números.",["Explica a variação"]],["fi","O Fiscal confere antes de aparecer. Se uma regra foi quebrada, o Assistente tem uma chance de corrigir.",["Número com origem","Só o cliente aberto","Mês aberto é prévia"]],["ct","A resposta aparece para o contador."]]],
+["Dia de fechar o mês",[["rl","Chegou o dia que o escritório escolheu.",["Dispara preparo, rotinas e rascunhos"]],["pr","O Preparador passa por cada cliente e deixa propostas prontas.",["Confere se há dados","Acha repetidos","Acha conta sem grupo","Separa o que só o cliente sabe","Vê o fechamento"]],["ct","O contador aprova ou recusa cada proposta."],["mo","O motor calcula os números do mês."],["re","O Redator escreve o que aconteceu, com esses números.",["Escreve o rascunho"]],["fi","O Fiscal confere o texto. Se algo quebrou uma regra, o Redator corrige.",["Número com origem","Regra fiscal com fonte"]],["ct","O contador lê, ajusta e aprova. Só agora o mês é oficial."],["cr","O Carteiro avisa o cliente.",["Avisos ao cliente"]],["cl","O cliente vê o mês aprovado."]]],
+["Vai faltar caixa",[["mo","O motor projeta o caixa das próximas 13 semanas."],["ca","O Caçador acha a falta no pior momento e mostra o valor.",["Caixa que vai faltar"]],["ct","O contador abre a conta e decide se leva ao cliente ou descarta."]]]]};
 const A={motor:["Motor de cálculo","As contas e as regras de imposto."],backend:["Backend","Servidor, leitura de arquivos e segurança."],frontend:["Frontend","As telas do contador e do cliente."],design:["Design","Marca, letra e organização das telas."],contabil:["Revisão contábil","Olha as regras como um contador olharia."],qualidade:["Qualidade","Tenta quebrar o que os outros fizeram."],produto:["Produto","O que fazer, preço e dependências."],marketing:["Marketing","Página, textos e calculadora."],aquisicao:["Aquisição","Quem procurar e o que dizer."],sucesso:["Sucesso do piloto","O primeiro dia e o primeiro mês do escritório."]};
 const E={fazendo:"andando agora",proximo:"na fila",espera:"esperando",feito:"feito"},O=["fazendo","proximo","espera","feito"];
-const $=i=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x)e.textContent=x;if(c)e.className=c;return e};
-const tag=(p,x,c)=>{if(x)p.append(el("span",x,"t "+c))};
-const folha=(n,d,x,c)=>{const l=el("li","","f"),h=el("div");h.append(el("b",n));tag(h,x,c);l.append(h);if(d)l.append(el("p",d));l.dataset.e=c||"";return l};
-const no=(n,d,x,c,fs,aberto)=>{const l=el("li"),D=el("details"),s=el("summary"),u=el("ul");D.open=aberto;s.append(el("b",n));tag(s,x,c);s.append(el("p",d));u.append(...fs);D.append(s,u);l.append(D);l.dataset.e=c||"";return l};
-$("produto").append(...P.map(([n,d,ia,f])=>no(n,d,ia?"usa IA":"só código",ia?"ia":"cod",f.map(([a,b])=>folha(a,b)),n==="Assistente")));
-const nIa=P.filter(p=>p[2]).length,nSub=P.reduce((s,p)=>s+p[3].length,0);
-$("s1").textContent=P.length+" agentes e "+nSub+" subagentes, a serviço do contador. "+nIa+" usam IA; os outros "+(P.length-nIa)+" são só código.";
-let ia=false,agora=false;
-const pintar=()=>{$("so-ia").setAttribute("aria-pressed",ia);$("so-agora").setAttribute("aria-pressed",agora);
-document.querySelectorAll("#produto>li").forEach(l=>l.hidden=agora||ia&&l.dataset.e!=="ia");
-document.querySelectorAll("#obra>li").forEach(l=>{const fs=[...l.querySelectorAll("li")];fs.forEach(f=>f.hidden=agora&&f.dataset.e!=="fazendo");l.hidden=ia||fs.every(f=>f.hidden)});
-document.querySelectorAll("#ramos>section").forEach((s,i)=>s.hidden=i?ia:agora)};
-const todos=v=>document.querySelectorAll("#ramos details").forEach(d=>d.open=v);
-$("abrir").onclick=()=>todos(true);$("fechar").onclick=()=>todos(false);
-$("so-ia").onclick=()=>{ia=!ia;agora=false;pintar()};$("so-agora").onclick=()=>{agora=!agora;ia=false;pintar()};
-fetch("backlog.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
-const ks=Object.keys(A).filter(k=>d.itens.some(i=>i.area===k)),qt=e=>d.itens.filter(i=>i.estado===e).length;
-$("s2").textContent="Eu coordeno e chamo um agente por demanda, até três ao mesmo tempo. Em "+d.atualizado.split("-").reverse().join("/")+": "+qt("fazendo")+" andando, "+qt("proximo")+" na fila, "+qt("espera")+" esperando algo de fora e "+qt("feito")+" feitas.";
-$("obra").append(...ks.map(k=>{const v=d.itens.filter(i=>i.area===k).sort((a,b)=>O.indexOf(a.estado)-O.indexOf(b.estado)),f=v.filter(i=>i.estado==="fazendo").length,n=v.filter(i=>i.estado==="feito").length;
-return no(A[k][0],A[k][1],f?f+" andando":n===v.length?"tudo feito":n+" de "+v.length+" feitas",f?"fazendo":"cod",v.map(i=>folha(i.titulo,i.estado==="feito"?i.entrega||i.valor:i.valor+(i.depende&&i.estado==="espera"?". Depende de: "+i.depende:""),E[i.estado],i.estado)),f>0)}))
-}).catch(()=>{$("s2").textContent="Não foi possível carregar as demandas. Recarregue a página."});
+const obra={g:[["Quem decide",["vc","eu"]],["Contas e servidor",["motor","contabil","backend"]],["Telas",["frontend","design","qualidade"]],["Levar ao mercado",["produto","marketing","aquisicao","sucesso"]],["Ajuda",["web"]]],ini:"eu",
+dica:"Aqui cada área é um tipo de trabalho, e os subagentes são as demandas dela. Clique para ver, ou siga:",
+n:{vc:{n:"Você",d:"Decide o rumo, aprova gastos e o que envolve gente de fora.",p:1,s:"decide e aprova"},eu:{n:"Claude",d:"Coordeno esta conversa. Escolho a próxima demanda, chamo um subagente para ela, reviso e junto ao projeto. Trabalho com até três ao mesmo tempo.",s:"coordena",ini:"Quando você pede ou quando uma demanda termina.",f:[["Escolhe a demanda","A de maior valor que não depende de ninguém de fora."],["Chama o subagente","Ele recebe a tarefa escrita e uma cópia separada do projeto."],["Revisa","Leio o código, rodo os testes e olho as telas."],["Junta ao projeto","Só depois da revisão."],["Atualiza o quadro e a demo",""]]},
+web:{n:"Leitores de páginas",d:"Subagentes rápidos que só leem sites e voltam com o resumo. Já foram mais de 20.",s:"pesquisa",ini:"Quando uma demanda precisa de informação de fora.",f:[["Sites de concorrentes","Páginas, preços e telas."],["Vídeos, posts e entrevistas","Como as empresas parecidas funcionam."],["Regras de imposto","Os sites do governo não abrem daqui, então o contador precisa confirmar."],["Documentação de sistemas","Omie, Domínio e outros."]]}},
+e:[["vc","eu","pedido e decisão"],["eu","vc","o que ficou pronto e o que precisa de você"],["eu","web","o que procurar"],["web","eu","resumo com os links"]],
+h:[["Como uma demanda anda",[["vc","Você pede algo ou aprova o plano."],["eu","Eu escrevo a tarefa e chamo um subagente só para ela.",["Escolhe a demanda","Chama o subagente"]],["web","Se falta informação, leitores vão buscar.",["Regras de imposto"]],["motor","O subagente trabalha na cópia dele, com testes. Exemplo: a comparação entre Simples e Presumido foi feita assim. Quando termina, ele vai embora."],["eu","Eu reviso, rodo tudo de novo e junto ao projeto.",["Revisa","Junta ao projeto","Atualiza o quadro e a demo"]],["vc","Você recebe o resumo e o que depende de você."]]]]};
+for(const k in A){obra.n[k]={n:A[k][0],d:A[k][1],s:"carregando",dem:1,ini:"Quando eu chamo. Cada demanda foi feita por um subagente chamado só para ela, ou por mim.",f:[]};obra.e.push(["eu",k,"uma demanda e uma cópia do projeto"],[k,"eu","trabalho pronto, com testes"])}
+const $=i=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x)e.textContent=x;if(c)e.className=c;return e},bt=(x,f,c)=>{const b=el("button",x,c);b.type="button";b.onclick=f;return b};
+let V=produto,sel="re",hi=-1,pa=0;const nos={};
+const passo=()=>hi<0?null:V.h[hi][1][pa];
+const quem=()=>passo()?passo()[0]:sel;
+const lig=()=>{const q=quem();if(hi>=0){const s=V.h[hi][1],r=[];if(pa)r.push([s[pa-1][0],q,"","vem"]);if(pa<s.length-1)r.push([q,s[pa+1][0],"","vai"]);return r}
+return V.e.filter(x=>x[0]===q||x[1]===q).map(x=>[...x,x[1]===q?"vem":"vai"])};
+const NS="http://www.w3.org/2000/svg",sv=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e};
+const fios=()=>{const s=$("fios");if(!s)return;const m=$("mapa").getBoundingClientRect(),cx=k=>{const r=nos[k].getBoundingClientRect();return{x:r.left-m.left+r.width/2,y:r.top-m.top+r.height/2,w:r.width/2,h:r.height/2}};
+const d=sv("defs",{}),mk=sv("marker",{id:"seta",viewBox:"0 0 8 8",refX:7,refY:4,markerWidth:5,markerHeight:5,orient:"auto"});mk.append(sv("path",{d:"M0 0L8 4L0 8Z"}));d.append(mk);s.replaceChildren(d);
+for(const[a,b,,c]of lig()){const A=cx(a),B=cx(b),dy=B.y-A.y,dx=B.x-A.x,o=c==="vem"?-7:7;let p;
+if(Math.abs(dy)<20){const g=Math.sign(dx);const x1=A.x+g*A.w,x2=B.x-g*(B.w+3);p=Math.abs(dx)<A.w*2+60?`M${x1} ${A.y+o}L${x2} ${B.y+o}`:`M${A.x+o} ${A.y+A.h}C${A.x} ${A.y+A.h+26} ${B.x} ${B.y+B.h+26} ${B.x+o} ${B.y+B.h+3}`}
+else{const g=Math.sign(dy),y1=A.y+g*A.h,y2=B.y-g*(B.h+3),q=Math.min(50,Math.abs(y2-y1)/2);p=`M${A.x+o} ${y1}C${A.x+o} ${y1+g*q} ${B.x+o} ${y2-g*q} ${B.x+o} ${y2}`}
+s.append(sv("path",{d:p,class:c,"marker-end":"url(#seta)"}))}};
+const mapa=()=>{for(const k in nos)delete nos[k];$("mapa").replaceChildren(sv("svg",{id:"fios","aria-hidden":"true"}),...V.g.map(([t,ks])=>{const g=el("div","","g"),d=el("div");g.append(el("h2",t),d);
+for(const k of ks){const x=V.n[k];const b=bt(x.n,()=>ir(k),"n"+(x.p?" p":""));b.append(el("small",x.s||(x.ia?"usa IA, ":"")+x.f.length+" subagentes"));nos[k]=b;d.append(b)}return g}));
+$("dica").textContent=V.dica;$("hs").replaceChildren(...V.h.map((h,i)=>bt(h[0],()=>{hi=i;pa=0;tudo()})))};
+const arv=(x,on)=>{const u=el("ul","","r");u.append(...x.f.map(([a,b,c])=>{const l=el("li"),d=el("div","",on?on.includes(a)?"on":"off":"");d.append(el("b",a+" "));if(c)d.append(el("span",E[c],"t "+c));if(b)d.append(el("p",b));l.append(d);return l}));return u};
+const viz=(t,l,i)=>{if(!l.length)return[];const d=el("div","","v");d.append(...l.map(e=>{const b=bt(V.n[e[i]].n,()=>ir(e[i]));b.append(el("small",e[2]));return b}));return[el("h3",t),d]};
+const painel=()=>{const s=passo(),x=V.n[quem()],o=[];
+if(s){const h=V.h[hi],b=el("div","","barra");b.append(...h[1].map((_,i)=>el("i","",i<=pa?"f":"")));
+const nv=el("div","","nav"),a=bt("Anterior",()=>{pa--;tudo("a")}),v=pa<h[1].length-1?bt("Próximo",()=>{pa++;tudo("v")},"vai"):bt("Ver de novo",()=>{pa=0;tudo("v")},"vai");a.disabled=!pa;a.id="ant";v.id="prox";nv.append(a,v,bt("Sair",()=>ir(quem())));
+o.push(b,el("p",h[0]+": passo "+(pa+1)+" de "+h[1].length),el("h2",x.n),el("p",s[1],"fala"),nv);if(s[2])o.push(el("h3","Subagentes que entram agora"),arv(x,s[2]))}
+else{o.push(el("h2",x.n));if(x.d)o.push(el("p",x.d));
+if(V===produto&&!x.p){const g=el("div","","tags");g.append(el("span",x.ia?"usa IA":"só código, sem IA","t"+(x.ia?" ia":"")));o.push(g)}
+if(x.ini)o.push(el("h3","Quando entra"),el("p",x.ini));
+if(x.f&&x.f.length)o.push(el("h3",x.f.length+(x.dem?x.f.length>1?" demandas (subagentes)":" demanda (subagente)":" subagentes")),arv(x));
+o.push(...viz("Recebe de",V.e.filter(e=>e[1]===quem()),0),...viz("Entrega para",V.e.filter(e=>e[0]===quem()),1));
+const b=bt("Voltar ao mapa",()=>$("mapa").scrollIntoView());b.id="volta";o.push(b)}
+$("painel").replaceChildren(...o);$("painel").scrollTop=0};
+const tudo=f=>{const l=lig(),q=quem(),v=new Set(l.flatMap(x=>[x[0],x[1]]));for(const k in nos){const b=nos[k];b.setAttribute("aria-pressed",k===q);b.classList.toggle("liga",k!==q&&v.has(k));b.classList.toggle("fora",k!==q&&!v.has(k))}
+[...$("hs").children].forEach((b,i)=>b.setAttribute("aria-pressed",i===hi));$("area").classList.toggle("hist",hi>=0);painel();fios();if(f)(f==="a"&&!$("ant").disabled?$("ant"):$("prox")).focus({preventScroll:true})};
+const ir=k=>{sel=k;hi=-1;tudo();if(matchMedia("(max-width:860px)").matches)$("painel").scrollIntoView()};
+const ver=v=>{V=v;hi=-1;sel=v.ini;$("aba-produto").setAttribute("aria-pressed",v===produto);$("aba-obra").setAttribute("aria-pressed",v===obra);mapa();tudo();buscar()};
+const sem=t=>t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+const buscar=()=>{const t=sem($("busca").value.trim()),r=[];if(t.length>1)for(const k in V.n)for(const[a,b]of V.n[k].f||[])if(sem(a+" "+(b||"")).includes(t))r.push([k,a]);
+$("achados").replaceChildren(...(t.length>1&&!r.length?[el("p","Nenhum subagente com essa palavra nesta aba.")]:r.slice(0,8).map(([k,a])=>{const b=bt(a,()=>{ir(k);if(!matchMedia("(max-width:860px)").matches)$("area").scrollIntoView()});b.append(el("small"," · "+V.n[k].n));return b})))};
+$("busca").oninput=buscar;$("aba-produto").onclick=()=>ver(produto);$("aba-obra").onclick=()=>ver(obra);
+ver(produto);const ro=new ResizeObserver(fios);ro.observe($("mapa"));
+fetch("backlog.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{for(const k in A){const v=d.itens.filter(i=>i.area===k).sort((a,b)=>O.indexOf(a.estado)-O.indexOf(b.estado)),x=obra.n[k],f=v.filter(i=>i.estado==="fazendo").length,n=v.filter(i=>i.estado==="feito").length;
+x.f=v.map(i=>[i.titulo,i.estado==="feito"?i.entrega||i.valor:i.valor+(i.depende&&i.estado==="espera"?". Depende de: "+i.depende:""),i.estado]);x.s=f?f+" andando":!v.length?"sem demanda":n===v.length?n+" feitas":n+" de "+v.length+" feitas"}
+}).catch(()=>{for(const k in A)obra.n[k].s="não carregou"}).finally(()=>{if(V===obra){mapa();tudo()}});
 }</script></body></html>
