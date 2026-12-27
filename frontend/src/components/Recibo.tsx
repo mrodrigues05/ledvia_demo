@@ -130,13 +130,18 @@ function OrigemLancamento({ cliente, linha, aoVoltar }: { cliente: number; linha
   );
 }
 
-/** Ponte do resultado: do mês anterior ao atual, grupo a grupo (cascata). */
-export function PonteResultado({ cliente, comp }: { cliente: number; comp: string }) {
+/** Ponte do resultado: do mês anterior ao atual, grupo a grupo (cascata). Começa recolhida, menos se a soma não fechar. */
+export function PonteResultado({ cliente, comp, aberta = false }: { cliente: number; comp: string; aberta?: boolean }) {
   const p = useAssincrono(() => api.ponte(cliente, comp), [cliente, comp]);
-  if (p.carregando && !p.dados) return <Skeleton altura={160} />;
+  if (p.carregando && !p.dados) return <Skeleton altura={44} />;
   if (p.erro) return <p className="suave">{p.erro}</p>;
   if (!p.dados) return null;
-  return <Cascata p={p.dados} />;
+  return (
+    <details className="recolhe" open={aberta || !p.dados.confere}>
+      <summary><h3>Mudança por grupo da DRE</h3></summary>
+      <Cascata p={p.dados} />
+    </details>
+  );
 }
 
 /** Vai junto de todo texto copiado de um mês que o contador não aprovou. */
@@ -144,7 +149,7 @@ export const PREVIA_COPIADA = "Prévia, ainda não revisada pelo contador. Os n�
 
 /** Por que o resultado mudou: as causas em reais (cascata), a conta de cada uma e
  * a memória do escritório (anotações; resultado sem o que não se repete). */
-export function PorQueMudou({ cliente, comp, aprovado, linhasMudaram = false, aoCarregar }: { cliente: number; comp: string; /** Resultado aprovado; `null` = mês aberto. */ aprovado: number | null; /** Alguma linha da DRE aprovada já não é a da base. */ linhasMudaram?: boolean; aoCarregar?: (d: TPorQue) => void }) {
+export function PorQueMudou({ cliente, comp, aprovado, linhasMudaram = false, aberto = false, aoCarregar }: { cliente: number; comp: string; /** Resultado aprovado; `null` = mês aberto. */ aprovado: number | null; /** Alguma linha da DRE aprovada já não é a da base. */ linhasMudaram?: boolean; /** As causas começam abertas. */ aberto?: boolean; aoCarregar?: (d: TPorQue) => void }) {
   const r = useAssincrono(() => api.porQueMudou(cliente, comp), [cliente, comp]);
   useEffect(() => {
     if (r.dados) aoCarregar?.(r.dados);
@@ -171,6 +176,7 @@ export function PorQueMudou({ cliente, comp, aprovado, linhasMudaram = false, ao
     confere: d.confere,
     passos: d.causas.map((c, i) => ({ grupo: `${i}`, rotulo: c.titulo, anterior: 0, atual: 0, efeito: c.efeito, dica: c.detalhe })),
   };
+  const anotadas = comMemoria ? d.causas.filter((c) => temNota(c.conta)).length : 0;
   const visiveis = d.causas.map((c, i) => ({ c, i })).filter(({ c, i }) => todas || i < 3 || temNota(c.conta));
   const sem = d.sem_nao_recorrentes;
   const mudou = aprovado !== null && (linhasMudaram || Math.abs(d.resultado_atual - aprovado) >= 0.005);
@@ -205,32 +211,35 @@ export function PorQueMudou({ cliente, comp, aprovado, linhasMudaram = false, ao
         </div>
       )}
       {comMemoria && <NotasDoMes cliente={cliente} comp={comp} notas={notasDa("")} anteriores={anterioresDa("")} aoMudar={r.recarregar} />}
-      <Cascata p={ponte} />
-      <ol className="porque-lista">
-        {visiveis.map(({ c, i }) => (
-          <li key={i}>
-            <div className="porque-linha">
-              <strong>{c.titulo}</strong>
-              <span className={`num ${c.efeito >= 0 ? "positivo" : "negativo"}`}>{c.efeito >= 0 ? "+" : ""}{moeda(c.efeito)}</span>
-            </div>
-            <span className="suave">{c.detalhe}</span>
-            <div className="porque-acoes nao-imprimir">
-              <button type="button" className="link" onClick={() => setAberta(aberta === i ? null : i)}>
-                {aberta === i ? "Fechar a conta" : "Ver a conta"}
-              </button>
-            </div>
-            {aberta === i && <ol className="porque-passos">{c.passos.map((p, j) => <li key={j}>{p}</li>)}</ol>}
-            {comMemoria && c.conta && (
-              <NotasDaConta cliente={cliente} comp={comp} conta={c.conta} notas={notasDa(c.conta)} anteriores={anterioresDa(c.conta)} aoMudar={r.recarregar} />
-            )}
-          </li>
-        ))}
-      </ol>
-      {d.causas.length > visiveis.length || todas ? (
-        <button type="button" className="link nao-imprimir porque-mais" onClick={() => setTodas(!todas)}>
-          {todas ? "Mostrar só as principais" : `Ver o detalhe das outras ${d.causas.length - visiveis.length} causas`}
-        </button>
-      ) : null}
+      <details className="recolhe-acoes" open={aberto || !d.confere}>
+        <summary>Ver {qtd(d.causas.length, "causa", "causas")}, com a conta de cada uma{anotadas > 0 && ` · ${anotadas} com anotação`}</summary>
+        <Cascata p={ponte} />
+        <ol className="porque-lista">
+          {visiveis.map(({ c, i }) => (
+            <li key={i}>
+              <div className="porque-linha">
+                <strong>{c.titulo}</strong>
+                <span className={`num ${c.efeito >= 0 ? "positivo" : "negativo"}`}>{c.efeito >= 0 ? "+" : ""}{moeda(c.efeito)}</span>
+              </div>
+              <span className="suave">{c.detalhe}</span>
+              <div className="porque-acoes nao-imprimir">
+                <button type="button" className="link" onClick={() => setAberta(aberta === i ? null : i)}>
+                  {aberta === i ? "Fechar a conta" : "Ver a conta"}
+                </button>
+              </div>
+              {aberta === i && <ol className="porque-passos">{c.passos.map((p, j) => <li key={j}>{p}</li>)}</ol>}
+              {comMemoria && c.conta && (
+                <NotasDaConta cliente={cliente} comp={comp} conta={c.conta} notas={notasDa(c.conta)} anteriores={anterioresDa(c.conta)} aoMudar={r.recarregar} />
+              )}
+            </li>
+          ))}
+        </ol>
+        {d.causas.length > visiveis.length || todas ? (
+          <button type="button" className="link nao-imprimir porque-mais" onClick={() => setTodas(!todas)}>
+            {todas ? "Mostrar só as principais" : `Ver o detalhe das outras ${d.causas.length - visiveis.length} causas`}
+          </button>
+        ) : null}
+      </details>
       <div className="acoes-linha nao-imprimir">
         <button type="button" className="btn btn-sec btn-sm" onClick={copiar} disabled={mudou}>
           <Icone nome={copiado ? "ok" : "copiar"} tamanho={14} /> {copiado ? "Copiado" : "Copiar explicação para o cliente"}

@@ -619,6 +619,20 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
   .resumo-revisao :is(dt, dd) { display: inline; }
   .resumo-revisao dt { margin-right: 6px; }
 }
+/* apoio recolhido: o título fica à vista, com o número que resume */
+.recolhe { border-top: 1px solid var(--borda); min-width: 0; }
+.recolhe:last-child { border-bottom: 1px solid var(--borda); }
+.recolhe > summary { cursor: pointer; padding: 12px 0; }
+.recolhe > summary :is(h2, h3) { display: inline; margin: 0; font-size: var(--letra-3); font-weight: 600; }
+.recolhe > summary .suave { margin-left: 6px; font-size: var(--letra-2); }
+.recolhe[open] { padding-bottom: 16px; }
+.recolhe-acoes { flex-basis: 100%; min-width: 0; }
+.recolhe-acoes > summary { cursor: pointer; padding: 6px 0; font-size: var(--letra-2); font-weight: 600; color: var(--ligacao); }
+.rel-acoes > .recolhe-acoes:not([open]) { flex-basis: auto; }
+.recolhe-acoes > .rel-acoes { margin: 6px 0; }
+.recolhe-acoes > .cascata { margin: 8px 0 14px; }
+.recolhe-acoes > .porque-mais { margin-top: 10px; }
+.revisao .revisao-mudou { margin-top: 6px; color: var(--atencao); }
 .conf-certas { margin: 0; font-size: var(--letra-2); }
 .aprovar-pendencias { margin-top: 12px; }
 .aprovar-pendencias ul { list-style: none; margin: 8px 0; padding: 0; }

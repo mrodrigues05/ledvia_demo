@@ -112,16 +112,16 @@ function RetornoAlerta({ clienteId, referencia }: { clienteId: number; referenci
   if (marcado === "sim" || marcado === "nao") return <p className="suave alerta-retorno">Obrigado: registrado como {marcado === "sim" ? "gerou ação" : "sem ação"}.</p>;
   return (
     <p className="alerta-retorno nao-imprimir">
-      <span className="suave">Este alerta gerou ação?</span>
-      <button type="button" className="btn btn-sec btn-sm" onClick={() => marcar(true)}>Sim</button>
-      <button type="button" className="btn btn-sec btn-sm" onClick={() => marcar(false)}>Não</button>
+      <span className="suave">Gerou ação?</span>
+      <button type="button" className="link" aria-label="Sim, este alerta gerou ação" onClick={() => marcar(true)}>Sim</button>
+      <button type="button" className="link" aria-label="Não, este alerta não gerou ação" onClick={() => marcar(false)}>Não</button>
       {marcado === "erro" && <span className="suave">não foi possível registrar</span>}
     </p>
   );
 }
 
 /** Faixa de revisão: o rascunho vira o número oficial quando o contador revisa. */
-function Revisao({ f, cliente, proximo, gerando, aoGerar, aoAtualizar }: { f: TFechamento; cliente: Cliente; proximo: ReactNode; gerando: boolean; aoGerar: () => void; aoAtualizar: (f: TFechamento) => void }) {
+function Revisao({ f, cliente, mudou, proximo, gerando, aoGerar, aoAtualizar }: { f: TFechamento; cliente: Cliente; /** Aprovado, e a base mudou depois. */ mudou: boolean; proximo: ReactNode; gerando: boolean; aoGerar: () => void; aoAtualizar: (f: TFechamento) => void }) {
   const { papel } = useAcesso().usuario;
   const ehCliente = papel === "cliente";
   const [abrindo, setAbrindo] = useState(false);
@@ -185,9 +185,13 @@ function Revisao({ f, cliente, proximo, gerando, aoGerar, aoAtualizar }: { f: TF
       <div className="revisao revisado" ref={caixa}>
         <Icone nome="conferido" tamanho={16} />
         <div>
-          <strong>Revisado por {f.revisado_por}</strong> em {dataHora(f.revisado_em)}. Este é o número oficial do mês:
-          o planejamento usa esta DRE como realizado{ehCliente ? "" : " e o cliente já pode ver o fechamento"}.
+          <strong>Revisado por {f.revisado_por}</strong> em {dataHora(f.revisado_em)}. Número oficial do mês{ehCliente ? "" : ": já vale no planejamento e o cliente já vê"}.
           {f.nota_revisao && <p className="nota-revisao">“{f.nota_revisao}”</p>}
+          {mudou && !ehCliente && (
+            <p className="revisao-mudou" role="alert">
+              <Icone nome="alerta" tamanho={14} /> <strong>Os lançamentos mudaram depois da aprovação.</strong> Esta tela mostra os números aprovados. Para usar os de agora, reabra o mês e gere de novo.
+            </p>
+          )}
           {avisos !== null && !ehCliente && (
             <p className="nota-revisao">
               {avisos > 0
@@ -214,8 +218,8 @@ function Revisao({ f, cliente, proximo, gerando, aoGerar, aoAtualizar }: { f: TF
       <div className="revisao rascunho desatualizado nao-imprimir" role="alert">
         <Icone nome="alerta" tamanho={16} />
         <div>
-          <strong>Os lançamentos ou as notas mudaram depois deste rascunho.</strong> Os números e o texto abaixo são de {dataHora(f.gerado_em)}.
-          Gere de novo para conferir os valores de agora; até lá, o mês não pode ser marcado como revisado.
+          <strong>Os lançamentos ou as notas mudaram depois deste rascunho.</strong> Os números abaixo são de {dataHora(f.gerado_em)}.
+          Gere de novo para poder aprovar.
         </div>
         <button type="button" className="btn btn-pri btn-sm" disabled={gerando} onClick={aoGerar}>
           {gerando ? <Spinner rotulo="Gerando…" /> : "Gerar de novo"}
@@ -311,6 +315,7 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
   const porQue = causas?.competencia === f.competencia ? causas : null;
   const m = f.metricas;
   const e = f.explicacao;
+  const mudou = f.status === "revisado" && (f.mudou_depois?.dre === true || f.mudou_depois?.caixa === true || (porQue !== null && Math.abs(porQue.resultado_atual - m.resultado) >= 0.005));
   const ia = rotuloModelo(f.gerado_por) === "IA";
 
   async function aoCopiar() {
@@ -335,6 +340,21 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
     }
   }
 
+  const previa = f.status !== "revisado";
+  const saidas = (
+    <>
+      <button type="button" className="btn btn-sec btn-sm" onClick={aoCopiar}>
+        {copiado === "ok" ? "Copiado" : copiado === "erro" ? "Não foi possível copiar" : "Copiar resumo"}
+      </button>
+      <button type="button" className="btn btn-sec btn-sm" onClick={baixarExcel} disabled={LOCAL || baixando || f.desatualizado}>
+        <Icone nome="planilha" tamanho={15} /> {baixando ? "Baixando…" : "Baixar Excel"}
+      </button>
+      <button type="button" className="btn btn-sec btn-sm" onClick={() => window.print()} disabled={!porQue || marca.carregando || f.desatualizado}>
+        <Icone nome="imprimir" tamanho={15} /> Imprimir ou salvar em PDF
+      </button>
+    </>
+  );
+
   return (
     <article className={`relatorio${!ehCliente && f.status === "rascunho" ? " para-revisar" : ""}`}>
       <FolhaFechamento f={f} cliente={cliente} marca={marca} porQue={porQue} />
@@ -347,25 +367,23 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
         </div>
         <div className="rel-acoes nao-imprimir">
           {seletor}
-          <button type="button" className="btn btn-sec btn-sm" onClick={aoCopiar}>
-            {copiado === "ok" ? "Copiado" : copiado === "erro" ? "Não foi possível copiar" : "Copiar resumo"}
-          </button>
-          <button type="button" className="btn btn-sec btn-sm" onClick={baixarExcel} disabled={LOCAL || baixando || f.desatualizado}>
-            <Icone nome="planilha" tamanho={15} /> {baixando ? "Baixando…" : "Baixar Excel"}
-          </button>
-          <button type="button" className="btn btn-sec btn-sm" onClick={() => window.print()} disabled={!porQue || marca.carregando || f.desatualizado}>
-            <Icone nome="imprimir" tamanho={15} /> Imprimir ou salvar em PDF
-          </button>
+          {!previa && saidas}
           {!ehCliente && f.status === "rascunho" && !editando && (
             <button type="button" className="btn btn-sec btn-sm" onClick={() => setEditando(true)}>Editar texto</button>
           )}
-          {LOCAL ? <span className="baixar-nota">O Excel sai na versão instalada; aqui, use o PDF.</span>
-            : f.status === "rascunho" && !f.desatualizado && <span className="baixar-nota">O Excel e o PDF saem marcados como prévia até você aprovar o mês.</span>}
+          {previa && (
+            <details className="recolhe-acoes">
+              <summary>Copiar ou baixar a prévia</summary>
+              <div className="rel-acoes">{saidas}</div>
+              {!LOCAL && <span className="baixar-nota">{f.desatualizado ? "Gere de novo para baixar o Excel ou o PDF." : "O Excel e o PDF saem marcados como prévia até você aprovar o mês."}</span>}
+            </details>
+          )}
+          {LOCAL && <span className="baixar-nota">O Excel sai na versão instalada; aqui, use o PDF.</span>}
           {marca.falhou && <span className="baixar-nota">O logo do escritório não carregou: o PDF sai só com o nome. Para tentar de novo, recarregue a página.</span>}
         </div>
       </header>
       {erroBaixar && <CaixaErro mensagem={erroBaixar} />}
-      <Revisao f={f} cliente={cliente} proximo={proximo} gerando={gerando} aoGerar={aoGerar} aoAtualizar={aoAtualizar} />
+      <Revisao f={f} cliente={cliente} mudou={mudou} proximo={proximo} gerando={gerando} aoGerar={aoGerar} aoAtualizar={aoAtualizar} />
       {editando && (
         <EditorExplicacao
           f={f}
@@ -439,25 +457,26 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
             </section>
           )}
 
-          <section className="rel-secao">
-            <h3>Ponte do resultado</h3>
-            <p className="suave">O que mudou o resultado em relação ao mês anterior, grupo a grupo.</p>
-            <PonteResultado cliente={cliente.id} comp={f.competencia} />
-          </section>
+          {!editando && e.pendencias.length > 0 && (
+            <section className="rel-secao">
+              <h3>Pendências</h3>
+              <ul className="lista">
+                {e.pendencias.map((p, i) => <li key={i}>{p}</li>)}
+              </ul>
+            </section>
+          )}
 
           <section className="rel-secao">
-            <h3>Por que mudou</h3>
-            <p className="suave">Vendas, valor médio, custos fora da proporção e as contas que mais mexeram. A soma fecha ao centavo.</p>
-            <PorQueMudou cliente={cliente.id} comp={f.competencia} aprovado={f.status === "revisado" ? f.metricas.resultado : null} linhasMudaram={f.mudou_depois?.dre} aoCarregar={setCausas} />
+            <h3>Por que o resultado mudou</h3>
+            <PorQueMudou cliente={cliente.id} comp={f.competencia} aprovado={f.status === "revisado" ? f.metricas.resultado : null} linhasMudaram={f.mudou_depois?.dre} aberto={ehCliente} aoCarregar={setCausas} />
           </section>
-
         </div>
         <div className="fech-lado">
           {!editando && e.resumo_executivo && (
             <section className="rel-secao texto-ia">
               <h3>O que aconteceu</h3>
               {e.resumo_executivo.split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}
-              <small title={ia ? f.gerado_por : undefined}>{ia ? "Texto da IA. Números calculados e conferidos pelo motor." : "Texto montado por regras. Números calculados pelo motor."}</small>
+              <small title={ia ? f.gerado_por : undefined}>{ia ? "Texto da IA. Números calculados e conferidos pelo sistema." : "Texto montado por regras. Números calculados pelo sistema."}</small>
             </section>
           )}
           {!ehCliente && <Conferencias f={f} />}
@@ -474,9 +493,10 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
         </div>
       </div>
 
-      <div className="rel-grade">
-        <section className="rel-secao">
-          <h3>Maiores despesas</h3>
+      <div>
+        <PonteResultado cliente={cliente.id} comp={f.competencia} aberta={ehCliente} />
+        <details className="recolhe" open={ehCliente}>
+          <summary><h3>Maiores despesas</h3></summary>
           {m.maiores_despesas.length === 0 ? (
             <p className="suave">Nenhuma despesa no mês.</p>
           ) : (
@@ -499,10 +519,9 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
               </tbody>
             </table>
           )}
-        </section>
-
-        <section className="rel-secao">
-          <h3>Concentração de receita</h3>
+        </details>
+        <details className="recolhe" open={ehCliente}>
+          <summary><h3>Concentração de receita</h3></summary>
           {m.concentracao_receita.length === 0 ? (
             <p className="suave">Sem receita identificada por cliente.</p>
           ) : (
@@ -530,43 +549,30 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
               </tbody>
             </table>
           )}
-        </section>
-      </div>
-
-      {!editando && e.destaques.length > 0 && (
-        <section className="rel-secao">
-          <h3>Destaques</h3>
-          <ul className="destaques">
-            {e.destaques.map((d, i) => (
-              <li key={i}>
-                <strong>{d.titulo}</strong>
-                <p>{d.explicacao}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {!editando && <div className="rel-grade">
-        {e.perguntas_para_o_cliente.length > 0 && (
-          <section className="rel-secao">
-            <h3>Perguntas para o cliente</h3>
+        </details>
+        {!editando && e.destaques.length > 0 && (
+          <details className="recolhe" open={ehCliente}>
+            <summary><h3>Destaques</h3> <span className="suave">{e.destaques.length}</span></summary>
+            <ul className="destaques">
+              {e.destaques.map((d, i) => (
+                <li key={i}>
+                  <strong>{d.titulo}</strong>
+                  <p>{d.explicacao}</p>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {!editando && e.perguntas_para_o_cliente.length > 0 && (
+          <details className="recolhe" open={ehCliente}>
+            <summary><h3>Perguntas para o cliente</h3> <span className="suave">{e.perguntas_para_o_cliente.length}</span></summary>
             <ol className="lista">
               {e.perguntas_para_o_cliente.map((p, i) => <li key={i}>{p}</li>)}
             </ol>
-          </section>
+          </details>
         )}
-        {e.pendencias.length > 0 && (
-          <section className="rel-secao">
-            <h3>Pendências</h3>
-            <ul className="lista">
-              {e.pendencias.map((p, i) => <li key={i}>{p}</li>)}
-            </ul>
-          </section>
-        )}
-      </div>}
-
-      {!ehCliente && <HistoricoEdicoes key={`${f.id}-${versaoHist}`} cliente={cliente.id} competencia={f.competencia} />}
+        {!ehCliente && <HistoricoEdicoes key={`${f.id}-${versaoHist}`} cliente={cliente.id} competencia={f.competencia} />}
+      </div>
     </article>
   );
 }
@@ -651,9 +657,11 @@ function EditorExplicacao({ f, cliente, aoCancelar, aoSalvar }: { f: TFechamento
 function HistoricoEdicoes({ cliente, competencia: comp }: { cliente: number; competencia: string }) {
   const h = useAssincrono(() => api.edicoes(cliente, comp), [cliente, comp]);
   if (!h.dados || h.dados.length === 0) return null;
+  // número sem origem é risco: não fica recolhido
+  const semOrigem = h.dados.some((ed) => (ed.verificacao?.nao_verificados.length ?? 0) > 0);
   return (
-    <section className="rel-secao nao-imprimir">
-      <h3>Histórico de edições do texto</h3>
+    <details className="recolhe" open={semOrigem}>
+      <summary><h3>Histórico de edições do texto</h3> <span className="suave">{h.dados.length}</span></summary>
       <ol className="historico-edicoes">
         {h.dados.map((ed) => (
           <li key={ed.id}>
@@ -668,7 +676,7 @@ function HistoricoEdicoes({ cliente, competencia: comp }: { cliente: number; com
           </li>
         ))}
       </ol>
-    </section>
+    </details>
   );
 }
 
@@ -783,7 +791,7 @@ export function Fechamento() {
             </Vazio>
           ) : (
             <Vazio titulo="Este mês ainda não foi gerado" icone="fechamento">
-              <p>O motor calcula a DRE, o caixa e os vencidos; o texto explica o mês. Depois é só conferir e aprovar.</p>
+              <p>A Ledvia calcula o mês e escreve a explicação. Depois é só conferir e aprovar.</p>
               <button type="button" className="btn btn-pri" onClick={() => gerar()} disabled={gerando}>{gerando ? <Spinner rotulo="Gerando…" /> : "Gerar fechamento"}</button>
             </Vazio>
           )}
