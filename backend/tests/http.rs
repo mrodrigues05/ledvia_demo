@@ -787,7 +787,7 @@ async fn piloto_mede_o_gate_em_codigo() {
             sqlx::query("INSERT INTO fechamento_edicoes (fechamento_id, usuario_nome, explicacao_antes, explicacao_depois) SELECT id, 'x', '{}', '{}' FROM fechamentos WHERE cliente_id = ?")
                 .bind(cli).execute(&est.pool).await.unwrap();
         }
-        let (s, r) = json_de(&app, "POST", &format!("/api/clientes/{cli}/fechamentos/{competencia}/revisao"), Some(json!({"minutos": 60}))).await;
+        let (s, r) = json_de(&app, "POST", &format!("/api/clientes/{cli}/fechamentos/{competencia}/revisao"), Some(json!({"minutos": 60, "confirmar_pendencias": true}))).await;
         assert_eq!(s, StatusCode::OK, "{r}");
     }
     let (s, _) = json_de(&app, "POST", &format!("/api/clientes/{}/fechamentos/{competencia}/revisao", clientes[0]), Some(json!({"minutos": 0}))).await;
@@ -824,7 +824,7 @@ async fn piloto_mede_o_gate_em_codigo() {
     for comp in anteriores.iter().take(5usize.saturating_sub(clientes.len())) {
         let (s, f) = json_de(&app, "POST", &format!("/api/clientes/{}/fechamentos", clientes[1]), Some(json!({"competencia": comp}))).await;
         assert!(s.is_success(), "{f}");
-        let (s, r) = json_de(&app, "POST", &format!("/api/clientes/{}/fechamentos/{comp}/revisao", clientes[1]), Some(json!({"minutos": 60}))).await;
+        let (s, r) = json_de(&app, "POST", &format!("/api/clientes/{}/fechamentos/{comp}/revisao", clientes[1]), Some(json!({"minutos": 60, "confirmar_pendencias": true}))).await;
         assert_eq!(s, StatusCode::OK, "{r}");
     }
     // 120 min no mês zero e 60 com a Ledvia: no mesmo tempo cabe o dobro de fechamentos
@@ -1099,7 +1099,7 @@ async fn exporta_para_o_dominio_com_de_para_e_fechamento_revisado() {
     // fechamento revisado e de-para completo (código inválido é recusado)
     let (s, f) = json_de(&app, "POST", &format!("/api/clientes/{cli}/fechamentos"), Some(json!({"competencia": comp}))).await;
     assert!(s.is_success(), "{f}");
-    let (s, r) = json_de(&app, "POST", &format!("/api/clientes/{cli}/fechamentos/{comp}/revisao"), Some(json!({}))).await;
+    let (s, r) = json_de(&app, "POST", &format!("/api/clientes/{cli}/fechamentos/{comp}/revisao"), Some(json!({"confirmar_pendencias": true}))).await;
     assert_eq!(s, StatusCode::OK, "{r}");
     let (s, _) = json_de(&app, "PUT", &format!("{base}/contas"), Some(json!({"contas": [{"conta": contas[0]["conta"], "nome": contas[0]["nome"], "codigo": "1.1.2"}]}))).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);

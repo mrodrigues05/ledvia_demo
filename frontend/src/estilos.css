@@ -592,6 +592,17 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
 .revisao.rascunho { background: var(--superficie-2); border: 1px dashed var(--borda-forte); }
 .revisao.revisado { background: var(--bom-suave); border: 1px solid var(--bom-suave); color: var(--bom); }
 .revisao .nota-revisao { margin: 6px 0 0; font-style: italic; }
+.revisao.aprovando > div:not(.caixa-erro) { flex-basis: calc(100% - 40px); max-width: 720px; }
+.revisao.aprovando > .acoes-linha:not(.caixa-erro) { margin-left: 28px; }
+.aprovar-pendencias { margin-top: 12px; }
+.aprovar-pendencias ul { list-style: none; margin: 8px 0; padding: 0; }
+.aprovar-pendencias li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--borda); font-size: var(--letra-2); }
+.aprovar-pendencias li > div { min-width: 0; overflow-wrap: anywhere; }
+.aprovar-pendencias small { display: block; color: var(--texto-2); font-size: var(--letra-1); }
+.aprovar-pendencias .num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.aprovar-pendencias .nota-check { align-items: flex-start; }
+.aprovar-pendencias .nota-check input { margin-top: 3px; }
+.fila-pendencia { display: block; color: var(--atencao); font-size: var(--letra-1); }
 .revisao .nota-campo { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
 .revisao .nota-campo input { font: inherit; padding: 7px 10px; border-radius: var(--raio); border: 1px solid var(--borda); background: var(--superficie); color: inherit; }
 .aviso-import { padding: 10px 14px; border-radius: var(--raio); margin: 0 0 14px; font-size: var(--letra-3); }

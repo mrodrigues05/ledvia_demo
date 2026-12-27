@@ -267,7 +267,7 @@ async fn editar_o_cadastro_do_cliente() {
         let (s, v) = req(&app, "POST", &format!("{rota}/fechamentos"), Some(&a), Some(json!({"competencia": comp}))).await;
         assert!(s.is_success(), "{v}");
     }
-    let (s, v) = req(&app, "POST", &format!("{rota}/fechamentos/2026-10/revisao"), Some(&a), Some(json!({}))).await;
+    let (s, v) = req(&app, "POST", &format!("{rota}/fechamentos/2026-10/revisao"), Some(&a), Some(json!({"confirmar_pendencias": true}))).await;
     assert_eq!(s, StatusCode::OK, "{v}");
     let mes = |lista: &Value, comp: &str| lista.as_array().unwrap().iter().find(|f| f["competencia"] == comp).unwrap().clone();
     let (_, antes) = req(&app, "GET", &format!("{rota}/fechamentos"), Some(&a), None).await;

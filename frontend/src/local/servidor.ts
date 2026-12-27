@@ -5,7 +5,7 @@
 import { guardarToken } from "../sessao";
 import { empresa, empresas, gravarLivro, hoje, carregarNoMotor, type EmpresaLocal } from "./base";
 import { chatLocal } from "./chat";
-import { editar, gerarFechamento, reabrir, revisar } from "./fechamento";
+import { editar, gerarFechamento, pendencias, reabrir, Recusa, revisar } from "./fechamento";
 import { estadoIa, obterIa, GRUPOS } from "./ia";
 import { ROTULO_GRUPO } from "../grupos";
 import { chamar, ErroMotor, prepararMotor } from "./motor";
@@ -79,12 +79,13 @@ const rotas: [string, RegExp, Rota][] = [
     obter(+m[1]);
     const comp = String((c as { competencia?: string })?.competencia ?? "").trim();
     if (!/^\d{4}-\d{2}$/.test(comp)) throw new Http(400, "competência inválida; use AAAA-MM");
-    return (await gerarFechamento(+m[1], comp)).fechamento;
+    return (await gerarFechamento(+m[1], comp, (c as { sem_movimento?: boolean })?.sem_movimento === true)).fechamento;
   }],
   ["POST", /^\/api\/clientes\/(\d+)\/fechamentos\/(\d{4}-\d{2})\/revisao$/, async (m, _q, c) => ({
-    ...(await revisar(+m[1], m[2], (c as { nota?: string | null })?.nota ?? null)),
+    ...(await revisar(+m[1], m[2], (c as { nota?: string | null })?.nota ?? null, (c as { confirmar_pendencias?: boolean })?.confirmar_pendencias === true)),
     avisos_enfileirados: 0,
   })],
+  ["GET", /^\/api\/clientes\/(\d+)\/fechamentos\/(\d{4}-\d{2})\/pendencias$/, (m) => pendencias(+m[1], m[2])],
   ["DELETE", /^\/api\/clientes\/(\d+)\/fechamentos\/(\d{4}-\d{2})\/revisao$/, (m) => reabrir(+m[1], m[2])],
   ["PUT", /^\/api\/clientes\/(\d+)\/fechamentos\/(\d{4}-\d{2})\/explicacao$/, (m, _q, c) => editar(+m[1], m[2], c as never)],
   ["GET", /^\/api\/clientes\/(\d+)\/fechamentos\/(\d{4}-\d{2})\/edicoes$/, (m) => obter(+m[1]).edicoes[m[2]] ?? []],
@@ -214,6 +215,7 @@ export function instalarServidorLocal() {
       }
       return resposta(409, { erro: SO_SERVIDOR });
     } catch (e) {
+      if (e instanceof Recusa) return resposta(409, { erro: e.message, ...e.dados });
       if (e instanceof Http) return resposta(e.status, { erro: e.message });
       if (e instanceof ErroMotor) return resposta(422, { erro: e.message });
       return resposta(409, { erro: e instanceof Error ? e.message : String(e) });

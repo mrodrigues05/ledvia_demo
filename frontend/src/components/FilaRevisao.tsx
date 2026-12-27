@@ -1,12 +1,13 @@
 import { useEffect, useRef } from "react";
 import type { ItemFila } from "../api";
-import { competencia, qtd } from "../format";
+import { competencia, moeda, qtd } from "../format";
 import { CaixaErro, Skeleton } from "./ui";
 
 /** O que falta fazer neste cliente para o mês fechar. */
 export function proximoPasso(i: ItemFila): string {
-  if (i.status === "sem_fechamento") return "Gerar o fechamento";
+  if (i.status === "sem_fechamento") return i.sem_lancamento ? "Falta receber os dados do mês" : "Gerar o fechamento";
   if (i.status === "revisado") return "Revisado";
+  if ((i.sem_grupo ?? 0) > 0) return `Dar grupo a ${moeda(i.sem_grupo ?? 0)}`;
   if (i.numeros_sem_origem > 0) return `Conferir ${qtd(i.numeros_sem_origem, "número sem origem", "números sem origem")}`;
   if (i.alertas_altos > 0) return `Ver ${qtd(i.alertas_altos, "alerta alto", "alertas altos")} e aprovar`;
   return "Conferir e aprovar";

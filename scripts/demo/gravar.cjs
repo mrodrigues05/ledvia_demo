@@ -50,7 +50,7 @@ async function chamar(token, metodo, caminho, corpo) {
       // a fila de novembro mostra as três situações: não gerado, rascunho e revisado
       if (m === ULTIMO && i === clientes.length - 1) continue;
       await chamar(socio, "POST", `/api/clientes/${c.id}/fechamentos`, { competencia: m });
-      if (m !== ULTIMO || (i >= 4 && i % 2 === 1)) await chamar(socio, "POST", `/api/clientes/${c.id}/fechamentos/${m}/revisao`, {});
+      if (m !== ULTIMO || (i >= 4 && i % 2 === 1)) await chamar(socio, "POST", `/api/clientes/${c.id}/fechamentos/${m}/revisao`, { confirmar_pendencias: true });
     }
   }
   await chamar(socio, "PUT", "/api/escritorio/configuracao", { dia_fechamento_auto: 5 });
@@ -139,6 +139,8 @@ async function chamar(token, metodo, caminho, corpo) {
       for (const m of MESES) {
         for (const p of [`/resumo?competencia=${m}`, `/fpa?competencia=${m}`, `/ponte?competencia=${m}`, `/simples?competencia=${m}`, `/simples/separado?competencia=${m}`, `/notas?competencia=${m}`, `/oportunidades?competencia=${m}`,
           `/fechamentos/${m}/edicoes`, `/por-que-mudou?competencia=${m}`]) await gravar(papel, token, base + p);
+        // o que falta no mês, que a tela mostra ao aprovar
+        if (papel === "socio") await gravar(papel, token, `${base}/fechamentos/${m}/pendencias`);
         // reforma tributária: padrão e o deslizante de vendas a empresas (passo de 10%)
         if (clientes.find((c) => c.id === id)?.regime_tributario === "simples_nacional") {
           await gravar(papel, token, `${base}/reforma?competencia=${m}`);
@@ -232,7 +234,7 @@ async function chamar(token, metodo, caminho, corpo) {
     for (const f of (await chamar(socio, "GET", `/api/clientes/${c.id}/fechamentos`)).b) {
       await gravarExcel(c.id, f.competencia, f.competencia);
       if (f.status === "revisado") continue;
-      await chamar(socio, "POST", `/api/clientes/${c.id}/fechamentos/${f.competencia}/revisao`, {});
+      await chamar(socio, "POST", `/api/clientes/${c.id}/fechamentos/${f.competencia}/revisao`, { confirmar_pendencias: true });
       await gravarExcel(c.id, f.competencia, `${f.competencia}|aprovado`);
     }
   }
