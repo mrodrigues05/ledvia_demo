@@ -292,7 +292,7 @@
    "area": "produto",
    "valor": "Barato para olhar a carteira toda, maior para o cliente com relatório",
    "pronto": "Hipótese com a conta feita e perguntas para três escritórios",
-   "estado": "proximo"
+   "estado": "fazendo"
   },
   {
    "id": "P17",
@@ -300,7 +300,8 @@
    "area": "marketing",
    "valor": "Responde à desconfiança antes da reunião",
    "pronto": "Página em rascunho, só com o que já é verdade hoje",
-   "estado": "fazendo"
+   "estado": "feito",
+   "entrega": "Página de duas telas em rascunho, com a prova de cada frase no código; falta o advogado conferir e o fundador pôr o contato"
   },
   {
    "id": "P18",
@@ -308,7 +309,7 @@
    "area": "aquisicao",
    "valor": "Começa as conversas pela decisão de março",
    "pronto": "Critérios de escolha e mensagens prontas para o fundador enviar",
-   "estado": "proximo"
+   "estado": "fazendo"
   },
   {
    "id": "P19",
