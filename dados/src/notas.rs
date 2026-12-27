@@ -151,6 +151,22 @@ pub async fn trimestre(pool: &SqlitePool, cliente_id: i64, ate_comp: &str) -> Re
     Ok(Some(Periodo { resumo, notas: n.into_iter().chain(c).map(|x| (x.id, x)).collect() }))
 }
 
+/// Só a comparação do mês; `None` se a empresa não tem nota de venda nele.
+pub async fn comparar_mes(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<Option<Comparacao>, sqlx::Error> {
+    let Some((de, ate)) = limites(competencia) else { return Ok(None) };
+    let tem: Option<i64> = sqlx::query_scalar("SELECT 1 FROM notas_fiscais WHERE cliente_id = ? AND data_emissao >= ? AND data_emissao <= ? LIMIT 1")
+        .bind(cliente_id)
+        .bind(de.to_string())
+        .bind(ate.to_string())
+        .fetch_optional(pool)
+        .await?;
+    if tem.is_none() {
+        return Ok(None);
+    }
+    let resumo = carregar(pool, cliente_id, de, ate).await?.0;
+    Ok((resumo.notas > 0).then_some(resumo))
+}
+
 type Carga = (Comparacao, Vec<NotaVenda>, Vec<NotaVenda>, Vec<ReceitaLancada>);
 
 async fn carregar(pool: &SqlitePool, cliente_id: i64, de: NaiveDate, ate: NaiveDate) -> Result<Carga, sqlx::Error> {

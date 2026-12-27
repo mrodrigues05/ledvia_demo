@@ -7,7 +7,7 @@ use chrono::NaiveDateTime;
 use serde::Serialize;
 use sqlx::SqlitePool;
 
-use crate::checklist::{self, ErroChecklist};
+use crate::checklist::{self, ErroChecklist, Maior};
 use crate::util::{formatar_reais, intervalo_mes, qtd};
 
 /// Ação gravada na auditoria quando o mês é aprovado com itens por resolver.
@@ -23,6 +23,9 @@ pub struct Pendencia {
     pub centavos: i64,
     /// Onde resolver, na tela.
     pub link: &'static str,
+    /// O maior item da pendência, com valor que se pode citar sozinho.
+    #[serde(skip)]
+    pub maior: Option<Maior>,
 }
 
 #[derive(Debug, Clone, Serialize, Default, PartialEq)]
@@ -88,7 +91,7 @@ async fn sem_grupo(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Res
         }
         // a conta se classifica no plano de contas; o lançamento sem conta, em Saúde dos dados
         let link = if contas.iter().any(|(.., tem_conta)| *tem_conta) { "/plano-contas" } else { "/saude-dados" };
-        itens.push(Pendencia { origem: "sem_grupo", titulo: titulo.into(), detalhe: format!("{}: {efeito}", nomes.join(", ")), centavos, link });
+        itens.push(Pendencia { origem: "sem_grupo", titulo: titulo.into(), detalhe: format!("{}: {efeito}", nomes.join(", ")), centavos, link, maior: Some(Maior { titulo: titulo.into(), centavos, link }) });
     }
     Ok(itens)
 }
@@ -103,6 +106,7 @@ pub async fn pendencias(pool: &SqlitePool, cliente_id: i64, competencia: &str, a
             detalhe: "o fechamento sai zerado; confirme com o cliente que a empresa ficou sem movimento".into(),
             centavos: 0,
             link: "/fontes",
+            maior: None,
         });
     }
     let sem_grupo = sem_grupo(pool, cliente_id, competencia).await?;
@@ -115,11 +119,11 @@ pub async fn pendencias(pool: &SqlitePool, cliente_id: i64, competencia: &str, a
         if i.situacao != "pendente" || chave == "fechamento_revisado" || repetidos.contains(&chave) {
             continue;
         }
-        let (detalhe, centavos, link) = match i.verificacao {
-            Some(v) => (v.detalhe, v.centavos, v.link),
-            None => (i.descricao.unwrap_or_default(), 0, "/checklist"),
+        let (detalhe, centavos, link, maior) = match i.verificacao {
+            Some(v) => (v.detalhe, v.centavos, v.link, v.maior),
+            None => (i.descricao.unwrap_or_default(), 0, "/checklist", None),
         };
-        itens.push(Pendencia { origem: "checklist", titulo: i.titulo, detalhe, centavos, link });
+        itens.push(Pendencia { origem: "checklist", titulo: i.titulo, detalhe, centavos, link, maior });
     }
     Ok(Pendencias { itens })
 }
@@ -130,7 +134,7 @@ mod testes {
 
     #[test]
     fn textos() {
-        let p = |titulo: &str, centavos| Pendencia { origem: "checklist", titulo: titulo.into(), detalhe: String::new(), centavos, link: "/checklist" };
+        let p = |titulo: &str, centavos| Pendencia { origem: "checklist", titulo: titulo.into(), detalhe: String::new(), centavos, link: "/checklist", maior: None };
         let v = Pendencias { itens: vec![p("Receita sem grupo da DRE", 6_029_632), p("Conferir folha", 0)] };
         assert_eq!(v.resumo(), "falta resolver 2 itens");
         assert_eq!(v.para_auditoria(), "falta resolver 2 itens: Receita sem grupo da DRE (R$ 60.296,32); Conferir folha");

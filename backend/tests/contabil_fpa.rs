@@ -670,6 +670,15 @@ async fn aprovar_com_pendencia_exige_confirmacao() {
     assert!(itens.iter().any(|i| i["origem"] == "checklist") && itens.iter().all(|i| i["titulo"] != "Categorias classificadas na DRE"), "{p}");
     assert_eq!(req(&app, "GET", &format!("{base}/fechamentos/2026-11/pendencias"), &cliente, None).await.0, StatusCode::FORBIDDEN);
 
+    // o texto diz a parte sem grupo, e o topo do rascunho aponta para ela; o cliente não vê o resumo
+    let resumo = f["explicacao"]["resumo_executivo"].as_str().unwrap();
+    assert!(resumo.contains(&format!("Da receita, {texto} estão sem grupo da DRE")), "{resumo}");
+    let (s, r) = req(&app, "GET", &format!("{base}/fechamentos/2026-11/resumo-revisao"), &socio, None).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert_eq!(r["olhe"]["partes"], json!([{"texto": "Receita sem grupo da DRE", "centavos": itens[0]["centavos"], "link": "/plano-contas"}]), "{r}");
+    assert_eq!(req(&app, "GET", &format!("{base}/fechamentos/2026-11/resumo-revisao"), &cliente, None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(req(&app, "GET", &format!("{base}/fechamentos/2026-13/resumo-revisao"), &socio, None).await.0, StatusCode::BAD_REQUEST);
+
     // sem a confirmação não aprova, com ou sem corpo, e a resposta traz a lista
     let revisar = format!("{base}/fechamentos/2026-11/revisao");
     for corpo in [None, Some(json!({})), Some(json!({"nota": "ok", "confirmar_pendencias": false}))] {

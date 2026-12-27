@@ -207,6 +207,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/piloto/exportar", get(crate::piloto::rota_exportar))
         .route("/api/clientes/{id}/plano-contas/{categoria}", put(reclassificar))
         .route("/api/clientes/{id}/fechamentos/{competencia}/pendencias", get(pendencias_do_mes))
+        .route("/api/clientes/{id}/fechamentos/{competencia}/resumo-revisao", get(resumo_da_revisao))
         .route("/api/clientes/{id}/fechamentos/{competencia}/revisao", post(revisar_fechamento).delete(reabrir_fechamento))
         .route("/api/fechamentos/fila", get(fila_fechamentos))
         .route("/api/fechamentos/lote", post(gerar_lote))
@@ -967,6 +968,15 @@ async fn gerar_fechamento(
 async fn pendencias_do_mes(State(e): State<AppEstado>, Path((id, competencia)): Path<(i64, String)>) -> Resultado<dados::aprovacao::Pendencias> {
     exigir_cliente(&e.pool, id).await?;
     Ok(Json(dados::aprovacao::pendencias(&e.pool, id, &competencia, dados::agenda::agora()).await?))
+}
+
+/// O topo do rascunho: o que o sistema decidiu, o que supôs e o maior valor que pede decisão.
+async fn resumo_da_revisao(State(e): State<AppEstado>, Path((id, competencia)): Path<(i64, String)>) -> Resultado<dados::revisao::Resumo> {
+    exigir_cliente(&e.pool, id).await?;
+    if dados::util::parse_competencia(&competencia).is_none() {
+        return Err(ErroApi::requisicao("competência inválida; use AAAA-MM"));
+    }
+    Ok(Json(dados::revisao::resumo(&e.pool, id, &competencia, dados::agenda::agora()).await?))
 }
 
 async fn listar_fechamentos(

@@ -382,6 +382,13 @@ Tudo contado em código; nada é estimado pela IA. Sem amostra suficiente (5 cas
 - `GET /api/clientes/:id/fechamentos/:competencia/pendencias` (escritório) → `{itens: [{origem: "sem_lancamento" |
   "sem_grupo" | "checklist", titulo, detalhe, centavos, link}]}`: o que falta para aprovar. Não há
   total: o mesmo valor pode estar em mais de um item. Item do checklist aceito com ressalva ou "não se aplica" não entra.
+- `GET /api/clientes/:id/fechamentos/:competencia/resumo-revisao` (escritório) → `{decidi, supus, olhe}`, cada um
+  `{partes: [{texto, centavos, link}], detalhe}`: as três linhas do topo do rascunho. `decidi`: contagens do que as regras
+  resolveram sozinhas (lançamentos em conta com grupo dado pelo nome, movimentos do extrato casados por valor e data, notas
+  de venda com receita). `supus`: a maior conta com grupo dado só pelo nome que nenhum mês aprovado tem, e as provisões do
+  mês. `olhe`: o item de maior valor que pede decisão, um só. `centavos` 0 = contagem; não some os valores: podem ser o
+  mesmo dinheiro. Linha sem partes traz em `detalhe` que não há nada. A tela só pede para rascunho; 404 (demonstração
+  gravada antes da rota) esconde o resumo.
 - `GET /api/clientes/:id/fechamentos` → `[Fechamento]` (mês mais recente primeiro; um por cliente e mês —
   gerar de novo substitui). Para o papel `cliente`, só os **revisados**.
 - `POST /api/clientes/:id/fechamentos/:competencia/revisao` `{nota?, minutos?, confirmar_pendencias?}` → `Fechamento` + `avisos_enfileirados`:

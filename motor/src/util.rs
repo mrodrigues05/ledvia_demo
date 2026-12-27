@@ -305,7 +305,7 @@ pub fn qtd<T: std::fmt::Display + PartialEq + From<u8>>(n: T, singular: &str, pl
 }
 
 /// Ponto a cada três dígitos de um inteiro ("18547" → "18.547"); outro texto volta igual.
-fn milhar(n: &str) -> String {
+pub fn milhar(n: &str) -> String {
     let (sinal, d) = n.strip_prefix('-').map_or(("", n), |r| ("-", r));
     if d.len() <= 3 || !d.bytes().all(|b| b.is_ascii_digit()) {
         return n.to_string();
