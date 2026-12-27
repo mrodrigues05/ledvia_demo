@@ -16,7 +16,7 @@ import { FilaRevisao } from "../components/FilaRevisao";
 import { ResumoRevisao } from "../components/ResumoRevisao";
 import { PendenciasAprovacao } from "../components/PendenciasAprovacao";
 import { Situacao } from "../components/Situacao";
-import { PonteResultado, PorQueMudou, ValorComRecibo } from "../components/Recibo";
+import { PREVIA_COPIADA, PonteResultado, PorQueMudou, ValorComRecibo } from "../components/Recibo";
 import { useAcesso } from "../components/Acesso";
 import { DEMO } from "../demo/mock";
 import { PrecisaCliente } from "../components/PrecisaCliente";
@@ -47,6 +47,7 @@ export function textoResumo(f: TFechamento, cliente: Cliente): string {
   const e = f.explicacao;
   const linhas: string[] = [];
   linhas.push(`Fechamento de ${competenciaLonga(f.competencia)} — ${cliente.nome}`);
+  if (f.status !== "revisado") linhas.push(PREVIA_COPIADA);
   linhas.push("");
   if (e.resumo_executivo) {
     linhas.push(e.resumo_executivo.trim());
@@ -59,8 +60,8 @@ export function textoResumo(f: TFechamento, cliente: Cliente): string {
   }
   linhas.push(`• Resultado: ${moeda(m.resultado)}${m.margem !== null && m.margem !== undefined ? ` — margem ${pct(m.margem)}` : ""}`);
   linhas.push(`• Caixa: entradas ${moeda(m.caixa.entradas)}, saídas ${moeda(m.caixa.saidas)}, saldo ${moeda(m.caixa.saldo)}`);
-  if (m.a_receber_vencido.qtd > 0) linhas.push(`• A receber vencido: ${moeda(m.a_receber_vencido.valor)} (${m.a_receber_vencido.qtd} títulos)`);
-  if (m.a_pagar_vencido.qtd > 0) linhas.push(`• A pagar vencido: ${moeda(m.a_pagar_vencido.valor)} (${m.a_pagar_vencido.qtd} títulos)`);
+  if (m.a_receber_vencido.qtd > 0) linhas.push(`• A receber vencido: ${moeda(m.a_receber_vencido.valor)} (${qtd(m.a_receber_vencido.qtd, "título", "títulos")})`);
+  if (m.a_pagar_vencido.qtd > 0) linhas.push(`• A pagar vencido: ${moeda(m.a_pagar_vencido.valor)} (${qtd(m.a_pagar_vencido.qtd, "título", "títulos")})`);
   if (e.destaques.length) {
     linhas.push("", "Destaques:");
     for (const d of e.destaques) linhas.push(`• ${d.titulo}: ${d.explicacao}`);
@@ -213,7 +214,7 @@ function Revisao({ f, cliente, proximo, gerando, aoGerar, aoAtualizar }: { f: TF
       <div className="revisao rascunho desatualizado nao-imprimir" role="alert">
         <Icone nome="alerta" tamanho={16} />
         <div>
-          <strong>Os lançamentos mudaram depois deste rascunho.</strong> Os números e o texto abaixo são de {dataHora(f.gerado_em)}.
+          <strong>Os lançamentos ou as notas mudaram depois deste rascunho.</strong> Os números e o texto abaixo são de {dataHora(f.gerado_em)}.
           Gere de novo para conferir os valores de agora; até lá, o mês não pode ser marcado como revisado.
         </div>
         <button type="button" className="btn btn-pri btn-sm" disabled={gerando} onClick={aoGerar}>
@@ -244,7 +245,7 @@ function Revisao({ f, cliente, proximo, gerando, aoGerar, aoAtualizar }: { f: TF
         </div>}
         {abrindo && <div className="acoes-linha">
           <button type="button" className="btn btn-sec btn-sm" onClick={() => setAbrindo(false)} disabled={ocupado}>Cancelar</button>
-          <button type="button" className="btn btn-pri btn-sm" disabled={ocupado || (comPendencia && !confirmado)} onClick={() => executar(() => api.revisarFechamento(cliente.id, f.competencia, nota, minutos ? Number(minutos) : null, comPendencia && confirmado))}>
+          <button type="button" className="btn btn-pri btn-sm" disabled={ocupado || (comPendencia && !confirmado)} onClick={() => executar(() => api.revisarFechamento(cliente.id, f.competencia, nota, minutos ? Number(minutos) : null, comPendencia && confirmado, f.versao))}>
             {ocupado ? <Spinner rotulo="Salvando…" /> : comPendencia ? "Aprovar com pendências" : "Confirmar revisão"}
           </button>
         </div>}
@@ -447,7 +448,7 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
           <section className="rel-secao">
             <h3>Por que mudou</h3>
             <p className="suave">Vendas, valor médio, custos fora da proporção e as contas que mais mexeram. A soma fecha ao centavo.</p>
-            <PorQueMudou cliente={cliente.id} comp={f.competencia} aoCarregar={setCausas} />
+            <PorQueMudou cliente={cliente.id} comp={f.competencia} aprovado={f.status === "revisado" ? f.metricas.resultado : null} aoCarregar={setCausas} />
           </section>
 
         </div>

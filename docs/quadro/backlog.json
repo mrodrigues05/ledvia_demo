@@ -71,7 +71,8 @@
    "id": "P8",
    "titulo": "Tentar quebrar o relatório e a conta diária",
    "area": "qualidade",
-   "estado": "fazendo",
+   "estado": "feito",
+   "entrega": "Cinco falhas graves achadas e corrigidas, com teste que refaz os números de 20 empresas fictícias ao centavo",
    "valor": "Nada entra no produto com número errado",
    "pronto": "Lista de falhas com o passo para repetir; as graves corrigidas"
   },
@@ -338,6 +339,14 @@
    "pronto": "Exportação com ajustes, papéis, checklist, propostas e arquivos; exclusão sem sobrar nome em conversas e lotes; textos de LGPD iguais ao código; /mcp diz \"prévia\" em mês aberto",
    "estado": "feito",
    "entrega": "O sócio baixa um .zip com os dados e os arquivos de uma empresa, e pode apagá-la sem sobrar nome, CNPJ nem conversa"
+  },
+  {
+   "id": "P22",
+   "titulo": "Fechar as falhas médias que sobraram",
+   "area": "qualidade",
+   "valor": "O cliente e o contador veem o mesmo número em toda tela, mesmo depois de uma mudança",
+   "pronto": "As 9 médias e 3 baixas abertas em docs/qualidade/p8-tentar-quebrar.md corrigidas ou decididas pelo contador",
+   "estado": "proximo"
   },
   {
    "id": "S1",

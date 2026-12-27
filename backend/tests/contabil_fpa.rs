@@ -765,6 +765,14 @@ async fn mes_sem_lancamento_so_com_confirmacao() {
     assert!(f["explicacao"]["pendencias"][0].as_str().unwrap().contains("mês sem movimento"), "{f}");
     let (s, e) = req(&app, "POST", &format!("{base}/2026-11/revisao"), &socio, Some(json!({}))).await;
     assert_eq!((s, e["pendencias"]["itens"][0]["origem"].as_str()), (StatusCode::CONFLICT, Some("sem_lancamento")), "{e}");
-    let (s, _) = req(&app, "POST", &format!("{base}/2026-11/revisao"), &socio, Some(json!({"confirmar_pendencias": true}))).await;
+    // só se aprova o que estava na tela
+    let velha = f["versao"].as_str().unwrap().to_string();
+    let (s, nova) = req(&app, "PUT", &format!("{base}/2026-11/explicacao"), &socio, Some(json!({"resumo_executivo": "Mês parado, confirmado com o cliente.", "destaques": [], "alertas": [], "perguntas_para_o_cliente": [], "pendencias": []}))).await;
+    assert_eq!(s, StatusCode::OK, "{nova}");
+    assert_ne!(nova["versao"], f["versao"]);
+    let (s, e) = req(&app, "POST", &format!("{base}/2026-11/revisao"), &socio, Some(json!({"confirmar_pendencias": true, "versao": velha}))).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+    assert!(e["erro"].as_str().unwrap().contains("mudou depois que você abriu"), "{e}");
+    let (s, _) = req(&app, "POST", &format!("{base}/2026-11/revisao"), &socio, Some(json!({"confirmar_pendencias": true, "versao": nova["versao"]}))).await;
     assert_eq!(s, StatusCode::OK);
 }

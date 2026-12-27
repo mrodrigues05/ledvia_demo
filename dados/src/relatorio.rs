@@ -308,7 +308,7 @@ impl Relatorio {
         a.set_landscape();
         paragrafo(a, 3, 3, 170, &p.resumo, &e.paragrafo)?;
         if let Some(d) = self.mudou_depois() {
-            paragrafo(a, 4, 3, 170, &self.aviso_mudou(d), &e.aviso)?;
+            paragrafo(a, 4, 3, 170, &self.aviso_mudou("Esta aba", d), &e.aviso)?;
         }
         a.write_string_with_format(5, 0, "Causa", &e.cab)?;
         a.write_string_with_format(5, 1, "Efeito no resultado", &e.cab_num)?;
@@ -334,9 +334,9 @@ impl Relatorio {
         Ok(())
     }
 
-    fn aviso_mudou(&self, d: f64) -> String {
+    fn aviso_mudou(&self, onde: &str, d: f64) -> String {
         format!(
-            "Os lançamentos mudaram depois que este mês foi aprovado. Esta aba usa os de agora e dá {} de diferença para o resultado aprovado ({}).",
+            "Os lançamentos mudaram depois que este mês foi aprovado. {onde} usa os de agora e dá {} de diferença para o resultado aprovado ({}).",
             formatar_reais(d),
             formatar_reais(self.metricas.resultado)
         )
@@ -349,7 +349,7 @@ impl Relatorio {
         }
         a.set_landscape();
         if let Some(d) = self.mudou_depois() {
-            paragrafo(a, 3, 6, 180, &self.aviso_mudou(d), &e.aviso)?;
+            paragrafo(a, 3, 6, 180, &self.aviso_mudou("Esta aba", d), &e.aviso)?;
         }
         for (c, t) in ["Data", "Descrição", "Cliente ou fornecedor", "Categoria", "Linha da DRE", "Receita", "Despesa"].into_iter().enumerate() {
             a.write_string_with_format(4, c as u16, t, if c > 4 { &e.cab_num } else { &e.cab })?;
@@ -466,7 +466,7 @@ impl Relatorio {
             Ok(())
         };
         bloco("O que aconteceu", x.resumo_executivo.split("\n\n").map(str::trim).filter(|t| !t.is_empty()).map(String::from).collect())?;
-        bloco(&format!("O que mudou em relação a {anterior}"), vec![self.base.por_que.resumo.clone()])?;
+        bloco(&format!("O que mudou em relação a {anterior}"), self.mudou_depois().map(|d| self.aviso_mudou("Este trecho", d)).into_iter().chain([self.base.por_que.resumo.clone()]).collect())?;
         bloco("Destaques", x.destaques.iter().map(|d| format!("{}: {}", d.titulo, d.explicacao)).collect())?;
         bloco(
             "Pontos de atenção",
@@ -644,7 +644,7 @@ mod testes {
         r.metricas.resultado = arred2(r.metricas.resultado - 100.0);
         let mut l = abrir(r.xlsx().unwrap());
         assert_eq!(celula(&mut l, "Lançamentos", 1, "Diferença", 6).0, 100.0);
-        for aba in ["O que mudou", "Lançamentos"] {
+        for aba in ["Resumo", "O que mudou", "Lançamentos"] {
             let faixa = l.worksheet_range(aba).unwrap();
             assert!(faixa.used_cells().any(|(_, _, d)| matches!(d, Data::String(s) if s.contains("mudaram depois") && s.contains("R$ 100,00"))), "{aba}");
         }

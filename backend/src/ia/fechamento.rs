@@ -39,6 +39,12 @@ pub struct Fechamento {
     /// Rascunho cujos números já não batem com os lançamentos (um ajuste entrou
     /// ou uma fonte foi atualizada depois): precisa ser gerado de novo.
     pub desatualizado: bool,
+    /// Muda quando os números ou o texto mudam. A tela devolve ao aprovar: só se aprova o que se viu.
+    pub versao: String,
+}
+
+fn versao(metricas: &str, explicacao: &str) -> String {
+    dados::util::sha256_hex(format!("{metricas}\n{explicacao}").as_bytes())[..16].to_string()
 }
 
 /// Compara, ao centavo, o que foi gravado no rascunho com o que o motor calcula agora.
@@ -375,6 +381,7 @@ pub async fn listar_filtrado(pool: &SqlitePool, cliente_id: i64, so_revisados: b
             revisado_em: r.get(9),
             nota_revisao: r.get(10),
             desatualizado: false,
+            versao: versao(r.get(4), r.get(5)),
         })
         .collect();
     for f in fechamentos.iter_mut().filter(|f| f.status == "rascunho") {
@@ -389,6 +396,8 @@ pub struct Aprovacao<'a> {
     pub nota: Option<&'a str>,
     /// Viu o que falta e quer aprovar assim mesmo.
     pub confirmar_pendencias: bool,
+    /// `versao` do rascunho que estava na tela. `None` = quem chamou não informou.
+    pub vista: Option<&'a str>,
 }
 
 /// Marca o fechamento como revisado (congela) ou o reabre como rascunho. É o único lugar
@@ -409,12 +418,18 @@ pub async fn definir_revisao(
         .await?;
     let (metricas, explicacao) = conferido.ok_or_else(nao_gerado)?;
     if let Some(a) = &aprovacao {
+        if a.vista.is_some_and(|v| v != versao(&metricas, &explicacao)) {
+            return Err(Recusa::Erro(ErroApi {
+                status: StatusCode::CONFLICT,
+                mensagem: "este fechamento mudou depois que você abriu a tela; recarregue a página e confira os números antes de aprovar".into(),
+            }));
+        }
         let atual = listar(pool, cliente_id).await?.into_iter().find(|f| f.competencia == competencia).ok_or_else(nao_gerado)?;
         // um rascunho com números velhos não pode virar o número oficial
         if atual.desatualizado {
             return Err(Recusa::Erro(ErroApi {
                 status: StatusCode::CONFLICT,
-                mensagem: "os lançamentos mudaram depois deste rascunho; gere o fechamento de novo antes de revisar".into(),
+                mensagem: "os lançamentos ou as notas mudaram depois deste rascunho; gere o fechamento de novo antes de revisar".into(),
             }));
         }
         faltando = dados::aprovacao::pendencias(pool, cliente_id, competencia, dados::agenda::agora()).await?;

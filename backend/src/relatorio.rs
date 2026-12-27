@@ -21,7 +21,7 @@ pub async fn rota_exportar(State(e): State<AppEstado>, Extension(u): Extension<U
         .find(|f| f.competencia == competencia)
         .ok_or_else(|| ErroApi::nao_encontrado(if u.e_cliente() { "este mês ainda não foi revisado pelo seu contador" } else { "fechamento não encontrado; gere-o primeiro" }))?;
     if f.desatualizado {
-        return Err(ErroApi { status: StatusCode::CONFLICT, mensagem: "os lançamentos mudaram depois deste rascunho; gere o fechamento de novo antes de baixar".into() });
+        return Err(ErroApi { status: StatusCode::CONFLICT, mensagem: "os lançamentos ou as notas mudaram depois deste rascunho; gere o fechamento de novo antes de baixar".into() });
     }
     let base = dados::relatorio::base(&e.pool, id, &competencia).await?.ok_or_else(|| ErroApi::requisicao("competência inválida; use AAAA-MM"))?;
     let ilegivel = |err: serde_json::Error| ErroApi::interno(format!("não consegui ler o fechamento gravado: {err}"));

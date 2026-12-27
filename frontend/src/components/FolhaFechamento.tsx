@@ -95,7 +95,7 @@ export function FolhaFechamento({ f, cliente, marca, porQue }: { f: Fechamento; 
                 <h1>Fechamento de {competenciaLonga(f.competencia)}</h1>
                 <p>{[cliente.nome, cliente.cnpj && `CNPJ ${cnpj(cliente.cnpj)}`].filter(Boolean).join(" · ")}</p>
                 {!previa && <p>Revisado por {f.revisado_por} em {dataHora(f.revisado_em)}</p>}
-                {f.desatualizado && <p className="folha-previa">Os lançamentos mudaram depois deste rascunho: gere o fechamento de novo antes de enviar.</p>}
+                {f.desatualizado && <p className="folha-previa">Os lançamentos ou as notas mudaram depois deste rascunho: gere o fechamento de novo antes de enviar.</p>}
               </header>
               <dl className="folha-numeros">
                 <div><dt>{m.resultado < 0 ? "Prejuízo do mês" : "Lucro do mês"}</dt><dd><span className="total-final"><span>{moeda(m.resultado)}</span></span></dd></div>

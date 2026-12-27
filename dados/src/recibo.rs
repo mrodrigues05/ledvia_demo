@@ -102,17 +102,11 @@ pub async fn recibo(pool: &SqlitePool, cliente_id: i64, competencia: &str, grupo
     .await?;
     // o número que a tela mostra (agregado mantido por gatilhos), para conferir
     let mostrado = numero_da_tela(pool, cliente_id, competencia, grupo).await?;
-    let formula = match grupo {
-        "receita" | "despesa" => crate::formulas::FORMULAS.iter().find(|f| f.id == grupo),
-        _ => crate::formulas::FORMULAS.iter().find(|f| f.id == "dre_grupo"),
-    }
-    .map(|f| f.formula.to_string())
-    .unwrap_or_default();
     Ok(Some(Recibo {
         competencia: competencia.to_string(),
         grupo: grupo.to_string(),
         rotulo: rot,
-        formula,
+        formula: motor::livro::conta_do_recibo(grupo).into(),
         total: centavos as f64 / 100.0,
         qtd,
         confere: mostrado == centavos,

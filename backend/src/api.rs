@@ -1046,6 +1046,8 @@ struct PedidoRevisao {
     /// Viu o que falta (checklist, contas sem grupo) e aprova assim mesmo.
     #[serde(default)]
     confirmar_pendencias: bool,
+    /// `versao` do fechamento que estava na tela.
+    versao: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -1063,11 +1065,11 @@ async fn revisar_fechamento(
     corpo: Option<Json<PedidoRevisao>>,
 ) -> Result<Json<FechamentoRevisado>, ia::fechamento::Recusa> {
     exigir_cliente(&e.pool, id).await?;
-    let PedidoRevisao { nota, minutos, confirmar_pendencias } = corpo.map(|Json(p)| p).unwrap_or_default();
+    let PedidoRevisao { nota, minutos, confirmar_pendencias, versao } = corpo.map(|Json(p)| p).unwrap_or_default();
     if minutos.is_some_and(|m| !(1..=600).contains(&m)) {
         return Err(ErroApi::requisicao("minutos de revisão entre 1 e 600").into());
     }
-    let fechamento = ia::fechamento::definir_revisao(&e.pool, id, &competencia, Some(ia::fechamento::Aprovacao { usuario: &u, nota: nota.as_deref(), confirmar_pendencias })).await?;
+    let fechamento = ia::fechamento::definir_revisao(&e.pool, id, &competencia, Some(ia::fechamento::Aprovacao { usuario: &u, nota: nota.as_deref(), confirmar_pendencias, vista: versao.as_deref() })).await?;
     sqlx::query("UPDATE fechamentos SET minutos_revisao = ? WHERE cliente_id = ? AND competencia = ?")
         .bind(minutos)
         .bind(id)

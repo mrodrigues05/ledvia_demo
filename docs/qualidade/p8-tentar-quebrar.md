@@ -43,7 +43,9 @@ mudaram depois". A regra está nos itens 7, 34 e 37 de `docs/piloto/regras-para-
 | Dia a dia | **resultado igual**, mas a devolução em Vendas aparece como custo variável e o estorno de despesa como receita | resultado refeito; ver média 6 |
 | DAS estimado e Notas fiscais | **não** abatem a devolução lançada em Vendas | ver média 5 |
 
-## Médias, não corrigidas
+## Médias
+
+**Corrigidas depois deste relatório: 1, 2 e 3.** As outras seguem abertas.
 
 | # | O que acontece | Como repetir | Esperado |
 |---|---|---|---|

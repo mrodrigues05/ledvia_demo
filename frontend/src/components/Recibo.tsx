@@ -139,9 +139,12 @@ export function PonteResultado({ cliente, comp }: { cliente: number; comp: strin
   return <Cascata p={p.dados} />;
 }
 
+/** Vai junto de todo texto copiado de um mês que o contador não aprovou. */
+export const PREVIA_COPIADA = "Prévia, ainda não revisada pelo contador. Os números podem mudar.";
+
 /** Por que o resultado mudou: as causas em reais (cascata), a conta de cada uma e
  * a memória do escritório (anotações; resultado sem o que não se repete). */
-export function PorQueMudou({ cliente, comp, aoCarregar }: { cliente: number; comp: string; aoCarregar?: (d: TPorQue) => void }) {
+export function PorQueMudou({ cliente, comp, aprovado, aoCarregar }: { cliente: number; comp: string; /** Resultado aprovado; `null` = mês aberto. */ aprovado: number | null; aoCarregar?: (d: TPorQue) => void }) {
   const r = useAssincrono(() => api.porQueMudou(cliente, comp), [cliente, comp]);
   useEffect(() => {
     if (r.dados) aoCarregar?.(r.dados);
@@ -170,9 +173,10 @@ export function PorQueMudou({ cliente, comp, aoCarregar }: { cliente: number; co
   };
   const visiveis = d.causas.map((c, i) => ({ c, i })).filter(({ c, i }) => todas || i < 3 || temNota(c.conta));
   const sem = d.sem_nao_recorrentes;
+  const mudou = aprovado !== null && Math.abs(d.resultado_atual - aprovado) >= 0.005;
   async function copiar() {
     try {
-      await navigator.clipboard.writeText(d!.mensagem_cliente);
+      await navigator.clipboard.writeText(aprovado === null ? `${PREVIA_COPIADA}\n\n${d!.mensagem_cliente}` : d!.mensagem_cliente);
       setCopiado(true);
       setTimeout(() => setCopiado(false), 2000);
     } catch {
@@ -228,9 +232,10 @@ export function PorQueMudou({ cliente, comp, aoCarregar }: { cliente: number; co
         </button>
       ) : null}
       <div className="acoes-linha nao-imprimir">
-        <button type="button" className="btn btn-sec btn-sm" onClick={copiar}>
+        <button type="button" className="btn btn-sec btn-sm" onClick={copiar} disabled={mudou}>
           <Icone nome={copiado ? "ok" : "copiar"} tamanho={14} /> {copiado ? "Copiado" : "Copiar explicação para o cliente"}
         </button>
+        {mudou && <span className="suave">Os lançamentos mudaram depois da aprovação: esta explicação não bate mais com o número aprovado.</span>}
       </div>
     </div>
   );

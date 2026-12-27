@@ -424,7 +424,8 @@ Tudo contado em código; nada é estimado pela IA. Sem amostra suficiente (5 cas
   gravada antes da rota) esconde o resumo.
 - `GET /api/clientes/:id/fechamentos` → `[Fechamento]` (mês mais recente primeiro; um por cliente e mês —
   gerar de novo substitui). Para o papel `cliente`, só os **revisados**.
-- `POST /api/clientes/:id/fechamentos/:competencia/revisao` `{nota?, minutos?, confirmar_pendencias?}` → `Fechamento` + `avisos_enfileirados`:
+- `POST /api/clientes/:id/fechamentos/:competencia/revisao` `{nota?, minutos?, confirmar_pendencias?, versao?}` → `Fechamento` + `avisos_enfileirados`:
+  `versao` é a do fechamento que estava na tela; se ele mudou depois (gerado de novo ou texto editado) → **409**.
   marca como revisado (congela). Avisa por e-mail (caixa de saída) cada acesso de cliente da empresa.
   Com item por resolver e sem `confirmar_pendencias: true` → **409** `{erro, pendencias}` (a mesma lista do GET). Confirmado,
   a auditoria ganha a linha `APROVADO COM PENDÊNCIAS` com o mês em `caminho` e os itens e valores em `detalhe` (que sai se a empresa for excluída).

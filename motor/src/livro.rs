@@ -183,6 +183,14 @@ fn reais(c: i64) -> f64 {
     c as f64 / 100.0
 }
 
+/// A conta do recibo dita para quem lê a tela (a fórmula técnica fica em `formulas`).
+pub fn conta_do_recibo(grupo: &str) -> &'static str {
+    match grupo {
+        "receita" | "despesa" => "Soma dos lançamentos do mês, pela data de competência. Cancelados e transferências ficam de fora.",
+        _ => "Soma dos lançamentos desta linha no mês, pela data de competência. O estorno abate; cancelados ficam de fora.",
+    }
+}
+
 impl Livro {
     fn ativos(&self) -> impl Iterator<Item = &Lancamento> {
         self.lancamentos.iter().filter(|l| l.status != "cancelado")
@@ -696,10 +704,7 @@ impl Livro {
             competencia: comp.to_string(),
             grupo: grupo.to_string(),
             rotulo,
-            formula: match grupo {
-                "receita" | "despesa" => "Σ valor dos lançamentos do tipo no mês (competência), sem cancelados e sem não operacionais".into(),
-                _ => "Σ valor por grupo da DRE da categoria (receita bruta, deduções, custos, despesas operacionais, financeiras, impostos sobre o lucro, outras)".into(),
-            },
+            formula: conta_do_recibo(grupo).into(),
             total: reais(total),
             qtd,
             confere: mostrado == total,

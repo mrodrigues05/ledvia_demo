@@ -406,6 +406,8 @@ export interface Fechamento {
   nota_revisao: string | null;
   /** Rascunho cujos lançamentos mudaram depois de gerado: precisa ser gerado de novo. */
   desatualizado?: boolean;
+  /** Muda com os números ou o texto; volta ao aprovar, para só valer o que estava na tela. */
+  versao?: string;
   metricas: {
     /** Ausentes em fechamento antigo. */
     receita?: number;
@@ -2039,8 +2041,8 @@ export const api = {
     }),
   pendenciasMes: (id: number, competencia: string) => req<PendenciasMes>(`/api/clientes/${id}/fechamentos/${competencia}/pendencias`),
   /** Com item por resolver, só aprova com `confirmar` (409 traz a lista em `pendencias`). */
-  revisarFechamento: (id: number, competencia: string, nota?: string, minutos?: number | null, confirmar = false) =>
-    req<Fechamento & { avisos_enfileirados: number }>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, json("POST", { nota: nota ?? null, minutos: minutos ?? null, confirmar_pendencias: confirmar })),
+  revisarFechamento: (id: number, competencia: string, nota?: string, minutos?: number | null, confirmar = false, versao?: string) =>
+    req<Fechamento & { avisos_enfileirados: number }>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, json("POST", { nota: nota ?? null, minutos: minutos ?? null, confirmar_pendencias: confirmar, versao: versao ?? null })),
   reabrirFechamento: (id: number, competencia: string) =>
     req<Fechamento>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, { method: "DELETE" }),
 
