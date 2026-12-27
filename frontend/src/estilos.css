@@ -593,7 +593,16 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
 .revisao.revisado { background: var(--bom-suave); border: 1px solid var(--bom-suave); color: var(--bom); }
 .revisao .nota-revisao { margin: 6px 0 0; font-style: italic; }
 .revisao.aprovando > div:not(.caixa-erro) { flex-basis: calc(100% - 40px); max-width: 720px; }
-.revisao.aprovando > .acoes-linha:not(.caixa-erro) { margin-left: 28px; }
+.revisao .acoes-linha { margin-top: 14px; }
+.revisao .nota-campos { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.revisao .nota-campos > * { flex: 1 1 240px; }
+.resumo-revisao { margin: 0; display: grid; gap: 4px; }
+.resumo-revisao > div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; }
+.resumo-revisao dt { font-weight: 600; }
+.resumo-revisao dd { margin: 0; }
+.resumo-revisao .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.resumo-revisao .forte .num { font-weight: 600; }
+.conf-certas { margin: 0; font-size: var(--letra-2); }
 .aprovar-pendencias { margin-top: 12px; }
 .aprovar-pendencias ul { list-style: none; margin: 8px 0; padding: 0; }
 .aprovar-pendencias li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--borda); font-size: var(--letra-2); }

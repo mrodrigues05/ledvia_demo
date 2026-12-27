@@ -432,6 +432,20 @@ export interface PendenciasMes {
   itens: PendenciaMes[];
 }
 
+/** Uma linha do resumo do rascunho. Sem partes, `detalhe` diz que não há nada. */
+export interface LinhaRevisao {
+  /** `centavos` 0 = contagem, sem valor. `link`: a tela onde está o item. */
+  partes: { texto: string; centavos: number; link: string }[];
+  detalhe: string;
+}
+
+/** O topo do rascunho, montado no servidor. */
+export interface ResumoRevisao {
+  decidi: LinhaRevisao;
+  supus: LinhaRevisao;
+  olhe: LinhaRevisao;
+}
+
 // ---------- FP&A ----------
 
 export type Efeito = "favoravel" | "desfavoravel" | "neutro";
@@ -1943,6 +1957,12 @@ export const api = {
   /** Mês sem lançamento é recusado, a menos que o contador confirme `semMovimento`. */
   gerarFechamento: (id: number, competencia: string, semMovimento = false) =>
     req<Fechamento>(`/api/clientes/${id}/fechamentos`, json("POST", { competencia, sem_movimento: semMovimento })),
+  /** `null` onde a rota não existe (demonstração gravada antes dela). */
+  resumoRevisao: (id: number, competencia: string) =>
+    req<ResumoRevisao>(`/api/clientes/${id}/fechamentos/${competencia}/resumo-revisao`).catch((e) => {
+      if (e instanceof ErroApi && e.status === 404) return null;
+      throw e;
+    }),
   pendenciasMes: (id: number, competencia: string) => req<PendenciasMes>(`/api/clientes/${id}/fechamentos/${competencia}/pendencias`),
   /** Com item por resolver, só aprova com `confirmar` (409 traz a lista em `pendencias`). */
   revisarFechamento: (id: number, competencia: string, nota?: string, minutos?: number | null, confirmar = false) =>

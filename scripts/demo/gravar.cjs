@@ -137,6 +137,8 @@ async function chamar(token, metodo, caminho, corpo) {
           `/fechamentos/${m}/edicoes`, `/por-que-mudou?competencia=${m}`]) await gravar(papel, token, base + p);
         // o que falta no mês, que a tela mostra ao aprovar
         if (papel === "socio") await gravar(papel, token, `${base}/fechamentos/${m}/pendencias`);
+        // o resumo de revisão, que a tela mostra no topo do rascunho
+        if (papel === "socio") await gravar(papel, token, `${base}/fechamentos/${m}/resumo-revisao`);
         // reforma tributária: padrão e o deslizante de vendas a empresas (passo de 10%)
         if (clientes.find((c) => c.id === id)?.regime_tributario === "simples_nacional") {
           await gravar(papel, token, `${base}/reforma?competencia=${m}`);

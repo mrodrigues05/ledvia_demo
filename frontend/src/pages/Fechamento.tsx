@@ -12,6 +12,7 @@ import { competencia, competenciaAnterior, competenciaLonga, dataHora, inteiro, 
 import { Icone } from "../components/Icone";
 import { FolhaFechamento } from "../components/FolhaFechamento";
 import { FilaRevisao } from "../components/FilaRevisao";
+import { ResumoRevisao } from "../components/ResumoRevisao";
 import { PendenciasAprovacao } from "../components/PendenciasAprovacao";
 import { Situacao } from "../components/Situacao";
 import { PonteResultado, PorQueMudou, ValorComRecibo } from "../components/Recibo";
@@ -172,6 +173,9 @@ function Revisao({ f, cliente, proximo, gerando, aoGerar, aoAtualizar }: { f: TF
     if (statusAntes.current !== f.status) caixa.current?.scrollIntoView({ block: "center" });
     statusAntes.current = f.status;
   }, [f.status]);
+  // o resumo é do rascunho, para o escritório; a versão no navegador não tem o que ele mostra
+  const comResumo = !ehCliente && !LOCAL && f.status === "rascunho" && !f.desatualizado;
+  const resumo = useAssincrono(comResumo ? () => api.resumoRevisao(cliente.id, f.competencia) : null, [comResumo, cliente.id, f.competencia, f.gerado_em]);
   const comPendencia = (faltando?.itens.length ?? 0) > 0;
 
   if (f.status === "revisado") {
@@ -222,30 +226,29 @@ function Revisao({ f, cliente, proximo, gerando, aoGerar, aoAtualizar }: { f: TF
     <div className={`revisao rascunho nao-imprimir${abrindo ? " aprovando" : ""}`} ref={caixa}>
       <Icone nome="info" tamanho={16} />
       <div>
-        <strong>Rascunho.</strong> Confira os números e a explicação. Ao aprovar, o fechamento fica congelado,
-        passa a alimentar o planejamento e aparece para o cliente.
+        {!abrindo && resumo.dados ? <ResumoRevisao r={resumo.dados} />
+          : !abrindo && comResumo && resumo.carregando ? <Skeleton altura={72} />
+          : <><strong>Rascunho.</strong> Ao aprovar, o fechamento fica congelado, passa a alimentar o planejamento e aparece para o cliente.</>}
+        {!abrindo && resumo.erro && <CaixaErro mensagem={resumo.erro} aoTentar={resumo.recarregar} />}
         {abrindo && faltando && <PendenciasAprovacao p={faltando} confirmado={confirmado} aoConfirmar={setConfirmado} />}
-        {abrindo && (
+        {abrindo && <div className="nota-campos">
           <label className="campo nota-campo">
             <span>Nota da revisão (opcional)</span>
             <input value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Ex.: conferido com o extrato e as NF-e" maxLength={500} />
           </label>
-        )}
-        {abrindo && (
           <label className="campo nota-campo">
-            <span>Quantos minutos levou esta revisão? (opcional, mede o piloto)</span>
+            <span>Minutos da revisão (opcional, mede o piloto)</span>
             <input type="number" min={1} max={600} value={minutos} onChange={(e) => setMinutos(e.target.value)} placeholder="Ex.: 25" />
           </label>
-        )}
-      </div>
-      {abrindo ? (
-        <div className="acoes-linha">
+        </div>}
+        {abrindo && <div className="acoes-linha">
           <button type="button" className="btn btn-sec btn-sm" onClick={() => setAbrindo(false)} disabled={ocupado}>Cancelar</button>
           <button type="button" className="btn btn-pri btn-sm" disabled={ocupado || (comPendencia && !confirmado)} onClick={() => executar(() => api.revisarFechamento(cliente.id, f.competencia, nota, minutos ? Number(minutos) : null, comPendencia && confirmado))}>
             {ocupado ? <Spinner rotulo="Salvando…" /> : comPendencia ? "Aprovar com pendências" : "Confirmar revisão"}
           </button>
-        </div>
-      ) : (
+        </div>}
+      </div>
+      {!abrindo && (
         <button type="button" className="btn btn-pri btn-sm" disabled={ocupado} onClick={abrir}>
           {ocupado ? <Spinner rotulo="Conferindo…" /> : "Aprovar o mês"}
         </button>
@@ -269,14 +272,16 @@ function Conferencias({ f }: { f: TFechamento }) {
     { ok: q.movimentos_nao_conciliados === 0, texto: "Extrato sem conciliar", valor: inteiro(q.movimentos_nao_conciliados), para: "/pendencias" },
     { ok: q.duplicidades_suspeitas === 0, texto: "Possíveis duplicados", valor: inteiro(q.duplicidades_suspeitas), para: "/fontes" },
   ];
+  const certas = itens.filter((i) => i.ok);
   return (
     <section className="rel-secao">
       <h3>Conferências</h3>
+      {certas.length > 0 && <p className="suave conf-certas"><Icone nome="ok" tamanho={14} titulo="confere" /> Sem problema: {certas.map((i) => i.texto.toLowerCase()).join(", ")}.</p>}
       <ul className="confs">
-        {itens.map((i) => (
-          <li key={i.texto} className={i.ok ? "" : "ver"}>
-            <Icone nome={i.ok ? "ok" : "alerta"} tamanho={14} titulo={i.ok ? "confere" : "ver"} />
-            {!i.ok && i.para && !(LOCAL && SEM_NO_NAVEGADOR.has(i.para)) ? <Link to={i.para}>{i.texto}</Link> : <span>{i.texto}</span>}
+        {itens.filter((i) => !i.ok).map((i) => (
+          <li key={i.texto} className="ver">
+            <Icone nome="alerta" tamanho={14} titulo="ver" />
+            {i.para && !(LOCAL && SEM_NO_NAVEGADOR.has(i.para)) ? <Link to={i.para}>{i.texto}</Link> : <span>{i.texto}</span>}
             <span className="num">{i.valor}</span>
           </li>
         ))}
