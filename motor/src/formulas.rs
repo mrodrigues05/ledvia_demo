@@ -376,6 +376,22 @@ pub const FORMULAS: &[Formula] = &[
         codigo: "motor/src/presumido.rs::calcular",
     },
     Formula {
+        id: "comparar_regimes",
+        grupo: "Simples ou Lucro Presumido",
+        nome: "Simples ou Lucro Presumido",
+        formula: "diferença = (IRPJ + CSLL + PIS/Cofins ou CBS + INSS da empresa + ISS + ICMS + IPI do Presumido) − (DAS + o que o Simples paga fora dele)",
+        detalhes: "Até 12 meses terminados e com lançamentos, sem projetar os que faltam. O DAS é a conta do Simples, com as receitas separadas quando há notas; os impostos federais do Presumido são a conta do Lucro Presumido. O trimestre que começa antes da janela entra pela diferença. ISS, ICMS, IPI, RAT e terceiros são informados pelo escritório (ISS e ICMS de quem já está no Presumido podem vir dos lançamentos). Faltando um dado, não há vencedor. Diferença menor que 10% do regime mais barato, menos de 6 meses, mais de uma atividade, suposição marcada ou resultado que muda com a CBS deixam a comparação a confirmar.",
+        codigo: "motor/src/comparar.rs::painel",
+    },
+    Formula {
+        id: "inss_da_empresa",
+        grupo: "Simples ou Lucro Presumido",
+        nome: "INSS da empresa sobre a folha",
+        formula: "(salários + pró-labore) × 20% + salários × (RAT com FAP + terceiros)",
+        detalhes: "Lei 8.212/1991, art. 22. Salários e pró-labore vêm das contas de folha, sem FGTS, INSS e encargos, ou da média do mês informada. No Simples já está no DAS, menos no Anexo IV, que paga os 20% e o RAT por fora, sem terceiros. Não trata a desoneração da folha.",
+        codigo: "motor/src/comparar.rs::painel",
+    },
+    Formula {
         id: "reforma_das_ou_por_fora",
         grupo: "Reforma tributária",
         nome: "IBS/CBS no DAS ou por fora",

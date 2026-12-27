@@ -380,10 +380,11 @@
    "id": "P25",
    "titulo": "Comparar Simples e Lucro Presumido",
    "area": "motor",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Mostra em R$ qual regime sai mais barato",
    "pronto": "Os dois regimes lado a lado, com a conta",
-   "depende": "P23"
+   "depende": "P23",
+   "entrega": "Em Cenários, quanto cada regime custou nos últimos 12 meses, tributo por tributo. Só aponta o mais barato quando não falta dado e a diferença é grande. Regras 47 a 50 na lista do contador"
   },
   {
    "id": "P26",

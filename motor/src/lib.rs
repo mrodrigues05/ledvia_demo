@@ -16,6 +16,7 @@ pub mod caixa;
 pub mod calendario;
 pub mod causas;
 pub mod classificar;
+pub mod comparar;
 pub mod contabil;
 pub mod diario;
 pub mod dominio;

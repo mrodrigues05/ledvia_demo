@@ -157,7 +157,7 @@ fn quem_devolve(t: usize) -> &'static str {
 }
 
 /// Reparte `total` na proporção dos pesos, sem perder centavo (a sobra vai para o maior).
-fn repartir(total: i64, pesos: &[f64]) -> Vec<i64> {
+pub(crate) fn repartir(total: i64, pesos: &[f64]) -> Vec<i64> {
     let soma: f64 = pesos.iter().sum();
     if soma <= 0.0 {
         return vec![0; pesos.len()];

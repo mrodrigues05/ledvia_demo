@@ -81,6 +81,9 @@ pub struct Empresa {
     /// Atividades no Lucro Presumido e a parte da receita de cada uma.
     #[serde(default)]
     pub atividades_presumido: Vec<crate::presumido::Parte>,
+    /// O que o escritório informou para comparar o Simples com o Lucro Presumido.
+    #[serde(default)]
+    pub comparacao_regimes: crate::comparar::Informado,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -602,31 +605,56 @@ impl Livro {
         })
     }
 
-    /// Estimativa do Lucro Presumido no trimestre da competência.
-    pub fn presumido(&self, comp: &str, hoje: &str) -> Result<crate::presumido::Painel, String> {
-        let ano = comp.get(..4).unwrap_or_default();
+    /// Total de cada categoria por mês, de `de` a `ate`, para as contas de imposto.
+    fn linhas_por_categoria(&self, de: &str, ate: &str) -> Vec<crate::presumido::Linha> {
         let mut soma: BTreeMap<(String, String, String), i64> = BTreeMap::new();
         for l in self.ativos() {
             let mes = competencia(&l.data_competencia);
-            if mes.starts_with(ano) && mes <= comp {
+            if mes >= de && mes <= ate {
                 *soma.entry((mes.to_string(), l.tipo.clone(), l.categoria.clone().unwrap_or_else(|| "Sem categoria".into()))).or_default() += l.centavos;
             }
         }
-        let linhas: Vec<crate::presumido::Linha> = soma
-            .into_iter()
+        soma.into_iter()
             .map(|((mes, tipo, categoria), centavos)| {
                 let grupo = self.grupo_da_categoria((categoria != "Sem categoria").then_some(categoria.as_str()), &tipo);
                 crate::presumido::Linha { mes, tipo, grupo, categoria, centavos }
             })
-            .collect();
-        let primeiro = self.ativos().map(|l| competencia(&l.data_competencia)).min();
+            .collect()
+    }
+
+    fn primeiro_mes(&self) -> Option<&str> {
+        self.ativos().map(|l| competencia(&l.data_competencia)).min()
+    }
+
+    /// Estimativa do Lucro Presumido no trimestre da competência.
+    pub fn presumido(&self, comp: &str, hoje: &str) -> Result<crate::presumido::Painel, String> {
         crate::presumido::painel(&crate::presumido::Insumos {
             competencia: comp,
             regime: self.empresa.regime_tributario.as_deref(),
             atividades: &self.empresa.atividades_presumido,
-            linhas: &linhas,
-            primeiro_mes: primeiro,
+            linhas: &self.linhas_por_categoria(&format!("{}-01", comp.get(..4).unwrap_or_default()), comp),
+            primeiro_mes: self.primeiro_mes(),
             hoje,
+            parametros: Default::default(),
+        })
+    }
+
+    /// Simples Nacional e Lucro Presumido nos últimos 12 meses fechados. O livro não tem notas:
+    /// nada sai do DAS por já ter sido recolhido antes.
+    pub fn comparar(&self, comp: &str, hoje: &str) -> Result<crate::comparar::Painel, String> {
+        let de = crate::comparar::primeiro_mes_lido(comp)?;
+        crate::comparar::painel(&crate::comparar::Insumos {
+            competencia: comp,
+            hoje,
+            regime: self.empresa.regime_tributario.as_deref(),
+            anexo: self.empresa.anexo_simples.as_deref(),
+            fator_r: self.empresa.fator_r,
+            cnae: None,
+            atividades: &self.empresa.atividades_presumido,
+            informado: &self.empresa.comparacao_regimes,
+            linhas: &self.linhas_por_categoria(&de, comp),
+            itens: &BTreeMap::new(),
+            primeiro_mes: self.primeiro_mes(),
             parametros: Default::default(),
         })
     }

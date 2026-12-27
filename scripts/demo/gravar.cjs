@@ -62,6 +62,10 @@ async function chamar(token, metodo, caminho, corpo) {
       if (m !== ULTIMO || (i >= 4 && i % 2 === 1)) await chamar(socio, "POST", `/api/clientes/${c.id}/fechamentos/${m}/revisao`, { confirmar_pendencias: true });
     }
   }
+  // Simples × Lucro Presumido: a padaria e a empresa de tecnologia já com os dados informados (fictícios)
+  const estudio = clientes.find((c) => c.regime_tributario === "lucro_presumido");
+  await chamar(socio, "PUT", `/api/clientes/${padaria.id}/tributacao`, { atividades_presumido: [{ atividade: "comercio_industria", parte_pontos: 10_000 }], comparacao_regimes: { icms_pontos: 350, rat_pontos: 200, terceiros_pontos: 580 } });
+  await chamar(socio, "PUT", `/api/clientes/${estudio.id}/tributacao`, { comparacao_regimes: { anexo: "V", fator_r: true, rat_pontos: 100, terceiros_pontos: 580 } });
   await chamar(socio, "PUT", "/api/escritorio/configuracao", { dia_fechamento_auto: 5 });
   // logo fictício do escritório fictício (scripts/demo/logo_ficticio.py)
   const logo = fs.readFileSync(`${__dirname}/logo-ficticio.png`);
@@ -146,7 +150,7 @@ async function chamar(token, metodo, caminho, corpo) {
         }
       }
       for (const m of MESES) {
-        for (const p of [`/resumo?competencia=${m}`, `/fpa?competencia=${m}`, `/ponte?competencia=${m}`, `/simples?competencia=${m}`, `/simples/separado?competencia=${m}`, `/presumido?competencia=${m}`, `/notas?competencia=${m}`, `/oportunidades?competencia=${m}`,
+        for (const p of [`/resumo?competencia=${m}`, `/fpa?competencia=${m}`, `/ponte?competencia=${m}`, `/simples?competencia=${m}`, `/simples/separado?competencia=${m}`, `/presumido?competencia=${m}`, `/comparar-regimes?competencia=${m}`, `/notas?competencia=${m}`, `/oportunidades?competencia=${m}`,
           `/fechamentos/${m}/edicoes`, `/por-que-mudou?competencia=${m}`]) await gravar(papel, token, base + p);
         // o que falta no mês, que a tela mostra ao aprovar
         if (papel === "socio") await gravar(papel, token, `${base}/fechamentos/${m}/pendencias`);

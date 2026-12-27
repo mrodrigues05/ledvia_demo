@@ -13,9 +13,9 @@ const reais = (c: number) => moeda(c / 100);
 const porcento = (pontos: number) => `${(pontos / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
 
 /** `previa` diz, para o cliente final, os meses que o contador ainda não aprovou. */
-export function Presumido({ id, comp, previa }: { id: number; comp: string; previa: (c: string) => boolean }) {
+export function Presumido({ id, comp, previa, versao, aoSalvar }: { id: number; comp: string; previa: (c: string) => boolean; versao: number; aoSalvar: () => void }) {
   const ehCliente = useAcesso().usuario.papel === "cliente";
-  const r = useAssincrono(() => api.presumido(id, comp), [id, comp]);
+  const r = useAssincrono(() => api.presumido(id, comp), [id, comp, versao]);
   const [editando, setEditando] = useState(false);
   const d = r.dados;
   const abertos = (d?.estimativa?.meses ?? []).map((m) => m.competencia).filter((c) => c !== comp && previa(c));
@@ -32,7 +32,7 @@ export function Presumido({ id, comp, previa }: { id: number; comp: string; prev
           id={id}
           opcoes={d.opcoes}
           atuais={d.atividades}
-          aoSalvar={() => { setEditando(false); r.recarregar(); }}
+          aoSalvar={() => { setEditando(false); aoSalvar(); }}
           aoCancelar={sem ? undefined : () => setEditando(false)}
         />
       )}
@@ -113,7 +113,7 @@ export function ContaPresumido({ d }: { d: PainelPresumido }) {
 }
 
 /** Uma linha da escolha: a parte fica em texto enquanto se digita. */
-interface LinhaAtividade { atividade: string; parte: string }
+export interface LinhaAtividade { atividade: string; parte: string }
 
 /** As linhas da tela → o que a API recebe, ou o que falta corrigir. */
 export function lerAtividades(linhas: LinhaAtividade[]): ParteAtividade[] | string {
@@ -126,36 +126,14 @@ export function lerAtividades(linhas: LinhaAtividade[]): ParteAtividade[] | stri
   return soma === 10_000 ? partes : `As partes somam ${porcento(soma)}. Precisam somar 100%.`;
 }
 
-function EditarAtividades({ id, opcoes, atuais, aoSalvar, aoCancelar }: {
-  id: number;
-  opcoes: AtividadePresumido[];
-  atuais: ParteAtividade[];
-  aoSalvar: () => void;
-  aoCancelar?: () => void;
-}) {
-  const [linhas, setLinhas] = useState<LinhaAtividade[]>(
-    atuais.length ? atuais.map((a) => ({ atividade: a.atividade, parte: String(a.parte_pontos / 100).replace(".", ",") })) : [{ atividade: "", parte: "100" }],
-  );
-  const [ocupado, setOcupado] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
-  const mudar = (i: number, m: Partial<LinhaAtividade>) => setLinhas((v) => v.map((l, k) => (k === i ? { ...l, ...m } : l)));
-  async function salvar() {
-    const partes = lerAtividades(linhas);
-    if (typeof partes === "string") return setErro(partes);
-    setOcupado(true);
-    setErro(null);
-    try {
-      await api.salvarAtividadesPresumido(id, partes);
-      aoSalvar();
-    } catch (e) {
-      setErro(textoErro(e));
-    } finally {
-      setOcupado(false);
-    }
-  }
+export const linhasDe = (atuais: ParteAtividade[]): LinhaAtividade[] =>
+  atuais.length ? atuais.map((a) => ({ atividade: a.atividade, parte: String(a.parte_pontos / 100).replace(".", ",") })) : [{ atividade: "", parte: "100" }];
+
+/** Uma linha por atividade, com a parte da receita quando há mais de uma. */
+export function LinhasAtividade({ opcoes, linhas, aoMudar }: { opcoes: AtividadePresumido[]; linhas: LinhaAtividade[]; aoMudar: (l: LinhaAtividade[]) => void }) {
+  const mudar = (i: number, m: Partial<LinhaAtividade>) => aoMudar(linhas.map((l, k) => (k === i ? { ...l, ...m } : l)));
   return (
-    <div className="tributacao">
-      <p className="suave">Informe a atividade da empresa. Ela define a parte da receita que a lei presume como lucro. Com mais de uma, diga quanto da receita é de cada.</p>
+    <>
       {linhas.map((l, i) => (
         <div className="acoes-linha atividade-linha" key={i}>
           <label className="campo">
@@ -173,11 +151,43 @@ function EditarAtividades({ id, opcoes, atuais, aoSalvar, aoCancelar }: {
                 <span>Parte da receita (%)</span>
                 <input inputMode="decimal" value={l.parte} onChange={(e) => mudar(i, { parte: e.target.value })} />
               </label>
-              <button type="button" className="btn btn-sec btn-sm" onClick={() => setLinhas((v) => v.filter((_, k) => k !== i))}>Tirar</button>
+              <button type="button" className="btn btn-sec btn-sm" onClick={() => aoMudar(linhas.filter((_, k) => k !== i))}>Tirar</button>
             </>
           )}
         </div>
       ))}
+    </>
+  );
+}
+
+function EditarAtividades({ id, opcoes, atuais, aoSalvar, aoCancelar }: {
+  id: number;
+  opcoes: AtividadePresumido[];
+  atuais: ParteAtividade[];
+  aoSalvar: () => void;
+  aoCancelar?: () => void;
+}) {
+  const [linhas, setLinhas] = useState(() => linhasDe(atuais));
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  async function salvar() {
+    const partes = lerAtividades(linhas);
+    if (typeof partes === "string") return setErro(partes);
+    setOcupado(true);
+    setErro(null);
+    try {
+      await api.salvarAtividadesPresumido(id, partes);
+      aoSalvar();
+    } catch (e) {
+      setErro(textoErro(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+  return (
+    <div className="tributacao">
+      <p className="suave">Informe a atividade da empresa. Ela define a parte da receita que a lei presume como lucro. Com mais de uma, diga quanto da receita é de cada.</p>
+      <LinhasAtividade opcoes={opcoes} linhas={linhas} aoMudar={setLinhas} />
       <div className="acoes-linha">
         <button type="button" className="btn btn-pri btn-sm" onClick={salvar} disabled={ocupado}>{ocupado ? <Spinner rotulo="Salvando…" /> : "Salvar"}</button>
         {linhas.length < opcoes.length && <button type="button" className="btn btn-sec btn-sm" onClick={() => setLinhas((v) => [...v, { atividade: "", parte: "" }])}>Mais uma atividade</button>}

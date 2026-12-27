@@ -16,20 +16,8 @@ pub async fn painel(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Re
         sqlx::query_as("SELECT regime_tributario, atividades_presumido FROM clientes WHERE id = ?").bind(cliente_id).fetch_optional(pool).await?;
     let Some((regime, atividades)) = cfg else { return Err(ErroSimples::Invalido("cliente não encontrado".into())) };
     let atividades = ler_atividades(atividades.as_deref());
-    let linhas: Vec<(String, String, String, String, i64)> = sqlx::query_as(
-        "SELECT a.competencia, a.tipo, COALESCE(c.grupo_dre, 'nao_classificado'), COALESCE(c.nome, 'Sem categoria'), SUM(a.centavos)
-         FROM agregado_mensal a LEFT JOIN categorias c ON c.id = a.categoria_id
-         WHERE a.cliente_id = ? AND a.competencia >= ? AND a.competencia <= ? AND a.qtd > 0
-         GROUP BY 1, 2, 3, 4",
-    )
-    .bind(cliente_id)
-    .bind(format!("{ano}-01"))
-    .bind(competencia)
-    .fetch_all(pool)
-    .await?;
-    let primeiro: Option<String> =
-        sqlx::query_scalar("SELECT MIN(competencia) FROM agregado_mensal WHERE cliente_id = ? AND qtd > 0").bind(cliente_id).fetch_one(pool).await?;
-    let linhas: Vec<Linha> = linhas.into_iter().map(|(mes, tipo, grupo, categoria, centavos)| Linha { mes, tipo, grupo, categoria, centavos }).collect();
+    let linhas = linhas(pool, cliente_id, &format!("{ano}-01"), competencia).await?;
+    let primeiro = primeiro_mes(pool, cliente_id).await?;
     motor::presumido::painel(&Insumos {
         competencia,
         regime: regime.as_deref(),
@@ -40,6 +28,27 @@ pub async fn painel(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Re
         parametros: Default::default(),
     })
     .map_err(ErroSimples::Invalido)
+}
+
+/// O total de cada categoria por mês, de `de` a `ate`.
+pub(crate) async fn linhas(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str) -> Result<Vec<Linha>, sqlx::Error> {
+    let linhas: Vec<(String, String, String, String, i64)> = sqlx::query_as(
+        "SELECT a.competencia, a.tipo, COALESCE(c.grupo_dre, 'nao_classificado'), COALESCE(c.nome, 'Sem categoria'), SUM(a.centavos)
+         FROM agregado_mensal a LEFT JOIN categorias c ON c.id = a.categoria_id
+         WHERE a.cliente_id = ? AND a.competencia >= ? AND a.competencia <= ? AND a.qtd > 0
+         GROUP BY 1, 2, 3, 4",
+    )
+    .bind(cliente_id)
+    .bind(de)
+    .bind(ate)
+    .fetch_all(pool)
+    .await?;
+    Ok(linhas.into_iter().map(|(mes, tipo, grupo, categoria, centavos)| Linha { mes, tipo, grupo, categoria, centavos }).collect())
+}
+
+/// O primeiro mês com lançamento na base.
+pub(crate) async fn primeiro_mes(pool: &SqlitePool, cliente_id: i64) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar("SELECT MIN(competencia) FROM agregado_mensal WHERE cliente_id = ? AND qtd > 0").bind(cliente_id).fetch_one(pool).await
 }
 
 /// A coluna gravada → a lista do motor. Ausente ou ilegível = não informado.

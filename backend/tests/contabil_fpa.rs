@@ -363,6 +363,33 @@ async fn lucro_presumido_do_trimestre() {
 }
 
 #[tokio::test]
+async fn simples_ou_presumido() {
+    let (app, _d, socio, cli, cliente) = preparar().await;
+    let rota = format!("/api/clientes/{cli}/comparar-regimes?competencia=2026-11");
+    let tributacao = format!("/api/clientes/{cli}/tributacao");
+    let (s, v) = req(&app, "GET", &rota, &socio, None).await;
+    assert_eq!((s, &v["comparacao"]["situacao"]), (StatusCode::OK, &json!("falta_informar")), "{v}");
+    assert_eq!(v["comparacao"]["diferenca_centavos"], Value::Null);
+    // só o escritório vê e informa
+    assert_eq!(req(&app, "GET", &rota, &cliente, None).await.0, StatusCode::FORBIDDEN);
+    let corpo = json!({"atividades_presumido": [{"atividade": "comercio_industria", "parte_pontos": 10_000}],
+        "comparacao_regimes": {"icms_pontos": 350, "rat_pontos": 200, "terceiros_pontos": 580}});
+    assert_eq!(req(&app, "PUT", &tributacao, &cliente, Some(corpo.clone())).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(req(&app, "PUT", &tributacao, &socio, Some(corpo)).await.0, StatusCode::NO_CONTENT);
+    let (_, v) = req(&app, "GET", &rota, &socio, None).await;
+    let c = &v["comparacao"];
+    assert!(c["faltam"].as_array().unwrap().is_empty(), "{c}");
+    let soma = |k: &str| c["linhas"].as_array().unwrap().iter().map(|l| l[k].as_i64().unwrap()).sum::<i64>();
+    assert_eq!((c["simples_centavos"].as_i64(), c["presumido_centavos"].as_i64()), (Some(soma("simples_centavos")), Some(soma("presumido_centavos"))));
+    assert_eq!(c["diferenca_centavos"], soma("presumido_centavos") - soma("simples_centavos"));
+    // o anexo do cadastro não mudou; valor fora do limite não grava
+    assert_eq!(req(&app, "GET", &format!("/api/clientes/{cli}/simples?competencia=2026-11"), &socio, None).await.1["anexo_configurado"], "I");
+    assert_eq!(req(&app, "PUT", &tributacao, &socio, Some(json!({"comparacao_regimes": {"iss_pontos": 900}}))).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(req(&app, "GET", &rota, &socio, None).await.1["informado"]["icms_pontos"], 350);
+    assert_eq!(req(&app, "GET", &format!("/api/clientes/{cli}/comparar-regimes?competencia=2026-13"), &socio, None).await.0, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn pedido_de_pendencia_ao_cliente() {
     let (app, _d, socio, cli, cliente) = preparar().await;
     let (s, r) = req(&app, "GET", &format!("/api/clientes/{cli}/pedidos/rascunho"), &socio, None).await;

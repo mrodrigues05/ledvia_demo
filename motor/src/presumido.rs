@@ -104,7 +104,7 @@ pub struct Linha {
 
 /// O que a conta usa de um mês, em centavos.
 #[derive(Debug, Clone, Default)]
-struct Mes {
+pub(crate) struct Mes {
     receita: i64,
     devolucoes: i64,
     /// Receitas financeiras e outras: entram inteiras na base.
@@ -114,7 +114,36 @@ struct Mes {
     compras: i64,
 }
 
-fn por_mes(linhas: &[Linha]) -> BTreeMap<&str, Mes> {
+impl Mes {
+    /// Receita bruta do mês já sem as devoluções, nunca abaixo de zero.
+    pub(crate) fn liquida(&self) -> i64 {
+        (self.receita - self.devolucoes).max(0)
+    }
+    pub(crate) fn sem_grupo(&self) -> i64 {
+        self.sem_grupo
+    }
+    /// CBS do mês: (débito sobre a receita, crédito das compras).
+    pub(crate) fn cbs(&self, cbs: i64) -> (i64, i64) {
+        (vezes(self.liquida(), cbs), vezes(self.compras, cbs))
+    }
+}
+
+/// O adicional do IRPJ de uma base, com o limite de `meses` meses.
+pub(crate) fn adicional(base: i64, meses: i64) -> i64 {
+    vezes((base - meses * ISENTO_ADICIONAL_MES).max(0), ADICIONAL)
+}
+
+/// PIS (0,65%) + Cofins (3%) cumulativos sobre uma receita.
+pub(crate) fn pis_cofins(receita: i64) -> i64 {
+    vezes(receita, pontos(CUMULATIVO))
+}
+
+/// A atividade paga ISS (serviço) ou ICMS (venda de mercadoria e transporte)?
+pub fn paga_iss(chave: &str) -> bool {
+    matches!(chave, SERVICOS | "hospitalar" | "obra_com_material")
+}
+
+pub(crate) fn por_mes(linhas: &[Linha]) -> BTreeMap<&str, Mes> {
     let mut meses: BTreeMap<&str, Mes> = BTreeMap::new();
     for l in linhas {
         let m = meses.entry(&l.mes).or_default();
@@ -207,27 +236,27 @@ pub struct Estimativa {
     pub avisos: Vec<String>,
 }
 
-fn r(c: i64) -> String {
+pub(crate) fn r(c: i64) -> String {
     brl(c as f64 / 100.0)
 }
 
 /// 3.520 → "35,2%".
-fn p(pontos: i64) -> String {
+pub(crate) fn p(pontos: i64) -> String {
     let s = format!("{},{:02}", pontos / 100, pontos % 100);
     format!("{}%", s.trim_end_matches('0').trim_end_matches(','))
 }
 
-fn pontos(fracao: f64) -> i64 {
+pub(crate) fn pontos(fracao: f64) -> i64 {
     (fracao * 10_000.0).round() as i64
 }
 
 /// `centavos × pontos`, arredondado ao centavo.
-fn vezes(centavos: i64, pontos: i64) -> i64 {
+pub(crate) fn vezes(centavos: i64, pontos: i64) -> i64 {
     ((centavos as i128 * pontos as i128 + 5_000) / 10_000) as i64
 }
 
 /// Reparte um valor pelas atividades; a última leva o arredondamento, então a soma é exata.
-fn repartir(total: i64, partes: &[Parte]) -> Vec<i64> {
+pub(crate) fn repartir(total: i64, partes: &[Parte]) -> Vec<i64> {
     let mut resta = total;
     let mut v: Vec<i64> = partes
         .iter()
@@ -268,7 +297,7 @@ impl Imposto {
     /// (imposto, adicional)
     fn sobre(self, base: i64) -> (i64, i64) {
         match self {
-            Imposto::Irpj => (vezes(base, IRPJ), vezes((base - 3 * ISENTO_ADICIONAL_MES).max(0), ADICIONAL)),
+            Imposto::Irpj => (vezes(base, IRPJ), adicional(base, 3)),
             Imposto::Csll => (vezes(base, CSLL), 0),
         }
     }
@@ -484,7 +513,7 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
     let mut passos = Vec::new();
     let mut mensais = Vec::new();
     for (m, v) in &do_periodo {
-        let receita = (v.receita - v.devolucoes).max(0);
+        let receita = v.liquida();
         if v.devolucoes > v.receita {
             avisos.push(format!("Em {}, as devoluções passaram das vendas: PIS/Cofins e CBS do mês ficaram em zero.", mes_extenso(m)));
         }
@@ -503,7 +532,7 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
         } else if combustiveis.is_some() {
             ("CBS", None)
         } else {
-            let (debito, credito) = (vezes(receita, cbs), vezes(v.compras, cbs));
+            let (debito, credito) = v.cbs(cbs);
             let valor = (debito - credito).max(0);
             passos.push(format!("{}: CBS = {} × {} − crédito das compras de {} × {} = {} − {} = {}.", mes_extenso(m), r(receita), p(cbs), r(v.compras), p(cbs), r(debito), r(credito), r(valor)));
             if credito > debito {
@@ -614,17 +643,19 @@ pub struct Lancado {
     pub contas: Vec<String>,
 }
 
+/// A conta tem um destes impostos no nome? Retenção, parcelamento, multa e juros não contam.
+pub(crate) fn e_imposto(categoria: &str, siglas: &[&str]) -> bool {
+    let n = normalizar_texto(categoria);
+    !["retid", "retenc", "parcelament", "multa", "juros"].iter().any(|k| n.contains(k)) && n.split(|c: char| !c.is_alphanumeric()).any(|w| siglas.contains(&w))
+}
+
 /// Soma, do início do trimestre até a competência, as despesas cuja conta diz o imposto no nome.
 pub fn lancado(competencia: &str, linhas: &[Linha]) -> Option<Lancado> {
     let (ano, mes) = parse_competencia(competencia)?;
     let inicio = format!("{ano}-{:02}", (mes - 1) / 3 * 3 + 1);
     let (mut lucro, mut receita, mut contas) = (0, 0, BTreeSet::new());
     for l in linhas.iter().filter(|l| l.tipo == "despesa" && l.mes >= inicio && l.mes.as_str() <= competencia) {
-        let n = normalizar_texto(&l.categoria);
-        if ["retid", "retenc", "parcelament", "multa", "juros"].iter().any(|k| n.contains(k)) {
-            continue;
-        }
-        let tem = |chaves: &[&str]| n.split(|c: char| !c.is_alphanumeric()).any(|w| chaves.contains(&w));
+        let tem = |chaves: &[&str]| e_imposto(&l.categoria, chaves);
         if tem(&["irpj", "csll"]) {
             lucro += l.centavos;
         } else if tem(&["pis", "cofins", "cbs"]) {

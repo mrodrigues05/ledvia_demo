@@ -791,7 +791,18 @@ todo. Uma por cliente, mês e conta (gravar de novo substitui). Só o escritóri
   pis_cofins_cbs_centavos, contas}`, os impostos já lançados no mesmo período; o papel cliente recebe `null`
 - `PUT /api/clientes/:id/tributacao` (escritório) `{anexo_simples: "I".."V"|null, fator_r}` → 204. Com
   `atividades_presumido: [{atividade, parte_pontos}]`, só as atividades do Lucro Presumido mudam (lista vazia = não informado;
-  400 se repetir, for desconhecida ou não somar 10000)
+  400 se repetir, for desconhecida ou não somar 10000). Com `comparacao_regimes: {anexo, fator_r, iss_pontos, icms_pontos,
+  ipi_pontos, rat_pontos, terceiros_pontos, salarios_mes_centavos, pro_labore_mes_centavos, suposicao}` (e, se quiser,
+  `atividades_presumido` junto), só esses dados mudam; campo ausente ou nulo = não informado, que é diferente de zero
+- `GET /api/clientes/:id/comparar-regimes?competencia=` (escritório) → Simples Nacional × Lucro Presumido em até 12 meses
+  terminados até a competência: `{no_simples, opcoes, atividades, informado, achados: {salarios_mes_centavos,
+  pro_labore_mes_centavos, contas_da_folha, iss_centavos, icms_centavos}, campos: ["iss" | "icms" | "ipi"], comparacao, opcao: {ate,
+  vale_em, texto}}`. `comparacao` = `{de, ate, meses, janela, receita_centavos, situacao, conclusao, motivos, faltam: [{campo,
+  texto}], virada, linhas: [{tributo, simples_centavos | null, presumido_centavos | null}], simples_centavos | null,
+  presumido_centavos | null, diferenca_centavos | null (Presumido − Simples), com_cbs | null, blocos: [{titulo, passos}], premissas,
+  nao_entra, avisos}`. `situacao`: `simples` ou `presumido` (custa menos), `a_confirmar` (os motivos vêm em `motivos`),
+  `falta_informar` (sem vencedor; o que falta em `faltam`) ou `sem_simples` (receita acima do limite). 400 se não há mês
+  terminado com lançamentos
 - `POST /api/clientes/:id/simulacao` `{competencia?, cenario: {receita_pct?, custos_acompanham_receita?, ajustes: [{grupo, pct?, valor?}]}}`
   → `{linhas: [{grupo, rotulo, base, simulado, diferenca}], resultado_base, resultado_simulado, margem_base, margem_simulada,
   ponto_equilibrio, das_base, das_simulado, premissas}`
