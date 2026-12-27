@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { api, textoErro, type Balancete, type LinhaBalancete, type PreparoDominio } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
@@ -29,10 +29,12 @@ export function Contabilidade() {
   const { usuario } = useAcesso();
   const { cliente, selecao } = useEstado();
   const id = cliente?.id ?? null;
-  const [aba, setAba] = useState<Aba>("balancete");
+  // quem chega de um aviso quer os lançamentos daquele mês
+  const pedido = useSearchParams()[0].get("competencia") ?? "";
+  const [aba, setAba] = useState<Aba>(pedido ? "diario" : "balancete");
   // vazio = a API escolhe o último mês fechado
-  const [de, setDe] = useState("");
-  const [ate, setAte] = useState("");
+  const [de, setDe] = useState(pedido);
+  const [ate, setAte] = useState(pedido);
   const [conta, setConta] = useState<string | null>(null);
 
   const bal = useAssincrono(id !== null ? () => api.balancete(id, de || undefined, ate || undefined) : null, [id, de, ate]);

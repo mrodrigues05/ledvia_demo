@@ -4,10 +4,12 @@ import { api, type Cliente, type LinhaCarteira } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competencia, moeda, pct, qtd } from "../format";
+import { textoAviso } from "../components/AvisosDoMes";
 import { Situacao } from "../components/Situacao";
 import { useAcesso } from "../components/Acesso";
 import { EDITA_CADASTRO, EditarCliente, NovoCliente } from "../components/NovoCliente";
 import { faltaCurta, faltaNoCadastro } from "../cadastro";
+import { LOCAL } from "../local/servidor";
 import { CaixaErro, Modal, Skeleton, Vazio } from "../components/ui";
 
 /** Mês sem nenhum número: gerar daria um fechamento zerado. */
@@ -26,6 +28,8 @@ function passo(l: LinhaCarteira): { texto: string; para: string } | null {
 /** Carteira do escritório: quem precisa de trabalho primeiro, e qual é o próximo passo. */
 export function Carteira() {
   const res = useAssincrono(() => api.carteira(), []);
+  // à parte, para a lista não esperar
+  const avisos = useAssincrono(LOCAL ? null : () => api.avisosDaCarteira(), []);
   const { selecionar, clientes } = useEstado();
   const podeEditar = useAcesso().usuario.papel !== "cliente" && EDITA_CADASTRO;
   const navegar = useNavigate();
@@ -84,11 +88,14 @@ export function Carteira() {
                 const falta = cadastro && faltaCurta(cadastro);
                 // o que já está na coluna do fechamento não se repete aqui
                 const sinais = l.sinais.filter((s) => !/fechamento/i.test(s.texto));
+                const doMes = avisos.dados?.find((a) => a.cliente_id === l.cliente_id);
+                const aviso = doMes && textoAviso(doMes);
                 return (
                   <tr key={l.cliente_id}>
                     <td>
                       <button type="button" className="carteira-nome" onClick={() => abrir(l.cliente_id, "/resumo")}>{l.nome}</button>
                       {sinais.length > 0 && <small className={`bloco ${sinais[0].tom === "critico" ? "negativo" : "suave"}`} title={sinais.map((s) => s.texto).join("\n")}>{sinais[0].texto}{sinais.length > 1 && ` (+${sinais.length - 1})`}</small>}
+                      {aviso && <button type="button" className="link bloco aviso-mes" onClick={() => abrir(l.cliente_id, "/dia-a-dia")}>{aviso}</button>}
                       {falta && <button type="button" className="link bloco" title={faltaNoCadastro(cadastro)} onClick={() => setEditando(cadastro)}>{falta}</button>}
                     </td>
                     <td className="so-largo"><Situacao s={l.fechamento ?? "sem_fechamento"} />{meses.size > 1 && <small className="suave bloco">{competencia(l.competencia)}</small>}</td>
@@ -106,7 +113,8 @@ export function Carteira() {
       )}
       <p className="nota-pagina">
         A ordem vem de regras fixas sobre os números do motor: prejuízo; margem abaixo de 5%; vencidos a receber acima de 10% da
-        receita (crítico acima de 30%); fonte com erro ou desatualizada; fechamento não gerado ou não revisado; pendências de dados.
+        receita (crítico acima de 30%); fonte com erro ou desatualizada; fechamento não gerado ou não revisado; pendências de dados. {!LOCAL && "Os avisos do mês em curso não mudam a ordem: abra o aviso para ver a conta."}
+        {avisos.erro && " Os avisos do mês em curso não carregaram agora."}
       </p>
       {novo && <Modal titulo="Novo cliente" aoFechar={() => setNovo(false)}><NovoCliente /></Modal>}
       {editando && <Modal titulo="Editar cadastro" aoFechar={() => setEditando(null)}><EditarCliente cliente={editando} aoSalvar={() => { setEditando(null); res.recarregar(); }} /></Modal>}

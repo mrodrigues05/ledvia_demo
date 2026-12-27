@@ -56,14 +56,10 @@ export function SaudeDados() {
               <button type="button" className="link" onClick={res.recarregar}>Atualizar</button>
             </p>
           )}
-          <div className="carteira-resumo quatro">
+          <div className="carteira-resumo">
             <div><strong>{d.resumo.clientes}</strong><span>clientes</span></div>
             <div className={d.resumo.critico ? "tom-critico" : ""}><strong>{d.resumo.critico}</strong><span>com problema crítico</span></div>
             <div className={d.resumo.atencao ? "tom-atencao" : ""}><strong>{d.resumo.atencao}</strong><span>pedem atenção</span></div>
-            <div className={d.resumo.centavos ? "tom-atencao" : ""}>
-              <strong>{moeda(d.resumo.centavos / 100)}</strong>
-              <span>em dados a conferir</span>
-            </div>
           </div>
 
           <Cartao titulo="Backup">
@@ -116,7 +112,6 @@ export function SaudeDados() {
                         {c.nome}
                       </button>
                       {c.estado === "ok" ? <Badge tom="bom">Em dia</Badge> : c.estado === "critico" ? <Badge tom="critico">Crítico</Badge> : <Badge tom="atencao">Atenção</Badge>}
-                      {c.centavos > 0 && <span className="num saude-total">{moeda(c.centavos / 100)}</span>}
                     </div>
                     {c.problemas.length > 0 && (
                       <ul className="saude-probs">

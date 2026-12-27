@@ -58,8 +58,8 @@ pub struct Aviso {
     pub centavos: i64,
     /// A conta, passo a passo.
     pub conta: Vec<String>,
-    /// Tela onde se resolve; `None` = nos próprios lançamentos do mês.
-    pub link: Option<&'static str>,
+    /// Tela onde se resolve.
+    pub link: &'static str,
     /// O que fazer, no texto do link.
     pub acao: &'static str,
 }
@@ -244,7 +244,7 @@ pub fn contas_que_faltaram(e: &Repetidas) -> (Vec<Aviso>, Vec<String>) {
             detalhe: format!("Veio nos últimos {} meses, até o dia {ultimo}, e não está lançada em {}.", hist.len(), mes_br(&e.competencia)),
             centavos: valor,
             conta: passos,
-            link: Some("/fontes"),
+            link: "/fontes",
             acao: "Conferir com o cliente e enviar o lançamento",
         });
     }
@@ -293,8 +293,8 @@ pub fn gastos_fora_do_padrao(e: &Entrada, achados: Option<Vec<ForaDoPadrao>>) ->
             detalhe: itens[0].motivo.clone(),
             centavos: valor,
             conta: passos,
-            link: sem_categoria.then_some("/pendencias"),
-            acao: if sem_categoria { "Classificar o lançamento" } else { "Ver os lançamentos" },
+            link: if sem_categoria { "/pendencias" } else { "/contabilidade" },
+            acao: if sem_categoria { "Classificar o lançamento" } else { "Ver os lançamentos do mês" },
         });
     }
     (avisos, vec![])
@@ -357,7 +357,7 @@ pub fn vendas_e_notas(costume: &Comparacao, vendas: Vec<SemPar>, notas: Vec<SemP
         conta.push(format!("Total até {}: {}. Os dias mais novos ficam fora, para dar tempo de a outra ponta chegar.", dm(ate), rs(centavos)));
         conta.push(format!("Costume: nos três meses anteriores, {costuma}% {o_que}."));
         let titulo = format!("{titulo}: {}", qtd(itens.len() as i64, "caso", "casos"));
-        avisos.push(Aviso { tipo, titulo, detalhe: detalhe.into(), centavos, conta, link: Some("/notas"), acao: "Conferir em Notas fiscais" });
+        avisos.push(Aviso { tipo, titulo, detalhe: detalhe.into(), centavos, conta, link: "/notas", acao: "Conferir em Notas fiscais" });
     };
     avaliar(
         "venda_sem_nota",
@@ -520,8 +520,8 @@ mod testes {
         assert!(m.is_empty());
         // aluguel: 5.000 − 3.000 de mediana; manutenção já veio parecida; brindes é pouco
         assert_eq!(a.iter().map(|a| (a.titulo.as_str(), a.centavos, a.link)).collect::<Vec<_>>(), vec![
-            ("Possível gasto fora do padrão: Aluguel", 200_000, None),
-            ("Possível gasto fora do padrão: Sem categoria: João", 180_000, Some("/pendencias")),
+            ("Possível gasto fora do padrão: Aluguel", 200_000, "/contabilidade"),
+            ("Possível gasto fora do padrão: Sem categoria: João", 180_000, "/pendencias"),
         ]);
         let (a, m) = gastos_fora_do_padrao(&e, None);
         assert!(a.is_empty() && m[0].contains("2 meses"));

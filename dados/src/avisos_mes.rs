@@ -133,3 +133,44 @@ pub async fn carteira(pool: &SqlitePool, clientes: &[i64], hoje: NaiveDate) -> R
     }
     Ok(saida)
 }
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[tokio::test]
+    async fn conta_que_faltou_no_banco() {
+        let (pool, _d) = crate::pipeline::testes::banco().await;
+        crate::demo::carregar_demo(&pool, &crate::cofre::Cofre::com_chave(&[3; 32])).await.unwrap();
+        let hoje = crate::demo::data_corte();
+        let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM clientes ORDER BY id").fetch_all(&pool).await.unwrap();
+        let faltou = |a: &AvisosDoMes| a.avisos.iter().filter(|x| x.tipo == "conta_faltou").map(|x| (x.titulo.clone(), x.centavos)).collect::<Vec<_>>();
+        for id in &ids {
+            let a = do_cliente(&pool, *id, hoje).await.unwrap();
+            assert_eq!((a.competencia.as_str(), faltou(&a)), ("2026-12", vec![]), "na demo toda conta mensal chegou");
+            assert!(a.avisos.windows(2).all(|w| w[0].centavos >= w[1].centavos));
+        }
+        // apaga o aluguel de dezembro de uma empresa: aparece, com o valor de costume
+        let (id, valor): (i64, f64) = sqlx::query_as(
+            "SELECT l.cliente_id, l.valor FROM lancamentos l JOIN categorias c ON c.id = l.categoria_id
+             WHERE c.nome = 'Aluguel' AND l.data_competencia >= '2026-12-01' AND l.data_competencia <= '2026-12-12' LIMIT 1",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        sqlx::query("DELETE FROM lancamentos WHERE cliente_id = ? AND data_competencia >= '2026-12-01' AND categoria_id IN (SELECT id FROM categorias WHERE nome = 'Aluguel')")
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let a = do_cliente(&pool, id, hoje).await.unwrap();
+        let f = faltou(&a);
+        assert_eq!(f.len(), 1, "{a:?}");
+        assert!(f[0].0.contains("Aluguel") && (f[0].1 as f64 / 100.0 - valor).abs() <= valor * 0.1, "{f:?}");
+        let c = carteira(&pool, &[id], hoje).await.unwrap();
+        assert_eq!((c[0].qtd, c[0].maior.as_ref().map(|m| m.centavos)), (a.avisos.len(), a.avisos.first().map(|x| x.centavos)));
+        // mês sem nada: não inventa, diz por quê
+        let a = do_cliente(&pool, id, NaiveDate::from_ymd_opt(2027, 1, 10).unwrap()).await.unwrap();
+        assert!(a.ate.is_none() && a.avisos.is_empty() && a.sem_avaliar[0].contains("01/2027"), "{a:?}");
+    }
+}

@@ -190,6 +190,8 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/plano-contas", get(plano_contas))
         .route("/api/clientes/{id}/avisos", get(listar_avisos))
         .route("/api/carteira", get(carteira))
+        .route("/api/avisos-do-mes", get(avisos_da_carteira))
+        .route("/api/clientes/{id}/avisos-do-mes", get(avisos_do_mes))
         .route("/api/operacao", get(operacao))
         .route("/api/saude-dados", get(saude_dados))
         .route("/api/oportunidades", get(crate::oportunidades::rota_carteira))
@@ -1651,6 +1653,17 @@ fn descrever_replica(url: Option<String>) -> Value {
 async fn carteira(State(e): State<AppEstado>, Extension(u): Extension<Usuario>) -> Resultado<Vec<dados::carteira::LinhaCarteira>> {
     let ids = acesso::clientes_visiveis(&e.pool, &u).await?;
     Ok(Json(dados::carteira::carteira(&e.pool, &ids, dados::agenda::agora()).await?))
+}
+
+/// O maior aviso do mês em curso de cada cliente visível. À parte da carteira, que não espera por ele.
+async fn avisos_da_carteira(State(e): State<AppEstado>, Extension(u): Extension<Usuario>) -> Resultado<Vec<dados::avisos_mes::ResumoAvisos>> {
+    let ids = acesso::clientes_visiveis(&e.pool, &u).await?;
+    Ok(Json(dados::avisos_mes::carteira(&e.pool, &ids, Local::now().date_naive()).await?))
+}
+
+async fn avisos_do_mes(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<dados::avisos_mes::AvisosDoMes> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(dados::avisos_mes::do_cliente(&e.pool, id, Local::now().date_naive()).await?))
 }
 
 async fn reabrir_fechamento(

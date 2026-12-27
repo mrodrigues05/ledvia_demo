@@ -1142,9 +1142,6 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 /* Saúde dos dados */
 .saude-probs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .saude-prob { display: grid; gap: 2px; padding-left: 10px; border-left: 1px solid var(--borda); }
-.saude-total { margin-left: auto; font-weight: 600; }
-.carteira-resumo.quatro { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 900px) { .carteira-resumo.quatro { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .saude-acoes { justify-content: space-between; align-items: center; flex-wrap: wrap; }
 .contrato-aceitar { margin-top: 8px; }
 @media (max-width: 640px) {
@@ -1197,6 +1194,7 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 /* Checklist de fechamento */
 .checklist-cab-acoes { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
 .checklist-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.checklist-tiles.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .checklist-progresso { height: 6px; background: var(--borda); border-radius: var(--raio); overflow: hidden; min-width: 80px; }
 .checklist-progresso > span { display: block; height: 100%; background: var(--graf); border-radius: var(--raio); }
 .checklist-col-progresso { display: flex; align-items: center; gap: 8px; min-width: 140px; }
@@ -1235,7 +1233,7 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .checklist-modelo-acoes { white-space: nowrap; display: flex; gap: 8px; }
 .checklist-modelo-pe { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
 @media (max-width: 760px) {
-  .checklist-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .checklist-tiles, .checklist-tiles.tres { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .checklist-acoes { margin-left: 0; }
 }
 
@@ -1503,6 +1501,7 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 /* carteira */
 .tabela-carteira td { vertical-align: middle; padding-top: 11px; padding-bottom: 11px; }
 .tabela-carteira .carteira-nome { font-weight: 600; font-size: var(--letra-3); text-align: left; }
+.aviso-mes { font-size: var(--letra-2); text-align: left; }
 .zero { color: var(--texto-3); }
 
 /* fila de revisão ao lado do fechamento */
@@ -1564,6 +1563,9 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .dia-avisos { list-style: none; margin: 0; padding: 10px 14px; background: var(--atencao-suave); border-radius: var(--raio); display: flex; flex-direction: column; gap: 6px; }
 .dia-avisos li { display: flex; gap: 8px; align-items: baseline; }
 .dia-avisos .icone { color: var(--atencao); align-self: flex-start; margin-top: 3px; }
+.dia-avisos .num { margin-left: auto; font-weight: 600; white-space: nowrap; }
+.dia-avisos li > span:not(.num) { min-width: 0; }
+.dia-avisos details { margin: 2px 0; }
 .dia-duas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px 48px; margin-top: 14px; }
 .dia-duas .lista-def dd { white-space: nowrap; }
 .dia-grafico { margin: 0 0 18px; }

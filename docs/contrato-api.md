@@ -60,6 +60,14 @@ que faz a conta (`"dados/src/fpa.rs::projetar"`).
 fechamento: "revisado"|"rascunho"|null, fontes_com_problema, sinais: [{tom: "critico"|"atencao", texto}], prioridade}]`.
 Prioridade = 3 × críticos + 1 × atenção (regras em `dados/src/carteira.rs::sinais`).
 
+**Avisos do mês em curso** (escritório; o papel cliente recebe 403). Regras em `motor/src/avisos.rs`. Nada é gravado nem enviado.
+- `GET /api/clientes/:id/avisos-do-mes` → `{competencia, ate: "AAAA-MM-DD"|null, avisos: [{tipo: "conta_faltou"|"receita_faltou"|
+  "fora_do_padrao"|"venda_sem_nota"|"nota_sem_venda", titulo, detalhe, centavos, conta: [passo], link, acao}], sem_avaliar: [motivo]}`.
+  Sempre o mês de hoje. Do maior valor para o menor; **não some os avisos**: dois podem falar do mesmo dinheiro. A tela põe
+  `?competencia=` no `link`. `ate` null = nada do mês chegou. `sem_avaliar` diz por que algo não foi avaliado (falta histórico, por exemplo).
+- `GET /api/avisos-do-mes` → `[{cliente_id, competencia, ate, qtd, maior: {titulo, centavos}|null}]`, dos clientes visíveis. À parte
+  de `/api/carteira`, que não espera por ela.
+
 ## Clientes (empresas atendidas pelo escritório)
 - `GET /api/clientes` → `[Cliente]`
 - `POST /api/clientes` `{nome, cnpj?, regime_tributario?, segmento?}` → `Cliente`. 400: nome vazio, regime fora de
@@ -165,12 +173,13 @@ Prioridade = 3 × críticos + 1 × atenção (regras em `dados/src/carteira.rs::
 - `POST /api/clientes/:id/duplicidades` `{ignorar, manter}` (o ignorado sai dos cálculos, como cancelado, e continua
   assim nas próximas ingestões) ou `{manter_ambos: [a, b]}` (não é duplicado) → 204
 - `DELETE /api/clientes/:id/duplicidades/:decisao` → 204 (desfaz; o ignorado volta ao status anterior)
-- `GET /api/saude-dados` → `{clientes: [{cliente_id, nome, estado: ok|atencao|critico, centavos, conferido_em,
+- `GET /api/saude-dados` → `{clientes: [{cliente_id, nome, estado: ok|atencao|critico, conferido_em,
   problemas: [{origem: fonte|conferencia|exclusoes, gravidade: critico|atencao|info, titulo, detalhe, centavos}]}],
-  resumo: {clientes, ok, atencao, critico, centavos}, backup: {replica_externa, destino, arquivos: {destino,
+  resumo: {clientes, ok, atencao, critico}, backup: {replica_externa, destino, arquivos: {destino,
   fora_do_servidor}}, conferindo}` — escritório
   (não o acesso de cliente). Só lê o que já foi calculado: saúde das fontes, a última conferência e as exclusões
-  suspensas. Cliente nunca conferido é conferido em segundo plano (`conferindo: true`).
+  suspensas. Sem total em R$, porque dois problemas podem falar do mesmo dinheiro; ordem: estado e, dentro dele, o problema de maior
+  valor. Cliente nunca conferido é conferido em segundo plano (`conferindo: true`).
 - `GET /api/clientes/:id/conferencia` → `{calculado_em, achados: [Achado]}` — a última conferência de qualidade
   (roda depois de cada leitura; calcula na hora se nunca rodou). `POST` confere de novo e devolve o mesmo formato.
   `Achado = {regra, gravidade: alta|media|info, titulo, mensagem, centavos, conta: [passo], acao}`. Regras:
@@ -447,7 +456,7 @@ Tudo é calculado em SQL/Rust, de forma determinística; a IA só explica (ferra
   tipo_suporte: "extrato"|"titulos_receber"|"titulos_pagar"|"informado", suporte, fonte_suporte, itens_automaticos,
   qtd_itens_automaticos, itens_manuais, qtd_itens_manuais, nao_explicada, situacao: "sem_suporte"|"com_diferenca"|
   "conciliado"|"preparado"|"revisado"|"desatualizado", preparado_por, preparado_em, revisado_por, revisado_em, nota}],
-  totais: {contas, revisadas, preparadas, conciliadas, com_diferenca, sem_suporte, desatualizadas, nao_explicada}}`.
+  totais: {contas, revisadas, preparadas, conciliadas, com_diferenca, sem_suporte, desatualizadas, maior_nao_explicada}}`.
   Uma linha por conta analítica do ativo, passivo e PL com saldo ou movimento no mês. `nao_explicada = saldo_contabil −
   suporte − itens` (itens: + o livro tem a mais que o documento).
 - `GET /api/clientes/:id/papeis/:conta?competencia` → `{competencia, papel, itens: [{id, descricao, centavos, criado_por,
@@ -501,7 +510,8 @@ em código; nada muda sem aprovação (as propostas são `acoes` do tipo `ajuste
   situacao: "feito"|"pendente"|"nao_se_aplica"|"ressalva", atrasado, concluido_por, concluido_em, nota,
   verificacao: {ok, qtd, centavos, detalhe, link} | null, transicao: string | null, estimativa: {centavos, legenda,
   passos[], premissas[]} | null}], progresso: {total, concluidos, atrasados,
-  centavos_em_aberto, proximo_prazo}, equipe: [{id, nome}]}`. Itens do modelo criados na primeira leitura do mês.
+  maior_pendente: {titulo, centavos}|null, proximo_prazo}, equipe: [{id, nome}]}`. Não há total em R$: dois itens podem falar do
+  mesmo dinheiro. Pelo mesmo motivo, `verificacao.centavos` de qualidade, contabil, papeis e conciliacao é o do maior caso. Itens do modelo criados na primeira leitura do mês.
   Automáticos (`automatica`: fontes, duplicidades, categorias, plano_contas, conciliacao, qualidade, contabil, papeis, pedidos,
   fechamento_gerado, fechamento_revisado) são recalculados a cada leitura e ficam "feito" sozinhos quando passam.
 - **Transição da reforma** (só a `competencia` do último mês de PIS/Cofins, hoje 2027-02, em `ULTIMA_COMPETENCIA`; clientes do Lucro Presumido e do Real): o código cria itens com

@@ -1,6 +1,6 @@
 //! Saúde dos dados da carteira: numa tela, o que está errado ou parado nos dados de cada
 //! cliente (fonte com erro ou desatualizada, achados da conferência, exclusões suspensas),
-//! com o valor em reais em jogo. E os alertas por e-mail aos sócios, um por episódio.
+//! com o valor em reais de cada um (sem total: podem repetir dinheiro). E os alertas por e-mail aos sócios, um por episódio.
 //!
 //! Tudo é leitura do que já foi calculado (saúde das fontes, conferência gravada depois de
 //! cada leitura, exclusões): o painel não recalcula nada pesado.
@@ -31,7 +31,9 @@ pub struct SaudeCliente {
     pub nome: String,
     /// ok | atencao | critico
     pub estado: &'static str,
-    pub centavos: i64,
+    /// O problema de maior valor: só ordena. Não há total: dois problemas podem falar do mesmo dinheiro.
+    #[serde(skip)]
+    pub maior_centavos: i64,
     pub conferido_em: Option<String>,
     pub problemas: Vec<Problema>,
 }
@@ -48,8 +50,6 @@ pub struct Resumo {
     pub ok: usize,
     pub atencao: usize,
     pub critico: usize,
-    /// Soma do R$ em jogo nos problemas (achados da conferência e exclusões suspensas).
-    pub centavos: i64,
 }
 
 fn peso(g: &str) -> u8 {
@@ -111,11 +111,11 @@ pub fn montar(
         1 => "atencao",
         _ => "ok",
     };
-    let centavos = problemas.iter().filter_map(|p| p.centavos).sum();
-    SaudeCliente { cliente_id, nome, estado, centavos, conferido_em, problemas }
+    let maior_centavos = problemas.iter().filter_map(|p| p.centavos).max().unwrap_or(0);
+    SaudeCliente { cliente_id, nome, estado, maior_centavos, conferido_em, problemas }
 }
 
-/// Painel dos clientes informados: críticos primeiro, depois atenção; dentro, maior R$ primeiro.
+/// Painel dos clientes informados: críticos primeiro, depois atenção; dentro, quem tem o problema de maior valor primeiro.
 pub async fn painel(pool: &SqlitePool, clientes: &[i64], agora: NaiveDateTime) -> Result<Painel, sqlx::Error> {
     let nomes: Vec<(i64, String)> = sqlx::query_as("SELECT id, nome FROM clientes WHERE id IN (SELECT value FROM json_each(?)) ORDER BY nome")
         .bind(serde_json::to_string(clientes).unwrap_or_default())
@@ -138,13 +138,12 @@ pub async fn painel(pool: &SqlitePool, clientes: &[i64], agora: NaiveDateTime) -
         let conf = crate::conferencia::ultima(pool, id).await?;
         linhas.push(montar(id, nome, &fontes, conf.calculado_em, &conf.achados, suspensas.get(&id).copied().unwrap_or((0, 0))));
     }
-    linhas.sort_by(|a, b| peso(b.estado).cmp(&peso(a.estado)).then(b.centavos.cmp(&a.centavos)).then(a.nome.cmp(&b.nome)));
+    linhas.sort_by(|a, b| peso(b.estado).cmp(&peso(a.estado)).then(b.maior_centavos.cmp(&a.maior_centavos)).then(a.nome.cmp(&b.nome)));
     let resumo = Resumo {
         clientes: linhas.len(),
         ok: linhas.iter().filter(|l| l.estado == "ok").count(),
         atencao: linhas.iter().filter(|l| l.estado == "atencao").count(),
         critico: linhas.iter().filter(|l| l.estado == "critico").count(),
-        centavos: linhas.iter().map(|l| l.centavos).sum(),
     };
     Ok(Painel { clientes: linhas, resumo })
 }
@@ -213,12 +212,13 @@ pub async fn alertar_conferencia(pool: &SqlitePool, cliente_id: i64, achados: &[
         return Ok(0);
     }
     let cliente = nome_cliente(pool, cliente_id).await?;
-    let total: i64 = novos.iter().map(|(a, _)| a.centavos).sum();
+    let maior = novos.iter().map(|(a, _)| a.centavos).max().unwrap_or(0);
     let assunto = format!("Dados a conferir: {cliente}");
     let mut corpo = format!(
-        "A conferência dos dados de {cliente} encontrou {} ({} em jogo):\n",
+        "A conferência dos dados de {cliente} encontrou {} ({}{}):\n",
         crate::util::qtd(novos.len() as i64, "problema", "problemas"),
-        brl(total)
+        if novos.len() > 1 { "o maior, de " } else { "" },
+        brl(maior)
     );
     for (a, _) in &novos {
         corpo.push_str(&format!("\n- {} ({}): {}\n  Conta: {}\n", a.titulo, brl(a.centavos), a.mensagem, a.conta.join("; ")));
@@ -302,11 +302,11 @@ mod testes {
     }
 
     #[test]
-    fn estado_e_o_pior_problema_e_soma_so_o_que_tem_valor() {
+    fn estado_e_o_pior_problema_e_o_valor_e_o_do_maior() {
         let s = montar(1, "A".into(), &[fonte("em_dia")], Some("x".into()), &[], (0, 0));
         assert_eq!((s.estado, s.problemas.len()), ("ok", 0));
         let s = montar(1, "A".into(), &[fonte("desatualizada")], Some("x".into()), &[achado("media", 500)], (3, 1_000));
-        assert_eq!((s.estado, s.centavos), ("atencao", 1_500));
+        assert_eq!((s.estado, s.maior_centavos), ("atencao", 1_000), "não soma: o achado pode falar dos mesmos lançamentos");
         let s = montar(1, "A".into(), &[fonte("com_erro")], Some("x".into()), &[achado("alta", 900), achado("media", 50)], (0, 0));
         assert_eq!(s.estado, "critico");
         assert_eq!(s.problemas[0].origem, "conferencia"); // crítico de maior valor primeiro
@@ -333,7 +333,7 @@ mod testes {
         assert_eq!(alertar_conferencia(&pool, cli.id, &a).await.unwrap(), 2);
         assert_eq!(emails().await, 1, "um e-mail com os dois");
         let corpo: String = sqlx::query_scalar("SELECT corpo FROM emails_sistema").fetch_one(&pool).await.unwrap();
-        assert!(corpo.contains("R$ 400,00 em jogo"), "{corpo}");
+        assert!(corpo.contains("2 problemas (o maior, de R$ 300,00)"), "{corpo}");
         // mesma conferência de novo: nada novo
         assert_eq!(alertar_conferencia(&pool, cli.id, &a).await.unwrap(), 0);
         // um se resolve e depois volta: avisa de novo
