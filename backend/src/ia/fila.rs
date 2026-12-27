@@ -109,6 +109,9 @@ pub async fn executar_lote(estado: Arc<Estado>, escritorio: i64, lote: i64, comp
         .buffer_unordered(PARALELO)
         .collect()
         .await;
+    // empresa excluída enquanto o lote rodava: o resultado dela não volta para o banco
+    let restam: Vec<i64> = sqlx::query_scalar("SELECT id FROM clientes WHERE escritorio_id = ?").bind(escritorio).fetch_all(&estado.pool).await?;
+    let resultados: Vec<serde_json::Value> = resultados.into_iter().filter(|r| r["cliente_id"].as_i64().is_some_and(|c| restam.contains(&c))).collect();
     let conta = |r: &str| resultados.iter().filter(|v| v["resultado"] == r).count() as i64;
     sqlx::query("UPDATE lotes_fechamento SET concluido_em = datetime('now'), total = ?, gerados = ?, pulados = ?, falhas = ?, detalhes = ? WHERE id = ?")
         .bind(resultados.len() as i64)

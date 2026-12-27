@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::extract::{DefaultBodyLimit, Multipart, Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post, put};
@@ -119,9 +119,50 @@ pub(crate) async fn exigir_cliente(pool: &SqlitePool, id: i64) -> Result<pipelin
     pipeline::obter_cliente(pool, id).await?.ok_or_else(|| ErroApi::nao_encontrado(format!("cliente {id} não encontrado")))
 }
 
-/// LGPD: todos os dados de um cliente, em JSON (sócio).
-async fn exportar_cliente(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<Value> {
-    Ok(Json(dados::lgpd::exportar(&e.pool, id).await?))
+impl From<dados::lgpd::ErroLgpd> for ErroApi {
+    fn from(e: dados::lgpd::ErroLgpd) -> Self {
+        match e {
+            dados::lgpd::ErroLgpd::Ocupado(m) => ErroApi { status: StatusCode::CONFLICT, mensagem: m.into() },
+            dados::lgpd::ErroLgpd::Banco(b) => b.into(),
+            outro => ErroApi::interno(outro.to_string()),
+        }
+    }
+}
+
+/// LGPD: o `.zip` com todos os dados e arquivos de um cliente (sócio). Sai do disco em pedaços:
+/// a memória não depende do tamanho da empresa.
+async fn exportar_cliente(State(e): State<AppEstado>, Path(id): Path<i64>) -> Result<axum::response::Response, ErroApi> {
+    use tokio::io::AsyncReadExt;
+    let cliente = exigir_cliente(&e.pool, id).await?;
+    let arquivo = dados::lgpd::exportar(&e.pool, &e.armazem, id).await?;
+    let tamanho = arquivo.metadata().map_err(|err| ErroApi::interno(err.to_string()))?.len();
+    let mut arquivo = tokio::fs::File::from_std(arquivo);
+    let corpo = axum::body::Body::from_stream(async_stream::stream! {
+        loop {
+            let mut pedaco = Vec::with_capacity(64 * 1024);
+            match arquivo.read_buf(&mut pedaco).await {
+                Ok(0) => break,
+                Ok(_) => yield Ok::<_, std::io::Error>(pedaco),
+                Err(err) => { yield Err(err); break; }
+            }
+        }
+    });
+    let nome: String = dados::util::normalizar_texto(&cliente.nome).chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let cabecalhos = [
+        (header::CONTENT_TYPE, "application/zip".to_string()),
+        (header::CONTENT_LENGTH, tamanho.to_string()),
+        // já vem comprimido: a compressão do servidor só gastaria tempo
+        (header::CONTENT_ENCODING, "identity".to_string()),
+        (header::CACHE_CONTROL, "no-store".to_string()),
+        (header::CONTENT_DISPOSITION, format!("attachment; filename=\"ledvia-{nome}.zip\"")),
+    ];
+    Ok((cabecalhos, corpo).into_response())
+}
+
+/// O que o sócio precisa saber antes de excluir (`GET /api/clientes/:id/exclusao`).
+async fn antes_de_excluir(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<Value> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(json!({"arquivos_com_outras_empresas": dados::lgpd::antes_de_excluir(&e.pool, id).await?})))
 }
 
 /// LGPD: exclui o cliente e todos os dados dele (sócio). A auditoria guarda que a exclusão aconteceu.
@@ -300,6 +341,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/auditoria", get(acesso::listar_auditoria))
         .route("/api/clientes/{id}", delete(excluir_cliente).patch(editar_cliente))
         .route("/api/clientes/{id}/exportar", get(exportar_cliente))
+        .route("/api/clientes/{id}/exclusao", get(antes_de_excluir))
         .fallback(|| async { ErroApi::nao_encontrado("rota não encontrada") })
         .layer(DefaultBodyLimit::max(25 * 1024 * 1024))
         .layer(axum::middleware::from_fn_with_state(estado.clone(), acesso::autorizar))
