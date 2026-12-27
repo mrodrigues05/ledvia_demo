@@ -276,9 +276,9 @@ pub fn explicar(competencia: &str, competencia_anterior: &str, atual: &[Moviment
     if resto.0 > 0 && resto.1 != 0 {
         causas.push(causa(
             "outras",
-            format!("Outras {} contas", resto.0),
+            if resto.0 == 1 { "Outra conta".into() } else { format!("Outras {} contas", resto.0) },
             resto.1,
-            "Somadas, porque cada uma mexeu pouco.".into(),
+            if resto.0 == 1 { "Mexeu pouco." } else { "Somadas, porque cada uma mexeu pouco." }.into(),
             vec![format!("Soma das demais variações = {}.", sinal(resto.1))],
         ));
     } else if resto.0 > 0 {
@@ -452,6 +452,14 @@ mod testes {
         assert!((soma - p.variacao).abs() < 0.005);
         // a maior causa vem primeiro
         assert!(p.causas.windows(2).all(|w| w[0].efeito.abs() >= w[1].efeito.abs()));
+    }
+
+    /// Baixa da P8: seis contas mudaram, a sexta sobrava como "Outras 1 contas".
+    #[test]
+    fn uma_conta_so_de_resto_fica_no_singular() {
+        let atu: Vec<Movimento> = (1..=6).map(|i| m("despesas_operacionais", &format!("Conta {i}"), None, -10.0 * i as f64, 1)).collect();
+        let p = explicar("2026-11", "2026-10", &atu, &[]);
+        assert!(p.confere && p.causas.iter().any(|c| c.titulo == "Outra conta"), "{:?}", p.causas);
     }
 
     #[test]
