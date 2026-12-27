@@ -19,7 +19,7 @@ testadas. A IA **explica e sugere**; ela não soma, não divide, não projeta.
 |---|---|
 | Métricas, DRE, caixa, FP&A, projeção e sinais da carteira são calculados no motor | `dados/src/metricas.rs`, `fpa.rs`, `carteira.rs` |
 | Conta nova que a IA precise (soma, variação, participação) vai para a **calculadora do motor**, nunca para a cabeça do modelo | ferramenta `calcular` → `dados/src/calculadora.rs` |
-| Cada número do texto da IA é **conferido** contra os resultados do motor; número sem origem volta para correção (chat) ou cai para a explicação por regras (fechamento) | `backend/src/ia/verificador.rs` |
+| Cada texto da IA é **conferido** com seis regras antes de aparecer; o que quebra volta uma vez e, se repetir, não é mostrado (chat) ou dá lugar ao texto do motor (fechamento) | `motor/src/regras_ia.rs` e `motor/src/verificador.rs` |
 | Catálogo público de todas as fórmulas, com o arquivo e a função exata | tela **Como calculamos** e `GET /api/formulas` (`dados/src/formulas.rs`; um teste garante que cada função citada existe) |
 | Avaliação contínua: 10 meses × 4 empresas, 100% dos números conferidos | `backend/tests/avaliacoes.rs` (roda no `cargo test`) |
 | Leitura de planilhas medida contra gabarito (12 formatos bagunçados, ao centavo e mês a mês) | `avaliacao/` e `backend/tests/avaliacao_leitura.rs` (roda no `cargo test`) |
@@ -89,7 +89,7 @@ contabil-ia/
 │   └── src/lgpd.rs       exportar e excluir dados de um cliente
 ├── backend/    API HTTP + agente de IA (crate Rust `backend`, axum)
 │   ├── src/acesso.rs     login, sessões, papéis, autorização por rota, auditoria
-│   └── src/ia/           agente, ferramentas, guarda de SQL, verificador de números, fechamento
+│   └── src/ia/           agente, ferramentas, guarda de SQL, regras da IA, fechamento
 ├── frontend/   React + TypeScript (Vite)
 ├── decisao/    motor enxuto da calculadora pública (WebAssembly de 142 KB com gzip)
 ├── site/       páginas públicas estáticas; decisao-de-marco/ é a calculadora da decisão do Simples
