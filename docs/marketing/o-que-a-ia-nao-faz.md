@@ -1,12 +1,11 @@
 # O que a nossa IA não faz: as provas de cada frase
 
-> Uso interno. Conferido em 27/12/2026 no commit `546730c`. A página está em rascunho em
-> `site/o-que-a-ia-nao-faz/index.html`. Nada foi publicado nem enviado.
->
-> **Não enviar antes de corrigir a falha 1** ("Falhas encontradas"): ela quebra a separação entre escritórios.
+> Uso interno. Conferido em 27/12/2026, já com as travas da consulta livre (branch `corrige-guarda-sql`
+> incorporada). A página está em rascunho em `site/o-que-a-ia-nao-faz/index.html`. Nada foi publicado nem enviado.
 
-As provas são de leitura do código e dos testes. Os testes citados não foram rodados de novo nesta demanda.
-"Limite" é o que a frase não cobre: serve para responder se o dono do escritório perguntar.
+As provas são de leitura do código e dos testes. "Limite" é o que a frase não cobre: serve para responder
+se o dono do escritório perguntar. A separação entre escritórios/clientes (parte 3) foi testada de novo nesta
+demanda, pelo programa de ataque; os demais testes citados não foram rodados aqui.
 
 ## 1. O que a IA não faz
 
@@ -39,6 +38,7 @@ As provas são de leitura do código e dos testes. Os testes citados não foram 
 
 | Frase da página | Prova | Limite |
 |---|---|---|
+| Um escritório não vê o outro; o cliente final só vê a própria empresa | Nas rotas: `acesso.rs:276-287` (confere escritório e cliente), testes `backend/tests/acesso.rs:99` (`escritorios_nao_se_enxergam`) e `:141` (`papel_cliente_ve_so_a_propria_empresa`). Na consulta livre da IA: a guarda reescreve cada tabela com filtro por cliente (`guarda_sql.rs`, teste `executa_com_escopo_real`) **e** o banco nega tabela fora da lista (`dados/src/trava_leitura.rs`, teste `o_banco_nega_o_que_nao_esta_na_lista`); no `/mcp`, `backend/tests/acesso.rs:323` (`servidor_mcp_com_chave_pessoal`) | Vale para leitura de dados do cliente. A trava do banco é por tabela; o filtro por cliente é só da guarda |
 | Senha não fica em texto | argon2id em `acesso.rs:56`, teste `senha_com_argon2` | |
 | Chaves de Omie, Conta Azul e Bling cifradas | `dados/src/cofre.rs:63`, `dados/src/pipeline.rs:150`, teste `fonte_api_exige_campos_e_cifra_config` | Só as chaves (e o segredo das duas etapas). Lançamentos, notas e nomes **não** são cifrados pelo programa: depende da hospedagem. A chave do cofre precisa ficar fora do banco |
 | Duas etapas, exigível dos sócios, bloqueio de 15 min | `acesso.rs:28-29`, `:265`, `:402-438`; testes `backend/tests/contas.rs:72`, `acesso.rs:207` (em `backend/tests`) | A exigência vem ligada na imagem de produção (`Dockerfile:58`), desligada fora dela |
@@ -57,30 +57,32 @@ As provas são de leitura do código e dos testes. Os testes citados não foram 
 
 | Afirmação | Por quê |
 |---|---|
-| "Um escritório não vê o outro" e "o cliente só vê a própria empresa" | As rotas conferem isso (`acesso.rs:276-287`, testes `:99` e `:141`), mas a falha 1 fura a regra |
-| "A IA não vê senhas nem chaves" | Mesma falha |
+| "A IA não vê senhas nem chaves" | Agora é verdade (a guarda e a trava do banco negam `usuarios` e `fontes.config_cifrada`); fora da página só para não encher a mensagem. Pode entrar se o fundador quiser |
 | Conexão protegida, cópia de segurança, local dos dados, disponibilidade | Dependem da hospedagem, e o sistema não está no ar |
 | "Tudo fica registrado", "exporta tudo", "apaga tudo" | Não é verdade por inteiro (parte 3) |
 | Prazo de guarda na Anthropic | Depende do modelo e da conta. O artigo `privacy.anthropic.com` não abriu deste ambiente |
 | Comparação com empresas de outros escritórios | Só totais, com adesão e grupo mínimo de 5 (`dados/src/benchmark.rs:84`, `motor/src/benchmark.rs:21`). Dizer na conversa, se o escritório for aderir |
 
-## Falhas encontradas (não corrigidas aqui)
+## Falhas de separação: corrigidas e travadas (conferidas nesta demanda)
 
-**1. Crítica: a consulta livre lê dados de outro escritório.** `backend/src/ia/guarda_sql.rs:66-127` junta os nomes de todas as
-tabelas temporárias (`WITH`) da consulta, de qualquer nível, e libera esses nomes na consulta inteira, sem filtro e sem a lista de
-tabelas permitidas. Basta criar, numa subconsulta, uma temporária com o nome de uma tabela proibida.
+**1. (Era crítica) A consulta livre lia dados de outro escritório por CTE com nome de tabela.** A guarda juntava os nomes de
+todas as CTEs (`WITH`) e os liberava sem filtro. **Corrigida:** cada CTE é renomeada com um prefixo que nenhuma tabela tem, então
+`WITH usuarios AS (...)` não alcança a tabela `usuarios`. Teste que tranca: `backend/tests/acesso.rs:323`
+(`servidor_mcp_com_chave_pessoal`, laço por `usuarios`, `registros_brutos`, `tokens_api`, `clientes`) e
+`backend/src/ia/guarda_sql.rs` (`cte_com_nome_de_tabela_nao_fura_o_escopo`).
 
-Para repetir, com dois escritórios no banco, chamar `guarda_sql::executar` com o cliente 1 (do escritório A):
+**1b. (Era alta) `x IN tabela` citava uma tabela onde o filtro por cliente não chegava** — oráculo para confirmar e-mail/linha de
+outro escritório. **Corrigida em dois lugares:** a guarda recusa qualquer tabela citada fora do `FROM` (`guarda_sql.rs`, `Inspetor.fora_do_from`;
+testes `rejeita("SELECT 1 IN clientes")` e afins em `guarda_sql.rs:321`), e o próprio SQLite nega tabela fora da lista nas conexões de
+leitura (`dados/src/trava_leitura.rs`, teste `o_banco_nega_o_que_nao_esta_na_lista`).
 
-```sql
-SELECT u.escritorio_id, u.email, u.papel, u.senha_hash
-FROM usuarios u, (WITH usuarios AS (SELECT 1 AS x) SELECT x FROM usuarios) t
-```
+Reteste desta demanda (programa de ataque com a guarda real + `dados::conectar_leitura` real, dois escritórios no banco, escopo do
+cliente 1): **159 consultas** (ler outro cliente nas tabelas permitidas; `IN tabela`/tupla; subconsulta correlacionada; USING/NATURAL
+JOIN; apelido igual a nome de tabela; maiúsculas, acentos, aspas, `--`/`/*` dentro de texto, barra invertida, caractere nulo; CTE com
+lista de colunas; `usuarios`/`fontes.config_cifrada`/`sqlite_master`). **Nenhuma vazou** dado de outro cliente/escritório: cada tentativa
+voltou vazia (filtrada) ou foi recusada pela guarda ou pelo banco.
 
-Resultado obtido: e-mail e senha embaralhada (hash) dos sócios dos **dois** escritórios. Trocando `usuarios` por
-`registros_brutos`, veio o dado bruto do cliente do escritório B. Testado com o arquivo real da guarda e as migrações reais, em
-banco temporário. Pela leitura do código, o caminho é aberto a qualquer usuário com chave pessoal, **inclusive o cliente final**
-(`POST /mcp`, ferramenta `consultar_sql`, `mcp.rs:159-178`), e à IA na conversa; esse trecho não foi testado de ponta a ponta.
+## Falhas que seguem para o quadro (P21)
 
 **2. Média: exportar e excluir não cobrem tudo.** `docs/lgpd/README.md` diz "todas as tabelas do cliente". Faltam na lista de
 `lgpd.rs:13`, entre outras: `ajustes_contabeis`, `papeis_trabalho`, `checklist_itens`, `acoes_propostas`, `duplicidades`,
@@ -96,7 +98,6 @@ ficam (`acesso.rs:291-292`). O DPA não cita o WhatsApp (Meta) como suboperador,
 
 ## Antes de enviar
 
-- [ ] Corrigir a falha 1, com teste, e então decidir se a frase da separação entra.
 - [ ] Fundador: confirmar "O que ainda não temos", o contato e a conta comercial da Anthropic.
 - [ ] Advogado: envio de dados à Anthropic (empresa dos Estados Unidos), base legal, exportação e exclusão.
 - [ ] Quando houver hospedagem: escrever local dos dados, cópia de segurança e conexão, com prova.
