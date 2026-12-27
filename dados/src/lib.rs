@@ -27,6 +27,7 @@ pub mod agregado;
 pub mod aprovacao;
 pub mod armazem;
 pub mod avisos;
+pub mod avisos_mes;
 pub mod benchmark;
 pub use motor::calculadora;
 pub mod formulas;

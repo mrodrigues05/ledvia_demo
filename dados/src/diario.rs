@@ -110,6 +110,15 @@ async fn fontes(pool: &SqlitePool, cliente_id: i64, desde: &str, ate: NaiveDate)
         .collect())
 }
 
+/// O mês em curso e os `quantos` anteriores, sem o que só a projeção usa. Para os avisos do mês.
+pub async fn em_curso(pool: &SqlitePool, cliente_id: i64, competencia: &str, hoje: NaiveDate, quantos: i32) -> Result<Option<Entrada>, sqlx::Error> {
+    let competencias: Vec<String> = (0..=quantos).rev().filter_map(|k| somar_meses(competencia, -k)).collect();
+    let mut anteriores = meses(pool, cliente_id, &competencias).await?;
+    let Some(atual) = anteriores.pop() else { return Ok(None) };
+    let fontes = fontes(pool, cliente_id, &format!("{competencia}-01"), hoje).await?;
+    Ok(Some(Entrada { hoje, atual, anteriores, fontes, dado_depois: false, aprovado: None, do_dia: vec![] }))
+}
+
 async fn maiores_do_dia(pool: &SqlitePool, cliente_id: i64, dia: &str) -> Result<Vec<Lancamento>, sqlx::Error> {
     let linhas: Vec<(String, String, String, i64)> = sqlx::query_as(
         "SELECT COALESCE(l.descricao, p.nome, c.nome, 'Sem descrição'), COALESCE(c.nome, 'Sem categoria'), l.tipo, CAST(ROUND(l.valor * 100) AS INTEGER)
