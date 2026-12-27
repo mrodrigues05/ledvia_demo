@@ -2,7 +2,9 @@ import { lazy, Suspense, useState, type ComponentType, type ReactNode } from "re
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, MemoryRouter, Navigate, Route, Routes } from "react-router-dom";
 import { BarraDemo, DEMO, papelDemo } from "./demo/mock";
+import { redeOcupada } from "./api";
 import { ProvedorEstado } from "./estado";
+import { token } from "./sessao";
 import { LOCAL, instalarServidorLocal } from "./local/servidor";
 import { Layout } from "./components/Layout";
 import { Portao, useAcesso } from "./components/Acesso";
@@ -13,8 +15,9 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "./estilos.css";
 
 // Cada página é um pedaço separado, baixado só quando precisa. Para não piscar a tela de
-// "carregando", a página aberta começa a baixar já na partida (junto com o login) e as
-// outras logo depois, em segundo plano; quando o pedaço já chegou, ela abre na hora.
+// "carregando", com sessão guardada a página aberta começa a baixar já na partida e as
+// outras depois, em segundo plano, uma por vez e só com a rede livre: todas juntas passavam na
+// frente dos dados da tela aberta. Quando o pedaço já chegou, a tela abre na hora.
 type Carregador = () => Promise<ComponentType>;
 const precarregadas: Carregador[] = [];
 function pagina(rota: string, carregar: Carregador): ComponentType {
@@ -22,24 +25,34 @@ function pagina(rota: string, carregar: Carregador): ComponentType {
   let pendente: Promise<ComponentType> | null = null;
   const buscar = () => (pendente ??= carregar().then((c) => (Pronta = c)));
   const Preguicosa = lazy(() => buscar().then((c) => ({ default: c })));
-  if (typeof location !== "undefined" && location.pathname.replace(/\/$/, "") === rota.replace(/\/$/, "")) void buscar();
+  // quem abre o endereço raiz vai para "Meu mês" (cliente) ou para a Carteira (escritório)
+  const aberta = typeof location === "undefined" ? null : location.pathname.replace(/\/$/, "");
+  if (token() && (aberta === rota.replace(/\/$/, "") || (aberta === "" && rota === "/carteira"))) void buscar();
   else precarregadas.push(buscar);
   return function Pagina() {
     return Pronta ? <Pronta /> : <Preguicosa />;
   };
 }
+async function precarregar() {
+  for (const buscar of precarregadas) {
+    while (redeOcupada()) await new Promise((r) => setTimeout(r, 100));
+    await buscar().catch(() => undefined);
+  }
+}
 if (typeof window !== "undefined") {
   // na página pública de resposta (/r/…), nada do resto do app é baixado
   if (!location.pathname.startsWith("/r/"))
-    window.addEventListener("load", () => setTimeout(() => precarregadas.forEach((b) => void b().catch(() => undefined)), 200));
+    window.addEventListener("load", () => setTimeout(() => void precarregar(), 200));
 }
+// A ordem é a da fila de download: primeiro o caminho do trabalho, por último a mais pesada.
+const Carteira = pagina("/carteira", () => import("./pages/Carteira").then((m) => m.Carteira));
+const Painel = pagina("/resumo", () => import("./pages/Painel").then((m) => m.Painel));
+const Fechamento = pagina("/fechamento", () => import("./pages/Fechamento").then((m) => m.Fechamento));
+const FilaFechamentos = pagina("/fila", () => import("./pages/FilaFechamentos").then((m) => m.FilaFechamentos));
 const Importar = pagina("/fontes", () => import("./pages/Importar").then((m) => m.Importar));
 const MeuMes = pagina("/", () => import("./pages/MeuMes").then((m) => m.MeuMes));
 const DiaADia = pagina("/dia-a-dia", () => import("./pages/DiaADia").then((m) => m.DiaADia));
 const Pagar = pagina("/pagar", () => import("./pages/Pagar").then((m) => m.Pagar));
-const Painel = pagina("/resumo", () => import("./pages/Painel").then((m) => m.Painel));
-const Assistente = pagina("/assistente", () => import("./pages/Assistente").then((m) => m.Assistente));
-const Fechamento = pagina("/fechamento", () => import("./pages/Fechamento").then((m) => m.Fechamento));
 const Fontes = pagina("/fontes", () => import("./pages/Fontes").then((m) => m.Fontes));
 const Fpa = pagina("/fpa", () => import("./pages/Fpa").then((m) => m.Fpa));
 const Formulas = pagina("/formulas", () => import("./pages/Formulas").then((m) => m.Formulas));
@@ -50,9 +63,7 @@ const Ajustes = pagina("/ajustes", () => import("./pages/Ajustes").then((m) => m
 const Checklist = pagina("/checklist", () => import("./pages/Checklist").then((m) => m.Checklist));
 const Contabilidade = pagina("/contabilidade", () => import("./pages/Contabilidade").then((m) => m.Contabilidade));
 const PlanoContas = pagina("/plano-contas", () => import("./pages/PlanoContas").then((m) => m.PlanoContas));
-const Carteira = pagina("/carteira", () => import("./pages/Carteira").then((m) => m.Carteira));
 const Conta = pagina("/conta", () => import("./pages/Conta").then((m) => m.Conta));
-const FilaFechamentos = pagina("/fila", () => import("./pages/FilaFechamentos").then((m) => m.FilaFechamentos));
 const Pendencias = pagina("/pendencias", () => import("./pages/Pendencias").then((m) => m.Pendencias));
 const Agentes = pagina("/agentes", () => import("./pages/Agentes").then((m) => m.Agentes));
 const Piloto = pagina("/piloto", () => import("./pages/Piloto").then((m) => m.Piloto));
@@ -62,6 +73,7 @@ const Memoria = pagina("/memoria", () => import("./pages/Memoria").then((m) => m
 const Notas = pagina("/notas", () => import("./pages/Notas").then((m) => m.Notas));
 const SaudeDados = pagina("/saude-dados", () => import("./pages/SaudeDados").then((m) => m.SaudeDados));
 const Cenarios = pagina("/cenarios", () => import("./pages/Cenarios").then((m) => m.Cenarios));
+const Assistente = pagina("/assistente", () => import("./pages/Assistente").then((m) => m.Assistente));
 
 /** A entrada de cada um: o cliente vê o próprio mês; o escritório, a carteira. */
 function Inicio() {
@@ -121,18 +133,18 @@ function App() {
           <Route path="checklist" element={<Checklist />} />
           <Route path="papeis" element={<Papeis />} />
           <Route path="ajustes" element={<Ajustes />} />
-          <Route path="carteira" element={<Carteira />} />
-          <Route path="oportunidades" element={<Oportunidades />} />
+          <Route path="carteira" element={<SoEscritorio><Carteira /></SoEscritorio>} />
+          <Route path="oportunidades" element={<SoEscritorio><Oportunidades /></SoEscritorio>} />
           <Route path="diagnostico" element={<Diagnostico />} />
           <Route path="conta" element={<Conta />} />
-          <Route path="fila" element={<FilaFechamentos />} />
+          <Route path="fila" element={<SoEscritorio><FilaFechamentos /></SoEscritorio>} />
           <Route path="pendencias" element={<Pendencias />} />
-          <Route path="notas" element={<Notas />} />
+          <Route path="notas" element={<SoEscritorio><Notas /></SoEscritorio>} />
           <Route path="cenarios" element={<Cenarios />} />
-          <Route path="agentes" element={<Agentes />} />
-          <Route path="piloto" element={<Piloto />} />
-          <Route path="memoria" element={<Memoria />} />
-          <Route path="saude-dados" element={<SaudeDados />} />
+          <Route path="agentes" element={<SoEscritorio><Agentes /></SoEscritorio>} />
+          <Route path="piloto" element={<SoEscritorio><Piloto /></SoEscritorio>} />
+          <Route path="memoria" element={<SoEscritorio><Memoria /></SoEscritorio>} />
+          <Route path="saude-dados" element={<SoEscritorio><SaudeDados /></SoEscritorio>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

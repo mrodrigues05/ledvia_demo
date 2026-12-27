@@ -129,8 +129,10 @@ export function Layout() {
     navegar(aba ? pathname : "/resumo");
   }
 
+  // a Carteira busca os próprios números: não espera a lista de clientes para começar
+  const naoEspera = !LOCAL && !ehCliente && (pathname === "/" || pathname === "/carteira");
   let conteudo;
-  if (carregandoClientes && clientes.length === 0) {
+  if (carregandoClientes && clientes.length === 0 && !naoEspera) {
     conteudo = (
       <div className="centro">
         <Spinner rotulo="Carregando clientes…" />
@@ -143,7 +145,7 @@ export function Layout() {
         <CaixaErro mensagem={erroClientes} aoTentar={() => void recarregarClientes()} />
       </div>
     );
-  } else if (clientes.length === 0 && !(LOCAL ? pathname === "/fontes" : !ehCliente && SEM_CLIENTE.has(pathname))) {
+  } else if (!carregandoClientes && clientes.length === 0 && !(LOCAL ? pathname === "/fontes" : !ehCliente && SEM_CLIENTE.has(pathname))) {
     conteudo = LOCAL ? (
       <Navigate to="/fontes" replace />
     ) : ehCliente ? (

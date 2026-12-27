@@ -30,10 +30,12 @@ export function Carteira() {
   const res = useAssincrono(() => api.carteira(), []);
   // à parte, para a lista não esperar
   const avisos = useAssincrono(LOCAL ? null : () => api.avisosDaCarteira(), []);
-  const { selecionar, clientes } = useEstado();
+  const { selecionar, clientes, carregandoClientes } = useEstado();
   const podeEditar = useAcesso().usuario.papel !== "cliente" && EDITA_CADASTRO;
   const navegar = useNavigate();
   const linhas = res.dados ?? [];
+  // sem nenhum cliente, quem responde é a tela de boas-vindas, assim que a lista chegar
+  const pronta = res.dados !== null && (linhas.length > 0 || !carregandoClientes);
   const n = (f: LinhaCarteira["fechamento"]) => linhas.filter((l) => l.fechamento === f).length;
   const proximo = linhas.find((l) => l.fechamento === "rascunho") ?? linhas.find((l) => l.fechamento === null && !semNumeros(l));
   const [novo, setNovo] = useState(false);
@@ -51,7 +53,7 @@ export function Carteira() {
         <div>
           <h1>Carteira{meses.size === 1 && ` · ${competencia([...meses][0])}`}</h1>
           <p className="suave">
-            {res.dados ? `${qtd(linhas.length, "cliente", "clientes")}: ${n(null)} para gerar, ${n("rascunho")} para revisar, ${qtd(n("revisado"), "revisado", "revisados")}` : "Carregando a carteira…"}
+            {pronta ? `${qtd(linhas.length, "cliente", "clientes")}: ${n(null)} para gerar, ${n("rascunho")} para revisar, ${qtd(n("revisado"), "revisado", "revisados")}` : "Carregando a carteira…"}
           </p>
         </div>
         <div className="acoes-linha">
@@ -65,8 +67,8 @@ export function Carteira() {
       </header>
 
       {res.erro && <CaixaErro mensagem={res.erro} aoTentar={res.recarregar} />}
-      {res.carregando && !res.dados && <Skeleton altura={320} />}
-      {res.dados && linhas.length === 0 && <Vazio titulo="Nenhum cliente ainda" icone="pessoa" />}
+      {!pronta && !res.erro && <Skeleton altura={320} />}
+      {pronta && linhas.length === 0 && <Vazio titulo="Nenhum cliente ainda" icone="pessoa" />}
       {linhas.length > 0 && (
         <div className="tabela-rolagem">
           <table className="tabela tabela-carteira">

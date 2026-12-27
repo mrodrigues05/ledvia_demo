@@ -357,6 +357,7 @@ escrito: confira na hora de criar a conta.
 # o GitHub roda tudo isto a cada push: .github/workflows/testes.yml
 cargo test --workspace     # inclui as avaliações (números e repetição) e os testes de acesso
 cd frontend && npm test && npm run build
+node scripts/telas/percurso.cjs   # na raiz: abre todas as telas em 1366 e 390 px (precisa do "cargo build -p backend")
 sh scripts/testar-backup.sh
 
 # calculadora pública (site/decisao-de-marco), no Chromium com notas fictícias:

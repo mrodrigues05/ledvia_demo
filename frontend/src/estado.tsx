@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, textoErro, type Cliente, type Saude } from "./api";
 import { aoMudar } from "./local/base";
+import { token } from "./sessao";
 
 const LOCAL = import.meta.env.VITE_LOCAL === "1";
 
@@ -35,6 +36,20 @@ interface Estado {
 
 const Ctx = createContext<Estado | null>(null);
 
+/** Lista de clientes pedida na partida, junto com o usuário: uma ida à rede a menos até a primeira tela.
+ * Só vale para a mesma sessão, para nunca mostrar a lista de outra pessoa. */
+let partida: { sessao: string; lista: Promise<Cliente[]> } | null = null;
+export function adiantarClientes(sessao: string): void {
+  const lista = api.clientes();
+  lista.catch(() => undefined);
+  partida = { sessao, lista };
+}
+function buscarClientes(): Promise<Cliente[]> {
+  const p = partida;
+  partida = null;
+  return p && p.sessao === token() ? p.lista : api.clientes();
+}
+
 export function ProvedorEstado({ children }: { children: ReactNode }) {
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [carregandoClientes, setCarregando] = useState(true);
@@ -56,7 +71,7 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
   const recarregarClientes = useCallback(async () => {
     setCarregando(true);
     try {
-      const lista = await api.clientes();
+      const lista = await buscarClientes();
       setClientes(lista);
       setErro(null);
       return lista;

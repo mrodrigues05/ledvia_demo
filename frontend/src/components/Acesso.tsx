@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, ErroApi, textoErro, type Usuario } from "../api";
+import { adiantarClientes } from "../estado";
 import { EVENTO_SAIR, guardarToken, limparToken, token } from "../sessao";
 import { Assinatura } from "./Marca";
 import { Spinner } from "./ui";
@@ -49,8 +50,10 @@ export function Portao({ children }: { children: ReactNode }) {
     const t = tokenDaUrl();
     if (t) return setEtapa({ tipo: "redefinir", token: t });
     try {
-      // com sessão guardada, saúde e usuário vão juntos (uma ida à rede a menos na partida)
-      const eu = token() ? api.eu() : null;
+      // com sessão guardada, saúde, usuário e clientes vão juntos (menos idas à rede na partida)
+      const sessao = token();
+      const eu = sessao ? api.eu() : null;
+      if (sessao) adiantarClientes(sessao);
       eu?.catch(() => undefined);
       const saude = await api.saude();
       setExige2fa(!!saude.exige_2fa_socio);
