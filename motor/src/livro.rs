@@ -78,6 +78,9 @@ pub struct Empresa {
     pub anexo_simples: Option<String>,
     #[serde(default)]
     pub fator_r: bool,
+    /// Atividades no Lucro Presumido e a parte da receita de cada uma.
+    #[serde(default)]
+    pub atividades_presumido: Vec<crate::presumido::Parte>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -570,6 +573,35 @@ impl Livro {
         })
     }
 
+    /// Estimativa do Lucro Presumido no trimestre da competência.
+    pub fn presumido(&self, comp: &str, hoje: &str) -> Result<crate::presumido::Painel, String> {
+        let ano = comp.get(..4).unwrap_or_default();
+        let mut soma: BTreeMap<(String, String, String), i64> = BTreeMap::new();
+        for l in self.ativos() {
+            let mes = competencia(&l.data_competencia);
+            if mes.starts_with(ano) && mes <= comp {
+                *soma.entry((mes.to_string(), l.tipo.clone(), l.categoria.clone().unwrap_or_else(|| "Sem categoria".into()))).or_default() += l.centavos;
+            }
+        }
+        let linhas: Vec<crate::presumido::Linha> = soma
+            .into_iter()
+            .map(|((mes, tipo, categoria), centavos)| {
+                let grupo = self.grupo_da_categoria((categoria != "Sem categoria").then_some(categoria.as_str()), &tipo);
+                crate::presumido::Linha { mes, tipo, grupo, categoria, centavos }
+            })
+            .collect();
+        let primeiro = self.ativos().map(|l| competencia(&l.data_competencia)).min();
+        crate::presumido::painel(&crate::presumido::Insumos {
+            competencia: comp,
+            regime: self.empresa.regime_tributario.as_deref(),
+            atividades: &self.empresa.atividades_presumido,
+            linhas: &linhas,
+            primeiro_mes: primeiro,
+            hoje,
+            parametros: Default::default(),
+        })
+    }
+
     pub fn simular(&self, comp: &str, cenario: &Cenario) -> Result<Simulacao, String> {
         if parse_competencia(comp).is_none() {
             return Err("competência inválida; use AAAA-MM".into());
@@ -885,7 +917,7 @@ mod testes {
     #[test]
     fn dre_resumo_ponte_e_recibo() {
         let livro = Livro {
-            empresa: Empresa { nome: "Teste".into(), regime_tributario: Some("simples_nacional".into()), anexo_simples: Some("I".into()), fator_r: false },
+            empresa: Empresa { nome: "Teste".into(), regime_tributario: Some("simples_nacional".into()), anexo_simples: Some("I".into()), fator_r: false, ..Default::default() },
             lancamentos: vec![
                 l(1, "receita", "2026-10-05", 1000.0, Some("Vendas")),
                 l(2, "despesa", "2026-10-06", 300.0, Some("Aluguel")),

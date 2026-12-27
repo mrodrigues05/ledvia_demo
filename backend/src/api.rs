@@ -307,6 +307,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/mcp", post(crate::mcp::receber).get(crate::mcp::sem_fluxo).delete(crate::mcp::sem_fluxo))
         .route("/api/clientes/{id}/simples", get(simples))
         .route("/api/clientes/{id}/simples/separado", get(simples_separado))
+        .route("/api/clientes/{id}/presumido", get(presumido))
         .route("/api/clientes/{id}/reforma", get(reforma))
         .route("/api/clientes/{id}/tributacao", put(salvar_tributacao))
         .route("/api/clientes/{id}/simulacao", post(simulacao))
@@ -1374,6 +1375,22 @@ async fn simples_separado(State(e): State<AppEstado>, Path(id): Path<i64>, Query
     Ok(Json(dados::segregacao::painel(&e.pool, id, &competencia).await?))
 }
 
+/// Estimativa do Lucro Presumido no trimestre. O que já foi lançado de imposto, só para o escritório.
+async fn presumido(
+    State(e): State<AppEstado>,
+    Extension(u): Extension<Usuario>,
+    Path(id): Path<i64>,
+    Query(f): Query<FiltroCompetencia>,
+) -> Resultado<dados::presumido::Painel> {
+    exigir_cliente(&e.pool, id).await?;
+    let competencia = competencia_ou_padrao(&e.pool, id, f.competencia).await?;
+    let mut p = dados::presumido::painel(&e.pool, id, &competencia).await?;
+    if u.e_cliente() {
+        p.lancado = None;
+    }
+    Ok(Json(p))
+}
+
 #[derive(Deserialize)]
 struct FiltroReforma {
     competencia: Option<String>,
@@ -1409,10 +1426,16 @@ struct NovaTributacao {
     anexo_simples: Option<String>,
     #[serde(default)]
     fator_r: bool,
+    /// Lucro Presumido: quando vem, só isto muda (o anexo e o fator R ficam como estão).
+    atividades_presumido: Option<Vec<dados::presumido::Parte>>,
 }
 
 async fn salvar_tributacao(State(e): State<AppEstado>, Path(id): Path<i64>, Json(t): Json<NovaTributacao>) -> Result<StatusCode, ErroApi> {
     exigir_cliente(&e.pool, id).await?;
+    if let Some(a) = &t.atividades_presumido {
+        dados::presumido::configurar(&e.pool, id, a).await?;
+        return Ok(StatusCode::NO_CONTENT);
+    }
     dados::simples::configurar(&e.pool, id, t.anexo_simples.as_deref().filter(|a| !a.is_empty()), t.fator_r).await?;
     Ok(StatusCode::NO_CONTENT)
 }

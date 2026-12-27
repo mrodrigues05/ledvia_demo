@@ -149,6 +149,7 @@ fn valor_fixo(tabela: &str, coluna: &str, cliente: i64, marca: &str, sha: &str) 
         ("lotes_fechamento", "detalhes") => lista("nome"),
         ("preparos", "resultado") => lista("cliente"),
         ("clientes", "anexo_simples") => "I".into(),
+        ("clientes", "atividades_presumido") => r#"[{"atividade":"servicos","parte_pontos":10000}]"#.into(),
         ("clientes", "cnae") => "4721102".into(),
         ("pedidos_pendencia", "status") => "rascunho".into(),
         ("uso_ia", "origem") => "chat".into(),

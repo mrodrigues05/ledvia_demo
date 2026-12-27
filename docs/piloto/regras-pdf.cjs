@@ -23,7 +23,7 @@ const bloco = ler("revisao-das-regras.md").split("## Perguntas para o contador r
 const perguntas = [...bloco.matchAll(/^\d+\. ([\s\S]*?)(?=^\d+\. |(?![\s\S]))/gm)].map((m) => m[1].replace(/\s+/g, " ").trim());
 perguntas.push("Quando o cliente lança uma devolução dentro da conta de vendas, ela deve diminuir a receita usada no Simples (DAS)? Hoje a Ledvia só diminui quando a devolução está numa conta própria.");
 // regras que mudam imposto ou promessa de valor ao cliente
-const primeiro = new Set([7, 19, 20, 22, 23, 27, 32, 33]);
+const primeiro = new Set([7, 19, 20, 22, 23, 27, 32, 33, 40, 41, 42]);
 const marcar = `<div class="op"><span><i class="cx"></i>Está certo</span><span><i class="cx"></i>Fazemos diferente:</span><u></u></div>`;
 const logo = fs.readFileSync(path.join(__dirname, "../../frontend/public/marca/simbolo.svg"), "utf8").replace(/<\?xml.*?\?>/, "");
 const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Ledvia: regras para o contador validar</title><style>

@@ -283,6 +283,12 @@ fn consultar(l: &Livro, op: &str, v: &Value) -> Result<Value, String> {
             Ok(json!({"metricas": m, "explicacao": e, "verificacao": c, "pendencias_sem_grupo": crate::explicacao::pendencias_sem_grupo(&m)}))
         }
         "simples" => val(l.simples(&comp()?, v.get("folha").and_then(Value::as_f64))?),
+        "presumido" => val(l.presumido(&comp()?, hoje)?),
+        "presumido_validar" => {
+            let partes: Vec<crate::presumido::Parte> = de(v, "atividades")?;
+            crate::presumido::validar(&partes)?;
+            Ok(Value::Null)
+        }
         "simular" => {
             let c: Cenario = de(v, "cenario")?;
             val(l.simular(&comp()?, &c)?)

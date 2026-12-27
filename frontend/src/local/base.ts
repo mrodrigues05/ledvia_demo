@@ -4,6 +4,7 @@
 // armazenamento local (para sobreviver a um recarregar da página).
 
 import type { Verificacao } from "../api";
+import type { ParteAtividade } from "../api";
 import type { Explicacao } from "./ia";
 import { chamar, definirAoReiniciar } from "./motor";
 
@@ -25,7 +26,7 @@ export interface Lancamento {
 }
 
 export interface Livro {
-  empresa: { nome: string; regime_tributario?: string | null; anexo_simples?: string | null; fator_r?: boolean };
+  empresa: { nome: string; regime_tributario?: string | null; anexo_simples?: string | null; fator_r?: boolean; atividades_presumido?: ParteAtividade[] };
   lancamentos: Lancamento[];
   grupos: Record<string, string>;
   saldo_inicial?: number | null;

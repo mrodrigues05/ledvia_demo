@@ -129,7 +129,7 @@ async fn contexto(pool: &SqlitePool, cliente_id: i64) -> Result<Option<(Livro, C
         *e = (*e).min(*id);
     }
     let bancos = bancos(pool, cliente_id).await?;
-    let livro = Livro { empresa: Empresa { nome, regime_tributario: regime, anexo_simples: anexo, fator_r: fator_r == 1 }, grupos_do_tipo, ..Default::default() };
+    let livro = Livro { empresa: Empresa { nome, regime_tributario: regime, anexo_simples: anexo, fator_r: fator_r == 1, ..Default::default() }, grupos_do_tipo, ..Default::default() };
     let ctx = Contexto {
         ordem_categorias: ordem,
         contas_bancarias: bancos.contas.clone(),
