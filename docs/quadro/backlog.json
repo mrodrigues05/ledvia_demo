@@ -323,6 +323,23 @@
    "valor": "O checklist soma \"R$ em jogo\" de itens que podem falar do mesmo lançamento",
    "pronto": "Nenhuma tela soma valores que se repetem; cada item mostra o seu",
    "estado": "proximo"
+  },
+  {
+   "id": "P21",
+   "titulo": "Exportar e excluir a empresa por inteiro (LGPD)",
+   "area": "backend",
+   "valor": "O escritório entrega ou apaga tudo o que tem de um cliente, como a lei pede",
+   "pronto": "Exportação com ajustes, papéis, checklist, propostas e arquivos; exclusão sem sobrar nome em conversas e lotes; textos de LGPD iguais ao código; /mcp diz \"prévia\" em mês aberto",
+   "estado": "proximo"
+  },
+  {
+   "id": "S1",
+   "titulo": "Fechar a falha que deixava a consulta livre ler outro escritório",
+   "area": "qualidade",
+   "valor": "Um escritório nunca alcança dado ou senha de outro",
+   "pronto": "Teste que repete o ataque pela porta externa e é recusado",
+   "estado": "feito",
+   "entrega": "Nome de consulta temporária não libera mais tabela; doze tentativas de ataque viraram teste permanente"
   }
  ]
 }
