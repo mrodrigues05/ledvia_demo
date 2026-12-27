@@ -568,8 +568,12 @@ details[open] > summary .passo-chevron { transform: rotate(90deg); }
 .papel-opcao { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: var(--raio); background: var(--superficie-2); cursor: pointer; }
 .papel-opcao input { margin-top: 3px; }
 .lista-lgpd { list-style: none; margin: 8px 0 0; padding: 0; }
-.lista-lgpd li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--borda); }
-.lista-lgpd li span { flex: 1; font-weight: 600; }
+.lista-lgpd li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--borda); }
+.lista-lgpd li > span { flex: 1 1 240px; font-weight: 600; }
+.exclusao-texto { display: grid; gap: 10px; margin-bottom: 16px; }
+.exclusao-texto ~ .btn { margin-top: 14px; }
+.exclusao-texto p, .exclusao-texto ul { margin: 0; overflow-wrap: anywhere; }
+.exclusao-texto ul { padding-left: 18px; }
 .btn-perigo { background: var(--critico); color: var(--superficie); }
 .btn-perigo-contorno { background: none; color: var(--critico); border: 1px solid var(--borda-forte); }
 .btn-perigo-contorno:hover:not(:disabled) { border-color: var(--critico); }
