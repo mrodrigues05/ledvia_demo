@@ -206,6 +206,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/piloto/eventos", post(crate::piloto::rota_evento))
         .route("/api/piloto/exportar", get(crate::piloto::rota_exportar))
         .route("/api/clientes/{id}/plano-contas/{categoria}", put(reclassificar))
+        .route("/api/clientes/{id}/fechamentos/{competencia}/pendencias", get(pendencias_do_mes))
         .route("/api/clientes/{id}/fechamentos/{competencia}/revisao", post(revisar_fechamento).delete(reabrir_fechamento))
         .route("/api/fechamentos/fila", get(fila_fechamentos))
         .route("/api/fechamentos/lote", post(gerar_lote))
@@ -291,7 +292,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/usuarios", get(acesso::listar_equipe).post(acesso::criar_usuario))
         .route("/api/usuarios/{id}", patch(acesso::alterar_ativo))
         .route("/api/auditoria", get(acesso::listar_auditoria))
-        .route("/api/clientes/{id}", delete(excluir_cliente))
+        .route("/api/clientes/{id}", delete(excluir_cliente).patch(editar_cliente))
         .route("/api/clientes/{id}/exportar", get(exportar_cliente))
         .fallback(|| async { ErroApi::nao_encontrado("rota não encontrada") })
         .layer(DefaultBodyLimit::max(25 * 1024 * 1024))
@@ -373,6 +374,35 @@ async fn criar_cliente(
     let cli = pipeline::criar_cliente(&e.pool, &c.nome, c.cnpj.as_deref(), c.regime_tributario.as_deref(), c.segmento.as_deref()).await?;
     atribuir_escritorio(&e.pool, cli.id, u.escritorio_id).await?;
     Ok((StatusCode::CREATED, Json(cli)))
+}
+
+/// Campo ausente não muda; texto vazio apaga (menos o nome).
+#[derive(Deserialize)]
+struct EdicaoCliente {
+    nome: Option<String>,
+    cnpj: Option<String>,
+    regime_tributario: Option<String>,
+    segmento: Option<String>,
+    /// Quem edita viu o efeito nas notas e nos meses aprovados.
+    #[serde(default)]
+    confirmar: bool,
+}
+
+/// `PATCH /api/clientes/:id`: sócio e analista do escritório (ver `acesso::permitido`). Troca que
+/// afeta nota já lida ou mês aprovado volta 409 com o `efeito`, sem gravar, até vir `confirmar`.
+async fn editar_cliente(State(e): State<AppEstado>, Path(id): Path<i64>, Json(c): Json<EdicaoCliente>) -> Result<Response, ErroApi> {
+    let edicao = dados::cadastro::Edicao { nome: c.nome, cnpj: c.cnpj, regime_tributario: c.regime_tributario, segmento: c.segmento };
+    Ok(match dados::cadastro::editar(&e.pool, id, &edicao, c.confirmar).await? {
+        dados::cadastro::Resultado::Confirmar(efeito) => {
+            let erro = "a troca muda notas já lidas ou contas de meses aprovados; confirme para salvar";
+            (StatusCode::CONFLICT, Json(json!({"erro": erro, "efeito": efeito}))).into_response()
+        }
+        dados::cadastro::Resultado::Salvo { cliente, detalhe } => {
+            let mut r = Json(cliente).into_response();
+            r.extensions_mut().insert(acesso::DetalheAuditoria(detalhe));
+            r
+        }
+    })
 }
 
 #[derive(Deserialize)]
@@ -920,14 +950,23 @@ async fn listar_ingestoes(State(e): State<AppEstado>, Path(id): Path<i64>) -> Re
 #[derive(Deserialize)]
 struct PedidoFechamento {
     competencia: String,
+    /// O contador confirma que a empresa ficou sem movimento (só conta para um cliente, não no lote).
+    #[serde(default)]
+    sem_movimento: bool,
 }
 
 async fn gerar_fechamento(
     State(e): State<AppEstado>,
     Path(id): Path<i64>,
     Json(p): Json<PedidoFechamento>,
-) -> Resultado<ia::fechamento::Fechamento> {
-    Ok(Json(ia::fechamento::gerar(&e.pool, e.ia.as_ref(), id, p.competencia.trim()).await?))
+) -> Result<Json<ia::fechamento::Fechamento>, ia::fechamento::Recusa> {
+    Ok(Json(ia::fechamento::gerar(&e.pool, e.ia.as_ref(), id, p.competencia.trim(), p.sem_movimento).await?))
+}
+
+/// O que falta no mês, para mostrar antes de aprovar.
+async fn pendencias_do_mes(State(e): State<AppEstado>, Path((id, competencia)): Path<(i64, String)>) -> Resultado<dados::aprovacao::Pendencias> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(dados::aprovacao::pendencias(&e.pool, id, &competencia, dados::agenda::agora()).await?))
 }
 
 async fn listar_fechamentos(
@@ -945,6 +984,9 @@ struct PedidoRevisao {
     nota: Option<String>,
     /// Minutos que o revisor gastou (opcional): mede o piloto.
     minutos: Option<i64>,
+    /// Viu o que falta (checklist, contas sem grupo) e aprova assim mesmo.
+    #[serde(default)]
+    confirmar_pendencias: bool,
 }
 
 #[derive(Serialize)]
@@ -960,13 +1002,13 @@ async fn revisar_fechamento(
     Extension(u): Extension<Usuario>,
     Path((id, competencia)): Path<(i64, String)>,
     corpo: Option<Json<PedidoRevisao>>,
-) -> Resultado<FechamentoRevisado> {
+) -> Result<Json<FechamentoRevisado>, ia::fechamento::Recusa> {
     exigir_cliente(&e.pool, id).await?;
-    let PedidoRevisao { nota, minutos } = corpo.map(|Json(p)| p).unwrap_or_default();
+    let PedidoRevisao { nota, minutos, confirmar_pendencias } = corpo.map(|Json(p)| p).unwrap_or_default();
     if minutos.is_some_and(|m| !(1..=600).contains(&m)) {
-        return Err(ErroApi::requisicao("minutos de revisão entre 1 e 600"));
+        return Err(ErroApi::requisicao("minutos de revisão entre 1 e 600").into());
     }
-    let fechamento = ia::fechamento::definir_revisao(&e.pool, id, &competencia, Some((&u.nome, nota.as_deref()))).await?;
+    let fechamento = ia::fechamento::definir_revisao(&e.pool, id, &competencia, Some(ia::fechamento::Aprovacao { usuario: &u, nota: nota.as_deref(), confirmar_pendencias })).await?;
     sqlx::query("UPDATE fechamentos SET minutos_revisao = ? WHERE cliente_id = ? AND competencia = ?")
         .bind(minutos)
         .bind(id)
@@ -1609,7 +1651,7 @@ async fn carteira(State(e): State<AppEstado>, Extension(u): Extension<Usuario>) 
 async fn reabrir_fechamento(
     State(e): State<AppEstado>,
     Path((id, competencia)): Path<(i64, String)>,
-) -> Resultado<ia::fechamento::Fechamento> {
+) -> Result<Json<ia::fechamento::Fechamento>, ia::fechamento::Recusa> {
     exigir_cliente(&e.pool, id).await?;
     Ok(Json(ia::fechamento::definir_revisao(&e.pool, id, &competencia, None).await?))
 }

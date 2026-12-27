@@ -78,7 +78,7 @@ async fn main() -> anyhow::Result<()> {
 
         // 1. fechamento explicado pela IA e conferido
         let t = Instant::now();
-        let r = fechamento::gerar(&pool, Some(&ia), c.id, &comp).await;
+        let r = fechamento::gerar(&pool, Some(&ia), c.id, &comp, false).await;
         let (ok, detalhe) = match r {
             Ok(f) if f.gerado_por == "regras" => (false, "a IA falhou ou não passou no verificador; caiu para o texto por regras".to_string()),
             Ok(f) => {
@@ -86,7 +86,7 @@ async fn main() -> anyhow::Result<()> {
                 let nao = v["nao_verificados"].as_array().map(|a| a.len()).unwrap_or(0);
                 (nao == 0, format!("{} de {} números conferidos", v["verificados"], v["total"]))
             }
-            Err(e) => (false, e.mensagem),
+            Err(e) => (false, e.mensagem()),
         };
         casos.push(Caso { cliente: c.nome.clone(), nome: format!("fechamento {mes}"), ok, detalhe, segundos: t.elapsed().as_secs_f64() });
 

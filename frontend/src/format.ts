@@ -216,6 +216,11 @@ export function documentoFiscal(d: string | null | undefined): string {
   return [0, 11, 14].includes(n.length) ? n : t;
 }
 
+/** CNPJ com pontuação; o que não tem a forma de um CNPJ fica como está. */
+export function cnpj(d: string): string {
+  return documentoFiscal(d).replace(/^(\w{2})(\w{3})(\w{3})(\w{4})(\d{2})$/, "$1.$2.$3/$4-$5");
+}
+
 /** Como o resultado mudou, em palavras do dono: "a mais" num prejuízo que diminuiu diria o contrário. */
 export function mudouDesde(atual: number, variacao: number, mesAnterior: string): string {
   const v = moeda(Math.abs(variacao));

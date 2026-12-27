@@ -106,12 +106,44 @@ pub fn aplicar_memoria(e: &mut Explicacao, mem: &Memoria) {
     }
 }
 
+const SEM_PENDENCIA: &str = "Nenhuma pendência de qualidade de dados identificada.";
+
+/// Receita ou despesa em conta sem grupo (ou lançamento sem categoria): está no resultado,
+/// mas fora da receita bruta, dos custos e das despesas. O valor é o da própria linha da DRE.
+pub fn pendencias_sem_grupo(m: &MetricasFechamento) -> Vec<String> {
+    [
+        ("nao_classificado_receita", "receita", "não está na receita bruta"),
+        ("nao_classificado_despesa", "despesa", "não está em custos nem em despesas"),
+    ]
+    .into_iter()
+    .filter_map(|(grupo, tipo, falta)| {
+        let v = m.dre.iter().find(|l| l.grupo == grupo)?.valor.abs();
+        (v >= 0.005).then(|| format!("Escolher o grupo da DRE de {} de {tipo} sem grupo: o valor {falta}.", formatar_reais(v)))
+    })
+    .collect()
+}
+
+/// Põe as pendências de conta sem grupo no começo da lista, também quando a IA escreveu o texto.
+pub fn garantir_sem_grupo(e: &mut Explicacao, m: &MetricasFechamento) {
+    let faltam: Vec<String> = pendencias_sem_grupo(m).into_iter().filter(|p| !e.pendencias.contains(p)).collect();
+    if !faltam.is_empty() {
+        e.pendencias.retain(|p| p != SEM_PENDENCIA);
+        e.pendencias.splice(0..0, faltam);
+    }
+}
+
+/// Mês gerado com a confirmação de que não houve movimento.
+pub fn marcar_sem_movimento(e: &mut Explicacao) {
+    e.pendencias.retain(|p| p != SEM_PENDENCIA);
+    e.pendencias.insert(0, "Nenhum lançamento no mês: gerado como mês sem movimento. Confirmar com o cliente antes de aprovar.".into());
+}
+
 /// Narrativa determinística a partir das métricas (modo offline).
 pub fn explicacao_por_regras(nome_cliente: &str, m: &MetricasFechamento) -> Explicacao {
     let mut destaques = Vec::new();
     let mut alertas = Vec::new();
     let mut perguntas = Vec::new();
-    let mut pendencias = Vec::new();
+    let mut pendencias = pendencias_sem_grupo(m);
 
     let receita_bruta = m.dre.iter().find(|l| l.grupo == "receita_bruta");
     let var_receita = receita_bruta.and_then(|l| l.variacao_pct);
@@ -245,8 +277,57 @@ pub fn explicacao_por_regras(nome_cliente: &str, m: &MetricasFechamento) -> Expl
         });
     }
     if pendencias.is_empty() {
-        pendencias.push("Nenhuma pendência de qualidade de dados identificada.".into());
+        pendencias.push(SEM_PENDENCIA.into());
     }
     Explicacao { resumo_executivo: resumo, destaques, alertas, perguntas_para_o_cliente: perguntas, pendencias }
 }
 
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use crate::metricas::{Caixa, LinhaDre, NotasVsReceita, Qualidade, Vencido};
+
+    fn metricas(sem_grupo_receita: f64, sem_grupo_despesa: f64) -> MetricasFechamento {
+        let linha = |g: &str, valor: f64| LinhaDre { grupo: g.into(), rotulo: g.into(), valor, anterior: 0.0, variacao_pct: None };
+        MetricasFechamento {
+            competencia: "2026-11".into(),
+            receita: sem_grupo_receita,
+            despesa: sem_grupo_despesa,
+            dre: vec![linha("receita_bruta", 0.0), linha("nao_classificado_receita", sem_grupo_receita), linha("nao_classificado_despesa", sem_grupo_despesa)],
+            resultado: sem_grupo_receita - sem_grupo_despesa,
+            margem: 0.0,
+            caixa: Caixa { entradas: 0.0, saidas: 0.0, saldo: 0.0 },
+            a_receber_vencido: Vencido { valor: 0.0, qtd: 0 },
+            a_pagar_vencido: Vencido { valor: 0.0, qtd: 0 },
+            maiores_despesas: vec![],
+            concentracao_receita: vec![],
+            notas_vs_receita: NotasVsReceita { notas_saida: 0.0, receita_lancada: 0.0, diferenca: 0.0 },
+            qualidade: Qualidade { sem_categoria: 0, movimentos_nao_conciliados: 0, duplicidades_suspeitas: 0 },
+        }
+    }
+
+    #[test]
+    fn conta_sem_grupo_vira_pendencia_com_o_valor() {
+        let m = metricas(60_296.32, 1_250.0);
+        let e = explicacao_por_regras("Studio Lume", &m);
+        assert_eq!(e.pendencias, [
+            "Escolher o grupo da DRE de R$ 60.296,32 de receita sem grupo: o valor não está na receita bruta.",
+            "Escolher o grupo da DRE de R$ 1.250,00 de despesa sem grupo: o valor não está em custos nem em despesas.",
+        ]);
+        // o valor citado sai das métricas: a conferência de números passa
+        assert!(conferir_explicacao(&e, &m).ok());
+        // tudo com grupo: segue sem pendência
+        assert_eq!(explicacao_por_regras("Studio Lume", &metricas(0.0, 0.0)).pendencias, [SEM_PENDENCIA]);
+    }
+
+    #[test]
+    fn texto_da_ia_tambem_recebe_a_pendencia() {
+        let m = metricas(60_296.32, 0.0);
+        let mut e = explicacao_por_regras("Studio Lume", &metricas(0.0, 0.0));
+        e.pendencias.push("Pedir o contrato novo.".into());
+        garantir_sem_grupo(&mut e, &m);
+        garantir_sem_grupo(&mut e, &m);
+        assert_eq!(e.pendencias.len(), 2, "não repete e tira o \"nenhuma pendência\": {:?}", e.pendencias);
+        assert!(e.pendencias[0].contains("R$ 60.296,32"));
+    }
+}

@@ -158,7 +158,7 @@ async fn carteira_e_avisos_do_fechamento_revisado() {
     .await;
     assert_eq!(s, StatusCode::CREATED);
     req(&app, "POST", &format!("/api/clientes/{id}/fechamentos"), Some(&t), Some(json!({"competencia": comp}))).await;
-    let (s, r) = req(&app, "POST", &format!("/api/clientes/{id}/fechamentos/{comp}/revisao"), Some(&t), None).await;
+    let (s, r) = req(&app, "POST", &format!("/api/clientes/{id}/fechamentos/{comp}/revisao"), Some(&t), Some(json!({"confirmar_pendencias": true}))).await;
     assert_eq!(s, StatusCode::OK, "{r}");
     assert_eq!(r["status"], "revisado");
     assert_eq!(r["avisos_enfileirados"], 1);

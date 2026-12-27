@@ -56,7 +56,7 @@ relevante, filiais ou mais de um CNPJ consolidado. A estimativa do DAS não trat
 
 | Dado | Formato que a Ledvia lê | Para quê | Obrigatório? |
 |---|---|---|---|
-| Cadastro: CNPJ e regime (ao criar o cliente; **a tela ainda não deixa corrigir depois**), anexo do Simples (Impostos e cenários) e CNAE (comparação com o setor) | digitado na Ledvia | DAS estimado, benchmark | sim |
+| Cadastro: CNPJ e regime (ao criar o cliente ou depois, em “Editar cadastro”), anexo do Simples (Impostos e cenários) e CNAE (comparação com o setor) | digitado na Ledvia | DAS estimado, benchmark | sim |
 | Movimento do ERP (vendas, compras, contas a pagar e receber) | conexão com Omie, Conta Azul ou Bling (credencial do cliente, com autorização por escrito); ou planilha CSV/XLSX; ou planilha de qualquer formato (a IA lê a estrutura, o código aplica) | base do fechamento | sim |
 | Extrato de **todas** as contas bancárias dos meses do piloto | OFX | conciliação, ajustes, papéis de trabalho; sozinho não monta a DRE | sim |
 | Notas fiscais emitidas | XML de NF-e | conferir receita | não |

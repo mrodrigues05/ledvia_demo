@@ -238,7 +238,7 @@
    "area": "frontend",
    "valor": "Aprovar um mês leva menos tempo: o que foi decidido, o que foi suposto, o que precisa de olhar",
    "pronto": "Três linhas montadas em código no topo do fechamento, cada uma levando ao item",
-   "estado": "proximo"
+   "estado": "fazendo"
   },
   {
    "id": "P11",
@@ -254,7 +254,8 @@
    "area": "backend",
    "valor": "Hoje um mês com R$ 60 mil sem grupo, ou sem dado nenhum, é aprovado sem aviso",
    "pronto": "Mês vazio não é gerado; receita sem grupo e pendência aparecem com o valor na hora de aprovar",
-   "estado": "fazendo"
+   "estado": "feito",
+   "entrega": "Avisa o que falta antes de aprovar, com o valor de cada item, e recusa gerar mês sem lançamento sem confirmação"
   },
   {
    "id": "P13",
@@ -262,7 +263,8 @@
    "area": "backend",
    "valor": "Cliente criado pela planilha fica sem regime e sem a decisão de março",
    "pronto": "Tela e rota de edição, com registro na auditoria",
-   "estado": "fazendo"
+   "estado": "feito",
+   "entrega": "Editar nome, CNPJ, regime e segmento, com aviso do que muda nos números antes de salvar"
   },
   {
    "id": "P14",
@@ -270,7 +272,7 @@
    "area": "design",
    "valor": "O cliente recebe o PDF e o Excel como trabalho do escritório, não da Ledvia",
    "pronto": "Logo e nome do escritório saem nos dois arquivos",
-   "estado": "proximo"
+   "estado": "fazendo"
   },
   {
    "id": "P15",
@@ -311,6 +313,14 @@
    "valor": "Mede o tempo antes e depois; é a prova que falta",
    "pronto": "Mês fechado com o tempo anotado. Espera o contato de um escritório",
    "estado": "espera"
+  },
+  {
+   "id": "P20",
+   "titulo": "Tirar os totais que podem contar o mesmo dinheiro duas vezes",
+   "area": "contabil",
+   "valor": "O checklist soma \"R$ em jogo\" de itens que podem falar do mesmo lançamento",
+   "pronto": "Nenhuma tela soma valores que se repetem; cada item mostra o seu",
+   "estado": "proximo"
   }
  ]
 }

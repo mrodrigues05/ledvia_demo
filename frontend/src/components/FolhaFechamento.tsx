@@ -4,7 +4,7 @@
 import { useEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Cliente, Fechamento, PorQueMudou } from "../api";
-import { competencia, competenciaLonga, dataHora, documentoFiscal, moeda, pct, qtd, variacao } from "../format";
+import { cnpj, competencia, competenciaLonga, dataHora, moeda, pct, qtd, variacao } from "../format";
 
 const PREVIA = "Prévia, ainda não revisada pelo contador";
 const SEVERIDADE: Record<string, string> = { alta: "Alta", media: "Média", baixa: "Baixa" };
@@ -22,9 +22,7 @@ export function nomePdf(cliente: string, comp: string, previa: boolean): string 
 }
 
 /** "12345678000190" → "12.345.678/0001-90"; outro tamanho sai como veio. */
-export function cnpj(d: string): string {
-  return documentoFiscal(d).replace(/^(\w{2})(\w{3})(\w{3})(\w{4})(\d{2})$/, "$1.$2.$3/$4-$5");
-}
+export { cnpj };
 
 function Bloco({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (

@@ -48,6 +48,8 @@ export interface RegistroAuditoria {
   caminho: string;
   cliente_id: number | null;
   status: number;
+  /** O que mudou, de → para (hoje, a edição do cadastro do cliente). */
+  detalhe?: string | null;
 }
 
 export interface Cliente {
@@ -63,6 +65,21 @@ export interface NovoCliente {
   cnpj?: string;
   regime_tributario?: string;
   segmento?: string;
+}
+
+/** O que a troca do CNPJ ou do regime afeta; vem no 409 antes de salvar. */
+export interface EfeitoCadastro {
+  muda_regime: boolean;
+  meses_aprovados: string[];
+  notas: {
+    lidas: number;
+    mudam: number;
+    de_outras_antes: number;
+    de_outras_depois: number;
+    vendas_antes_centavos: number;
+    vendas_depois_centavos: number;
+    meses: string[];
+  } | null;
 }
 
 export interface PontoSerie {
@@ -348,6 +365,10 @@ export interface ItemFila {
   alertas: number;
   alertas_altos: number;
   edicoes: number;
+  /** R$ de receita e despesa em conta sem grupo da DRE (a gravação antiga da demonstração não tem). */
+  sem_grupo?: number;
+  /** Nenhum lançamento no mês. */
+  sem_lancamento?: boolean;
 }
 
 export interface LoteFechamento {
@@ -361,7 +382,7 @@ export interface LoteFechamento {
   gerados: number;
   pulados: number;
   falhas: number;
-  detalhes: { cliente_id: number; nome: string; resultado: "gerado" | "pulado" | "falhou"; erro: string | null }[] | null;
+  detalhes: { cliente_id: number; nome: string; resultado: "gerado" | "pulado" | "sem_lancamento" | "falhou"; erro: string | null }[] | null;
 }
 
 export interface EdicaoFechamento {
@@ -404,6 +425,21 @@ export interface Fechamento {
     perguntas_para_o_cliente: string[];
     pendencias: string[];
   };
+}
+
+/** Algo por resolver no mês, mostrado antes de aprovar. */
+export interface PendenciaMes {
+  origem: "sem_lancamento" | "sem_grupo" | "checklist";
+  titulo: string;
+  detalhe: string;
+  /** R$ do item (0 = sem valor calculado). Não somar: o mesmo dinheiro pode estar em dois itens. */
+  centavos: number;
+  /** Rota da tela onde se resolve. */
+  link: string;
+}
+
+export interface PendenciasMes {
+  itens: PendenciaMes[];
 }
 
 // ---------- FP&A ----------
@@ -1845,6 +1881,8 @@ export const api = {
   formulas: () => req<Formula[]>("/api/formulas"),
   clientes: () => req<Cliente[]>("/api/clientes"),
   criarCliente: (c: NovoCliente) => req<Cliente>("/api/clientes", json("POST", c)),
+  /** Texto vazio apaga o campo. Sem `confirmar`, a troca que afeta notas ou mês aprovado volta 409 com `efeito`. */
+  editarCliente: (id: number, c: Required<NovoCliente> & { confirmar: boolean }) => req<Cliente>(`/api/clientes/${id}`, json("PATCH", c)),
   demo: () => req<{ clientes: Cliente[] }>("/api/demo", json("POST", {})),
 
   resumo: (id: number, competencia?: string) =>
@@ -1916,10 +1954,13 @@ export const api = {
     req<LeituraFpa>(`/api/clientes/${id}/orcamento`, json("PUT", { competencia, linhas })),
 
   fechamentos: (id: number) => req<Fechamento[]>(`/api/clientes/${id}/fechamentos`),
-  gerarFechamento: (id: number, competencia: string) =>
-    req<Fechamento>(`/api/clientes/${id}/fechamentos`, json("POST", { competencia })),
-  revisarFechamento: (id: number, competencia: string, nota?: string, minutos?: number | null) =>
-    req<Fechamento & { avisos_enfileirados: number }>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, json("POST", { nota: nota ?? null, minutos: minutos ?? null })),
+  /** Mês sem lançamento é recusado, a menos que o contador confirme `semMovimento`. */
+  gerarFechamento: (id: number, competencia: string, semMovimento = false) =>
+    req<Fechamento>(`/api/clientes/${id}/fechamentos`, json("POST", { competencia, sem_movimento: semMovimento })),
+  pendenciasMes: (id: number, competencia: string) => req<PendenciasMes>(`/api/clientes/${id}/fechamentos/${competencia}/pendencias`),
+  /** Com item por resolver, só aprova com `confirmar` (409 traz a lista em `pendencias`). */
+  revisarFechamento: (id: number, competencia: string, nota?: string, minutos?: number | null, confirmar = false) =>
+    req<Fechamento & { avisos_enfileirados: number }>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, json("POST", { nota: nota ?? null, minutos: minutos ?? null, confirmar_pendencias: confirmar })),
   reabrirFechamento: (id: number, competencia: string) =>
     req<Fechamento>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, { method: "DELETE" }),
 

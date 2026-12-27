@@ -139,7 +139,7 @@ pub async fn validar(pool: &SqlitePool, cliente_id: i64, acao: &Acao) -> Result<
             if dados::util::parse_competencia(competencia).is_none() {
                 return Err("competência inválida; use AAAA-MM".into());
             }
-            let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM lancamentos WHERE cliente_id = ? AND substr(data_competencia, 1, 7) = ?")
+            let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM lancamentos WHERE cliente_id = ? AND substr(data_competencia, 1, 7) = ? AND status <> 'cancelado'")
                 .bind(cliente_id)
                 .bind(competencia)
                 .fetch_one(pool)
@@ -237,7 +237,7 @@ async fn executar(e: &AppEstado, u: &Usuario, p: &Proposta) -> Result<String, Er
             Ok(format!("lançamento {ignorar} fora dos cálculos (desfaça em Duplicidades)"))
         }
         Acao::GerarFechamento { competencia } => {
-            let f = crate::ia::fechamento::gerar(&e.pool, e.ia.as_ref(), id, &competencia).await?;
+            let f = crate::ia::fechamento::gerar(&e.pool, e.ia.as_ref(), id, &competencia, false).await.map_err(|r| ErroApi::requisicao(r.mensagem()))?;
             Ok(format!("rascunho do fechamento de {} gerado ({})", f.competencia, f.gerado_por))
         }
         Acao::AjusteContabil { ajuste } => {

@@ -287,14 +287,23 @@ pub async fn autorizar(State(e): State<AppEstado>, mut req: Request, next: Next)
     let resp = next.run(req).await;
     let sensivel = partes.last() == Some(&"exportar") || caminho == "/api/chat";
     if metodo != Method::GET || sensivel {
-        auditar(&e.pool, &u, &metodo, &caminho, cliente_id, resp.status()).await;
+        let detalhe = resp.extensions().get::<DetalheAuditoria>().map(|d| d.0.as_str()).filter(|d| !d.is_empty());
+        registrar(&e.pool, &u, &metodo, &caminho, cliente_id, resp.status(), detalhe).await;
     }
     resp
 }
 
+/// O que a ação mudou, de → para. A rota põe nas extensões da resposta e o middleware grava.
+#[derive(Clone)]
+pub(crate) struct DetalheAuditoria(pub String);
+
 pub(crate) async fn auditar(pool: &SqlitePool, u: &Usuario, metodo: &Method, caminho: &str, cliente_id: Option<i64>, status: StatusCode) {
+    registrar(pool, u, metodo, caminho, cliente_id, status, None).await;
+}
+
+async fn registrar(pool: &SqlitePool, u: &Usuario, metodo: &Method, caminho: &str, cliente_id: Option<i64>, status: StatusCode, detalhe: Option<&str>) {
     let r = sqlx::query(
-        "INSERT INTO auditoria (escritorio_id, usuario_id, usuario_email, metodo, caminho, cliente_id, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO auditoria (escritorio_id, usuario_id, usuario_email, metodo, caminho, cliente_id, status, detalhe) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(u.escritorio_id)
     .bind(u.id)
@@ -303,6 +312,7 @@ pub(crate) async fn auditar(pool: &SqlitePool, u: &Usuario, metodo: &Method, cam
     .bind(caminho)
     .bind(cliente_id)
     .bind(status.as_u16() as i64)
+    .bind(detalhe)
     .execute(pool)
     .await;
     if let Err(e) = r {
@@ -569,12 +579,13 @@ pub struct RegistroAuditoria {
     pub caminho: String,
     pub cliente_id: Option<i64>,
     pub status: i64,
+    pub detalhe: Option<String>,
 }
 
 pub async fn listar_auditoria(State(e): State<AppEstado>, axum::Extension(u): axum::Extension<Usuario>) -> Result<Json<Vec<RegistroAuditoria>>, ErroApi> {
     Ok(Json(
         sqlx::query_as(
-            "SELECT em, usuario_email, metodo, caminho, cliente_id, status FROM auditoria
+            "SELECT em, usuario_email, metodo, caminho, cliente_id, status, detalhe FROM auditoria
              WHERE escritorio_id = ? ORDER BY id DESC LIMIT 500",
         )
         .bind(u.escritorio_id)
@@ -610,6 +621,8 @@ mod testes {
         assert!(p("cliente", Method::POST, "/api/2fa/codigos"));
         assert!(!p("analista", Method::GET, "/api/clientes/3/exportar"));
         assert!(!p("analista", Method::DELETE, "/api/clientes/3"));
+        assert!(p("analista", Method::PATCH, "/api/clientes/3"));
+        assert!(!p("cliente", Method::PATCH, "/api/clientes/3"));
         assert!(p("analista", Method::POST, "/api/clientes/3/fechamentos"));
         assert!(p("cliente", Method::GET, "/api/clientes/3/fpa"));
         assert!(p("cliente", Method::PUT, "/api/clientes/3/orcamento"));

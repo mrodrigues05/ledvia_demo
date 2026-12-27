@@ -24,7 +24,8 @@ inexistente, para não revelar o que existe).
 - `POST /api/logout` → 204 · `GET /api/eu` → `Usuario`
 - `GET /api/usuarios` (sócio) → equipe · `POST /api/usuarios` `{nome, email, senha, papel, cliente_id?}` → 201 ·
   `PATCH /api/usuarios/:id` `{ativo}` (desativar derruba as sessões)
-- `GET /api/auditoria` (sócio) → últimas 500 ações `{usuario_email, metodo, caminho, cliente_id, status, em}`
+- `GET /api/auditoria` (sócio) → últimas 500 ações `{usuario_email, metodo, caminho, cliente_id, status, detalhe, em}`.
+  `detalhe` = o que mudou, de → para (hoje, na edição do cliente); `null` nas outras ações. Excluir o cliente apaga o detalhe
 - `GET /api/clientes/:id/exportar` (sócio, LGPD) → todos os dados do cliente em JSON, sem segredos
 - `DELETE /api/clientes/:id` (sócio, LGPD) → 204; apaga todas as camadas do cliente
 
@@ -61,7 +62,16 @@ Prioridade = 3 × críticos + 1 × atenção (regras em `dados/src/carteira.rs::
 
 ## Clientes (empresas atendidas pelo escritório)
 - `GET /api/clientes` → `[Cliente]`
-- `POST /api/clientes` `{nome, cnpj?, regime_tributario?, segmento?}` → `Cliente`
+- `POST /api/clientes` `{nome, cnpj?, regime_tributario?, segmento?}` → `Cliente`. 400: nome vazio, regime fora de
+  `simples_nacional | lucro_presumido | lucro_real | mei` ou CNPJ sem número nenhum. O CNPJ é gravado sem pontuação e
+  pode ter letras; dígito verificador errado e CNPJ repetido são avisos da tela, não recusa
+- `PATCH /api/clientes/:id` `{nome?, cnpj?, regime_tributario?, segmento?, confirmar?}` (sócio e analista) → `Cliente`.
+  Mesma validação da criação. Campo ausente não muda; texto vazio apaga (menos o nome). Trocar o CNPJ relê as notas em
+  XML já recebidas, na mesma transação. Se a troca muda alguma nota ou alcança mês aprovado e não veio
+  `confirmar: true`, nada é gravado: **409** `{erro, efeito: {muda_regime, meses_aprovados: ["AAAA-MM"], notas: {lidas,
+  mudam, de_outras_antes, de_outras_depois, vendas_antes_centavos, vendas_depois_centavos, meses} | null}}`. O
+  fechamento aprovado guarda os próprios números e não muda; o rascunho afetado fica `desatualizado`. O que mudou vai
+  para a auditoria em `detalhe`. 400 se há notas sendo lidas naquele momento
 - `POST /api/demo` → cria clientes de demonstração com 12 meses de dados ingeridos
   pelo pipeline real (planilha + extrato OFX + XML de NF-e) → `{"clientes": [Cliente]}`. Idempotente.
 
@@ -365,16 +375,24 @@ Tudo contado em código; nada é estimado pela IA. Sem amostra suficiente (5 cas
 - Revisão de fechamento aceita `minutos` (1 a 600) declarados pelo revisor; reabrir apaga.
 
 ## Fechamento mensal
-- `POST /api/clientes/:id/fechamentos` `{"competencia": "2026-11"}` → `Fechamento`
+- `POST /api/clientes/:id/fechamentos` `{"competencia": "2026-11", "sem_movimento"?: true}` → `Fechamento`. Mês sem
+  lançamento (cancelado não conta) → **409** `{erro, sem_lancamento: true}` com o que fazer; `sem_movimento: true` é a
+  confirmação do contador de que a empresa ficou sem movimento, e o texto sai com essa pendência.
+- Receita ou despesa sem grupo da DRE entra em `explicacao.pendencias` com o valor, também quando a IA escreve o texto.
+- `GET /api/clientes/:id/fechamentos/:competencia/pendencias` (escritório) → `{itens: [{origem: "sem_lancamento" |
+  "sem_grupo" | "checklist", titulo, detalhe, centavos, link}]}`: o que falta para aprovar. Não há
+  total: o mesmo valor pode estar em mais de um item. Item do checklist aceito com ressalva ou "não se aplica" não entra.
 - `GET /api/clientes/:id/fechamentos` → `[Fechamento]` (mês mais recente primeiro; um por cliente e mês —
   gerar de novo substitui). Para o papel `cliente`, só os **revisados**.
-- `POST /api/clientes/:id/fechamentos/:competencia/revisao` `{nota?, minutos?}` → `Fechamento` + `avisos_enfileirados`:
+- `POST /api/clientes/:id/fechamentos/:competencia/revisao` `{nota?, minutos?, confirmar_pendencias?}` → `Fechamento` + `avisos_enfileirados`:
   marca como revisado (congela). Avisa por e-mail (caixa de saída) cada acesso de cliente da empresa.
+  Com item por resolver e sem `confirmar_pendencias: true` → **409** `{erro, pendencias}` (a mesma lista do GET). Confirmado,
+  a auditoria ganha a linha `APROVADO COM PENDÊNCIAS` com o mês em `caminho` e os itens e valores em `detalhe` (que sai se a empresa for excluída).
 - `DELETE /api/clientes/:id/fechamentos/:competencia/revisao` → reabre como rascunho.
 - `GET /api/clientes/:id/fechamentos/:competencia/exportar` → o relatório do mês em `.xlsx` (abas Resumo, DRE, O que mudou e
   Lançamentos; totais em fórmula). Mês não revisado sai marcado como prévia em todas as abas e com `-previa` no nome;
   para o papel `cliente`, mês não revisado → **404**. Rascunho desatualizado → **409**. Cada download fica na auditoria.
-- `Fechamento.desatualizado`: os lançamentos mudaram depois do rascunho. Revisar devolve `409`; gere de novo antes.
+- `Fechamento.desatualizado`: os lançamentos (ou as notas fiscais de venda do mês) mudaram depois do rascunho. Revisar devolve `409`; gere de novo antes.
 - Gerar de novo um fechamento revisado → **409** (reabra antes).
 - `GET /api/clientes/:id/avisos` (escritório) → `[{id, canal, destino, assunto, corpo, status: "pendente"|"enviado"|"falhou", criado_em, enviado_em, erro}]`
 
@@ -582,8 +600,10 @@ ficam fora. **Conferir o leiaute na primeira importação real (regras-para-vali
 
 ## Fila de fechamentos
 - `GET /api/fechamentos/fila?competencia=` → `{competencia, itens: [{cliente_id, cliente, status: "sem_fechamento"|"rascunho"|"revisado",
-  gerado_por, gerado_em, revisado_por, numeros_sem_origem, alertas, alertas_altos, edicoes}]}` na ordem de trabalho (sem fechamento → rascunho com problema → rascunho → revisado)
-- `POST /api/fechamentos/lote` `{competencia}` → **202** `Lote` (gera todos em segundo plano, 3 por vez; pula revisados;
+  gerado_por, gerado_em, revisado_por, numeros_sem_origem, alertas, alertas_altos, edicoes,
+  sem_grupo (R$ do mês sem grupo da DRE), sem_lancamento}]}` na ordem de trabalho (sem fechamento → rascunho com problema → rascunho → revisado)
+- `POST /api/fechamentos/lote` `{competencia}` → **202** `Lote` (gera todos em segundo plano, 3 por vez; pula revisados e
+  meses sem lançamento, que saem em `detalhes` com `resultado: "sem_lancamento"` e somam em `pulados`;
   falhas viram alerta por e-mail ao sócio) · `GET /api/fechamentos/lotes` · `GET /api/fechamentos/lotes/:lote`
 - `GET|PUT /api/escritorio/configuracao` `{dia_fechamento_auto: 1..28 | null}` (PUT: sócio) — no dia, o agendador gera os
   rascunhos do mês anterior sozinho

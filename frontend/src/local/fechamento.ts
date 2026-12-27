@@ -4,7 +4,9 @@
 // 3) o motor confere o texto com as regras da IA (`regras_ia`); se uma quebrar, a IA
 //    tem mais uma tentativa; se quebrar de novo, vale a narrativa por regras.
 
-import type { Verificacao } from "../api";
+import type { PendenciasMes, Verificacao } from "../api";
+import { competenciaLonga } from "../format";
+import { pendenciasSemServidor, resumoPendencias } from "../pendencias";
 import { agora, empresa, empresas, gravar, gravarLivro, hoje, type EmpresaLocal, type FechamentoLocal } from "./base";
 import { ErroIa, explicarFechamento, obterIa, type Explicacao } from "./ia";
 import { chamar } from "./motor";
@@ -13,6 +15,24 @@ interface PorRegras {
   metricas: Record<string, unknown>;
   explicacao: Explicacao;
   verificacao: Verificacao;
+  pendencias_sem_grupo?: string[];
+}
+
+/** Recusa que pede confirmação: `dados` vai no corpo, como no servidor. */
+export class Recusa extends Error {
+  constructor(
+    message: string,
+    public dados: Record<string, unknown>,
+  ) {
+    super(message);
+  }
+}
+
+/** O que falta no mês. No navegador não há checklist: só a receita e a despesa sem grupo. */
+export function pendencias(id: number, competencia: string): PendenciasMes {
+  const f = empresa(id)?.fechamentos.find((x) => x.competencia === competencia);
+  if (!f) throw new Error("fechamento não encontrado; gere-o primeiro");
+  return pendenciasSemServidor((f.metricas.dre as { grupo: string; valor: number }[]) ?? [], null);
 }
 
 function memoria(e: EmpresaLocal, competencia: string) {
@@ -33,11 +53,17 @@ export interface ResultadoGeracao {
   aviso: string | null;
 }
 
-export async function gerarFechamento(id: number, competencia: string): Promise<ResultadoGeracao> {
+export async function gerarFechamento(id: number, competencia: string, semMovimento = false): Promise<ResultadoGeracao> {
   const e = empresa(id);
   if (!e) throw new Error("empresa não encontrada");
   const existente = e.fechamentos.find((f) => f.competencia === competencia);
   if (existente?.status === "revisado") throw new Error("este fechamento já foi revisado; reabra-o antes de gerar de novo");
+
+  if (!semMovimento && !e.livro.lancamentos.some((l) => l.status !== "cancelado" && l.data_competencia.startsWith(competencia)))
+    throw new Recusa(
+      `Não há lançamento em ${competenciaLonga(competencia)}. Envie a planilha do mês em Fontes de dados. Se a empresa ficou mesmo sem movimento, confirme para gerar o mês zerado.`,
+      { sem_lancamento: true },
+    );
 
   const mem = memoria(e, competencia);
   const base = await chamar<PorRegras>("fechamento_regras", { id, competencia, hoje: hoje(), nome: e.nome, memoria: mem });
@@ -68,7 +94,9 @@ export async function gerarFechamento(id: number, competencia: string): Promise<
         c = await conferir(tentativa);
       }
       if (!quebrou(c.verificacao)) {
-        explicacao = tentativa;
+        // o valor sem grupo não depende de a IA lembrar dele
+        const faltam = (base.pendencias_sem_grupo ?? []).filter((p) => !tentativa.pendencias.includes(p));
+        explicacao = { ...tentativa, pendencias: [...faltam, ...tentativa.pendencias] };
         verificacao = c.verificacao;
         gerado_por = "Claude (IA)";
       } else {
@@ -99,10 +127,13 @@ export async function gerarFechamento(id: number, competencia: string): Promise<
   return { fechamento: f, aviso };
 }
 
-export async function revisar(id: number, competencia: string, nota: string | null): Promise<FechamentoLocal> {
+export async function revisar(id: number, competencia: string, nota: string | null, confirmar = false): Promise<FechamentoLocal> {
   const e = empresa(id);
   const f = e?.fechamentos.find((x) => x.competencia === competencia);
   if (!e || !f) throw new Error("fechamento não encontrado; gere-o primeiro");
+  const faltando = pendencias(id, competencia);
+  if (faltando.itens.length > 0 && !confirmar)
+    throw new Recusa(`${resumoPendencias(faltando)} neste mês; confirme que viu a lista para aprovar assim mesmo`, { pendencias: faltando });
   f.status = "revisado";
   f.revisado_por = "Você";
   f.revisado_em = agora();

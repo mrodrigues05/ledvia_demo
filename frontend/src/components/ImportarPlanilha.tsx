@@ -322,8 +322,8 @@ function Revisao({
                     )}
                     {x.modo === "novo" && (
                       <small className="suave">
-                        O cliente criado por aqui fica sem CNPJ e sem regime, e a tela ainda não deixa completar depois. Se precisar deles, cadastre
-                        antes em Carteira → Novo cliente.
+                        O cliente criado por aqui entra sem CNPJ e pode entrar sem regime. Depois de gravar, complete em “Editar cadastro”, no
+                        topo do cliente.
                       </small>
                     )}
                   </div>
