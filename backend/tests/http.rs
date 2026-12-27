@@ -1393,3 +1393,60 @@ async fn reforma_tributaria_compara_das_e_por_fora_com_lei() {
     let (s, _) = json_de(&app, "GET", &format!("/api/clientes/{id}/reforma?b2b=150"), None).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
 }
+
+/// Aprovar enquanto outro gera ou edita: o número e o texto aprovados são os que o contador viu.
+#[tokio::test]
+async fn mes_aprovado_no_meio_da_geracao_nao_e_trocado() {
+    let texto = |t: &str| BetaMessage::mock(json!({ "resumo_executivo": t, "destaques": [], "alertas": [], "perguntas_para_o_cliente": [], "pendencias": [] }).to_string());
+    let api = MockHttpClient::new();
+    api.push_message(texto("Texto que o contador leu."));
+    let ia = Ia { cliente: api.client(), modelo: "claude-opus-5-5".into() };
+    let (est, dir) = estado(Some(ia)).await;
+    let app = logado(est.clone()).await;
+    json_de(&app, "POST", "/api/demo", None).await;
+    let gerar = || json_de(&app, "POST", "/api/clientes/1/fechamentos", Some(json!({"competencia": "2026-11"})));
+    assert_eq!(gerar().await.0, StatusCode::OK);
+    let gravado = || async { sqlx::query_as::<_, (String, String, String)>("SELECT status, metricas, explicacao FROM fechamentos WHERE cliente_id = 1").fetch_one(&est.pool).await.unwrap() };
+    let visto = gravado().await;
+
+    // a base muda, alguém manda gerar de novo e, enquanto a IA escreve, o mês é aprovado
+    sqlx::query("UPDATE lancamentos SET valor = valor + 1000 WHERE id = (SELECT MIN(id) FROM lancamentos WHERE cliente_id = 1 AND data_competencia LIKE '2026-11%' AND status <> 'cancelado')").execute(&est.pool).await.unwrap();
+    let url = format!("sqlite://{}", dir.path().join("api.db").display());
+    let resposta = serde_json::to_string(&texto("Texto que ninguém aprovou.")).unwrap();
+    api.push_handler(move |_, _| async move {
+        // em outra linha de execução, sem ceder a vez: o relógio falso do teste estouraria o tempo
+        std::thread::spawn(move || {
+            tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async {
+                let p = sqlx::SqlitePool::connect(&url).await.unwrap();
+                sqlx::query("UPDATE fechamentos SET status = 'revisado', revisado_por = 'Ana' WHERE cliente_id = 1").execute(&p).await.unwrap();
+            })
+        })
+        .join()
+        .unwrap();
+        Ok(axum::http::Response::builder().header("content-type", "application/json").body(resposta.into()).unwrap())
+    });
+    let (s, r) = gerar().await;
+    let agora = gravado().await;
+    assert_eq!((agora.0.as_str(), &agora.1, &agora.2), ("revisado", &visto.1, &visto.2), "o aprovado fica como foi aprovado");
+    assert_eq!(s, StatusCode::CONFLICT, "{r}");
+
+    // o rascunho muda entre a conferência e a aprovação: não aprova o que ninguém viu
+    sqlx::query("UPDATE fechamentos SET status = 'rascunho', revisado_por = NULL").execute(&est.pool).await.unwrap();
+    api.push_message(texto("Texto novo."));
+    assert_eq!(gerar().await.0, StatusCode::OK);
+    sqlx::raw_sql("CREATE TRIGGER outro_gerou AFTER INSERT ON auditoria WHEN NEW.cliente_id = 1 AND NEW.detalhe IS NOT NULL
+                   BEGIN UPDATE fechamentos SET metricas = json_set(metricas, '$.resultado', 1) WHERE cliente_id = 1; END")
+        .execute(&est.pool)
+        .await
+        .unwrap();
+    let (s, r) = json_de(&app, "POST", "/api/clientes/1/fechamentos/2026-11/revisao", Some(json!({ "confirmar_pendencias": true }))).await;
+    assert_eq!((s, gravado().await.0.as_str()), (StatusCode::CONFLICT, "rascunho"), "{r}");
+    sqlx::raw_sql("DROP TRIGGER outro_gerou").execute(&est.pool).await.unwrap();
+
+    // aprovado enquanto outro editava o texto: a edição não entra no mês aprovado
+    sqlx::raw_sql("CREATE TRIGGER outro_aprovou AFTER INSERT ON fechamento_edicoes BEGIN UPDATE fechamentos SET status = 'revisado' WHERE id = NEW.fechamento_id; END").execute(&est.pool).await.unwrap();
+    let nova = json!({ "resumo_executivo": "Editado tarde.", "destaques": [], "alertas": [], "perguntas_para_o_cliente": [], "pendencias": [] });
+    let (s, r) = json_de(&app, "PUT", "/api/clientes/1/fechamentos/2026-11/explicacao", Some(nova)).await;
+    assert_eq!(s, StatusCode::CONFLICT, "{r}");
+    assert!(!gravado().await.2.contains("Editado tarde"));
+}

@@ -315,8 +315,9 @@ pub async fn editar(pool: &SqlitePool, cliente_id: i64, competencia: &str, usuar
     let Some((id, status, antes, metricas)) = linha else {
         return Err(ErroApi::nao_encontrado("fechamento não encontrado; gere-o primeiro"));
     };
+    let ja_revisado = || ErroApi { status: axum::http::StatusCode::CONFLICT, mensagem: "fechamento revisado não se edita; reabra-o antes".into() };
     if status == "revisado" {
-        return Err(ErroApi { status: axum::http::StatusCode::CONFLICT, mensagem: "fechamento revisado não se edita; reabra-o antes".into() });
+        return Err(ja_revisado());
     }
     let nova = Explicacao {
         resumo_executivo: nova.resumo_executivo.trim().to_string(),
@@ -347,7 +348,16 @@ pub async fn editar(pool: &SqlitePool, cliente_id: i64, competencia: &str, usuar
         .bind(&verificacao_json)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("UPDATE fechamentos SET explicacao = ?, verificacao = ? WHERE id = ?").bind(&depois).bind(&verificacao_json).bind(id).execute(&mut *tx).await?;
+    // aprovado por outra pessoa nesse meio-tempo: a edição não entra
+    let gravou = sqlx::query("UPDATE fechamentos SET explicacao = ?, verificacao = ? WHERE id = ? AND status = 'rascunho'")
+        .bind(&depois)
+        .bind(&verificacao_json)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    if gravou.rows_affected() == 0 {
+        return Err(ja_revisado());
+    }
     tx.commit().await?;
     Ok(fechamento::listar(pool, cliente_id).await?.into_iter().find(|f| f.id == id).expect("acabou de ser gravado"))
 }
