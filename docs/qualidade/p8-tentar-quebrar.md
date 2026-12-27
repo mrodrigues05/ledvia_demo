@@ -60,7 +60,7 @@ mudaram depois". A regra está nos itens 7, 34 e 37 de `docs/piloto/regras-para-
 | 11 | O checklist conta duplicidades e achados de outros meses como pendência deste. | Duplicidade em outubro, abrir novembro. | Só as do mês, ou dizer que são de outros. |
 | 12 | No modo sem servidor (só no navegador), conta de mesmo nome nos dois lados ainda fica com um grupo só. | Planilha com "Juros" recebidos e pagos. | Um grupo para cada lado. |
 
-As médias 2, 3, 4, 6 e 8 a 12 vêm da leitura do código; não foram repetidas em teste.
+Só a média 7 foi vista rodando. As outras vêm da leitura do código; não foram repetidas em teste.
 
 ## Baixas
 
