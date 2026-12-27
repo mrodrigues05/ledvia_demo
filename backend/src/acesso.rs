@@ -209,12 +209,15 @@ fn permitido(u: &Usuario, metodo: &Method, partes: &[&str]) -> Result<(), &'stat
         ["api", "piloto"] if !u.e_socio() => Err(so_socio),
         ["api", "piloto", sub, ..] if !matches!(*sub, "ocorrencias" | "eventos") && !u.e_socio() => Err(so_socio),
         ["api", "escritorio", "configuracao"] if *metodo != Method::GET && !u.e_socio() => Err(so_socio),
+        // nome e logo do relatório: todos leem (o cliente final imprime), só o sócio altera
+        ["api", "escritorio", "marca", ..] if *metodo != Method::GET && !u.e_socio() => Err(so_socio),
         ["api", "checklist", "modelo"] if *metodo != Method::GET && !u.e_socio() => Err(so_socio),
         ["api", "clientes", _] if *metodo == Method::DELETE && !u.e_socio() => Err(so_socio),
         _ if !u.e_cliente() => Ok(()),
         // a partir daqui: papel cliente
         ["api", "clientes", _, "resumo" | "fpa" | "saude-fontes" | "ingestoes" | "fontes"] if *metodo == Method::GET => Ok(()),
         ["api", "clientes", _, "fechamentos"] if *metodo == Method::GET => Ok(()),
+        ["api", "escritorio", "marca"] | ["api", "escritorio", "marca", "logo"] if *metodo == Method::GET => Ok(()),
         // o relatório em Excel do cliente final só sai de mês revisado (conferido na rota)
         ["api", "clientes", _, "fechamentos", _, "exportar"] if *metodo == Method::GET => Ok(()),
         ["api", "clientes", _, "recibo" | "ponte" | "por-que-mudou" | "caixa-13-semanas" | "resultado-por-dia" | "simples" | "benchmark"] if *metodo == Method::GET => Ok(()),
@@ -655,6 +658,14 @@ mod testes {
         assert!(!p("cliente", Method::GET, "/api/fechamentos/fila"));
         assert!(p("analista", Method::POST, "/api/clientes/3/sugestoes/categorias/aceitar"));
         assert!(!p("analista", Method::PUT, "/api/escritorio/configuracao"));
+        for c in ["/api/escritorio/marca", "/api/escritorio/marca/logo"] {
+            for papel in ["socio", "analista", "cliente"] {
+                assert!(p(papel, Method::GET, c), "{papel} {c}");
+                for m in [Method::PUT, Method::DELETE] {
+                    assert_eq!(p(papel, m, c), papel == "socio", "{papel} {c}");
+                }
+            }
+        }
     }
 
     #[test]

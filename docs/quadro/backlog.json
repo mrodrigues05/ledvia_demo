@@ -272,7 +272,8 @@
    "area": "design",
    "valor": "O cliente recebe o PDF e o Excel como trabalho do escritório, não da Ledvia",
    "pronto": "Logo e nome do escritório saem nos dois arquivos",
-   "estado": "fazendo"
+   "estado": "feito",
+   "entrega": "PDF e Excel do fechamento saem com o logo e o nome do escritório; prévia continua marcada em toda página"
   },
   {
    "id": "P15",
@@ -280,7 +281,7 @@
    "area": "contabil",
    "valor": "Problema visto a tempo de corrigir: conta que faltou, gasto fora do padrão, venda sem nota",
    "pronto": "Três avisos, cada um com valor em R$ e a conta",
-   "estado": "proximo"
+   "estado": "fazendo"
   },
   {
    "id": "P16",

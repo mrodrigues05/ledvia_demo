@@ -1638,20 +1638,31 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 
 /* ---------- A folha do fechamento: só existe na impressão e no PDF ---------- */
 .folha { display: none; }
+/* o topo da folha também aparece na tela "Marca do relatório", para conferir antes de imprimir */
+.folha, .marca-previa { --d-tinta: var(--tinta-900); --d-texto-2: var(--papel-700); --d-borda: var(--papel-200); }
+.folha-cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 6px 16px; padding-bottom: 6px; border-bottom: 1px solid var(--d-tinta); font-size: var(--letra-1); }
+.folha-marca { display: flex; align-items: center; gap: 12px; min-width: 0; font-size: var(--letra-3); }
+.folha-marca strong { min-width: 0; overflow-wrap: anywhere; }
+.folha-marca img { max-width: 180px; max-height: 48px; width: auto; height: auto; flex: none; }
+.folha-previa { margin-top: 6px; padding: 5px 10px; border: 1px solid; border-radius: var(--raio); font-weight: 600; color: var(--d-previa); background: var(--d-previa-fundo); --d-previa: #8A4B00; --d-previa-fundo: #FBF1E3; }
+.marca-duas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 32px; align-items: start; }
+.marca-duas > div { display: grid; gap: 22px; }
+.marca-form { display: grid; gap: 10px; }
+.marca-previa { --d-fundo: #FFFFFF; background: var(--d-fundo); color: var(--d-tinta); color-scheme: light; border: 1px solid var(--borda-forte); border-radius: var(--raio); padding: 24px; font-size: var(--letra-2); }
+.marca-previa-titulo { margin-top: 16px; font-size: var(--letra-5); font-weight: 600; }
+.marca-previa + p { margin-top: 10px; }
+@media (max-width: 900px) { .marca-duas { grid-template-columns: minmax(0, 1fr); gap: 22px; } }
 .baixar-nota { color: var(--texto-2); font-size: var(--letra-1); flex-basis: 100%; }
 @page folha { size: A4; margin: 12mm 14mm 14mm; @bottom-right { content: counter(page) " de " counter(pages); font-size: 9pt; } }
 @media print {
   html:has(.folha), body:has(> .folha) { background: none; }
   body:has(> .folha) > :not(.folha) { display: none !important; }
   .folha {
-    --d-tinta: var(--tinta-900); --d-texto-2: var(--papel-700); --d-borda: var(--papel-200);
     display: block; page: folha; color: var(--d-tinta); font-size: var(--letra-2); color-scheme: light;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
   .folha-paginas, .folha-tab { width: 100%; border-collapse: collapse; }
   .folha-paginas > * > tr > td { padding: 0; vertical-align: top; }
-  .folha-cab { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 6px; border-bottom: 1px solid var(--d-tinta); font-size: var(--letra-1); }
-  .folha-previa { margin-top: 6px; padding: 5px 10px; border: 1px solid; border-radius: var(--raio); font-weight: 600; color: var(--d-previa); --d-previa: #8A4B00; }
   .folha-paginas > thead > tr > td { padding-bottom: 16px; }
   .folha-titulo h1 { font-size: var(--letra-6); font-weight: 600; line-height: 1.2; margin: 0 0 4px; color: var(--d-tinta); }
   .folha-titulo p { color: var(--d-texto-2); }

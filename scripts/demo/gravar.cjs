@@ -54,6 +54,10 @@ async function chamar(token, metodo, caminho, corpo) {
     }
   }
   await chamar(socio, "PUT", "/api/escritorio/configuracao", { dia_fechamento_auto: 5 });
+  // logo fictício do escritório fictício (scripts/demo/logo_ficticio.py)
+  const logo = fs.readFileSync(`${__dirname}/logo-ficticio.png`);
+  const envio = await fetch(B + "/api/escritorio/marca/logo", { method: "PUT", headers: { authorization: `Bearer ${socio}`, "content-type": "image/png" }, body: logo });
+  if (!envio.ok) throw new Error(`logo: ${envio.status} ${await envio.text()}`);
   await chamar(socio, "POST", "/api/usuarios", { nome: "Marcos Analista", email: "marcos@horizonte.com.br", senha: "senha-do-marcos-1", papel: "analista" });
   await chamar(socio, "POST", "/api/usuarios", { nome: "Caio Pereira", email: "caio@paodourado.com.br", senha: "senha-do-caio-1", papel: "cliente", cliente_id: padaria.id });
   r = await fetch(B + "/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "caio@paodourado.com.br", senha: "senha-do-caio-1" }) });
@@ -100,7 +104,7 @@ async function chamar(token, metodo, caminho, corpo) {
   }
   async function varrer(papel, token, ids) {
     for (const p of ["/api/saude", "/api/saude-dados", "/api/eu", "/api/clientes", "/api/carteira", "/api/operacao", "/api/formulas", "/api/fontes/catalogo",
-      "/api/usuarios", "/api/auditoria", "/api/escritorio/configuracao", "/api/fechamentos/fila", "/api/fechamentos/lotes", "/api/oportunidades", "/api/reforma/decisao", "/api/diagnosticos",
+      "/api/usuarios", "/api/auditoria", "/api/escritorio/configuracao", "/api/escritorio/marca", "/api/fechamentos/fila", "/api/fechamentos/lotes", "/api/oportunidades", "/api/reforma/decisao", "/api/diagnosticos",
       "/api/memoria", "/api/preparos", "/api/rotinas", "/api/piloto", "/api/tokens-api", "/api/checklist", "/api/checklist/modelo"]) await gravar(papel, token, p);
     for (const m of MESES) await gravar(papel, token, `/api/checklist?competencia=${m}`);
     for (const m of MESES) await gravar(papel, token, `/api/fechamentos/fila?competencia=${m}`);
@@ -193,7 +197,7 @@ async function chamar(token, metodo, caminho, corpo) {
     await pagina.evaluate((t) => localStorage.setItem("ledvia:sessao", t), token);
     const rotas = papel === "socio"
       ? ["/carteira", "/oportunidades", "/diagnostico", "/resumo", "/dia-a-dia", "/fila", "/fechamento", "/fpa", "/cenarios", "/fontes", "/notas", "/plano-contas", "/pendencias", "/memoria", "/agentes",
-         "/formulas", "/piloto", "/equipe", "/conta"]
+         "/formulas", "/piloto", "/equipe", "/marca-relatorio", "/conta"]
       : ["/", "/dia-a-dia", "/pagar", "/fechamento", "/fpa", "/cenarios", "/fontes", "/pendencias", "/formulas", "/conta"];
     const ids = papel === "socio" ? clientes.map((c) => c.id) : [padaria.id];
     for (const id of ids) {
@@ -235,7 +239,7 @@ async function chamar(token, metodo, caminho, corpo) {
     }
   }
   // um arquivo geral, um por empresa (mais um com as planilhas), um do portal do cliente
-  const arquivos = { "geral.json": {}, "cliente.json": gravado.cliente };
+  const arquivos = { "geral.json": {}, "cliente.json": gravado.cliente, "logo.json": { tipo: "image/png", b64: logo.toString("base64") } };
   const daEmpresa = (id) => (arquivos[`empresa-${id}.json`] ??= { r: {}, sim: {} });
   for (const [caminho, g] of Object.entries(gravado.socio)) {
     const id = /^\/api\/clientes\/(\d+)\//.exec(caminho)?.[1];
