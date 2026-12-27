@@ -16,7 +16,7 @@ fn mediana(mut v: Vec<f64>) -> f64 {
 async fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let [_, banco, ultimo] = args.as_slice() else { anyhow::bail!("uso: erro_diario <banco.db> <AAAA-MM>") };
-    let pool = dados::conectar_leitura(&format!("sqlite://{banco}")).await?;
+    let pool = sqlx::SqlitePool::connect(&format!("sqlite://{banco}?mode=ro")).await?;
     let competencias: Vec<String> = (0..MESES_ANTERIORES as i32).rev().filter_map(|k| somar_meses(ultimo, -k)).collect();
     let clientes: Vec<(i64, String)> = sqlx::query_as("SELECT id, nome FROM clientes ORDER BY id").fetch_all(&pool).await?;
     let mut geral: BTreeMap<u32, Vec<(f64, f64)>> = BTreeMap::new();
