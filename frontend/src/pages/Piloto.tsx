@@ -4,7 +4,7 @@ import { ValorEntregue } from "../components/ValorEntregue";
 // ocorrências são as únicas entradas manuais. A capacidade (fechamentos a mais com a
 // mesma equipe) e o preço por cliente fechado (teto e sobra) também vêm calculados do
 // servidor, com a conta.
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   api,
   textoErro,
@@ -19,7 +19,7 @@ import {
 } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
-import { competenciaLonga, data, dataHora, inteiro, moeda, numero, pct } from "../format";
+import { competenciaLonga, data, dataHora, inteiro, moeda, numero, pct, qtd } from "../format";
 import { ROTULO_ORIGEM } from "../components/agentes/RegistroIa";
 import { Badge, CaixaErro, Cartao, Skeleton, Spinner, type Tom } from "../components/ui";
 import { Icone } from "../components/Icone";
@@ -34,8 +34,8 @@ const SITUACAO: Record<CriterioPiloto["situacao"], { tom: Tom; rotulo: string }>
 const VEREDITO: Record<PainelPiloto["veredito"], { tom: Tom; titulo: string; texto: string }> = {
   parar: { tom: "critico", titulo: "Parar e investigar", texto: "Um número errado chegou a um cliente. Pare o piloto e descubra a causa antes de seguir." },
   continuar: { tom: "bom", titulo: "Continuar", texto: "Todas as metas do período foram atingidas com amostra suficiente." },
-  ajustar: { tom: "atencao", titulo: "Ajustar", texto: "Há metas abaixo do esperado. Veja quais e o que muda antes do próximo ciclo." },
-  medindo: { tom: "info", titulo: "Medindo", texto: "Ainda faltam dados para decidir. Nenhum critério conta como atingido sem amostra." },
+  ajustar: { tom: "atencao", titulo: "Ajustar", texto: "Há metas abaixo do esperado. Decida o que muda antes do próximo ciclo." },
+  medindo: { tom: "info", titulo: "Medindo", texto: "Ainda faltam dados para decidir." },
 };
 
 const ROTULO_OCORRENCIA: Record<TipoOcorrencia, string> = {
@@ -71,6 +71,8 @@ export function Piloto() {
   const [de, setDe] = useState("");
   const [ate, setAte] = useState("");
   const p = useAssincrono(() => api.piloto(de || undefined, ate || undefined), [de, ate]);
+  /** Cada clique em "Registrar o mês zero" abre o formulário lá embaixo. */
+  const [abrirBase, setAbrirBase] = useState(0);
   const [baixando, setBaixando] = useState(false);
   const [erroCsv, setErroCsv] = useState<string | null>(null);
 
@@ -92,7 +94,7 @@ export function Piloto() {
       <header className="pagina-cab">
         <div>
           <h1>Resultados</h1>
-          <p className="suave">Os números que decidem continuar, ajustar ou parar. Contados em código a partir do que o sistema registra; nada aqui é estimado pela IA.</p>
+          <p className="suave">O que decide continuar, ajustar ou parar. Tudo contado pelo sistema, nada estimado pela IA.</p>
         </div>
         <div className="acoes-linha piloto-periodo">
           <label className="campo">
@@ -113,10 +115,7 @@ export function Piloto() {
       {p.carregando && !d && <Skeleton altura={240} />}
       {d && (
         <>
-          <Veredito d={d} />
-          <ValorEntregue />
-          <Capacidade c={d.capacidade} minimo={d.minimo_amostras} />
-          <Preco p={d.preco} minimo={d.minimo_amostras} />
+          <Veredito d={d} aoRegistrar={() => setAbrirBase((n) => n + 1)} />
           <div className="piloto-criterios">
             {d.criterios.filter((c) => !c.interno).map((c) => (
               <div key={c.id} className={`piloto-criterio piloto-${SITUACAO[c.situacao].tom}`}>
@@ -130,23 +129,25 @@ export function Piloto() {
               </div>
             ))}
           </div>
-          {d.criterios.filter((c) => c.interno).map((c) => (
-            <p key={c.id} className="suave piloto-interno">
-              Interno da Ledvia, fora do veredito: {c.nome}
-              {c.situacao === "sem_dados" ? "" : ` ${valorCriterio(c)}`} (meta {c.meta}){c.detalhe ? `; ${c.detalhe}` : ""}.
-            </p>
-          ))}
-
+          <Capacidade c={d.capacidade} minimo={d.minimo_amostras} />
+          <Preco p={d.preco} minimo={d.minimo_amostras} />
+          <ValorEntregue />
           <div className="grade-2">
-            <div className="pilha">
+            <div>
               <Medidas d={d} />
               <Propostas d={d} />
               <OportunidadesPiloto d={d} />
               <Extrato e={d.extrato} preco={d.preco.preco} />
               <Clientes d={d} />
+              {d.criterios.filter((c) => c.interno).map((c) => (
+                <p key={c.id} className="suave piloto-interno">
+                  Interno da Ledvia, fora do veredito: {c.nome}
+                  {c.situacao === "sem_dados" ? "" : ` ${valorCriterio(c)}`} (meta {c.meta}){c.detalhe ? `; ${c.detalhe}` : ""}.
+                </p>
+              ))}
             </div>
             <div className="pilha">
-              <MesZero d={d} aoMudar={p.recarregar} />
+              <MesZero key={abrirBase} aberto={abrirBase > 0} d={d} aoMudar={p.recarregar} />
               <Ocorrencias d={d} aoMudar={p.recarregar} />
               <Parametros c={d.configuracao} aoMudar={p.recarregar} />
             </div>
@@ -157,18 +158,24 @@ export function Piloto() {
   );
 }
 
-function Veredito({ d }: { d: PainelPiloto }) {
+function Veredito({ d, aoRegistrar }: { d: PainelPiloto; aoRegistrar: () => void }) {
   const v = VEREDITO[d.veredito];
+  // quais critérios explicam o veredito
+  const quais = d.criterios.filter((c) => !c.interno && c.situacao === ({ medindo: "sem_dados", ajustar: "nao_atingiu", parar: "parar", continuar: null } as const)[d.veredito]).map((c) => c.nome);
   return (
     <div className={`piloto-veredito piloto-${v.tom}`} role="status">
       <Icone nome={d.veredito === "parar" ? "alerta" : d.veredito === "continuar" ? "ok" : "info"} tamanho={20} />
       <div>
         <strong>{v.titulo}</strong>
         <p>{v.texto}</p>
+        {quais.length > 0 && <p>{d.veredito === "medindo" ? "Falta medir" : "Veja"}: {quais.join("; ")}.</p>}
         <p className="suave">
-          Período de {data(d.periodo.de)} a {data(d.periodo.ate)} ({d.periodo.dias} dias). Cada critério precisa de pelo menos {d.minimo_amostras} casos para contar.
+          {data(d.periodo.de)} a {data(d.periodo.ate)} ({d.periodo.dias} dias). Cada critério conta a partir de {d.minimo_amostras} casos.
         </p>
       </div>
+      {d.linha_de_base.minutos_por_fechamento === null && d.veredito !== "parar" && (
+        <button type="button" className="btn btn-pri btn-sm" onClick={aoRegistrar}>Registrar o mês zero</button>
+      )}
     </div>
   );
 }
@@ -178,8 +185,7 @@ function Capacidade({ c, minimo }: { c: CapacidadePiloto; minimo: number }) {
     return (
       <Cartao titulo="Fechamentos a mais com a mesma equipe">
         <p className="suave">
-          Aparece com o mês zero e {minimo} revisões com minutos declarados: as horas que a equipe gasta hoje, divididas pelo tempo de um fechamento com a Ledvia.
-          Falta: {c.detalhe}.
+          Aparece com o mês zero e {minimo} revisões com minutos declarados. Falta: {c.detalhe}.
         </p>
       </Cartao>
     );
@@ -204,7 +210,7 @@ function Capacidade({ c, minimo }: { c: CapacidadePiloto; minimo: number }) {
           <span className="tile-delta">de {numero(c.horas_equipe_mes)} h de equipe hoje</span>
         </div>
         <div className="tile">
-          <span className="tile-rotulo">Cenário conservador (p75)</span>
+          <span className="tile-rotulo">Cenário conservador</span>
           <span className="tile-valor">{c.a_mais_conservador ? `+${inteiro(c.a_mais_conservador)}` : "0"}</span>
           <span className="tile-delta">
             {c.receita_mes_conservadora === null ? `com ${numero(c.minutos_conservador)} min por fechamento` : `${moeda(c.receita_mes_conservadora)} por mês`}
@@ -246,7 +252,7 @@ function Preco({ p, minimo }: { p: PrecoPiloto; minimo: number }) {
         <p className="suave">
           {p.situacao === "sem_ganho"
             ? `Sem tempo poupado ainda: ${p.detalhe}.`
-            : `Aparece com o mês zero, ${minimo} revisões com minutos declarados e o custo da hora da equipe: o valor do tempo que a Ledvia poupa em cada cliente fechado e o teto do preço.${horas} Falta: ${p.detalhe}.`}
+            : `Aparece com o mês zero, ${minimo} revisões com minutos declarados e o custo da hora da equipe.${horas} Falta: ${p.detalhe}.`}
         </p>
       </Cartao>
     );
@@ -265,7 +271,7 @@ function Preco({ p, minimo }: { p: PrecoPiloto; minimo: number }) {
           <span className="tile-rotulo">Teto do preço</span>
           <span className="tile-valor">{moeda(p.teto)}</span>
           <span className="tile-delta">
-            {p.adicional_plataforma === null ? "o valor no cenário conservador (p75)" : `menor entre ${moeda(p.valor_conservador)} (p75) e ${moeda(p.adicional_plataforma)} das plataformas`}
+            {p.adicional_plataforma === null ? "o valor no cenário conservador" : `menor entre ${moeda(p.valor_conservador)} (conservador) e ${moeda(p.adicional_plataforma)} das plataformas`}
           </span>
         </div>
         <div className="tile">
@@ -292,8 +298,9 @@ function Preco({ p, minimo }: { p: PrecoPiloto; minimo: number }) {
 
 function Extrato({ e, preco }: { e: ExtratoPiloto[]; preco: number | null }) {
   return (
-    <Cartao titulo="Clientes fechados no período">
-      <p className="suave">Só entra o cliente cujo fechamento da competência foi revisado na Ledvia: é a lista que a cobrança por cliente fechado usa. No piloto, não há cobrança.</p>
+    <details className="recolhe">
+      <summary><h2>Clientes fechados no período</h2> <span className="suave">{e.length === 0 ? "nenhum" : e.map((c) => `${competenciaLonga(c.competencia)}: ${qtd(c.fechados.length, "cliente", "clientes")}${c.total !== null ? `, ${moeda(c.total)}` : ""}`).join(" · ")}</span></summary>
+      <p className="suave">Só os clientes com o mês revisado na Ledvia. É a lista da cobrança por cliente fechado; no piloto, não há cobrança.</p>
       {e.length === 0 && <p className="suave">Nenhum fechamento revisado no período.</p>}
       {e.map((c) => (
         <div key={c.competencia} className="piloto-extrato">
@@ -327,14 +334,15 @@ function Extrato({ e, preco }: { e: ExtratoPiloto[]; preco: number | null }) {
           )}
         </div>
       ))}
-    </Cartao>
+    </details>
   );
 }
 
 function Medidas({ d }: { d: PainelPiloto }) {
   const f = d.fechamentos;
   return (
-    <Cartao titulo="Fechamentos e IA no período">
+    <details className="recolhe">
+      <summary><h2>Fechamentos e IA no período</h2> <span className="suave">{inteiro(f.revisados)} de {inteiro(f.gerados)} revisados</span>{d.ia.erros > 0 && <> <Badge tom="atencao">{qtd(d.ia.erros, "chamada à IA com erro", "chamadas à IA com erro")}</Badge></>}</summary>
       <dl className="lista-def">
         <div><dt>Fechamentos gerados / revisados</dt><dd>{inteiro(f.gerados)} / {inteiro(f.revisados)}</dd></div>
         <div><dt>Revisados sem editar o texto</dt><dd>{inteiro(f.sem_edicao)} ({pct(f.pct_sem_edicao)})</dd></div>
@@ -365,7 +373,7 @@ function Medidas({ d }: { d: PainelPiloto }) {
           </table>
         </div>
       )}
-    </Cartao>
+    </details>
   );
 }
 
@@ -393,7 +401,8 @@ function TabelaTaxa({ titulo, linhas }: { titulo: string; linhas: LinhaTaxa[] })
 function Propostas({ d }: { d: PainelPiloto }) {
   const q = d.propostas;
   return (
-    <Cartao titulo="Propostas dos agentes">
+    <details className="recolhe">
+      <summary><h2>Propostas dos agentes</h2> <span className="suave">{inteiro(q.total)} no período</span>{q.falharam > 0 && <> <Badge tom="atencao">{qtd(q.falharam, "falhou", "falharam")}</Badge></>}</summary>
       <p className="suave">
         {inteiro(q.total)} no período: {inteiro(q.aprovadas)} aprovadas, {inteiro(q.recusadas)} recusadas, {inteiro(q.falharam)} falharam, {inteiro(q.pendentes)} pendentes.
         {q.horas_ate_decisao_mediana !== null && ` Mediana até a decisão: ${horas(q.horas_ate_decisao_mediana)}.`}
@@ -404,17 +413,17 @@ function Propostas({ d }: { d: PainelPiloto }) {
           <TabelaTaxa titulo="Quem propôs" linhas={q.por_origem} />
         </div>
       )}
-    </Cartao>
+    </details>
   );
 }
 
 function OportunidadesPiloto({ d }: { d: PainelPiloto }) {
   const o = d.oportunidades;
   return (
-    <Cartao titulo="Oportunidades levadas ao cliente">
+    <details className="recolhe">
+      <summary><h2>Oportunidades levadas ao cliente</h2> <span className="suave">{inteiro(o.aceitas)} no período</span></summary>
       <p className="suave">
-        {inteiro(o.aceitas)} levadas ao cliente e {inteiro(o.descartadas)} descartadas no período. É o valor que o escritório entregou além do
-        fechamento.
+        {inteiro(o.aceitas)} levadas ao cliente e {inteiro(o.descartadas)} descartadas no período.
       </p>
       <dl className="lista-def">
         <div>
@@ -438,13 +447,14 @@ function OportunidadesPiloto({ d }: { d: PainelPiloto }) {
           <dd>{moeda(o.risco_reais)}</dd>
         </div>
       </dl>
-    </Cartao>
+    </details>
   );
 }
 
 function Clientes({ d }: { d: PainelPiloto }) {
   return (
-    <Cartao titulo="Por cliente">
+    <details className="recolhe">
+      <summary><h2>Por cliente</h2> <span className="suave">{inteiro(d.clientes.length)}</span></summary>
       <div className="tabela-rolagem">
         <table className="tabela tabela-compacta">
           <thead>
@@ -473,7 +483,7 @@ function Clientes({ d }: { d: PainelPiloto }) {
           </tbody>
         </table>
       </div>
-    </Cartao>
+    </details>
   );
 }
 
@@ -496,8 +506,15 @@ function useEnvio(aoMudar: () => void) {
   return { ocupado, erro, enviar };
 }
 
-function MesZero({ d, aoMudar }: { d: PainelPiloto; aoMudar: () => void }) {
+function MesZero({ d, aberto, aoMudar }: { d: PainelPiloto; aberto: boolean; aoMudar: () => void }) {
   const { clientes } = useEstado();
+  // aberto pelo botão do topo: leva até o formulário
+  const topo = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!aberto) return;
+    topo.current?.scrollIntoView({ block: "center" });
+    topo.current?.focus({ preventScroll: true });
+  }, [aberto]);
   const [minutos, setMinutos] = useState("");
   const [cliente, setCliente] = useState("");
   const [competencia, setCompetencia] = useState("");
@@ -514,29 +531,32 @@ function MesZero({ d, aoMudar }: { d: PainelPiloto; aoMudar: () => void }) {
 
   return (
     <Cartao titulo="Mês zero">
-      <p className="suave">Quanto tempo um fechamento leva hoje, sem a Ledvia, cronometrado. É a base para medir a queda no tempo de revisão.</p>
-      <form className="grade-form" onSubmit={salvar}>
-        <label className="campo">
-          <span>Minutos por fechamento</span>
-          <input type="number" min={1} max={6000} required value={minutos} onChange={(e) => setMinutos(e.target.value)} />
-        </label>
-        <label className="campo">
-          <span>Mês medido</span>
-          <input type="month" value={competencia} onChange={(e) => setCompetencia(e.target.value)} />
-        </label>
-        <label className="campo">
-          <span>Cliente (opcional)</span>
-          <select value={cliente} onChange={(e) => setCliente(e.target.value)}>
-            <option value="">Média do escritório</option>
-            {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-          </select>
-        </label>
-        <label className="campo">
-          <span>Observação</span>
-          <input value={obs} maxLength={500} onChange={(e) => setObs(e.target.value)} placeholder="Ex.: inclui conciliação" />
-        </label>
-        <button type="submit" className="btn btn-pri btn-sm" disabled={ocupado}>{ocupado ? <Spinner rotulo="Salvando…" /> : "Registrar"}</button>
-      </form>
+      <p className="suave">Quanto tempo um fechamento leva hoje, sem a Ledvia, cronometrado.</p>
+      <details className="recolhe-acoes" open={aberto}>
+        <summary ref={topo}>Registrar o mês zero</summary>
+        <form className="grade-form" onSubmit={salvar}>
+          <label className="campo">
+            <span>Minutos por fechamento</span>
+            <input type="number" min={1} max={6000} required value={minutos} onChange={(e) => setMinutos(e.target.value)} />
+          </label>
+          <label className="campo">
+            <span>Mês medido</span>
+            <input type="month" value={competencia} onChange={(e) => setCompetencia(e.target.value)} />
+          </label>
+          <label className="campo">
+            <span>Cliente (opcional)</span>
+            <select value={cliente} onChange={(e) => setCliente(e.target.value)}>
+              <option value="">Média do escritório</option>
+              {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </select>
+          </label>
+          <label className="campo">
+            <span>Observação</span>
+            <input value={obs} maxLength={500} onChange={(e) => setObs(e.target.value)} placeholder="Ex.: inclui conciliação" />
+          </label>
+          <button type="submit" className="btn btn-sec btn-sm" disabled={ocupado}>{ocupado ? <Spinner rotulo="Salvando…" /> : "Registrar"}</button>
+        </form>
+      </details>
       {erro && <CaixaErro mensagem={erro} />}
       {d.linha_de_base.registros.length > 0 && (
         <ul className="piloto-lista">
@@ -571,27 +591,30 @@ function Ocorrencias({ d, aoMudar }: { d: PainelPiloto; aoMudar: () => void }) {
 
   return (
     <Cartao titulo="Ocorrências de qualidade">
-      <p className="suave">Registre todo erro, mesmo pego na revisão. Um número errado que chega ao cliente para o piloto.</p>
-      <form className="grade-form" onSubmit={salvar}>
-        <label className="campo">
-          <span>Tipo</span>
-          <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoOcorrencia)}>
-            {Object.entries(ROTULO_OCORRENCIA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-        </label>
-        <label className="campo">
-          <span>Cliente</span>
-          <select value={cliente} onChange={(e) => setCliente(e.target.value)}>
-            <option value="">—</option>
-            {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-          </select>
-        </label>
-        <label className="campo piloto-largo">
-          <span>O que aconteceu</span>
-          <textarea rows={2} required maxLength={2000} value={descricao} onChange={(e) => setDescricao(e.target.value)} />
-        </label>
-        <button type="submit" className="btn btn-pri btn-sm" disabled={ocupado}>{ocupado ? <Spinner rotulo="Salvando…" /> : "Registrar"}</button>
-      </form>
+      <p className="suave">Um número errado que chega ao cliente interrompe o piloto.</p>
+      <details className="recolhe-acoes">
+        <summary>Registrar um erro, mesmo pego na revisão</summary>
+        <form className="grade-form" onSubmit={salvar}>
+          <label className="campo">
+            <span>Tipo</span>
+            <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoOcorrencia)}>
+              {Object.entries(ROTULO_OCORRENCIA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </label>
+          <label className="campo">
+            <span>Cliente</span>
+            <select value={cliente} onChange={(e) => setCliente(e.target.value)}>
+              <option value="">—</option>
+              {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </select>
+          </label>
+          <label className="campo piloto-largo">
+            <span>O que aconteceu</span>
+            <textarea rows={2} required maxLength={2000} value={descricao} onChange={(e) => setDescricao(e.target.value)} />
+          </label>
+          <button type="submit" className="btn btn-sec btn-sm" disabled={ocupado}>{ocupado ? <Spinner rotulo="Salvando…" /> : "Registrar"}</button>
+        </form>
+      </details>
       {erro && <CaixaErro mensagem={erro} />}
       {d.ocorrencias.length > 0 && (
         <ul className="piloto-lista">
@@ -649,7 +672,8 @@ function Parametros({ c, aoMudar }: { c: ConfiguracaoPiloto; aoMudar: () => void
   }
 
   return (
-    <Cartao titulo="Parâmetros do piloto">
+    <details className="recolhe">
+      <summary><h2>Parâmetros do piloto</h2></summary>
       <form className="grade-form" onSubmit={salvar}>
         <label className="campo"><span>Início do piloto</span><input type="date" {...campo("inicio")} /></label>
         <label className="campo"><span>Fechamentos por mês hoje (carteira inteira)</span><input type="number" min={1} max={100000} {...campo("fechamentos")} placeholder="Ex.: 120" /></label>
@@ -665,6 +689,6 @@ function Parametros({ c, aoMudar }: { c: ConfiguracaoPiloto; aoMudar: () => void
         <button type="submit" className="btn btn-pri btn-sm" disabled={ocupado}>{ocupado ? <Spinner rotulo="Salvando…" /> : "Salvar"}</button>
       </form>
       {erro && <CaixaErro mensagem={erro} />}
-    </Cartao>
+    </details>
   );
 }
