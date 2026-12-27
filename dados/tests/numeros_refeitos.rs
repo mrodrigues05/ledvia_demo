@@ -32,7 +32,8 @@ struct L {
     conta: Option<(&'static str, &'static str)>,
 }
 
-const CONTAS: [(&str, &str); 12] = [
+const CONTAS: [(&str, &str); 13] = [
+    ("Juros", "despesas_financeiras"),
     ("Vendas", "receita_bruta"),
     ("Serviços \"extra\" <b>", "receita_bruta"),
     ("Devolução", "deducoes"),
@@ -153,6 +154,27 @@ async fn conferir(pool: &SqlitePool, id: i64, ls: &[L], comp: &str, hoje: NaiveD
     let p = dados::recibo::ponte(pool, id, comp).await.unwrap().unwrap();
     igual("Σ ponte", p.passos.iter().map(|x| c(x.efeito)).sum(), res(comp) - res(&antes));
 
+    // ---- contabilidade: o movimento de cada grupo no balancete é a linha da DRE
+    let ct = dados::contabil::resumo(pool, id).await.unwrap().unwrap();
+    let bal = ct.contabilidade.balancete(comp, comp, &ct.livro).unwrap();
+    igual("balancete: resultado", c(bal.resultado), res(comp));
+    // as contas do balancete fecham; os avisos de trabalho (transferência e pagamento sem conta bancária) são esperados aqui
+    let aviso = ["Movimentos fora do resultado", "Pagamentos com conta bancária"];
+    igual("balancete: conferências", bal.conferencias.iter().filter(|x| !x.ok && !aviso.iter().any(|a| x.nome.starts_with(a))).count() as i64, 0);
+    for (codigo, grupo, credora) in [
+        ("3.1", "receita_bruta", true), ("3.2", "deducoes", false), ("3.3", "receitas_financeiras", true), ("3.9", "nao_classificado_receita", true),
+        ("4.1", "custos", false), ("4.2", "despesas_operacionais", false), ("4.3", "despesas_financeiras", false), ("4.9", "nao_classificado_despesa", false),
+    ] {
+        let mov = bal.linhas.iter().find(|l| l.codigo == codigo).map_or(0, |l| if credora { c(l.creditos) - c(l.debitos) } else { c(l.debitos) - c(l.creditos) });
+        igual(&format!("balancete {codigo} × DRE"), mov, m.dre.iter().find(|d| d.grupo == grupo).map_or(0, |d| c(d.valor)));
+    }
+
+    // ---- planejamento e motor da página usam a mesma DRE
+    let livro = dados::livro::exportar(pool, id).await.unwrap().unwrap();
+    for (g, v) in livro.dre_mes(comp) {
+        igual(&format!("motor da página: {g}"), c(v), m.dre.iter().find(|d| d.grupo == g).map_or(0, |d| c(d.valor)));
+    }
+
     // ---- Excel
     let explicacao = motor::explicacao::explicacao_por_regras("=1+1 & <b>\"", &m);
     let rel = Relatorio { escritorio: "Escritório \"A\" <b>".into(), logo: None, cliente: "=1+1 & <b>\"".into(), cnpj: None, revisado: None, metricas: m.clone(), explicacao, base: b };
@@ -248,6 +270,14 @@ async fn conferir(pool: &SqlitePool, id: i64, ls: &[L], comp: &str, hoje: NaiveD
     // ---- avisos e resumo de revisão não quebram, e nenhum aviso tem valor negativo
     let a = dados::avisos_mes::do_cliente(pool, id, hoje).await.unwrap();
     igual("avisos com valor ruim", a.avisos.iter().filter(|x| x.centavos <= 0).count() as i64, 0);
+    // ---- aprovação com pendências: o valor sem grupo é o da linha da DRE
+    let p = dados::aprovacao::pendencias(pool, id, comp, hoje.and_hms_opt(12, 0, 0).unwrap()).await.unwrap();
+    for (titulo, receita) in [("Receita sem grupo da DRE", true), ("Despesa sem grupo da DRE", false)] {
+        let mostrado: i64 = p.itens.iter().filter(|i| i.titulo == titulo).map(|i| i.centavos).sum();
+        igual(titulo, mostrado, soma(ls, comp, |l| l.receita == receita && l.conta.is_none_or(|c| c.1 == "nao_classificado")));
+    }
+    let vazio = !ls.iter().any(|l| l.status != "cancelado" && l.data.starts_with(comp));
+    igual("pendência de mês sem lançamento", p.itens.iter().any(|i| i.origem == "sem_lancamento") as i64, vazio as i64);
     let rv = dados::revisao::resumo(pool, id, comp, hoje.and_hms_opt(12, 0, 0).unwrap()).await.unwrap();
     igual("revisão com valor negativo", [&rv.decidi, &rv.supus, &rv.olhe].iter().flat_map(|l| &l.partes).filter(|p| p.centavos < 0).count() as i64, 0);
 }
@@ -271,6 +301,8 @@ fn empresa(s: &mut Sorteio, tipo: u64) -> Vec<L> {
                 2 => receita = false,
                 _ => {}
             }
+            // conta de mesmo nome dos dois lados: juros recebidos e juros pagos têm grupos diferentes
+            let conta = conta.map(|c| if c.0 == "Juros" && receita { ("Juros", "receitas_financeiras") } else { c });
             let dia = if s.ate(6) == 0 { ultimo } else { s.ate(ultimo) + 1 };
             let centavos = match tipo % 5 {
                 0 => s.ate(10) as i64 + 1,

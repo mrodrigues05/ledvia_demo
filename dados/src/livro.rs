@@ -25,8 +25,7 @@ pub async fn exportar(pool: &SqlitePool, cliente_id: i64) -> Result<Option<Livro
     .bind(cliente_id)
     .fetch_all(pool)
     .await?;
-    let grupos: HashMap<String, String> =
-        sqlx::query_as::<_, (String, String)>("SELECT nome, grupo_dre FROM categorias WHERE cliente_id = ?").bind(cliente_id).fetch_all(pool).await?.into_iter().collect();
+    let grupos_do_tipo = grupos_do_tipo(pool, cliente_id).await?;
     let centavos = |v: f64| (v * 100.0).round() as i64;
     Ok(Some(Livro {
         empresa: Empresa { nome, regime_tributario: regime, anexo_simples: anexo, fator_r: fator_r == 1 },
@@ -50,9 +49,20 @@ pub async fn exportar(pool: &SqlitePool, cliente_id: i64) -> Result<Option<Livro
                 conta_bancaria,
             })
             .collect(),
-        grupos,
+        grupos_do_tipo,
         ..Default::default()
     }))
+}
+
+/// Grupo da DRE de cada conta, por tipo: o mesmo nome pode ter um grupo na receita e outro na despesa.
+pub(crate) async fn grupos_do_tipo(pool: &SqlitePool, cliente_id: i64) -> Result<HashMap<String, HashMap<String, String>>, sqlx::Error> {
+    let linhas: Vec<(String, String, String)> =
+        sqlx::query_as("SELECT tipo, nome, grupo_dre FROM categorias WHERE cliente_id = ? ORDER BY id").bind(cliente_id).fetch_all(pool).await?;
+    let mut m: HashMap<String, HashMap<String, String>> = HashMap::new();
+    for (tipo, nome, grupo) in linhas {
+        m.entry(tipo).or_default().insert(nome, grupo);
+    }
+    Ok(m)
 }
 
 #[cfg(test)]

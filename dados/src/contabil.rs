@@ -119,8 +119,7 @@ async fn contexto(pool: &SqlitePool, cliente_id: i64) -> Result<Option<(Livro, C
     let cli: Option<(String, Option<String>, Option<String>, i64)> =
         sqlx::query_as("SELECT nome, regime_tributario, anexo_simples, fator_r FROM clientes WHERE id = ?").bind(cliente_id).fetch_optional(pool).await?;
     let Some((nome, regime, anexo, fator_r)) = cli else { return Ok(None) };
-    let grupos: HashMap<String, String> =
-        sqlx::query_as::<_, (String, String)>("SELECT nome, grupo_dre FROM categorias WHERE cliente_id = ?").bind(cliente_id).fetch_all(pool).await?.into_iter().collect();
+    let grupos_do_tipo = crate::livro::grupos_do_tipo(pool, cliente_id).await?;
     // ordem estável: a categoria (nome) mais antiga primeiro; novas vão para o fim do grupo
     let categorias: Vec<(String, String, i64)> =
         sqlx::query_as("SELECT nome, tipo, MIN(id) FROM categorias WHERE cliente_id = ? GROUP BY nome, tipo ORDER BY 3").bind(cliente_id).fetch_all(pool).await?;
@@ -130,7 +129,7 @@ async fn contexto(pool: &SqlitePool, cliente_id: i64) -> Result<Option<(Livro, C
         *e = (*e).min(*id);
     }
     let bancos = bancos(pool, cliente_id).await?;
-    let livro = Livro { empresa: Empresa { nome, regime_tributario: regime, anexo_simples: anexo, fator_r: fator_r == 1 }, grupos, ..Default::default() };
+    let livro = Livro { empresa: Empresa { nome, regime_tributario: regime, anexo_simples: anexo, fator_r: fator_r == 1 }, grupos_do_tipo, ..Default::default() };
     let ctx = Contexto {
         ordem_categorias: ordem,
         contas_bancarias: bancos.contas.clone(),

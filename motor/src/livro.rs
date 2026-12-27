@@ -88,6 +88,10 @@ pub struct Livro {
     /// Categoria ausente daqui é classificada pelas regras de palavras-chave.
     #[serde(default)]
     pub grupos: HashMap<String, String>,
+    /// O mesmo, separado por tipo ("receita" | "despesa"): "Juros" recebidos e pagos são contas
+    /// diferentes. Vale antes de `grupos`; o servidor preenche do plano de contas.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub grupos_do_tipo: HashMap<String, HashMap<String, String>>,
     /// Saldo de caixa no início do primeiro mês, em centavos (habilita caixa e fôlego).
     #[serde(default)]
     pub saldo_inicial: Option<i64>,
@@ -188,7 +192,7 @@ impl Livro {
     pub fn grupo_da_categoria(&self, categoria: Option<&str>, tipo: &str) -> String {
         match categoria {
             None => "nao_classificado".into(),
-            Some(c) => self.grupos.get(c).cloned().unwrap_or_else(|| classificar(c, tipo).to_string()),
+            Some(c) => self.grupos_do_tipo.get(tipo).and_then(|g| g.get(c)).or_else(|| self.grupos.get(c)).cloned().unwrap_or_else(|| classificar(c, tipo).to_string()),
         }
     }
 
@@ -728,7 +732,7 @@ impl Livro {
         m.into_iter()
             .map(|((categoria, tipo), (qtd, c))| ContaPlano {
                 grupo: self.grupo_da_categoria(Some(&categoria), &tipo),
-                origem: if self.grupos.contains_key(&categoria) { "manual" } else { "regra" }.into(),
+                origem: if self.grupos.contains_key(&categoria) || self.grupos_do_tipo.get(&tipo).is_some_and(|g| g.contains_key(&categoria)) { "manual" } else { "regra" }.into(),
                 categoria,
                 tipo,
                 qtd,
