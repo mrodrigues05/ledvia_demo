@@ -284,7 +284,7 @@ pub fn gastos_fora_do_padrao(e: &Entrada, achados: Option<Vec<ForaDoPadrao>>) ->
         }
         passos.push(format!("Total da conta em {}: {}. Fora do padrão: {}.", mes_br(&e.atual.competencia), rs(total), rs(valor)));
         if let Some((m, c)) = maior {
-            passos.push(format!("Maior mês dos {} anteriores: {} em {}.", e.anteriores.len(), rs(m), mes_br(c)));
+            passos.push(format!("Maior mês dos {} anteriores: {} em {}.", e.anteriores.iter().filter(|m| !m.movimentos.is_empty()).count(), rs(m), mes_br(c)));
         }
         let sem_categoria = conta.starts_with("Sem categoria");
         avisos.push(Aviso {
@@ -523,6 +523,12 @@ mod testes {
             ("Possível gasto fora do padrão: Aluguel", 200_000, "/contabilidade"),
             ("Possível gasto fora do padrão: Sem categoria: João", 180_000, "/pendencias"),
         ]);
+        // "anteriores" são só os meses com lançamento (dois vazios no começo não contam)
+        let mut vazios = e.clone();
+        vazios.anteriores = [mes("2026-06", &[]), mes("2026-07", &[])].into_iter().chain(e.anteriores.clone()).collect();
+        let (a, _) = gastos_fora_do_padrao(&vazios, fora_do_padrao(&vazios));
+        let aluguel = a.iter().find(|a| a.titulo.ends_with("Aluguel")).unwrap();
+        assert!(aluguel.conta.iter().any(|p| p.starts_with("Maior mês dos 4 anteriores")), "{:?}", aluguel.conta);
         let (a, m) = gastos_fora_do_padrao(&e, None);
         assert!(a.is_empty() && m[0].contains("2 meses"));
     }
