@@ -2,7 +2,9 @@
 
 **Para quem:** o fundador. **Objetivo:** uma conversa de 20 minutos com um contador, usando a
 calculadora da decisão de março ([teste da calculadora](teste-da-calculadora.md)). O piloto de 30
-dias vem depois. **Custo:** nenhum. **[H]** marca hipótese nossa, ainda sem teste.
+dias vem depois. **Custo:** nenhum. Nota, mensagens, planilha e rotina da semana estão em
+[Vinte escritórios em uma semana](vinte-escritorios.md); aqui ficam a pesquisa, as buscas prontas, outras
+objeções e a LGPD. **[H]** marca hipótese nossa, ainda sem teste.
 
 **Antes da primeira mensagem:**
 
@@ -11,28 +13,7 @@ dias vem depois. **Custo:** nenhum. **[H]** marca hipótese nossa, ainda sem tes
       reproduzida pelo CRCSP, confirma as datas [1], mas não achamos a resolução que as fixa.
 - [ ] Ter em duas linhas quem você é e por que faz isso. Só fatos.
 
-## 1. O primeiro escritório
-
-Olhe site, Google Maps e LinkedIn por 2 minutos. Um ponto por "sim":
-
-| Critério | Onde ver |
-|---|---|
-| Tem de 3 a 15 pessoas | página "equipe", fotos, pessoas no LinkedIn |
-| Atende Simples, com clientes de serviço ou comércio | página de serviços, publicações |
-| Atende quem vende para empresas (agência, TI, indústria, distribuidora) | "segmentos", casos no site |
-| Cita Omie, Conta Azul ou Bling | selo de parceiro no rodapé, diretório do ERP |
-| Falou da reforma tributária nos últimos 3 meses | blog, Instagram, LinkedIn |
-| O sócio aparece e responde em público | avaliações no Google, comentários |
-
-**4 pontos ou mais:** entra na lista. **O que não dá para ver, conta zero:** pergunte na conversa.
-
-**Descarte agora:** só MEI ou abertura de empresa; contabilidade online de massa; grande rede ou
-franquia; só Lucro Real; quem vende software próprio para contador; quem já pediu para não receber
-contato. Domínio, Alterdata ou outro sistema contábil **não** descarta.
-
-## 2. Achar 20 e escolher 5
-
-**O que a pesquisa mostra**
+## 1. O que a pesquisa mostra
 
 - **O assunto está quente:** 68% dos contadores já foram procurados por clientes sobre a reforma e
   56% ainda estão no estágio inicial de preparação (149 respostas, 1º semestre de 2026) [2].
@@ -46,7 +27,9 @@ contato. Domínio, Alterdata ou outro sistema contábil **não** descarta.
 Não achamos número confiável sobre indicação entre contadores no Brasil. Começar por ela é
 **[H]**, apoiada na conta acima: com 20 nomes, contato frio sozinho quase não gera conversa.
 
-**Onde buscar, nesta ordem**
+## 2. Onde buscar
+
+Nesta ordem:
 
 1. **Sua rede (meta: 8 nomes).** Procure "contador", "contábil" e "contabilidade" nos seus contatos
    do WhatsApp e do LinkedIn. Depois pergunte a 10 pessoas com empresa (amigos, família, ex-colegas,
@@ -68,86 +51,26 @@ Não achamos número confiável sobre indicação entre contadores no Brasil. Co
    perguntar, não para vender. Em fórum e grupo de contadores, não poste propaganda: no Portal
    Contábeis, os próprios usuários denunciam [7].
 
-**Os 5 primeiros:** some aos pontos da seção 1: **+3** alguém em comum apresenta; **+2** já falou com
-você; **+1** mesma cidade (dá para tomar um café). Empate: quem atende mais serviço, porque a nota
-de prefeitura é a leitura que mais falta testar.
+## 3. Mensagens e o segundo passo
 
-**Quando [H]:** faça a lista e os pedidos de indicação até 08/01. Marque as conversas a partir de
-21/01, depois do pico de folha, guias e DAS. Assim ainda há tempo antes de março.
-
-## 3. As três mensagens
-
-Troque os colchetes. Uma pessoa por vez, sem lista de transmissão e sem robô. O link só vai depois
-do "pode".
-
-**A. Indicação** (WhatsApp; só se a pessoa que indicou já avisou)
-
-> Oi, [nome]! Sou [seu nome]; [quem indicou] disse que eu podia te escrever. Estou construindo a
-> Ledvia, para escritórios contábeis, e procuro o primeiro para o piloto. Fiz uma calculadora grátis
-> da decisão de março do Simples: IBS e CBS dentro ou fora do DAS. Os arquivos ficam no seu
-> computador. Posso te mandar o link?
-
-**B. Contato frio** (LinkedIn, formulário do site ou e-mail do escritório; não WhatsApp)
-
-> Oi, [nome]. A gente não se conhece. Vi [algo real: seu post sobre a reforma]. Estou construindo a
-> Ledvia, ainda sem clientes, em fase de piloto. Tenho uma calculadora grátis que compara, para
-> clientes do Simples, IBS e CBS dentro ou fora do DAS. Quer testar e me dizer onde ela erra? Se não
-> fizer sentido, não insisto.
-
-**C. Retomada, 5 dias depois** (uma vez só, no mesmo canal)
-
-> Oi, [nome]. Volto só uma vez, porque sei que o começo do mês aperta. A calculadora da decisão de
-> março continua à disposição, grátis e sem cadastro. Se preferir, vemos juntos em 20 minutos, com
-> as notas de um cliente seu, na sua tela. Quer que eu mande o link? Se não, tudo bem, não escrevo
-> mais.
-
-O convite do LinkedIn tem limite de caracteres. Se B não couber, mande o convite sem nota e a
-mensagem depois do aceite.
-
-**Respondeu "pode":** mande o link e proponha dois horários; siga o
-[teste da calculadora](teste-da-calculadora.md).
+As mensagens prontas estão em [Vinte escritórios](vinte-escritorios.md#4-mensagens).
 
 **Refazer um mês já fechado é o segundo passo.** Não ofereça na primeira mensagem: exige dados reais
 no nosso servidor, e isso só com o servidor no ar e o [termo](../lgpd/termo-de-piloto.md) e o
 [DPA](../lgpd/dpa.md) revisados e assinados. Depois do teste: *"Quer que a Ledvia refaça um mês que
 você já fechou, para compararmos número a número?"*
 
-## 4. Seis objeções
+## 4. Outras três objeções
+
+Preço, segurança, Domínio e Omie estão em [Vinte escritórios](vinte-escritorios.md#quando-respondem).
 
 | Ele diz | Você responde |
 |---|---|
-| **E os dados dos meus clientes?** | "Na calculadora, as notas são lidas no seu navegador e não saem do seu computador. Não me mande arquivo. No piloto é diferente: os dados ficam no nosso servidor, e a IA recebe os números do mês, as perguntas, os dados que consulta e um trecho das planilhas, para ler e escrever o texto. Por isso, só com termo e acordo de LGPD assinados." |
 | **Não tenho tempo.** | "Entendo. São 20 minutos, com as notas de um cliente só. Qual semana é mais calma para você?" Se ele não quiser marcar, pare. |
-| **Já uso Domínio / Omie.** | "Continue usando. A Ledvia não substitui o sistema contábil nem transmite obrigação. Ela lê os dados do Omie e gera um arquivo de lançamentos para o Domínio. Os dois ainda precisam ser testados com contas reais, e o piloto serve para isso." |
 | **IA erra.** | "Erra, por isso ela não faz conta. O cálculo é código, e você abre a conta de cada número. No fechamento, a IA só escreve o texto, e nada sai sem você revisar. A regra também pode ter erro: quero que você procure." |
 | **Quem é você?** | "[Nome, o que já fez, por que este problema.] Ainda não tenho cliente e não sou [contador, se não for]. Por isso começo pequeno e mostro a conta." Nunca cite cliente ou parceiro que não existe. |
-| **Quanto custa?** | "A calculadora e o piloto são grátis. Depois, a ideia é um preço por cliente fechado, que combinamos no dia 30 com as horas medidas. Ainda não tenho o valor. Se não valer, você leva seus dados e apagamos o resto." |
 
-## 5. Acompanhamento e meta
-
-A tabela preenchida fica numa planilha **sua e privada, nunca neste repositório**.
-
-| Escritório | Origem | Pontos | Canal | 1ª mensagem | Retomada (+5 dias) | Situação | Próximo passo e data | O que disse |
-|---|---|---|---|---|---|---|---|---|
-| *Exemplo fictício* | indicação | 8 | WhatsApp | 07/01 | 12/01 | respondeu | teste em 21/01 | "quero ver com um cliente de serviço" |
-
-Situação: na lista → enviada → respondeu → conversa marcada → teste feito → piloto / não agora /
-**não contatar**.
-
-**Meta da primeira semana (04 a 08/01), tudo [H]:**
-
-| O que você controla | O que esperamos |
-|---|---|
-| 20 escritórios na lista, 10 pedidos de indicação, 5 mensagens | 2 respostas e 1 conversa marcada |
-
-Toda sexta, 10 minutos:
-
-- **Menos de 5 mensagens:** o problema é a rotina, não a mensagem.
-- **10 mensagens e nenhuma resposta:** troque a primeira frase ou a origem, uma coisa por vez.
-- **Respondem, mas não marcam:** pergunte o que os faria usar 20 minutos.
-- **3 testes feitos e ninguém quer continuar:** pare de abordar e revise a oferta.
-
-## 6. LGPD e respeito
+## 5. LGPD e respeito
 
 - **Guarde o mínimo:** nome do escritório, nome profissional do contato, canal público, origem e
   datas. Nada de telefone pessoal achado na internet, lista comprada ou extração automática.
@@ -159,7 +82,7 @@ Toda sexta, 10 minutos:
 - **Se perguntarem de onde veio o contato,** diga a verdade, na hora.
 - **Pediu para parar, parou, em qualquer canal.** Responda só: *"Claro, não escrevo mais. Obrigado."*
   Apague os dados e guarde apenas o nome do escritório em "não contatar".
-- **Silêncio depois da retomada é não.** Apague o contato em 90 dias **[H]**.
+- **Silêncio depois do lembrete é não.** Apague o contato em 90 dias **[H]**.
 
 ## Fontes
 
