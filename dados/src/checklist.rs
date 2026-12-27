@@ -58,6 +58,8 @@ pub struct Medidas {
     pub nao_conciliados: Option<(i64, i64, i64)>,
     /// Achados de gravidade alta ou média: (título, centavos).
     pub achados: Vec<(String, i64)>,
+    /// A conferência olha o último mês fechado; aqui, qual é ele quando não é o mês do checklist.
+    pub conferido_ate: Option<String>,
     /// Conferências do balancete do mês que não fecham: (nome, centavos).
     pub contabil: Vec<(String, i64)>,
     /// Papéis de trabalho do mês (sem base: nenhum).
@@ -134,7 +136,7 @@ pub fn avaliar(chave: &str, m: &Medidas) -> Option<Verificacao> {
         }
         "duplicidades" => {
             let (n, c) = m.duplicidades;
-            v(n == 0, n, c, if n == 0 { "nenhum par suspeito sem decisão".into() } else { format!("{n} pares suspeitos sem decisão, somando {}", reais(c)) }, "/fontes")
+            v(n == 0, n, c, if n == 0 { "nenhum par suspeito neste mês sem decisão".into() } else { format!("{} neste mês sem decisão, somando {}", crate::util::qtd(n, "par suspeito", "pares suspeitos"), reais(c)) }, "/fontes")
         }
         "categorias" => {
             let (n, c) = m.sem_categoria;
@@ -158,7 +160,11 @@ pub fn avaliar(chave: &str, m: &Medidas) -> Option<Verificacao> {
         "qualidade" => {
             let n = m.achados.len() as i64;
             let c = m.achados.iter().map(|(_, c)| *c).max().unwrap_or(0);
-            v(n == 0, n, c, if n == 0 { "sem achados de gravidade alta ou média".into() } else { m.achados.iter().map(com_valor).collect::<Vec<_>>().join("; ") }, "/saude-dados")
+            let nada = match &m.conferido_ate {
+                None => "sem achados de gravidade alta ou média neste mês".into(),
+                Some(u) => format!("sem achados neste mês; valor fora do padrão e mês incompleto a Ledvia confere só no último mês fechado ({})", motor::simples::mes_br(u)),
+            };
+            v(n == 0, n, c, if n == 0 { nada } else { m.achados.iter().map(com_valor).collect::<Vec<_>>().join("; ") }, "/saude-dados")
         }
         "contabil" => {
             let n = m.contabil.len() as i64;
@@ -625,10 +631,9 @@ pub async fn medir(pool: &SqlitePool, cliente_id: i64, competencia: &str, agora:
             .collect(),
         ..Default::default()
     };
-    let dups = crate::duplicidades::listar(pool, cliente_id, 1000).await?;
+    let dups = crate::duplicidades::listar_do_mes(pool, cliente_id, Some(competencia), 1000).await?;
     m.maior_duplicidade = dups
         .iter()
-        .filter(|p| p.a.data.starts_with(competencia) || p.b.data.starts_with(competencia))
         .max_by(|x, y| x.a.valor.total_cmp(&y.a.valor))
         .map(|p| (p.a.descricao.clone().or_else(|| p.b.descricao.clone()).unwrap_or_else(|| p.tipo.clone()), (p.a.valor * 100.0).round() as i64));
     // o mesmo lançamento em três fontes dá três pares: cada valor a mais conta uma vez
@@ -662,9 +667,10 @@ pub async fn medir(pool: &SqlitePool, cliente_id: i64, competencia: &str, agora:
         .await?
         .achados
         .into_iter()
-        .filter(|a| matches!(a.gravidade.as_str(), "alta" | "media"))
+        .filter(|a| matches!(a.gravidade.as_str(), "alta" | "media") && a.do_mes(competencia))
         .map(|a| (a.titulo, a.centavos))
         .collect();
+    m.conferido_ate = Some(crate::metricas::competencia_padrao(pool, cliente_id).await?).filter(|c| c != competencia);
     // DRE e balancete do mês pelo mesmo resumo que a tela de Contabilidade usa
     if let Some(base) = crate::contabil::resumo(pool, cliente_id).await? {
         let mut nomes: Vec<String> = Vec::new();
@@ -1039,6 +1045,32 @@ mod testes {
         assert!(obter(&pool, c, comp, agora()).await.unwrap().itens.iter().any(|i| i.id == av && i.avulso));
         remover_avulso(&pool, c, av).await.unwrap();
         assert!(remover_avulso(&pool, c, folha).await.is_err());
+    }
+
+    /// Média 11 da P8: pendência de um mês não bloqueia a aprovação de outro.
+    #[tokio::test]
+    async fn conferencia_conta_so_o_mes() {
+        let (pool, _d, _, c) = base().await;
+        let fechado = crate::metricas::competencia_padrao(&pool, c).await.unwrap();
+        let antes = crate::util::somar_meses(&fechado, -2).unwrap();
+        // a mesma despesa em duas fontes, num mês antigo
+        let (fonte, cat): (i64, i64) = sqlx::query_as("SELECT fonte_id, categoria_id FROM lancamentos WHERE cliente_id = ? AND tipo = 'despesa' AND categoria_id IS NOT NULL LIMIT 1").bind(c).fetch_one(&pool).await.unwrap();
+        let outra: i64 = sqlx::query_scalar("INSERT INTO fontes (cliente_id, tipo, nome) VALUES (?, 'planilha', 'Outra planilha') RETURNING id").bind(c).fetch_one(&pool).await.unwrap();
+        let lancar = |f: i64, dia: String, valor: f64, ch: &'static str| {
+            sqlx::query("INSERT INTO lancamentos (cliente_id, fonte_id, id_externo, tipo, categoria_id, descricao, data_competencia, valor, status) VALUES (?, ?, ?, 'despesa', ?, 'Conta repetida', ?, ?, 'aberto')")
+                .bind(c).bind(f).bind(ch).bind(cat).bind(dia).bind(valor).execute(&pool)
+        };
+        lancar(fonte, format!("{antes}-10"), 4_321.09, "p22-a").await.unwrap();
+        lancar(outra, format!("{antes}-11"), 4_321.09, "p22-b").await.unwrap();
+        // e um valor absurdo no último mês fechado, o único que a conferência por mês olha
+        lancar(fonte, format!("{fechado}-10"), 9_000_000.0, "p22-c").await.unwrap();
+        crate::conferencia::rodar(&pool, c).await.unwrap();
+
+        let (velho, novo) = (medir(&pool, c, &antes, agora()).await.unwrap(), medir(&pool, c, &fechado, agora()).await.unwrap());
+        assert_eq!(velho.duplicidades, (1, 432_109), "o par é deste mês");
+        assert_eq!(novo.duplicidades, (0, 0), "o par é de outro mês");
+        assert!(novo.achados.iter().any(|(t, _)| t.contains("fora do padrão")), "{:?}", novo.achados);
+        assert!(!velho.achados.iter().any(|(t, _)| t.contains("fora do padrão")), "o achado é de outro mês: {:?}", velho.achados);
     }
 
     #[tokio::test]

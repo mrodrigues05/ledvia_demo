@@ -37,6 +37,16 @@ pub struct Achado {
     pub conta: Vec<String>,
     /// Ação que a tela pode oferecer (ex.: aplicar o saldo inicial sugerido).
     pub acao: Option<Value>,
+    /// Meses de que o achado fala (AAAA-MM). Vazio: vale para qualquer mês (extrato, datas impossíveis).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub meses: Vec<String>,
+}
+
+impl Achado {
+    /// O achado é deste mês (ou não é de mês nenhum).
+    pub fn do_mes(&self, competencia: &str) -> bool {
+        self.meses.is_empty() || self.meses.iter().any(|m| m == competencia)
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -82,6 +92,7 @@ pub fn conferir_extrato(conta: &str, banco_centavos: i64, data: &str, inicial: O
                     format!("Saldo inicial = {} − {} = {}", brl(banco_centavos), brl(movimentos_centavos), brl(implicito)),
                 ],
                 acao: Some(json!({"tipo": "saldo_inicial", "conta_bancaria_id": conta_id, "valor": implicito as f64 / 100.0})),
+                meses: vec![],
             })
         }
         Some(ini) => {
@@ -107,6 +118,7 @@ pub fn conferir_extrato(conta: &str, banco_centavos: i64, data: &str, inicial: O
                     format!("Diferença = {} − {} = {}", brl(banco_centavos), brl(calculado), brl(dif)),
                 ],
                 acao: None,
+                meses: vec![],
             })
         }
     }
@@ -169,6 +181,7 @@ async fn datas_absurdas(pool: &SqlitePool, cliente_id: i64) -> Result<Vec<Achado
         centavos: c,
         conta: vec![format!("Lançamentos com competência < 01/01/2000 ou > hoje + 1 ano: {n}, total {}", brl(c))],
         acao: None,
+        meses: vec![],
     }])
 }
 
@@ -252,6 +265,7 @@ async fn fora_do_padrao(pool: &SqlitePool, cliente_id: i64, comp: &str) -> Resul
                 format!("Acima do padrão: {} − {} = {}", brl(c), brl(m), brl(excesso)),
             ],
             acao: None,
+            meses: vec![comp.to_string()],
         })
         .collect())
 }
@@ -295,6 +309,7 @@ pub fn conferir_mes(fonte: &str, comp: &str, meses: &[(i64, i64)], atual: (i64, 
             format!("Falta para o normal: {} − {} = {}", brl(ms), brl(atual.1), brl(falta)),
         ],
         acao: None,
+        meses: vec![comp.to_string()],
     })
 }
 
@@ -343,6 +358,8 @@ async fn totais(pool: &SqlitePool, cliente_id: i64, comp: &str) -> Result<Vec<Ac
         m.dedup();
         m
     };
+    let mut comps: Vec<String> = div.iter().map(|d| d.1.clone()).collect();
+    comps.dedup();
     Ok(vec![Achado {
         regra: "totais_divergentes".into(),
         gravidade: "alta".into(),
@@ -355,6 +372,7 @@ async fn totais(pool: &SqlitePool, cliente_id: i64, comp: &str) -> Result<Vec<Ac
         centavos: dif,
         conta: div.iter().take(5).map(|d| format!("{} {}: guardado {}, soma direta {}", d.1, d.2, brl((d.4 * 100.0) as i64), brl((d.5 * 100.0) as i64))).collect(),
         acao: None,
+        meses: comps,
     }])
 }
 
@@ -364,6 +382,9 @@ async fn notas(pool: &SqlitePool, cliente_id: i64, comp: &str) -> Result<Vec<Ach
     let Some(r) = crate::notas::trimestre(pool, cliente_id, comp).await? else { return Ok(vec![]) };
     let c = &r.resumo;
     let mut v = Vec::new();
+    let meses = |ids: &mut dyn Iterator<Item = &i64>| -> Vec<String> {
+        ids.map(|id| crate::util::competencia_de(r.notas[id].data)).collect::<std::collections::BTreeSet<_>>().into_iter().collect()
+    };
     let linha = |id: &i64| {
         let n = &r.notas[id];
         let quem = n.nome.as_deref().map(|q| format!(" para {q}")).unwrap_or_default();
@@ -386,6 +407,7 @@ async fn notas(pool: &SqlitePool, cliente_id: i64, comp: &str) -> Result<Vec<Ach
             centavos: c.sem_lancamento_centavos,
             conta: com_total(c.sem_lancamento.iter().take(5).map(linha).collect(), n, c.sem_lancamento_centavos),
             acao: None,
+            meses: meses(&mut c.sem_lancamento.iter()),
         });
     }
     if c.canceladas_lancadas_centavos > 0 {
@@ -398,6 +420,7 @@ async fn notas(pool: &SqlitePool, cliente_id: i64, comp: &str) -> Result<Vec<Ach
             centavos: c.canceladas_lancadas_centavos,
             conta: com_total(c.canceladas_lancadas.iter().take(5).map(|l| linha(&l.notas[0])).collect(), n, c.canceladas_lancadas_centavos),
             acao: None,
+            meses: meses(&mut c.canceladas_lancadas.iter().map(|l| &l.notas[0])),
         });
     }
     Ok(v)

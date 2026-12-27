@@ -94,7 +94,7 @@ pub async fn preparar_cliente(pool: &SqlitePool, origem: &acoes::Origem<'_>, esc
     }
 
     // 3. duplicidades do mês (o lado a tirar é o que a regra sugere)
-    let pares: Vec<_> = dados::duplicidades::listar(pool, cliente_id, 50).await?.into_iter().filter(|p| p.a.data.starts_with(competencia) || p.b.data.starts_with(competencia)).take(5).collect();
+    let pares = dados::duplicidades::listar_do_mes(pool, cliente_id, Some(competencia), 5).await?;
     for p in pares {
         let (tirar, fica) = if p.sugerido_ignorar == p.a.id { (&p.a, &p.b) } else { (&p.b, &p.a) };
         let motivo = format!("mesmo valor em {} e {} com datas próximas ({} e {})", tirar.fonte, fica.fonte, tirar.data, fica.data);
