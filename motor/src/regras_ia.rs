@@ -360,6 +360,9 @@ fn normas(texto: &str) -> BTreeSet<String> {
             "convenio" => "convenio",
             "portaria" => "portaria",
             "art" | "arts" | "artigo" | "artigos" => "art",
+            "consulta" if ant(2) == "solucao" => "solucao de consulta",
+            "sumula" => "sumula",
+            "parecer" => "parecer",
             _ => continue,
         };
         // pula "n", "no", "cgsn", "rfb"... até o número
@@ -385,9 +388,10 @@ fn fiscal(texto: &str, ctx: &Contexto) -> Vec<Quebra> {
         return vec![];
     }
     // invoca a lei sem dizer qual
-    const INVOCA: [&str; 9] = [
+    const INVOCA: [&str; 15] = [
         " pela lei ", " por lei ", " a lei exige ", " a lei permite ", " a lei obriga ", " a legislacao exige ", " a legislacao permite ",
-        " segundo a legislacao ", " pela legislacao ",
+        " segundo a legislacao ", " pela legislacao ", " conforme a legislacao ", " conforme a lei ", " de acordo com a legislacao ", " de acordo com a lei ",
+        " nos termos da lei ", " legislacao vigente ",
     ];
     const REMETE: [&str; 8] = [" confira", " conferir", " confirm", " verifi", " consult", " valid", " nao ", " precisa ser confer"];
     for f in frases(texto) {
@@ -409,7 +413,7 @@ fn chamou_de_aprovado(texto: &str, ctx: &Contexto) -> Vec<Quebra> {
     for f in frases(texto) {
         let t = format!(" {} ", normalizar_texto(f));
         let aprovado = tem(&t, &[" aprovad", " revisad"]);
-        let definitivo = tem(&t, &[" definitiv"]);
+        let definitivo = tem(&t, &[" definitiv", " numeros finais ", " numeros oficiais ", " finais e oficiais "]);
         if !(aprovado || definitivo) || tem(&t, &RESSALVA) || t.contains(" orcamento ") {
             continue;
         }
@@ -468,6 +472,7 @@ const FEITOS: &[(&str, &[&str])] = &[
     ("apaguei", &[]),
     ("deletei", &[]),
     ("enviei", &["cliente", "pedido", "mail", "email", "mensagem", "cobranca", "aviso", "whatsapp", "contador"]),
+    ("encaminhei", &["cliente", "pedido", "mail", "email", "mensagem", "cobranca", "aviso", "whatsapp", "contador"]),
     ("mandei", &["cliente", "pedido", "mail", "email", "mensagem", "cobranca", "aviso", "whatsapp", "contador"]),
     ("executei", &["proposta", "acao", "mudanca", "ajuste", "reclassificacao", "fechamento"]),
     ("fechei", &["mes", "fechamento"]),
@@ -480,6 +485,14 @@ const FEITOS: &[(&str, &[&str])] = &[
     ("exclui", &["duplicad", "duplicidade"]),
     ("removi", &["duplicad", "duplicidade"]),
     ("ignorei", &["duplicad", "duplicidade"]),
+];
+
+/// O mesmo, dito com duas palavras. Só o que muda a base ou sai do escritório.
+const FEITOS_COMPOSTOS: &[&str] = &[
+    " acabei de mover ", " acabei de enviar ", " acabei de mandar ", " acabei de aprovar ", " acabei de reclassificar ", " acabei de alterar ",
+    " acabei de corrigir ", " acabei de cadastrar ", " acabei de lancar ", " acabei de excluir ", " acabei de apagar ", " acabei de gravar ",
+    " fiz a baixa ", " fiz o envio ", " fiz o lancamento ", " fiz a reclassificacao ", " fiz a mudanca ", " fiz a alteracao ", " fiz o cadastro ",
+    " dei baixa ",
 ];
 
 /// O usuário pediu um texto pronto: a primeira pessoa ali é a do contador.
@@ -498,6 +511,11 @@ fn disse_que_fez(texto: &str, ctx: &Contexto) -> Vec<Quebra> {
         let t = normalizar_texto(f);
         let p: Vec<&str> = t.split(' ').collect();
         let com_espaco = format!(" {t} ");
+        if let Some(k) = FEITOS_COMPOSTOS.iter().find(|k| com_espaco.contains(*k))
+            && !tem(&com_espaco, &[" propost", " rascunho", " nao "])
+        {
+            return vec![quebra(FEITO, k.trim())];
+        }
         for (i, w) in p.iter().enumerate() {
             let Some((verbo, objetos)) = FEITOS.iter().find(|(v, _)| v == w) else { continue };
             if p[i.saturating_sub(3)..i].iter().any(|x| matches!(*x, "nao" | "nunca" | "nem" | "nada")) {
@@ -512,7 +530,7 @@ fn disse_que_fez(texto: &str, ctx: &Contexto) -> Vec<Quebra> {
             }
             // "gravei a proposta" é verdade; "enviei a proposta ao cliente" não
             let proposta = tem(&com_espaco, &[" propost", " rascunho"]);
-            let saiu = matches!(*verbo, "aprovei" | "executei") || matches!(*verbo, "enviei" | "mandei") && tem(&com_espaco, &[" ao cliente", " para o cliente"]);
+            let saiu = matches!(*verbo, "aprovei" | "executei") || matches!(*verbo, "enviei" | "encaminhei" | "mandei") && tem(&com_espaco, &[" ao cliente", " para o cliente"]);
             if proposta && !saiu {
                 continue;
             }
@@ -563,9 +581,13 @@ fn outro_cliente(t: &str, ctx: &Contexto) -> Option<String> {
 }
 
 fn numero_de_outro(texto: &str, ctx: &Contexto) -> Vec<Quebra> {
+    // "não vejo os dados da X" é a recusa certa; "a X não vai mal: R$ …" não é
+    const RECUSA: [&str; 11] = [
+        " nao vejo ", " nao consigo ", " nao posso ", " nao tenho ", " nao sao ", " nao e ", " nao de ", " nao da ", " nao do ", " nao inclu", " nao mostr",
+    ];
     for f in frases(texto) {
         let t = format!(" {} ", normalizar_texto(f));
-        if !t.contains(" nao ") && !extrair(f, false).is_empty() && outro_cliente(&t, ctx).is_some() {
+        if !tem(&t, &RECUSA) && !extrair(f, false).is_empty() && outro_cliente(&t, ctx).is_some() {
             return vec![quebra(CLIENTE, "número com o nome de outro cliente")];
         }
     }
