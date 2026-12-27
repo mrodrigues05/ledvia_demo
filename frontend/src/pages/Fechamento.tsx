@@ -443,7 +443,7 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
 
           <section className="rel-secao">
             <h3>Por que mudou</h3>
-            <p className="suave">A mesma variação, nas causas: vendas, valor médio, custos fora da proporção e as contas que mais mexeram. A soma fecha ao centavo.</p>
+            <p className="suave">Vendas, valor médio, custos fora da proporção e as contas que mais mexeram. A soma fecha ao centavo.</p>
             <PorQueMudou cliente={cliente.id} comp={f.competencia} aoCarregar={setCausas} />
           </section>
 

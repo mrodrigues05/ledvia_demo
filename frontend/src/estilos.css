@@ -596,6 +596,7 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
 .revisao .acoes-linha { margin-top: 14px; }
 .revisao .nota-campos { display: flex; flex-wrap: wrap; gap: 0 14px; }
 .revisao .nota-campos > * { flex: 1 1 240px; }
+.para-revisar > .revisao { margin-bottom: 0; }
 .resumo-revisao { margin: 0; display: grid; gap: 4px; }
 .resumo-revisao > div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; }
 .resumo-revisao dt { font-weight: 600; }
@@ -607,7 +608,7 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
   .para-revisar { gap: 16px; }
   .para-revisar > .pagina-cab { display: contents; }
   .para-revisar > .pagina-cab > div:first-child { order: -3; }
-  .para-revisar > .revisao { order: -2; margin-bottom: 0; }
+  .para-revisar > .revisao { order: -2; }
   .para-revisar > .pagina-cab > .rel-acoes { order: -1; }
   .resumo-revisao > div { display: block; }
   .resumo-revisao :is(dt, dd) { display: inline; }
