@@ -8,7 +8,7 @@ use sqlx::SqlitePool;
 
 use crate::aprovacao::{self, Pendencias};
 use crate::checklist::ErroChecklist;
-use crate::util::{intervalo_mes, qtd};
+use crate::util::{formatar_reais, intervalo_mes, qtd};
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Parte {
@@ -109,8 +109,9 @@ async fn contas_sem_mes_aprovado(pool: &SqlitePool, cliente_id: i64, competencia
 fn olhe(p: &Pendencias, notas: Option<Parte>) -> Linha {
     let com_valor = p.itens.iter().filter_map(|i| {
         let m = i.maior.as_ref()?;
-        // o detalhe explica a pendência inteira: só acompanha o valor quando os dois são o mesmo
-        let detalhe = if m.centavos == i.centavos && m.titulo != i.detalhe { i.detalhe.clone() } else { String::new() };
+        // o detalhe explica a pendência inteira: só acompanha o valor quando os dois são o mesmo, e sem repetir
+        let repete = m.titulo == i.detalhe || i.detalhe.contains(&formatar_reais(m.centavos as f64 / 100.0));
+        let detalhe = if m.centavos == i.centavos && !repete { i.detalhe.clone() } else { String::new() };
         Some((Parte { texto: m.titulo.clone(), centavos: m.centavos, link: m.link }, detalhe))
     });
     // a nota sem receita é consequência da receita sem grupo: não disputa com ela
@@ -137,7 +138,11 @@ pub async fn resumo(pool: &SqlitePool, cliente_id: i64, competencia: &str, agora
     let (ini, fim) = intervalo_mes(competencia).unwrap_or_default();
     let (total, pelo_nome) = classificados(pool, cliente_id, competencia).await?;
     let (movimentos, ligados) = conciliados(pool, cliente_id, &ini, &fim).await?;
-    let notas = crate::notas::comparar_mes(pool, cliente_id, competencia).await?;
+    // as duas leituras demoradas, juntas
+    let (notas, pendencias) = tokio::try_join!(
+        async { crate::notas::comparar_mes(pool, cliente_id, competencia).await.map_err(ErroChecklist::from) },
+        aprovacao::pendencias(pool, cliente_id, competencia, agora),
+    )?;
 
     let n = |v: i64| motor::util::milhar(&v.to_string());
     let mut decidi = Vec::new();
@@ -172,7 +177,6 @@ pub async fn resumo(pool: &SqlitePool, cliente_id: i64, competencia: &str, agora
         centavos: n.sem_lancamento_centavos,
         link: "/notas",
     });
-    let pendencias = aprovacao::pendencias(pool, cliente_id, competencia, agora).await?;
     Ok(Resumo {
         decidi: linha(decidi, String::new(), "Nada foi classificado nem conciliado por regra neste mês."),
         supus: linha(supus, detalhe, "Nada entrou por estimativa nem em conta que você ainda não aprovou."),
