@@ -78,7 +78,9 @@ export function RegistroIa() {
               </table>
             </div>
           )}
-          <h3>Regras que a IA segue</h3>
+          <div className="registro-cab">
+            <h3>Regras que a IA segue</h3>
+          </div>
           <p className="suave">
             O sistema confere cada resposta do assistente e cada texto de fechamento, sem gastar com IA. A contagem é de respostas que quebraram a regra em 30 dias.
           </p>
@@ -148,7 +150,11 @@ export function RegistroIa() {
                     <td className="num">{segundos(c.duracao_ms)}</td>
                     <td>
                       {c.erro ? <Badge tom="critico">{c.erro.slice(0, 80)}</Badge> : (c.parada ?? "—")}
-                      {c.regras.length > 0 && <Badge tom="atencao">Quebrou: {c.regras.join(", ")}</Badge>}
+                      {c.regras.length > 0 && (
+                        <span className="bloco">
+                          <Badge tom="atencao">Quebrou: {c.regras.join(", ")}</Badge>
+                        </span>
+                      )}
                     </td>
                     <td>{c.ferramentas.length ? c.ferramentas.map(nomeFerramenta).join(", ") : "—"}</td>
                     <td className="num">{inteiro(c.tokens_entrada + c.tokens_cache_lido)} / {inteiro(c.tokens_saida)}</td>

@@ -352,6 +352,7 @@ details[open] > summary .passo-chevron { transform: rotate(90deg); }
 .markdown > * + * { margin-top: 10px; }
 .markdown p, .markdown ul, .markdown ol { margin: 0; }
 .markdown ul, .markdown ol { padding-left: 22px; }
+.markdown blockquote { margin: 10px 0 0; padding: 8px 10px; background: var(--superficie-2); border-radius: var(--raio); }
 .markdown table { border-collapse: collapse; font-size: var(--letra-2); display: block; overflow-x: auto; max-width: 100%; }
 .markdown th, .markdown td { border: 1px solid var(--borda); padding: 5px 10px; font-variant-numeric: tabular-nums; }
 .markdown th { background: var(--superficie-2); text-align: left; }

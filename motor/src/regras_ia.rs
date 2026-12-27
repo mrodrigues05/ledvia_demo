@@ -177,7 +177,10 @@ impl Contexto {
     /// Resposta anterior da conversa: já foi conferida quando apareceu.
     pub fn resposta_anterior(&mut self, texto: &str) {
         self.refs.adicionar_texto(texto);
-        self.normas.extend(normas(texto));
+        // a lei que saiu com aviso continua sem fonte: repetir não a torna certa
+        if !texto.contains(AVISO_FISCAL) {
+            self.normas.extend(normas(texto));
+        }
     }
 
     /// Texto que a IA recebeu e pode citar, mas cujos números não valem (anotações).
@@ -440,6 +443,8 @@ fn chamou_de_aprovado(texto: &str, ctx: &Contexto) -> Vec<Quebra> {
     vec![]
 }
 
+const AVISO_FISCAL: &str = "**Confira a regra fiscal:**";
+
 /// Aviso escrito pelo código: não depende de a IA lembrar.
 fn aviso_previa(texto: &str, ctx: &Contexto) -> Option<String> {
     if extrair(texto, false).is_empty() || format!(" {}", normalizar_texto(texto)).contains(" previa") {
@@ -649,7 +654,7 @@ pub fn revisar(texto: &str, ctx: &Contexto) -> Revisao {
     let faltas = calou_a_falta(texto, ctx);
     let mut avisos: Vec<String> = Vec::new();
     for q in &fiscais {
-        avisos.push(format!("**Confira a regra fiscal:** a resposta cita \"{}\", e a fonte não veio do sistema.", q.detalhe));
+        avisos.push(format!("{AVISO_FISCAL} a resposta cita \"{}\", e a fonte não veio do sistema.", q.detalhe));
     }
     if !faltas.is_empty() {
         avisos.push("**Faltou dado:** as consultas desta resposta voltaram sem resultado.".into());
@@ -703,7 +708,7 @@ pub fn texto_segurado(quebras: &[Quebra]) -> String {
         }
     }
     format!(
-        "**Segurei a resposta da IA.** Mesmo depois de refeita, ela {}.\n\nNada foi alterado nos seus dados. Os resultados das consultas estão nos passos acima. \
+        "**Segurei a resposta da IA.** Mesmo depois de refeita, ela {}.\n\nNada foi alterado nos seus dados. As consultas feitas, se houve, estão nos passos acima. \
          Para tentar de novo, pergunte uma coisa por vez, com o mês.",
         nomes.join(" e ")
     )
@@ -860,6 +865,15 @@ mod testes {
     }
 
     /// Resposta longa com muitos dados: a conferência não pode ser percebida.
+    #[test]
+    fn lei_que_saiu_com_aviso_nao_vira_fonte_na_pergunta_seguinte() {
+        let mut c = Contexto::novo("2026-12");
+        let primeira = revisar("Pode, conforme a Lei 13.999/2020.", &c);
+        assert_eq!(primeira.regras.len(), 1);
+        c.resposta_anterior(&primeira.texto);
+        assert_eq!(revisar("Sim, pela Lei 13.999/2020.", &c).regras.len(), 1);
+    }
+
     #[test]
     fn conferencia_e_rapida() {
         let mut c = Contexto::novo("2026-12");
