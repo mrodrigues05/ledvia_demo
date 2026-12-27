@@ -9,6 +9,7 @@ pub mod guarda_sql;
 pub mod planilha;
 pub mod prompt;
 pub mod registro;
+pub mod regras;
 pub use motor::verificador;
 
 use anthropic::types::beta::messages::{BetaContentBlock, BetaMessage};
@@ -57,13 +58,15 @@ pub fn nome_parada<T: serde::Serialize>(p: &T) -> Option<String> {
 }
 
 /// Registra uma chamada à IA (tokens, tempo, parada, ferramentas, erro). Nunca falha a operação.
-pub async fn registrar(pool: &sqlx::SqlitePool, c: &Chamada, modelo: &str, inicio: std::time::Instant, d: Desfecho<'_>) {
+/// Devolve o id do registro, para marcar depois a regra que a resposta quebrar.
+pub async fn registrar(pool: &sqlx::SqlitePool, c: &Chamada, modelo: &str, inicio: std::time::Instant, d: Desfecho<'_>) -> Option<i64> {
     debug_assert!(ORIGENS.contains(&c.origem), "origem desconhecida: {}", c.origem);
     let u = d.usage;
-    let r = sqlx::query(
+    let r = sqlx::query_scalar(
         "INSERT INTO uso_ia (escritorio_id, cliente_id, origem, modelo, tokens_entrada, tokens_saida, tokens_cache_lido, tokens_cache_gravado,
                              duracao_ms, parada, ferramentas, referencia, erro)
-         VALUES (COALESCE(?, (SELECT escritorio_id FROM clientes WHERE id = ?)), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (COALESCE(?, (SELECT escritorio_id FROM clientes WHERE id = ?)), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         RETURNING id",
     )
     .bind(c.escritorio)
     .bind(c.cliente_ref.or(c.cliente))
@@ -79,11 +82,9 @@ pub async fn registrar(pool: &sqlx::SqlitePool, c: &Chamada, modelo: &str, inici
     .bind((!d.ferramentas.is_empty()).then(|| serde_json::to_string(&d.ferramentas).unwrap_or_default()))
     .bind(&c.referencia)
     .bind(d.erro)
-    .execute(pool)
+    .fetch_one(pool)
     .await;
-    if let Err(e) = r {
-        tracing::warn!("não foi possível registrar o uso da IA: {e}");
-    }
+    r.map_err(|e| tracing::warn!("não foi possível registrar o uso da IA: {e}")).ok()
 }
 
 pub const BETA_FALLBACK: &str = "server-side-fallback-2026-07-01";

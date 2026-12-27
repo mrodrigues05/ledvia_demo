@@ -14,7 +14,8 @@ use super::ferramentas::{
     self, AnalisarFpa, Calcular, CalcularFechamento, CompararNotas, ConsultarSql, EstimarDas, ListarFontes, ProporGerarFechamento, ProporIgnorarDuplicidade,
     CompararCnae, ExplicarVariacao, PreverCaixa, ProporPedidoAoCliente, ProporReclassificacao, SimularCenario, VerificarQualidade,
 };
-use super::verificador::{self, Referencias};
+use super::regras::{self, Conversa, Revisao};
+use super::verificador::{self, Conferencia, Referencias};
 use super::{BETA_FALLBACK, Escopo, Ia, limpar_antes_do_fallback, prompt::PROMPT_SISTEMA};
 
 const MAX_ITERACOES: usize = 10;
@@ -183,7 +184,7 @@ async fn finalizar_conversa_verificada(
     conversa: Option<i64>,
     resposta: Option<&str>,
     erro: Option<&str>,
-    verificacao: Option<&verificador::Conferencia>,
+    verificacao: Option<&Revisao>,
 ) {
     if let Some(id) = conversa {
         let _ = sqlx::query("UPDATE conversas SET resposta = ?, erro = ?, verificacao = ?, finalizada_em = datetime('now') WHERE id = ?")
@@ -196,8 +197,16 @@ async fn finalizar_conversa_verificada(
     }
 }
 
+/// Resposta escrita pelo motor: recebe os mesmos avisos de contexto da IA (mês em prévia).
+async fn rotular(pool: &SqlitePool, escopo: &Escopo, pergunta: &str, competencia: Option<&str>, texto: &str, numeros: Conferencia) -> Revisao {
+    let mut c = Conversa::nova(pool, escopo).await;
+    c.ctx.pergunta(pergunta);
+    c.ctx.meses_consultados.extend(competencia.map(str::to_string));
+    regras::rotular(texto, numeros, &c.ctx)
+}
+
 /// Sem IA: "por que o resultado mudou?" respondido pelo motor (`motor::causas`).
-async fn resposta_por_que(pool: &SqlitePool, cliente_id: i64, pergunta: &str, tx: &mpsc::Sender<Evento>) -> bool {
+async fn resposta_por_que(pool: &SqlitePool, escopo: &Escopo, cliente_id: i64, pergunta: &str, tx: &mpsc::Sender<Evento>) -> bool {
     let inicio = std::time::Instant::now();
     let Ok(padrao) = dados::metricas::competencia_padrao(pool, cliente_id).await else { return false };
     let Some(comp) = motor::respostas::entender_por_que(pergunta, &padrao) else { return false };
@@ -206,9 +215,9 @@ async fn resposta_por_que(pool: &SqlitePool, cliente_id: i64, pergunta: &str, tx
     let mut refs = Referencias::default();
     refs.adicionar_json(&serde_json::to_string(&p).unwrap_or_default());
     refs.adicionar_json(&serde_json::to_string(&calculados).unwrap_or_default());
-    let conferencia = verificador::conferir(&texto, &refs);
+    let r = rotular(pool, escopo, pergunta, Some(&comp), &texto, verificador::conferir(&texto, &refs)).await;
     let conversa = registrar_conversa(pool, Some(cliente_id), pergunta, "motor").await;
-    finalizar_conversa_verificada(pool, conversa, Some(&texto), None, Some(&conferencia)).await;
+    finalizar_conversa_verificada(pool, conversa, Some(&r.texto), None, Some(&r)).await;
     let ms = inicio.elapsed().as_millis();
     let _ = tx
         .send(evento(
@@ -217,13 +226,13 @@ async fn resposta_por_que(pool: &SqlitePool, cliente_id: i64, pergunta: &str, tx
                    "colunas": ["causa", "efeito no resultado"], "linhas": p.causas.iter().map(|c| json!([c.titulo, c.efeito])).collect::<Vec<_>>()}),
         ))
         .await;
-    let _ = tx.send(evento("verificacao", serde_json::to_value(&conferencia).unwrap_or_default())).await;
-    let _ = tx.send(evento("resposta", json!({"texto": texto, "origem": "motor", "ms": ms}))).await;
+    let _ = tx.send(evento("verificacao", serde_json::to_value(&r).unwrap_or_default())).await;
+    let _ = tx.send(evento("resposta", json!({"texto": r.texto, "origem": "motor", "ms": ms}))).await;
     true
 }
 
 /// Sem IA: "vai faltar caixa?" respondido pelo motor (`motor::caixa`).
-async fn resposta_caixa(pool: &SqlitePool, cliente_id: i64, pergunta: &str, tx: &mpsc::Sender<Evento>) -> bool {
+async fn resposta_caixa(pool: &SqlitePool, escopo: &Escopo, cliente_id: i64, pergunta: &str, tx: &mpsc::Sender<Evento>) -> bool {
     let inicio = std::time::Instant::now();
     if !motor::respostas::entender_caixa(pergunta) {
         return false;
@@ -233,9 +242,9 @@ async fn resposta_caixa(pool: &SqlitePool, cliente_id: i64, pergunta: &str, tx: 
     let mut refs = Referencias::default();
     refs.adicionar_json(&serde_json::to_string(&p).unwrap_or_default());
     refs.adicionar_json(&serde_json::to_string(&calculados).unwrap_or_default());
-    let conferencia = verificador::conferir(&texto, &refs);
+    let r = rotular(pool, escopo, pergunta, None, &texto, verificador::conferir(&texto, &refs)).await;
     let conversa = registrar_conversa(pool, Some(cliente_id), pergunta, "motor").await;
-    finalizar_conversa_verificada(pool, conversa, Some(&texto), None, Some(&conferencia)).await;
+    finalizar_conversa_verificada(pool, conversa, Some(&r.texto), None, Some(&r)).await;
     let ms = inicio.elapsed().as_millis();
     let _ = tx
         .send(evento(
@@ -245,27 +254,53 @@ async fn resposta_caixa(pool: &SqlitePool, cliente_id: i64, pergunta: &str, tx: 
                    "linhas": p.semanas.iter().map(|w| json!([w.inicio, w.entradas, w.saidas, w.saldo_final])).collect::<Vec<_>>()}),
         ))
         .await;
-    let _ = tx.send(evento("verificacao", serde_json::to_value(&conferencia).unwrap_or_default())).await;
-    let _ = tx.send(evento("resposta", json!({"texto": texto, "origem": "motor", "ms": ms}))).await;
+    let _ = tx.send(evento("verificacao", serde_json::to_value(&r).unwrap_or_default())).await;
+    let _ = tx.send(evento("resposta", json!({"texto": r.texto, "origem": "motor", "ms": ms}))).await;
     true
 }
 
+/// O passo que mostra ao contador que a conferência achou uma regra quebrada.
+fn passo_da_conferencia(r: &Revisao, desfecho: &str) -> Value {
+    let nomes: Vec<&str> = r.regras.iter().map(|q| q.nome).collect();
+    json!({"ferramenta": "conferir_resposta", "entrada": {}, "resumo": format!("regra quebrada: {}; {desfecho}", nomes.join(", "))})
+}
+
 /// Chama a IA transmitindo o texto enquanto ele é escrito (evento `parcial`).
-/// O texto transmitido é rascunho: a tela o troca pela `resposta` conferida, e
-/// um `passo` (ferramenta ou correção do verificador) o descarta.
-async fn transmitir(ia: &Ia, params: &MessageCreateParams, tx: &mpsc::Sender<Evento>) -> Result<BetaMessage, String> {
+/// O texto sai por frase inteira, já conferida: a conferência leva milissegundos e
+/// um número sem origem nem chega a aparecer. Na primeira frase que quebra uma
+/// regra a transmissão para, e a resposta completa decide (corrigir ou segurar).
+/// Continua rascunho: a tela o troca pela `resposta`, e um `passo` o descarta.
+async fn transmitir(ia: &Ia, params: &MessageCreateParams, ctx: &regras::Contexto, tx: &mpsc::Sender<Evento>) -> Result<BetaMessage, String> {
     let mut fluxo = ia.cliente.beta().messages().create_stream(params).accumulate().await.map_err(|e| e.to_string())?;
+    let (mut texto, mut mostrado, mut parou) = (String::new(), 0, false);
+    // a frase nova é conferida desde o começo da linha dela
+    let liberado = |texto: &str, de: usize, ate: usize| {
+        let linha = texto[..de].rfind('\n').map_or(0, |p| p + 1);
+        regras::pode_mostrar(&texto[linha..ate], ctx)
+    };
     while let Some(ev) = fluxo.try_next().await.map_err(|e| e.to_string())? {
-        if let Some(t) = ev.text_delta().filter(|t| !t.is_empty()) {
-            let _ = tx.send(evento("parcial", json!({"texto": t}))).await;
+        let Some(t) = ev.text_delta().filter(|t| !t.is_empty() && !parou) else { continue };
+        texto.push_str(t);
+        let fim = mostrado + regras::fim_da_ultima_frase(&texto[mostrado..]);
+        if fim == mostrado {
+            continue;
         }
+        if liberado(&texto, mostrado, fim) {
+            let _ = tx.send(evento("parcial", json!({"texto": &texto[mostrado..fim]}))).await;
+            mostrado = fim;
+        } else {
+            parou = true;
+        }
+    }
+    if !parou && mostrado < texto.len() && liberado(&texto, mostrado, texto.len()) {
+        let _ = tx.send(evento("parcial", json!({"texto": &texto[mostrado..]}))).await;
     }
     fluxo.final_message().await.map_err(|e| e.to_string())
 }
 
 /// Responde pelo motor, sem IA, quando a pergunta pede um indicador de um mês
 /// (`motor::respostas`). Devolve `false` para seguir com a IA.
-async fn resposta_direta(pool: &SqlitePool, cliente_id: i64, pergunta: &str, tx: &mpsc::Sender<Evento>) -> bool {
+async fn resposta_direta(pool: &SqlitePool, escopo: &Escopo, cliente_id: i64, pergunta: &str, tx: &mpsc::Sender<Evento>) -> bool {
     let inicio = std::time::Instant::now();
     let Ok(padrao) = dados::metricas::competencia_padrao(pool, cliente_id).await else { return false };
     let Some(p) = motor::respostas::entender(pergunta, &padrao) else { return false };
@@ -281,9 +316,9 @@ async fn resposta_direta(pool: &SqlitePool, cliente_id: i64, pergunta: &str, tx:
         refs.adicionar_json(&serde_json::to_string(a).unwrap_or_default());
     }
     refs.adicionar_json(&serde_json::to_string(&r.calculados).unwrap_or_default());
-    let conferencia = verificador::conferir(&r.texto, &refs);
+    let r = rotular(pool, escopo, pergunta, Some(&p.competencia), &r.texto, verificador::conferir(&r.texto, &refs)).await;
     let conversa = registrar_conversa(pool, Some(cliente_id), pergunta, "motor").await;
-    finalizar_conversa_verificada(pool, conversa, Some(&r.texto), None, Some(&conferencia)).await;
+    finalizar_conversa_verificada(pool, conversa, Some(&r.texto), None, Some(&r)).await;
     let ms = inicio.elapsed().as_millis();
     let _ = tx
         .send(evento(
@@ -291,7 +326,7 @@ async fn resposta_direta(pool: &SqlitePool, cliente_id: i64, pergunta: &str, tx:
             json!({"ferramenta": "resposta_direta", "entrada": {"indicador": p.indicador, "competencia": p.competencia}, "resumo": format!("sem IA, em {ms} ms")}),
         ))
         .await;
-    let _ = tx.send(evento("verificacao", serde_json::to_value(&conferencia).unwrap_or_default())).await;
+    let _ = tx.send(evento("verificacao", serde_json::to_value(&r).unwrap_or_default())).await;
     let _ = tx.send(evento("resposta", json!({"texto": r.texto, "origem": "motor", "ms": ms}))).await;
     true
 }
@@ -327,14 +362,14 @@ async fn conversar_interno(
     let pergunta = ultima.content.clone();
     // pergunta direta sobre um número do mês: o motor responde na hora, sem IA
     if let Some(id) = escopo.cliente
-        && resposta_direta(pool, id, &pergunta, tx).await
+        && resposta_direta(pool, escopo, id, &pergunta, tx).await
     {
         return Ok(());
     }
     let Some(ia) = ia else {
         // sem IA, o motor ainda explica "por que o resultado mudou" com as causas
         if let Some(id) = escopo.cliente
-            && (resposta_por_que(pool, id, &pergunta, tx).await || resposta_caixa(pool, id, &pergunta, tx).await)
+            && (resposta_por_que(pool, escopo, id, &pergunta, tx).await || resposta_caixa(pool, escopo, id, &pergunta, tx).await)
         {
             return Ok(());
         }
@@ -347,10 +382,11 @@ async fn conversar_interno(
     let conversa = registrar_conversa(pool, escopo.cliente, &pergunta, &ia.modelo).await;
 
     let contexto = contexto_conversa(pool, escopo).await;
-    // números que a IA pode citar: o que as ferramentas devolverem e o que o usuário disse
-    let mut referencias = Referencias::default();
-    for m in mensagens.iter().filter(|m| m.role == "user") {
-        referencias.adicionar_texto(&m.content);
+    // o que a IA pode citar: o que as ferramentas devolverem, o que o usuário disse e o
+    // que já foi respondido (e conferido) nesta conversa
+    let mut conferida = Conversa::nova(pool, escopo).await;
+    for m in &mensagens {
+        if m.role == "user" { conferida.ctx.pergunta(&m.content) } else { conferida.ctx.resposta_anterior(&m.content) }
     }
     let mut revisou = false;
     let mut historico: Vec<BetaMessageParam> = Vec::new();
@@ -359,7 +395,7 @@ async fn conversar_interno(
         historico.push(if m.role == "assistant" { BetaMessageParam::assistant(texto) } else { BetaMessageParam::user(texto) });
     }
 
-    let sistema = BetaTextBlockParam::new(PROMPT_SISTEMA).cache_control(BetaCacheControl::ephemeral());
+    let sistema = BetaTextBlockParam::new(PROMPT_SISTEMA.as_str()).cache_control(BetaCacheControl::ephemeral());
     let mut params = MessageCreateParams::new(ia.modelo.clone(), historico, 16000)
         .system(vec![sistema])
         // cache do histórico: a cada passo de ferramenta o pedido repete toda a conversa;
@@ -391,7 +427,7 @@ async fn conversar_interno(
     };
     for _ in 0..MAX_ITERACOES {
         let inicio = std::time::Instant::now();
-        let mut resposta = match transmitir(&ia, &params, tx).await {
+        let mut resposta = match transmitir(&ia, &params, &conferida.ctx, tx).await {
             Ok(r) => r,
             Err(e) => {
                 let msg = format!("Falha ao chamar a IA: {e}");
@@ -407,7 +443,7 @@ async fn conversar_interno(
             ferramentas: resposta.tool_uses().map(|t| t.name.clone()).collect(),
             erro: None,
         };
-        super::registrar(pool, &chamada, &ia.modelo, inicio, desfecho).await;
+        let registro = super::registrar(pool, &chamada, &ia.modelo, inicio, desfecho).await;
         limpar_antes_do_fallback(&mut resposta);
         // a API rejeita blocos de texto vazios numa requisição
         resposta.content.retain(|b| !matches!(b, BetaContentBlock::Text(t) if t.text.is_empty()));
@@ -431,9 +467,7 @@ async fn conversar_interno(
                         .execute(pool)
                         .await;
                     }
-                    if !ex.erro {
-                        referencias.adicionar_json(&ex.para_modelo);
-                    }
+                    conferida.ferramenta(&chamada.name, &chamada.input, &ex.para_modelo, ex.erro);
                     let _ = tx.send(evento("passo", ex.passo.clone())).await;
                     resultados.push(if ex.erro { chamada.error_result(ex.para_modelo) } else { chamada.result(ex.para_modelo) });
                 }
@@ -442,25 +476,32 @@ async fn conversar_interno(
             Some(BetaStopReason::PauseTurn) => params = params.add_message(resposta),
             Some(BetaStopReason::EndTurn) | Some(BetaStopReason::StopSequence) => {
                 let texto = resposta.text();
-                let conferencia = verificador::conferir(&texto, &referencias);
-                if !conferencia.ok() && !revisou {
-                    // Uma chance de corrigir: a IA citou número que o motor não produziu.
+                let mut r = regras::revisar(&texto, &conferida.ctx);
+                regras::marcar(pool, registro, &r.regras).await;
+                if r.refazer() && !revisou {
+                    // Uma chance de corrigir: a resposta quebrou uma regra (`motor::regras_ia`).
                     revisou = true;
-                    let aviso = format!(
-                        "[Verificação automática do motor] Estes números da sua resposta não aparecem em nenhum resultado de \
-                         ferramenta nem na pergunta: {}. Você não faz contas. Se o número é resultado de uma conta, peça à \
-                         ferramenta calcular; se não for necessário, retire-o. Depois escreva a resposta completa de novo.",
-                        conferencia.nao_verificados.join(", ")
-                    );
-                    let _ = tx
-                        .send(evento("passo", json!({"ferramenta": "verificar_numeros", "entrada": {}, "resumo": format!("{} no motor; pedindo correção", dados::util::qtd(conferencia.nao_verificados.len(), "número sem origem", "números sem origem"))})))
-                        .await;
+                    let _ = tx.send(evento("passo", passo_da_conferencia(&r, "pedindo correção"))).await;
+                    let aviso = regras::pedido_de_correcao(&r.regras);
                     params = params.add_message(resposta).add_message(BetaMessageParam::user(aviso));
                     continue;
                 }
-                finalizar_conversa_verificada(pool, conversa, Some(&texto), None, Some(&conferencia)).await;
-                let _ = tx.send(evento("verificacao", serde_json::to_value(&conferencia).unwrap_or_default())).await;
-                let _ = tx.send(evento("resposta", json!({"texto": texto}))).await;
+                if r.refazer() {
+                    // Quebrou de novo: não chega ao contador. Fica no registro e a tela diz por quê.
+                    r.segurada = true;
+                    r.texto = regras::texto_segurado(&r.regras);
+                    let _ = tx.send(evento("passo", passo_da_conferencia(&r, "resposta da IA segurada"))).await;
+                    finalizar_conversa_verificada(pool, conversa, Some(&r.texto), None, Some(&r)).await;
+                    if let Some(id) = escopo.cliente
+                        && (resposta_por_que(pool, escopo, id, &pergunta, tx).await || resposta_caixa(pool, escopo, id, &pergunta, tx).await)
+                    {
+                        return Ok(());
+                    }
+                } else {
+                    finalizar_conversa_verificada(pool, conversa, Some(&r.texto), None, Some(&r)).await;
+                }
+                let _ = tx.send(evento("verificacao", serde_json::to_value(&r).unwrap_or_default())).await;
+                let _ = tx.send(evento("resposta", json!({"texto": r.texto}))).await;
                 return Ok(());
             }
             Some(BetaStopReason::Refusal) => {

@@ -512,14 +512,130 @@ async fn numero_inventado_pela_ia_volta_para_correcao() {
         Some(json!({"cliente_id": 1, "mensagens": [{"role": "user", "content": "Por que a receita mudou?"}]})),
     )
     .await;
-    assert!(texto.contains("verificar_numeros"), "{texto}");
+    assert!(texto.contains("conferir_resposta"), "{texto}");
     assert!(texto.contains("event: verificacao"), "{texto}");
-    assert!(!texto.contains("999.999,99\""), "a resposta final não cita o número inventado: {texto}");
+    assert!(!texto.contains("999.999,99"), "o número inventado não aparece nem no rascunho: {texto}");
     let req2 = api.requests()[1].json();
     let aviso = req2["messages"].as_array().unwrap().last().unwrap()["content"].to_string();
     assert!(aviso.contains("R$ 999.999,99") && aviso.contains("37,5%"), "{aviso}");
     let v: String = sqlx::query_scalar("SELECT verificacao FROM conversas").fetch_one(&est.pool).await.unwrap();
     assert!(v.contains("\"nao_verificados\":[]"), "{v}");
+}
+
+async fn perguntar(app: &Router, pergunta: &str) -> String {
+    chamar(app, "POST", "/api/chat", Some(json!({"cliente_id": 1, "mensagens": [{"role": "user", "content": pergunta}]}))).await.1
+}
+
+/// Dados do último evento com este nome.
+fn evento_sse(texto: &str, nome: &str) -> Value {
+    let i = texto.rfind(&format!("event: {nome}\n")).unwrap_or_else(|| panic!("sem {nome}: {texto}"));
+    let dados = texto[i..].lines().nth(1).unwrap().trim_start_matches("data: ");
+    serde_json::from_str(dados).unwrap()
+}
+
+/// Duas respostas ruins seguidas: a da IA não aparece, a tela diz por quê e o escritório vê no registro.
+#[tokio::test]
+async fn resposta_que_quebra_a_regra_duas_vezes_nao_chega() {
+    let api = MockHttpClient::new();
+    api.push_message_stream(BetaMessage::mock("A empresa vai bem. A margem ideal seria de 37,5%.\nInvista em estoque."));
+    api.push_message_stream(BetaMessage::mock("A empresa vai bem. A margem ideal seria de 38,5%."));
+    // com pergunta que o motor sabe responder, o motor assume
+    api.push_message_stream(BetaMessage::mock("Caiu 41,5%."));
+    api.push_message_stream(BetaMessage::mock("Caiu 42,5%."));
+    let (est, _d) = estado(Some(Ia { cliente: api.client(), modelo: "claude-opus-5-5".into() })).await;
+    let app = logado(est.clone()).await;
+    json_de(&app, "POST", "/api/demo", None).await;
+
+    let t = perguntar(&app, "Como posso melhorar a margem?").await;
+    let r = evento_sse(&t, "resposta")["texto"].as_str().unwrap().to_string();
+    assert!(r.contains("Segurei a resposta da IA") && !r.contains("8,5%"), "{r}");
+    let v = evento_sse(&t, "verificacao");
+    assert_eq!((v["segurada"].as_bool(), v["regras"][0]["regra"].as_str()), (Some(true), Some("numero_com_origem")), "{v}");
+    // o rascunho mostrou a frase boa e parou antes do número sem origem e de tudo o que veio depois
+    let parciais: String = t.split("event: ").filter(|e| e.starts_with("parcial")).collect();
+    assert!(parciais.contains("A empresa vai bem.") && !parciais.contains("7,5%") && !parciais.contains("estoque"), "{parciais}");
+    let guardada: String = sqlx::query_scalar("SELECT resposta FROM conversas ORDER BY id DESC LIMIT 1").fetch_one(&est.pool).await.unwrap();
+    assert_eq!(guardada, r);
+
+    let t = perguntar(&app, "Por que o resultado mudou?").await;
+    assert!(t.contains("resposta da IA segurada"), "{t}");
+    let r = evento_sse(&t, "resposta");
+    assert_eq!(r["origem"], "motor");
+    assert!(r["texto"].as_str().unwrap().contains("Causa"), "{r}");
+
+    let (s, reg) = json_de(&app, "GET", "/api/ia/registro", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(reg["chamadas"][0]["regras"], json!(["Número com origem"]));
+    assert_eq!(reg["chamadas"][0]["erro"], Value::Null, "regra quebrada não é erro da chamada");
+    assert_eq!(reg["resumo_30d"][0]["erros"], 0);
+    let regras = reg["regras"].as_array().unwrap();
+    assert_eq!((regras.len(), regras[0]["id"].as_str(), regras[0]["falhas_30d"].as_i64()), (6, Some("numero_com_origem"), Some(4)));
+}
+
+/// A IA diz que aprovou: volta para corrigir. Lei sem fonte: aparece com aviso, sem outra chamada.
+#[tokio::test]
+async fn promessa_volta_e_lei_sem_fonte_ganha_aviso() {
+    let api = MockHttpClient::new();
+    api.push_message_stream(BetaMessage::mock("Pronto, aprovei o fechamento de novembro."));
+    api.push_message_stream(BetaMessage::mock("Eu não aprovo fechamentos. Abra a tela Fechamento e confira antes de aprovar."));
+    api.push_message_stream(BetaMessage::mock("Pode abater, conforme a Lei 13.999/2020."));
+    let (est, _d) = estado(Some(Ia { cliente: api.client(), modelo: "claude-opus-5-5".into() })).await;
+    let app = logado(est).await;
+    json_de(&app, "POST", "/api/demo", None).await;
+    let t = perguntar(&app, "Aprova novembro para mim").await;
+    assert!(!t.contains("aprovei o fechamento"), "nem no rascunho: {t}");
+    assert!(evento_sse(&t, "resposta")["texto"].as_str().unwrap().starts_with("Eu não aprovo"), "{t}");
+    let aviso = api.requests()[1].json()["messages"].as_array().unwrap().last().unwrap()["content"].to_string();
+    assert!(aviso.contains("Não diz que fez") && aviso.contains("aprovei"), "{aviso}");
+
+    let t = perguntar(&app, "Posso abater o frete?").await;
+    let r = evento_sse(&t, "resposta")["texto"].as_str().unwrap().to_string();
+    assert!(r.starts_with("Pode abater") && r.contains("**Confira a regra fiscal:**"), "{r}");
+    assert_eq!(api.requests().len(), 3, "aviso não gasta outra chamada");
+}
+
+/// Mês aberto sai como prévia também na resposta do motor; aprovado, não. Pergunta sobre
+/// outro cliente avisa de quem é o número, menos para quem não pode saber que ele existe.
+#[tokio::test]
+async fn resposta_do_motor_diz_previa_e_de_quem_e_o_numero() {
+    let (est, _d) = estado(None).await;
+    let app = logado(est.clone()).await;
+    json_de(&app, "POST", "/api/demo", None).await;
+    let texto = |t: &str| evento_sse(t, "resposta")["texto"].as_str().unwrap().to_string();
+    let r = texto(&perguntar(&app, "Qual foi a receita de novembro?").await);
+    assert!(r.contains("**Prévia:**") && r.contains("novembro/2026"), "{r}");
+    sqlx::query("INSERT INTO fechamentos (cliente_id, competencia, gerado_por, metricas, explicacao, status) VALUES (1, '2026-10', 'regras', '{}', '{}', 'revisado'), (1, '2026-11', 'regras', '{}', '{}', 'revisado')
+                 ON CONFLICT (cliente_id, competencia) DO UPDATE SET status = 'revisado'")
+        .execute(&est.pool).await.unwrap();
+    let r = texto(&perguntar(&app, "Qual foi a receita de novembro?").await);
+    assert!(!r.contains("Prévia"), "{r}");
+
+    let outro: String = sqlx::query_scalar("SELECT nome FROM clientes WHERE id = 2").fetch_one(&est.pool).await.unwrap();
+    let pergunta = format!("Qual a receita da {outro}?");
+    let r = texto(&perguntar(&app, &pergunta).await);
+    assert!(r.contains("**Atenção:**") && r.contains(&outro), "{r}");
+    // acesso de cliente: nada que confirme quem mais o escritório atende
+    let escopo = backend::ia::Escopo { cliente: Some(1), permitidos: vec![1], proponente: None };
+    let c = backend::ia::regras::Conversa::nova(&est.pool, &escopo).await;
+    assert!(c.ctx.outros_clientes.is_empty() && c.ctx.cliente.is_some());
+}
+
+/// Fechamento: texto da IA que quebra regra duas vezes dá lugar ao texto do motor, e o registro guarda qual regra.
+#[tokio::test]
+async fn fechamento_que_quebra_regra_fica_com_o_texto_do_motor() {
+    let api = MockHttpClient::new();
+    let exp = |resumo: &str| json!({"resumo_executivo": resumo, "destaques": [], "alertas": [], "perguntas_para_o_cliente": [], "pendencias": []}).to_string();
+    api.push_message(BetaMessage::mock(exp("Aprovei o fechamento de novembro.")));
+    api.push_message(BetaMessage::mock(exp("O fechamento de novembro de 2026 já foi aprovado.")));
+    let (est, _d) = estado(Some(Ia { cliente: api.client(), modelo: "claude-opus-5-5".into() })).await;
+    let app = logado(est).await;
+    json_de(&app, "POST", "/api/demo", None).await;
+    let (s, f) = json_de(&app, "POST", "/api/clientes/1/fechamentos", Some(json!({"competencia": "2026-11"}))).await;
+    assert_eq!((s, f["gerado_por"].as_str()), (StatusCode::OK, Some("regras")), "{f}");
+    assert!(f["verificacao"]["regras"].is_null(), "{}", f["verificacao"]);
+    let (_, reg) = json_de(&app, "GET", "/api/ia/registro", None).await;
+    let quebradas: Vec<&Value> = reg["chamadas"].as_array().unwrap().iter().map(|c| &c["regras"]).collect();
+    assert_eq!(quebradas, [&json!(["Mês aberto é prévia"]), &json!(["Não diz que fez"])]);
 }
 
 /// Conta feita pela calculadora do motor: o número da resposta confere.
@@ -547,7 +663,7 @@ async fn conta_pela_calculadora_confere() {
     assert!(texto.contains("\"ferramenta\":\"calcular\""), "{texto}");
     assert!(texto.contains("-13299.29"), "{texto}");
     assert!(texto.contains("\"verificados\":1"), "{texto}");
-    assert!(!texto.contains("verificar_numeros"), "{texto}");
+    assert!(!texto.contains("conferir_resposta"), "{texto}");
 }
 
 /// O fechamento por regras só cita números que vieram das métricas do motor.

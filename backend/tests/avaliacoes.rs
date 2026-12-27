@@ -85,6 +85,7 @@ async fn avaliacao_numeros_e_repeticao_no_ano_todo() {
             numeros += f["verificacao"]["total"].as_u64().unwrap();
             conferidos += f["verificacao"]["verificados"].as_u64().unwrap();
             assert_eq!(f["verificacao"]["nao_verificados"], json!([]), "cliente {id} {comp}");
+            assert!(f["verificacao"]["regras"].is_null(), "o texto do motor não quebra regra da IA: {id} {comp} {}", f["verificacao"]);
             if let Some(a) = &anterior {
                 let (atual, antes) = (textos(&f, "alertas", &["titulo", "detalhe"]), textos(a, "alertas", &["titulo", "detalhe"]));
                 alertas += atual.len();

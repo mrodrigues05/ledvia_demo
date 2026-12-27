@@ -71,7 +71,33 @@ impl Referencias {
             }
             Value::String(s) => self.adicionar_texto(s),
             Value::Array(a) => a.iter().for_each(|x| self.percorrer(x)),
-            Value::Object(o) => o.values().for_each(|x| self.percorrer(x)),
+            Value::Object(o) => {
+                for (k, x) in o {
+                    self.percorrer(x);
+                    if em_centavos(k) {
+                        self.adicionar_centavos(x);
+                    }
+                }
+                // resultado de consulta: a coluna diz se o valor está em centavos
+                if let (Some(Value::Array(cols)), Some(Value::Array(linhas))) = (o.get("colunas"), o.get("linhas")) {
+                    for (i, _) in cols.iter().enumerate().filter(|(_, c)| c.as_str().is_some_and(em_centavos)) {
+                        linhas.iter().filter_map(|l| l.get(i)).for_each(|x| self.adicionar_centavos(x));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Campo em centavos: em reais o número é 100 vezes menor, e é assim que o texto o mostra.
+    fn adicionar_centavos(&mut self, v: &Value) {
+        match v {
+            Value::Number(n) => {
+                if let Some(f) = n.as_f64() {
+                    self.adicionar(f / 100.0);
+                }
+            }
+            Value::Array(a) => a.iter().for_each(|x| self.adicionar_centavos(x)),
             _ => {}
         }
     }
@@ -96,6 +122,10 @@ impl Referencias {
             }
         })
     }
+}
+
+fn em_centavos(nome: &str) -> bool {
+    nome.contains("centavos")
 }
 
 /// Confere o texto da IA contra as referências.
@@ -276,6 +306,14 @@ mod testes {
         let ruim = conferir("A receita foi R$ 460.000,00 e cresceu 15%.", &r);
         assert_eq!(ruim.nao_verificados, vec!["R$ 460.000,00".to_string(), "15%".to_string()]);
         assert_eq!(ruim.verificados, 0);
+    }
+
+    #[test]
+    fn campo_em_centavos_vale_em_reais() {
+        let r = refs(r#"{"resumo": {"notas_centavos": 3505050}, "colunas": ["mes", "venda_centavos"], "linhas": [["2026-11", 1234567]], "qtd": 98700}"#);
+        assert!(conferir("Notas de R$ 35.050,50; vendas de R$ 12.345,67.", &r).ok());
+        // campo que não é de centavos não ganha essa folga
+        assert!(!conferir("Foram R$ 987,00.", &r).ok());
     }
 
     #[test]
