@@ -272,7 +272,7 @@ pub fn gastos_fora_do_padrao(e: &Entrada, achados: Option<Vec<ForaDoPadrao>>) ->
     let mut avisos = Vec::new();
     for (conta, itens) in por_conta {
         let valor: i64 = itens.iter().map(|f| f.valor).sum();
-        let do_mes = |movs: &[crate::diario::Movimento]| movs.iter().filter(|m| !m.receita && m.conta == conta).map(|m| m.centavos).sum::<i64>();
+        let do_mes = |movs: &[crate::diario::Movimento]| movs.iter().filter(|m| m.conta == conta).filter_map(crate::diario::gasto).sum::<i64>();
         let maior = e.anteriores.iter().map(|m| (do_mes(&m.movimentos), &m.competencia)).max().filter(|(v, _)| *v > 0);
         let total = do_mes(&e.atual.movimentos);
         if valor < minimo || maior.is_some_and(|(m, _)| total as f64 <= m as f64 * (1.0 + ALTA_MINIMA_DESPESA)) {

@@ -238,7 +238,9 @@ async fn conferir(pool: &SqlitePool, id: i64, ls: &[L], comp: &str, hoje: NaiveD
         igual("dia: Σ fora", r.fora_do_padrao.iter().map(|f| f.valor).sum(), t.fora_do_padrao);
         if r.situacao == "completo" {
             igual("dia: mês completo é a DRE", t.resultado, res(comp));
-            igual("dia: receita é a DRE", t.receita, soma(ls, comp, |l| l.receita));
+            // receita em conta de gasto (estorno) abate o gasto; o resto é a "Receita do mês"
+            let gasto = ["deducoes", "custos", "despesas_operacionais", "despesas_financeiras", "impostos_sobre_lucro", "outras_despesas"];
+            igual("dia: receita sem os estornos", t.receita, soma(ls, comp, |l| l.receita && l.conta.is_none_or(|c| !gasto.contains(&c.1))));
             igual("dia: mês pago ⇔ sem prejuízo", (r.equilibrio.estado == "ja_se_pagou") as i64, (r.equilibrio.a_cobrir > 0 && t.resultado >= 0) as i64);
         }
         if !r.previa {

@@ -588,7 +588,9 @@ impl Livro {
 
     /// Lançamentos do mês agregados por linha da DRE, categoria, contraparte e tipo (para `causas`).
     pub fn movimentos(&self, comp: &str) -> Vec<crate::causas::Movimento> {
-        let mut m: BTreeMap<(String, String, Option<String>, String), (i64, i64)> = BTreeMap::new();
+        // (linha, categoria, contraparte, tipo)
+        type Chave = (String, String, Option<String>, String);
+        let mut m: BTreeMap<Chave, (i64, i64)> = BTreeMap::new();
         for l in self.do_mes(comp).filter(|l| self.operacional(l)) {
             let cat = l.categoria.clone().unwrap_or_else(|| "Sem categoria".into());
             let e = m.entry((self.linha(l), cat, l.contraparte.clone(), l.tipo.clone())).or_default();
