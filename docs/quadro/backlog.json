@@ -346,7 +346,7 @@
    "area": "qualidade",
    "valor": "O cliente e o contador veem o mesmo número em toda tela, mesmo depois de uma mudança",
    "pronto": "As 9 médias e 3 baixas abertas em docs/qualidade/p8-tentar-quebrar.md corrigidas ou decididas pelo contador",
-   "estado": "proximo"
+   "estado": "fazendo"
   },
   {
    "id": "S1",
@@ -356,6 +356,47 @@
    "pronto": "Teste que repete o ataque pela porta externa e é recusado",
    "estado": "feito",
    "entrega": "Duas travas: a guarda recusa as formas de escrever que furavam o filtro, e o próprio banco nega qualquer tabela fora da lista. Os ataques viraram teste permanente"
+  },
+  {
+   "id": "P23",
+   "titulo": "Estimativa do Lucro Presumido",
+   "area": "motor",
+   "estado": "fazendo",
+   "valor": "O escritório vê o imposto dos clientes que estão fora do Simples",
+   "pronto": "IRPJ, CSLL, PIS/Cofins e CBS estimados, com a conta aberta e as regras na lista do contador"
+  },
+  {
+   "id": "P24",
+   "titulo": "Página de entrada da Ledvia",
+   "area": "marketing",
+   "estado": "fazendo",
+   "valor": "Um endereço para mandar a quem nunca ouviu falar da Ledvia",
+   "pronto": "Página em rascunho, no celular e no computador, só com afirmações que o produto cumpre"
+  },
+  {
+   "id": "P25",
+   "titulo": "Comparar Simples e Lucro Presumido",
+   "area": "motor",
+   "estado": "proximo",
+   "valor": "Mostra em R$ qual regime sai mais barato",
+   "pronto": "Os dois regimes lado a lado, com a conta",
+   "depende": "P23"
+  },
+  {
+   "id": "P26",
+   "titulo": "Abertura mais rápida e testes de tela",
+   "area": "frontend",
+   "estado": "proximo",
+   "valor": "O app abre mais rápido e tela quebrada aparece antes de chegar a você",
+   "pronto": "Peso inicial medido antes e depois; percurso das telas nos testes automáticos"
+  },
+  {
+   "id": "P27",
+   "titulo": "Simplificar as telas mais cheias",
+   "area": "design",
+   "estado": "proximo",
+   "valor": "Menos coisa para ler no fechamento",
+   "pronto": "Fechamento, Piloto e Contabilidade revistas em claro, escuro e celular"
   }
  ]
 }
