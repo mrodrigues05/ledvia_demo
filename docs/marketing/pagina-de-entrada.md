@@ -25,7 +25,7 @@
 | Arquivo para importar no Domínio, não testado em importação real | `motor/src/dominio.rs`, `dados/src/dominio.rs` | Só sai de mês aprovado, com CNPJ e contas ligadas. Regra 28 |
 | Não transmite PGDAS-D, SPED nem eSocial; DAS é estimativa | `docs/piloto/proposta.md`; aviso em `motor/src/simples.rs` | |
 | Regras em validação; nenhum escritório no dia a dia | `docs/piloto/regras-para-validar.md`; nenhum registro de uso no repositório | **O fundador confirma as duas** |
-| Não serve para só MEI ou só Lucro Real; estimativa mensal só do Simples | `frontend/src/pages/Cenarios.tsx` (aviso para outros regimes) | O Lucro Presumido está em desenvolvimento (P23): rever a frase quando entrar |
+| Não serve para só MEI ou só Lucro Real; estimamos o imposto só do Simples e do Lucro Presumido | `frontend/src/pages/Cenarios.tsx` (aviso para outros regimes) | O Lucro Presumido entrou em 27/12/2026, com regras por validar |
 
 ## 2. As imagens
 

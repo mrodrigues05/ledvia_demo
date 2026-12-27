@@ -361,9 +361,10 @@
    "id": "P23",
    "titulo": "Estimativa do Lucro Presumido",
    "area": "motor",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "O escritório vê o imposto dos clientes que estão fora do Simples",
-   "pronto": "IRPJ, CSLL, PIS/Cofins e CBS estimados, com a conta aberta e as regras na lista do contador"
+   "pronto": "IRPJ, CSLL, PIS/Cofins e CBS estimados, com a conta aberta e as regras na lista do contador",
+   "entrega": "IRPJ, CSLL, PIS/Cofins e CBS por trimestre, com a conta aberta. Regras 40 a 43 na lista do contador, ainda sem conferência no texto oficial"
   },
   {
    "id": "P24",
@@ -378,7 +379,7 @@
    "id": "P25",
    "titulo": "Comparar Simples e Lucro Presumido",
    "area": "motor",
-   "estado": "proximo",
+   "estado": "fazendo",
    "valor": "Mostra em R$ qual regime sai mais barato",
    "pronto": "Os dois regimes lado a lado, com a conta",
    "depende": "P23"
