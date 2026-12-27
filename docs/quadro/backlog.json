@@ -369,9 +369,10 @@
    "id": "P24",
    "titulo": "Página de entrada da Ledvia",
    "area": "marketing",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Um endereço para mandar a quem nunca ouviu falar da Ledvia",
-   "pronto": "Página em rascunho, no celular e no computador, só com afirmações que o produto cumpre"
+   "pronto": "Página em rascunho, no celular e no computador, só com afirmações que o produto cumpre",
+   "entrega": "Página em rascunho com telas reais da demo, prova de cada frase e roteiro de vídeo de 85 segundos. Falta o contato para ir ao ar"
   },
   {
    "id": "P25",
@@ -386,7 +387,7 @@
    "id": "P26",
    "titulo": "Abertura mais rápida e testes de tela",
    "area": "frontend",
-   "estado": "proximo",
+   "estado": "fazendo",
    "valor": "O app abre mais rápido e tela quebrada aparece antes de chegar a você",
    "pronto": "Peso inicial medido antes e depois; percurso das telas nos testes automáticos"
   },
