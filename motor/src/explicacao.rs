@@ -108,6 +108,11 @@ pub fn aplicar_memoria(e: &mut Explicacao, mem: &Memoria) {
 
 const SEM_PENDENCIA: &str = "Nenhuma pendência de qualidade de dados identificada.";
 
+/// Valor da linha sem grupo da DRE, em módulo; 0 quando não há (ou é menos de meio centavo).
+fn sem_grupo(m: &MetricasFechamento, grupo: &str) -> f64 {
+    m.dre.iter().find(|l| l.grupo == grupo).map(|l| l.valor.abs()).filter(|v| *v >= 0.005).unwrap_or(0.0)
+}
+
 /// Receita ou despesa em conta sem grupo (ou lançamento sem categoria): está no resultado,
 /// mas fora da receita bruta, dos custos e das despesas. O valor é o da própria linha da DRE.
 pub fn pendencias_sem_grupo(m: &MetricasFechamento) -> Vec<String> {
@@ -117,8 +122,8 @@ pub fn pendencias_sem_grupo(m: &MetricasFechamento) -> Vec<String> {
     ]
     .into_iter()
     .filter_map(|(grupo, tipo, falta)| {
-        let v = m.dre.iter().find(|l| l.grupo == grupo)?.valor.abs();
-        (v >= 0.005).then(|| format!("Escolher o grupo da DRE de {} de {tipo} sem grupo: o valor {falta}.", formatar_reais(v)))
+        let v = sem_grupo(m, grupo);
+        (v > 0.0).then(|| format!("Escolher o grupo da DRE de {} de {tipo} sem grupo: o valor {falta}.", formatar_reais(v)))
     })
     .collect()
 }
@@ -157,6 +162,13 @@ pub fn explicacao_por_regras(nome_cliente: &str, m: &MetricasFechamento) -> Expl
         formatar_reais(m.resultado.abs()),
         pct(m.margem)
     );
+    // o total inclui o que ainda não tem grupo: sem dizer isso, o texto contradiz a DRE
+    for (grupo, de, falta) in [("nao_classificado_receita", "Da receita", "na receita bruta"), ("nao_classificado_despesa", "Das despesas", "em custos nem em despesas")] {
+        let v = sem_grupo(m, grupo);
+        if v > 0.0 {
+            resumo.push_str(&format!(" {de}, {} estão sem grupo da DRE e não aparecem {falta}.", formatar_reais(v)));
+        }
+    }
     if let Some(v) = var_receita {
         resumo.push_str(&format!(
             " A receita bruta {} {} em relação ao mês anterior.",
@@ -318,6 +330,24 @@ mod testes {
         assert!(conferir_explicacao(&e, &m).ok());
         // tudo com grupo: segue sem pendência
         assert_eq!(explicacao_por_regras("Studio Lume", &metricas(0.0, 0.0)).pendencias, [SEM_PENDENCIA]);
+    }
+
+    #[test]
+    fn resumo_diz_a_parte_sem_grupo() {
+        let frase = "Da receita, R$ 60.296,32 estão sem grupo da DRE e não aparecem na receita bruta.";
+        let m = metricas(60_296.32, 0.0);
+        let e = explicacao_por_regras("Studio Lume", &m);
+        assert!(e.resumo_executivo.contains(frase) && !e.resumo_executivo.contains("Das despesas"), "{}", e.resumo_executivo);
+        assert!(conferir_explicacao(&e, &m).ok());
+        // só uma parte sem grupo: o valor é o da parte, não o total
+        let mut m = metricas(60_296.32, 1_250.0);
+        m.receita = 100_000.0;
+        let e = explicacao_por_regras("Studio Lume", &m);
+        assert!(e.resumo_executivo.contains("receita de R$ 100.000,00") && e.resumo_executivo.contains(frase), "{}", e.resumo_executivo);
+        assert!(e.resumo_executivo.contains("Das despesas, R$ 1.250,00 estão sem grupo da DRE e não aparecem em custos nem em despesas."));
+        assert!(conferir_explicacao(&e, &m).ok());
+        // tudo com grupo: o texto de antes
+        assert!(!explicacao_por_regras("Studio Lume", &metricas(0.0, 0.0)).resumo_executivo.contains("sem grupo"));
     }
 
     #[test]
