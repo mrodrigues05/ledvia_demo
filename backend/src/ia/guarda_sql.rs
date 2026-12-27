@@ -10,7 +10,9 @@
 //!    sempre uma de duas coisas: tabela permitida e filtrada, ou CTE renomeada.
 //!    Quem batiza uma CTE com nome de tabela para furar a lista não alcança a
 //!    tabela: o banco procura o nome com prefixo e falha.
-//! 6. Limita o resultado (LIMIT) e a execução acontece num pool somente
+//! 6. Recusa tabela citada fora do FROM (`x IN tabela`), onde o filtro não chega.
+//! 7. A conexão tem outra trava, dentro do banco (`dados::trava_leitura`).
+//! 8. Limita o resultado (LIMIT) e a execução acontece num pool somente
 //!    leitura, com `query_only`, dentro de uma transação desfeita e com timeout.
 
 use std::collections::HashSet;
@@ -82,6 +84,9 @@ fn proibido<T>(msg: impl Into<String>) -> Result<T, ErroSql> {
 /// Coleta nomes de CTE e valida funções / formas proibidas.
 struct Inspetor {
     ctes: HashSet<String>,
+    /// Nomes de tabela vistos em qualquer lugar, menos os vistos no FROM. Tem de dar zero:
+    /// `x IN tabela` cita uma tabela fora do FROM, onde o escopo por cliente não chega.
+    fora_do_from: i64,
 }
 
 impl Visitor for Inspetor {
@@ -104,6 +109,18 @@ impl Visitor for Inspetor {
         }
         if !corpo_permitido(&q.body) {
             return ControlFlow::Break(ErroSql::Proibido("forma de consulta não permitida; use SELECT simples".into()));
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn pre_visit_relation(&mut self, _: &ObjectName) -> ControlFlow<ErroSql> {
+        self.fora_do_from += 1;
+        ControlFlow::Continue(())
+    }
+
+    fn pre_visit_table_factor(&mut self, tf: &TableFactor) -> ControlFlow<ErroSql> {
+        if let TableFactor::Table { .. } = tf {
+            self.fora_do_from -= 1;
         }
         ControlFlow::Continue(())
     }
@@ -222,9 +239,12 @@ pub fn preparar_escopo(sql: &str, clientes: Option<&[i64]>) -> Result<String, Er
     if !matches!(stmt, Statement::Query(_)) {
         return proibido("só consultas SELECT (ou WITH ... SELECT) são permitidas");
     }
-    let mut inspetor = Inspetor { ctes: HashSet::new() };
+    let mut inspetor = Inspetor { ctes: HashSet::new(), fora_do_from: 0 };
     if let ControlFlow::Break(e) = stmt.visit(&mut inspetor) {
         return Err(e);
+    }
+    if inspetor.fora_do_from != 0 {
+        return proibido("cite tabelas só no FROM; em vez de `x IN tabela`, use `x IN (SELECT coluna FROM tabela)`");
     }
     let mut escopo = Escopo { ctes: &inspetor.ctes, clientes };
     if let ControlFlow::Break(e) = VisitMut::visit(&mut stmt, &mut escopo) {
@@ -321,6 +341,12 @@ mod testes {
         rejeita("SELECT * FROM main.lancamentos");
         rejeita("WITH lancamentos AS (SELECT 1) SELECT * FROM lancamentos");
         rejeita("VACUUM");
+        rejeita("SELECT 1 IN clientes");
+        rejeita("SELECT (3, NULL) NOT IN clientes AS r");
+        rejeita("SELECT (3, NULL) IN main.usuarios");
+        rejeita("SELECT id FROM clientes ORDER BY (id, 1) IN usuarios");
+        rejeita("WITH r AS (SELECT 1 AS x) SELECT 1 IN r");
+        rejeita("SELECT 1 IN pragma_table_info('usuarios')");
         rejeita("WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r) SELECT * FROM r");
         rejeita("SELECT printf('%.*c', 1000000000, 'x')");
         rejeita("");
@@ -384,6 +410,14 @@ mod testes {
         let r = executar(&leitura, "SELECT SUM(valor) AS total FROM vw_lancamentos", &[1, 2]).await.unwrap();
         assert_eq!(r.linhas[0][0], serde_json::json!(1099.0));
         assert!(executar(&leitura, "DELETE FROM lancamentos", &[1]).await.is_err());
+        // a trava do banco e a lista da guarda têm de combinar
+        for t in TABELAS_PERMITIDAS {
+            executar(&leitura, &format!("SELECT * FROM {t}"), &[1]).await.unwrap_or_else(|e| panic!("{t}: {e}"));
+        }
+        // com a guarda fora do caminho, o banco nega
+        for sql in ["SELECT email FROM usuarios", "SELECT config_cifrada FROM fontes", "SELECT 1 IN usuarios"] {
+            assert!(sqlx::query(sql).fetch_all(&leitura).await.is_err(), "{sql}");
+        }
     }
 
     /// O nome de uma CTE nunca libera a tabela de mesmo nome, em nenhum alcance.
