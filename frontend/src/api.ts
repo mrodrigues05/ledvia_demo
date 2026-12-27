@@ -1743,6 +1743,56 @@ export interface EstimativaDas {
   avisos: string[];
 }
 
+export interface AtividadePresumido {
+  chave: string;
+  rotulo: string;
+  /** Percentual de presunção em centésimos de ponto: 3200 = 32%. */
+  presuncao_irpj_pontos: number;
+  presuncao_csll_pontos: number;
+}
+
+export interface ParteAtividade {
+  atividade: string;
+  /** Parte da receita: 10000 = 100%. */
+  parte_pontos: number;
+}
+
+export interface TributoTrimestral {
+  base_centavos: number;
+  imposto_centavos: number;
+  adicional_centavos: number;
+  ajuste_centavos: number;
+  total_centavos: number;
+}
+
+/** Estimativa do Lucro Presumido: do início do trimestre até a competência. */
+export interface EstimativaPresumido {
+  competencia: string;
+  trimestre: string;
+  periodo: string;
+  completo: boolean;
+  receita_centavos: number;
+  outras_receitas_centavos: number;
+  atividades: (Omit<AtividadePresumido, "chave"> & { atividade: string; receita_centavos: number; base_irpj_centavos: number; base_csll_centavos: number })[];
+  irpj: TributoTrimestral;
+  csll: TributoTrimestral;
+  /** `centavos` nulo = o motor não estima. */
+  meses: { competencia: string; receita_centavos: number; tributo: "PIS/Cofins" | "CBS"; centavos: number | null }[];
+  total_centavos: number;
+  blocos: { titulo: string; passos: string[] }[];
+  premissas: string[];
+  avisos: string[];
+}
+
+export interface PainelPresumido {
+  opcoes: AtividadePresumido[];
+  /** Vazio = o escritório ainda não informou, e não há estimativa. */
+  atividades: ParteAtividade[];
+  estimativa: EstimativaPresumido | null;
+  /** O que já foi lançado no mesmo período; só para o escritório. */
+  lancado: { irpj_csll_centavos: number; pis_cofins_cbs_centavos: number; contas: string[] } | null;
+}
+
 export interface AjusteGrupo {
   grupo: string;
   pct?: number | null;
@@ -2122,6 +2172,9 @@ export const api = {
   dasSeparado: (id: number, competencia: string) => req<PainelDas | null>(`/api/clientes/${id}/simples/separado?competencia=${competencia}`),
   salvarTributacao: (id: number, anexo_simples: string | null, fator_r: boolean) =>
     req<void>(`/api/clientes/${id}/tributacao`, json("PUT", { anexo_simples, fator_r })),
+  presumido: (id: number, competencia: string) => req<PainelPresumido>(`/api/clientes/${id}/presumido?competencia=${competencia}`),
+  salvarAtividadesPresumido: (id: number, atividades_presumido: ParteAtividade[]) =>
+    req<void>(`/api/clientes/${id}/tributacao`, json("PUT", { atividades_presumido })),
   simular: (id: number, competencia: string, cenario: Cenario) =>
     req<Simulacao>(`/api/clientes/${id}/simulacao`, json("POST", { competencia, cenario })),
   pedidos: (id: number) => req<PedidoPendencia[]>(`/api/clientes/${id}/pedidos`),

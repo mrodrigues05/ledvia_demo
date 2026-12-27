@@ -146,7 +146,7 @@ async function chamar(token, metodo, caminho, corpo) {
         }
       }
       for (const m of MESES) {
-        for (const p of [`/resumo?competencia=${m}`, `/fpa?competencia=${m}`, `/ponte?competencia=${m}`, `/simples?competencia=${m}`, `/simples/separado?competencia=${m}`, `/notas?competencia=${m}`, `/oportunidades?competencia=${m}`,
+        for (const p of [`/resumo?competencia=${m}`, `/fpa?competencia=${m}`, `/ponte?competencia=${m}`, `/simples?competencia=${m}`, `/simples/separado?competencia=${m}`, `/presumido?competencia=${m}`, `/notas?competencia=${m}`, `/oportunidades?competencia=${m}`,
           `/fechamentos/${m}/edicoes`, `/por-que-mudou?competencia=${m}`]) await gravar(papel, token, base + p);
         // o que falta no mês, que a tela mostra ao aprovar
         if (papel === "socio") await gravar(papel, token, `${base}/fechamentos/${m}/pendencias`);

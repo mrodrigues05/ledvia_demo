@@ -75,6 +75,8 @@ struct Perfil {
     cnae: &'static str,
     /// Simples: (anexo, atividade sujeita ao fator R)
     simples: Option<(&'static str, bool)>,
+    /// Lucro Presumido: a atividade (chave do motor)
+    presumido: Option<&'static str>,
     banco: (&'static str, &'static str, &'static str, &'static str), // (nome conta, bankid, agência, conta)
     categoria_receita: &'static str,
     descricao_venda: &'static str,
@@ -136,6 +138,7 @@ fn perfis() -> Vec<Perfil> {
             regime: "simples_nacional",
             segmento: "varejo",
             simples: Some(("I", false)),
+            presumido: None,
             banco: ("Banco do Brasil", "001", "1234", "56789-0"),
             categoria_receita: "Vendas de mercadorias",
             descricao_venda: "Venda de pães e confeitaria",
@@ -174,6 +177,7 @@ fn perfis() -> Vec<Perfil> {
             regime: "lucro_presumido",
             segmento: "serviços de tecnologia",
             simples: None,
+            presumido: Some("servicos"),
             banco: ("Itaú", "341", "0457", "22113-4"),
             categoria_receita: "Receita de serviços",
             descricao_venda: "Desenvolvimento de software - medição",
@@ -213,6 +217,7 @@ fn perfis() -> Vec<Perfil> {
             regime: "lucro_real",
             segmento: "distribuição de alimentos",
             simples: None,
+            presumido: None,
             banco: ("Bradesco", "237", "3321", "77810-2"),
             categoria_receita: "Vendas de mercadorias",
             descricao_venda: "Venda de mercadorias - pedido",
@@ -256,6 +261,7 @@ fn perfis() -> Vec<Perfil> {
             regime: "simples_nacional",
             segmento: "projetos de engenharia",
             simples: Some(("V", true)),
+            presumido: None,
             banco: ("Caixa", "104", "2210", "00451-7"),
             categoria_receita: "Receita de serviços",
             descricao_venda: "Projeto estrutural - medição",
@@ -740,6 +746,15 @@ async fn carregar(pool: &SqlitePool, cofre: &Cofre, itens: Vec<(Novembro, Perfil
                 c
             }
         };
+        if let Some(a) = p.presumido {
+            // só preenche o que falta: a escolha do escritório fica
+            let partes = [crate::presumido::Parte { atividade: a.into(), parte_pontos: 10_000 }];
+            sqlx::query("UPDATE clientes SET atividades_presumido = COALESCE(atividades_presumido, ?) WHERE id = ?")
+                .bind(serde_json::to_string(&partes).expect("lista simples"))
+                .bind(cliente.id)
+                .execute(pool)
+                .await?;
+        }
         sqlx::query("UPDATE clientes SET cnae = COALESCE(cnae, ?) WHERE id = ?").bind(p.cnae).bind(cliente.id).execute(pool).await?;
         let arquivos = gerar(p, novembro, 20260 + (primeiro + i) as u64 * 7919);
         let slug = normalizar_texto(p.nome).replace(' ', "_");

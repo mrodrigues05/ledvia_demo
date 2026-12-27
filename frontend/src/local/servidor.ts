@@ -2,6 +2,7 @@
 // mesmas rotas /api que as telas já usam, com o motor (WebAssembly) e a IA
 // do Claude de quem abre a página. As telas não sabem a diferença.
 
+import type { ParteAtividade } from "../api";
 import { guardarToken } from "../sessao";
 import { empresa, empresas, gravarLivro, hoje, carregarNoMotor, type EmpresaLocal } from "./base";
 import { chatLocal } from "./chat";
@@ -118,9 +119,26 @@ const rotas: [string, RegExp, Rota][] = [
       throw new Http(400, e instanceof Error ? e.message : String(e));
     }
   }],
+  ["GET", /^\/api\/clientes\/(\d+)\/presumido$/, async (m, q) => {
+    try {
+      return await chamar("presumido", { id: +m[1], competencia: await competencia(+m[1], q), hoje: hoje() });
+    } catch (e) {
+      throw new Http(400, e instanceof Error ? e.message : String(e));
+    }
+  }],
   ["PUT", /^\/api\/clientes\/(\d+)\/tributacao$/, async (m, _q, c) => {
     const e = obter(+m[1]);
-    const { anexo_simples, fator_r } = c as { anexo_simples: string | null; fator_r: boolean };
+    const { anexo_simples, fator_r, atividades_presumido } = c as { anexo_simples: string | null; fator_r: boolean; atividades_presumido?: ParteAtividade[] };
+    if (atividades_presumido) {
+      try {
+        await chamar("presumido_validar", { id: +m[1], atividades: atividades_presumido });
+      } catch (err) {
+        throw new Http(400, err instanceof Error ? err.message : String(err));
+      }
+      e.livro.empresa.atividades_presumido = atividades_presumido;
+      await gravarLivro(e);
+      return undefined;
+    }
     if (anexo_simples && !["I", "II", "III", "IV", "V"].includes(anexo_simples)) throw new Http(400, "anexo deve ser I, II, III, IV ou V");
     e.livro.empresa.anexo_simples = anexo_simples;
     e.livro.empresa.fator_r = !!fator_r;

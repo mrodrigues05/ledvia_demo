@@ -320,6 +320,46 @@ async fn recibo_ponte_simples_e_simulacao() {
 }
 
 #[tokio::test]
+async fn lucro_presumido_do_trimestre() {
+    let (app, _d, socio, _padaria, _) = preparar().await;
+    let (_, demo) = req(&app, "POST", "/api/demo", &socio, None).await;
+    let cli = demo["clientes"].as_array().unwrap().iter().find(|c| c["regime_tributario"] == "lucro_presumido").unwrap()["id"].as_i64().unwrap();
+    let novo = json!({"nome": "Bia", "email": "bia@cliente.com.br", "senha": "senha-da-bia-1", "papel": "cliente", "cliente_id": cli});
+    assert_eq!(req(&app, "POST", "/api/usuarios", &socio, Some(novo)).await.0, StatusCode::CREATED);
+    let (_, v) = req(&app, "POST", "/api/login", "", Some(json!({"email": "bia@cliente.com.br", "senha": "senha-da-bia-1"}))).await;
+    let cliente = v["token"].as_str().unwrap().to_string();
+    let rota = format!("/api/clientes/{cli}/presumido?competencia=2026-11");
+    let tributacao = format!("/api/clientes/{cli}/tributacao");
+
+    let (s, v) = req(&app, "GET", &rota, &socio, None).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let e = &v["estimativa"];
+    assert_eq!((&e["trimestre"], &e["periodo"]), (&json!("4º trimestre de 2026"), &json!("outubro a novembro de 2026")));
+    let soma = e["irpj"]["total_centavos"].as_i64().unwrap() + e["csll"]["total_centavos"].as_i64().unwrap() + e["meses"].as_array().unwrap().iter().map(|m| m["centavos"].as_i64().unwrap()).sum::<i64>();
+    assert_eq!(e["total_centavos"], soma);
+    assert!(v["lancado"]["irpj_csll_centavos"].as_i64().unwrap() > 0);
+    // o cliente final vê a conta, não o que foi lançado, e não muda a atividade
+    let (s, c) = req(&app, "GET", &rota, &cliente, None).await;
+    assert_eq!((s, &c["estimativa"], &c["lancado"]), (StatusCode::OK, e, &Value::Null));
+    let hospital = json!({"atividades_presumido": [{"atividade": "hospitalar", "parte_pontos": 10_000}]});
+    assert_eq!(req(&app, "PUT", &tributacao, &cliente, Some(hospital.clone())).await.0, StatusCode::FORBIDDEN);
+    // o anexo e o fator R não mudam quando só a atividade vem
+    assert_eq!(req(&app, "PUT", &tributacao, &socio, Some(json!({"anexo_simples": "III"}))).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(req(&app, "PUT", &tributacao, &socio, Some(hospital)).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(req(&app, "GET", &format!("/api/clientes/{cli}/simples?competencia=2026-11"), &socio, None).await.1["anexo_configurado"], "III");
+    let (_, h) = req(&app, "GET", &rota, &socio, None).await;
+    assert!(h["estimativa"]["irpj"]["total_centavos"].as_i64() < e["irpj"]["total_centavos"].as_i64());
+    // escolha inválida; e sem atividade a tela pede, sem estimar
+    for ruim in [json!([{"atividade": "xpto", "parte_pontos": 10_000}]), json!([{"atividade": "servicos", "parte_pontos": 5_000}])] {
+        assert_eq!(req(&app, "PUT", &tributacao, &socio, Some(json!({"atividades_presumido": ruim}))).await.0, StatusCode::BAD_REQUEST);
+    }
+    assert_eq!(req(&app, "PUT", &tributacao, &socio, Some(json!({"atividades_presumido": []}))).await.0, StatusCode::NO_CONTENT);
+    let (_, v) = req(&app, "GET", &rota, &socio, None).await;
+    assert_eq!((&v["estimativa"], v["opcoes"].as_array().unwrap().len()), (&Value::Null, 7));
+    assert_eq!(req(&app, "GET", &format!("/api/clientes/{cli}/presumido?competencia=2026-13"), &socio, None).await.0, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn pedido_de_pendencia_ao_cliente() {
     let (app, _d, socio, cli, cliente) = preparar().await;
     let (s, r) = req(&app, "GET", &format!("/api/clientes/{cli}/pedidos/rascunho"), &socio, None).await;

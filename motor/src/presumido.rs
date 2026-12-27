@@ -141,6 +141,8 @@ pub struct Insumos<'a> {
     pub linhas: &'a [Linha],
     /// O primeiro mês com lançamento na base: antes dele não há dado, e não "receita zero".
     pub primeiro_mes: Option<&'a str>,
+    /// AAAA-MM-DD: o mês em curso ainda recebe lançamentos, então o trimestre dele não fechou.
+    pub hoje: &'a str,
     pub parametros: Parametros,
 }
 
@@ -190,7 +192,7 @@ pub struct Estimativa {
     pub trimestre: String,
     /// "outubro a novembro de 2026".
     pub periodo: String,
-    /// A competência é o último mês do trimestre.
+    /// A competência é o último mês do trimestre e já terminou.
     pub completo: bool,
     /// Receita bruta do período, já sem as devoluções.
     pub receita_centavos: i64,
@@ -341,7 +343,8 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
     let n_tri = (mes - 1) / 3 + 1;
     let inicio = format!("{ano}-{:02}", (n_tri - 1) * 3 + 1);
     let fim = format!("{ano}-{:02}", n_tri * 3);
-    let completo = comp == fim;
+    let mes_terminou = somar_meses(comp, 1).is_some_and(|m| i.hoje.get(..7).is_some_and(|h| h >= m.as_str()));
+    let completo = comp == fim && mes_terminou;
 
     let meses = por_mes(i.linhas);
     let mut tris = [Tri::default(); 4];
@@ -420,7 +423,7 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
                 avisos.push(format!(
                     "{}: o acerto do limite do ano (LC 224/2025) não entrou, porque {}. O valor pode cair.",
                     imp.nome(),
-                    if completo { "a base não tem o ano inteiro" } else { "dezembro ainda não está na conta" }
+                    if completo { "a base não tem o ano inteiro" } else { "o ano ainda não terminou" }
                 ));
             }
         }
@@ -526,7 +529,7 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
 
     // ── avisos e premissas ──
     if !completo {
-        avisos.insert(0, format!("O trimestre ainda não fechou: a conta vai até {}. O que entrar até {} aumenta o valor.", mes_extenso(comp), mes_extenso(&fim)));
+        avisos.insert(0, format!("O trimestre ainda não fechou: a conta vai até {}. O que entrar até o fim de {} aumenta o valor.", mes_extenso(comp), mes_extenso(&fim)));
     }
     if let Some(reg) = i.regime
         && reg != "lucro_presumido"
@@ -667,7 +670,7 @@ mod testes {
     }
     fn conta(comp: &str, partes: &[Parte], linhas: &[Linha]) -> Estimativa {
         let primeiro = format!("{}-01", &comp[..4]);
-        calcular(&Insumos { competencia: comp, regime: Some("lucro_presumido"), atividades: partes, linhas, primeiro_mes: Some(&primeiro), parametros: Parametros::default() }).unwrap()
+        calcular(&Insumos { competencia: comp, regime: Some("lucro_presumido"), atividades: partes, linhas, primeiro_mes: Some(&primeiro), hoje: "2028-01-05", parametros: Parametros::default() }).unwrap()
     }
     /// Receita igual nos três meses de cada trimestre.
     fn ano(ano: i32, tris: &[i64]) -> Vec<Linha> {
@@ -724,14 +727,17 @@ mod testes {
         assert!(e.blocos[1].passos[1].contains("R$ 2.000,00 de IRPJ a menos"), "{:?}", e.blocos[1]);
         // sem o ano inteiro na base, não devolve nada e avisa
         let linhas = ano(2027, &[1_500_000, 600_000, 600_000, 600_000]);
-        let i = Insumos { competencia: "2027-12", regime: None, atividades: &so("servicos"), linhas: &linhas, primeiro_mes: Some("2027-03"), parametros: Parametros::default() };
+        let i = Insumos { competencia: "2027-12", regime: None, atividades: &so("servicos"), linhas: &linhas, primeiro_mes: Some("2027-03"), hoje: "2028-01-05", parametros: Parametros::default() };
         let e = calcular(&i).unwrap();
         assert_eq!(e.irpj.ajuste_centavos, 0);
         assert!(e.avisos.iter().any(|a| a.contains("não tem o ano inteiro")), "{:?}", e.avisos);
+        // dezembro em curso: o ano ainda pode passar do limite
+        let e = calcular(&Insumos { primeiro_mes: Some("2027-01"), hoje: "2027-12-27", ..i }).unwrap();
+        assert!(!e.completo && e.irpj.ajuste_centavos == 0 && e.avisos[0].contains("ainda não fechou"), "{:?}", e.avisos);
         // em novembro ainda não se sabe
         let e = conta("2027-11", &so("servicos"), &linhas);
         assert_eq!(e.irpj.ajuste_centavos, 0);
-        assert!(e.avisos.iter().any(|a| a.contains("dezembro ainda não")));
+        assert!(e.avisos.iter().any(|a| a.contains("o ano ainda não terminou")));
     }
 
     #[test]
@@ -799,7 +805,7 @@ mod testes {
 
     #[test]
     fn sem_atividade_nao_estima_e_a_escolha_e_conferida() {
-        let i = Insumos { competencia: "2026-11", regime: None, atividades: &[], linhas: &[venda("2026-11", 10)], primeiro_mes: None, parametros: Parametros::default() };
+        let i = Insumos { competencia: "2026-11", regime: None, atividades: &[], linhas: &[venda("2026-11", 10)], primeiro_mes: None, hoje: "2028-01-05", parametros: Parametros::default() };
         assert!(calcular(&i).unwrap_err().contains("atividade"));
         assert!(painel(&i).unwrap().estimativa.is_none());
         assert!(painel(&Insumos { competencia: "2026-13", ..i }).is_err());

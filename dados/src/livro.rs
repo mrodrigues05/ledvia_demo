@@ -10,10 +10,13 @@ use sqlx::SqlitePool;
 
 type Linha = (i64, String, String, Option<String>, Option<String>, f64, Option<f64>, String, Option<String>, Option<String>, Option<String>, String, Option<String>);
 
+/// Nome, regime, anexo, fator R e atividades do Presumido.
+type Cadastro = (String, Option<String>, Option<String>, i64, Option<String>);
+
 pub async fn exportar(pool: &SqlitePool, cliente_id: i64) -> Result<Option<Livro>, sqlx::Error> {
-    let cli: Option<(String, Option<String>, Option<String>, i64)> =
-        sqlx::query_as("SELECT nome, regime_tributario, anexo_simples, fator_r FROM clientes WHERE id = ?").bind(cliente_id).fetch_optional(pool).await?;
-    let Some((nome, regime, anexo, fator_r)) = cli else { return Ok(None) };
+    let cli: Option<Cadastro> =
+        sqlx::query_as("SELECT nome, regime_tributario, anexo_simples, fator_r, atividades_presumido FROM clientes WHERE id = ?").bind(cliente_id).fetch_optional(pool).await?;
+    let Some((nome, regime, anexo, fator_r, atividades)) = cli else { return Ok(None) };
     let linhas: Vec<Linha> = sqlx::query_as(
         "SELECT l.id, l.tipo, l.data_competencia, l.data_vencimento, l.data_pagamento, l.valor, l.valor_pago, l.status,
                 l.descricao, c.nome, cp.nome, f.nome, cb.nome
@@ -28,7 +31,7 @@ pub async fn exportar(pool: &SqlitePool, cliente_id: i64) -> Result<Option<Livro
     let grupos_do_tipo = grupos_do_tipo(pool, cliente_id).await?;
     let centavos = |v: f64| (v * 100.0).round() as i64;
     Ok(Some(Livro {
-        empresa: Empresa { nome, regime_tributario: regime, anexo_simples: anexo, fator_r: fator_r == 1 },
+        empresa: Empresa { nome, regime_tributario: regime, anexo_simples: anexo, fator_r: fator_r == 1, atividades_presumido: crate::presumido::ler_atividades(atividades.as_deref()) },
         lancamentos: linhas
             .into_iter()
             .map(|(id, tipo, comp, venc, pag, valor, pago, status, descricao, categoria, contraparte, fonte, conta_bancaria)| Lancamento {

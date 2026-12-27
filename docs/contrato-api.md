@@ -15,7 +15,7 @@ inexistente, para não revelar o que existe).
 |---|---|
 | `socio` | tudo, inclusive equipe, auditoria, operação, exportar e excluir cliente |
 | `analista` | tudo da operação do escritório, menos equipe, auditoria, operação, exportar e excluir |
-| `cliente` | só a própria empresa: painel, FP&A, saúde das fontes, ingestões, fontes, fechamentos **revisados**, orçamento (editar e importar), enviar arquivos, chat, recibo/ponte/Simples/simulação, resultado por dia, pedidos de pendência (ler e responder), segundo fator |
+| `cliente` | só a própria empresa: painel, FP&A, saúde das fontes, ingestões, fontes, fechamentos **revisados**, orçamento (editar e importar), enviar arquivos, chat, recibo/ponte/Simples/Presumido/simulação, resultado por dia, pedidos de pendência (ler e responder), segundo fator |
 
 - `POST /api/configuracao-inicial` `{escritorio, nome, email, senha}` → `Sessao` (só quando não há usuário; depois 409)
 - `POST /api/login` `{email, senha, codigo?}` → `Sessao`. 401 se não confere; **429** após 5 falhas (15 min).
@@ -777,7 +777,18 @@ todo. Uma por cliente, mês e conta (gravar de novo substitui). Só o escritóri
 - `GET /api/clientes/:id/notas?competencia=` (escritório) → notas × receita lançada: `{competencia, meses, resumo, fora,
   compras_centavos, notas, lancamentos}`. `resumo.conta` soma `diferenca_centavos` ao centavo
 - `POST /api/clientes/:id/arquivos` aceita vários campos `arquivo` quando são XML de notas, ou um `.zip` (até 60 MB por envio)
-- `PUT /api/clientes/:id/tributacao` (escritório) `{anexo_simples: "I".."V"|null, fator_r}` → 204
+- `GET /api/clientes/:id/presumido?competencia=` → `{opcoes: [{chave, rotulo, presuncao_irpj_pontos, presuncao_csll_pontos}],
+  atividades: [{atividade, parte_pontos}], estimativa | null, lancado | null}`, em centavos; `pontos` = centésimos de ponto
+  percentual (3200 = 32%, 10000 = 100% da receita). `estimativa` (nula sem atividade informada) = `{competencia, trimestre, periodo,
+  completo, receita_centavos, outras_receitas_centavos, atividades: [{atividade, rotulo, receita_centavos, presuncao_*_pontos,
+  base_*_centavos}], irpj e csll: {base_centavos, imposto_centavos, adicional_centavos, ajuste_centavos, total_centavos},
+  meses: [{competencia, receita_centavos, tributo ("PIS/Cofins" | "CBS"), centavos | null}], total_centavos, blocos: [{titulo,
+  passos}], premissas, avisos}`, do início do trimestre até a competência; `completo` = o último mês do trimestre já
+  terminou. `lancado` = `{irpj_csll_centavos,
+  pis_cofins_cbs_centavos, contas}`, os impostos já lançados no mesmo período; o papel cliente recebe `null`
+- `PUT /api/clientes/:id/tributacao` (escritório) `{anexo_simples: "I".."V"|null, fator_r}` → 204. Com
+  `atividades_presumido: [{atividade, parte_pontos}]`, só as atividades do Lucro Presumido mudam (lista vazia = não informado;
+  400 se repetir, for desconhecida ou não somar 10000)
 - `POST /api/clientes/:id/simulacao` `{competencia?, cenario: {receita_pct?, custos_acompanham_receita?, ajustes: [{grupo, pct?, valor?}]}}`
   → `{linhas: [{grupo, rotulo, base, simulado, diferenca}], resultado_base, resultado_simulado, margem_base, margem_simulada,
   ponto_equilibrio, das_base, das_simulado, premissas}`

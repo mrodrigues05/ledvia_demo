@@ -165,6 +165,7 @@ async fn papel_cliente_ve_so_a_propria_empresa() {
     assert_eq!(req(&app, "GET", &format!("/api/clientes/{c1}/fpa"), Some(&c), None).await.0, StatusCode::OK);
     assert_eq!(req(&app, "GET", &format!("/api/clientes/{c1}/fechamentos"), Some(&c), None).await.0, StatusCode::OK);
     assert_eq!(req(&app, "GET", &format!("/api/clientes/{c2}/fpa"), Some(&c), None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(req(&app, "GET", &format!("/api/clientes/{c2}/presumido"), Some(&c), None).await.0, StatusCode::NOT_FOUND);
     for (m, u) in [
         ("POST", format!("/api/clientes/{c1}/fechamentos")),
         ("POST", "/api/clientes".to_string()),
