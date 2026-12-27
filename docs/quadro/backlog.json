@@ -403,6 +403,136 @@
    "valor": "Menos coisa para ler no fechamento",
    "pronto": "Fechamento, Piloto e Contabilidade revistas em claro, escuro e celular",
    "entrega": "Fechamento com cerca de 40% menos texto e Piloto com um terço do que tinha; a ação principal fica no topo e o apoio, recolhido. A Contabilidade agora marca mês não aprovado como prévia"
+  },
+  {
+   "id": "V1",
+   "titulo": "Cadastro das 50 regras com fonte e validade",
+   "area": "vigia",
+   "estado": "fazendo",
+   "valor": "Saber quais regras podem vencer e quais nunca foram conferidas no texto oficial",
+   "pronto": "Cada regra com fonte, data da conferência e validade; um teste falha se faltar alguma"
+  },
+  {
+   "id": "V2",
+   "titulo": "Primeira ronda nas regras que mais mudam",
+   "area": "vigia",
+   "estado": "proximo",
+   "valor": "Evita calcular 2027 com regra de 2026",
+   "pronto": "Reforma, Simples, Lucro Presumido e INSS pesquisados; mudanças viram demandas",
+   "depende": "V1"
+  },
+  {
+   "id": "V3",
+   "titulo": "Aviso na tela quando a regra está vencida",
+   "area": "vigia",
+   "estado": "proximo",
+   "valor": "O contador não confia em um número com regra velha",
+   "pronto": "O aviso aparece ao lado do valor, com a fonte e a data",
+   "depende": "V1"
+  },
+  {
+   "id": "V4",
+   "titulo": "Quem é afetado, em reais",
+   "area": "vigia",
+   "estado": "proximo",
+   "valor": "Transforma uma mudança de lei em lista de clientes para o contador procurar",
+   "pronto": "Para cada mudança, os clientes afetados e a diferença calculada pelo motor",
+   "depende": "V2"
+  },
+  {
+   "id": "V5",
+   "titulo": "Ronda toda semana, sozinha",
+   "area": "vigia",
+   "estado": "espera",
+   "valor": "Mudança de lei chega antes do prazo",
+   "pronto": "Resumo semanal só quando algo mudou",
+   "depende": "Seu ok para agendar"
+  },
+  {
+   "id": "R1",
+   "titulo": "Refazer o DAS do Simples sem ver o código",
+   "area": "revisor",
+   "estado": "fazendo",
+   "valor": "É o imposto da maior parte da carteira",
+   "pronto": "Casos de todos os anexos e viradas de faixa iguais ao centavo, ou a lista de diferenças"
+  },
+  {
+   "id": "R2",
+   "titulo": "Refazer Lucro Presumido, INSS e a comparação",
+   "area": "revisor",
+   "estado": "proximo",
+   "valor": "Regras novas, ainda sem conferência de ninguém de fora",
+   "pronto": "Mesma conferência, com viradas de trimestre e do limite de R$ 1,25 milhão",
+   "depende": "R1"
+  },
+  {
+   "id": "R3",
+   "titulo": "Refazer resultado, partidas e balancete",
+   "area": "revisor",
+   "estado": "proximo",
+   "valor": "É a base de todos os outros números",
+   "pronto": "Resultado e balancete de uma empresa de teste refeitos a partir dos lançamentos"
+  },
+  {
+   "id": "R4",
+   "titulo": "Refazer o caixa de 13 semanas e as projeções",
+   "area": "revisor",
+   "estado": "proximo",
+   "valor": "Um aviso de falta de caixa errado custa a confiança do cliente",
+   "pronto": "Semanas e pior momento iguais, incluindo transferências"
+  },
+  {
+   "id": "R5",
+   "titulo": "Conferência automática a cada mudança no motor",
+   "area": "revisor",
+   "estado": "proximo",
+   "valor": "Erro de conta não chega ao projeto principal",
+   "pronto": "As contas refeitas rodam junto com os testes do GitHub",
+   "depende": "R1"
+  },
+  {
+   "id": "T1",
+   "titulo": "Um mês inteiro, do arquivo ao aviso",
+   "area": "contador",
+   "estado": "fazendo",
+   "valor": "Mostra onde o contador travaria antes de ele travar",
+   "pronto": "Mês fechado só pela tela, com a lista de travadas e os números conferidos"
+  },
+  {
+   "id": "T2",
+   "titulo": "Quando dá errado",
+   "area": "contador",
+   "estado": "proximo",
+   "valor": "É no erro que o escritório desiste",
+   "pronto": "Arquivo trocado, reenvio, nota cancelada e mês reaberto resolvidos pela tela",
+   "depende": "T1"
+  },
+  {
+   "id": "T3",
+   "titulo": "O lado do cliente, no celular",
+   "area": "contador",
+   "estado": "proximo",
+   "valor": "O cliente responde sem precisar ligar para o escritório",
+   "pronto": "Pedido respondido e mês visto em um celular",
+   "depende": "T1"
+  },
+  {
+   "id": "T4",
+   "titulo": "Contar cliques e telas por fechamento",
+   "area": "contador",
+   "estado": "proximo",
+   "valor": "Dá um número para reduzir a cada versão",
+   "pronto": "Cliques e telas por cliente, com o ponto que mais pesa",
+   "depende": "T1"
+  },
+  {
+   "id": "T5",
+   "titulo": "A jornada roda a cada entrega",
+   "area": "contador",
+   "estado": "proximo",
+   "valor": "Uma mudança não quebra o caminho principal sem ninguém ver",
+   "pronto": "A jornada roda no GitHub em até 2 minutos",
+   "depende": "T1"
   }
  ]
 }

@@ -27,7 +27,7 @@ article p{margin:0 0 6px;font-size:15px}.area{font-size:14px;color:var(--sub)}.v
 <header><h1>Quadro da Ledvia</h1><p id="data">O que está andando, o que vem depois e o que já ficou pronto.</p><dl id="conta"></dl></header>
 <main><nav id="filtros" aria-label="Filtrar por área"></nav><div id="lista"><p id="aviso">Carregando as demandas…</p></div></main>
 <script>{
-const AREAS={motor:"Motor de cálculo",design:"Design",backend:"Backend",frontend:"Frontend",produto:"Produto",aquisicao:"Aquisição",marketing:"Marketing",contabil:"Revisão contábil",qualidade:"Qualidade",sucesso:"Sucesso do piloto"};
+const AREAS={motor:"Motor de cálculo",design:"Design",backend:"Backend",frontend:"Frontend",produto:"Produto",aquisicao:"Aquisição",marketing:"Marketing",contabil:"Revisão contábil",qualidade:"Qualidade",sucesso:"Sucesso do piloto",vigia:"Vigia da lei",revisor:"Revisor das contas",contador:"Contador de teste"};
 const COL=[["fazendo","Fazendo agora","Tem um agente trabalhando"],["proximo","Próximos","Na ordem em que devem entrar"],["espera","Esperando algo de fora","Não anda só com código"]];
 const $=i=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x)e.textContent=x;if(c)e.className=c;return e};
 let itens=[],area="";
