@@ -363,8 +363,8 @@ pub const FORMULAS: &[Formula] = &[
         id: "por_que_mudou",
         grupo: "Rastreio dos números",
         nome: "Causas da variação do resultado",
-        formula: "Volume = (vendas₁ − vendas₀) × ticket₀; valor médio = Δreceita − volume; custo proporcional = custo₀ × receita₁/receita₀ − custo₀; fora da proporção = Δcusto − proporcional; demais linhas por conta",
-        detalhes: "Soma das causas = variação do resultado, ao centavo (o arredondamento fica na causa residual). Contas além das 5 maiores entram em \"Outras contas\".",
+        formula: "Volume = (vendas₁ − vendas₀) × ticket₀; valor médio = Δvendas − volume; devoluções à parte; custo proporcional = custo₀ × receita₁/receita₀ − custo₀; fora da proporção = Δcusto − proporcional; demais linhas por conta",
+        detalhes: "Devolução lançada na conta de receita não conta como venda. Soma das causas = variação do resultado, ao centavo (o arredondamento fica na causa residual). Contas além das 5 maiores entram em \"Outras contas\".",
         codigo: "motor/src/causas.rs::explicar",
     },
     Formula {

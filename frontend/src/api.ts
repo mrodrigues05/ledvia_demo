@@ -1496,7 +1496,7 @@ export interface PassoPonte {
 
 /** Por que o resultado mudou: causas em reais (soma = variação, ao centavo). */
 export interface CausaVariacao {
-  tipo: "volume" | "valor_medio" | "receita" | "proporcional" | "fora_da_proporcao" | "conta" | "outras";
+  tipo: "volume" | "valor_medio" | "receita" | "devolucao" | "proporcional" | "fora_da_proporcao" | "conta" | "outras";
   titulo: string;
   efeito: number;
   detalhe: string;

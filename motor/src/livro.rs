@@ -200,7 +200,15 @@ impl Livro {
     pub fn grupo_da_categoria(&self, categoria: Option<&str>, tipo: &str) -> String {
         match categoria {
             None => "nao_classificado".into(),
-            Some(c) => self.grupos_do_tipo.get(tipo).and_then(|g| g.get(c)).or_else(|| self.grupos.get(c)).cloned().unwrap_or_else(|| classificar(c, tipo).to_string()),
+            Some(c) => self
+                .grupos_do_tipo
+                .get(tipo)
+                .and_then(|g| g.get(c))
+                .or_else(|| self.grupos.get(c))
+                // estorno: o lançamento tem o tipo contrário ao da conta em que foi lançado
+                .or_else(|| self.grupos_do_tipo.get(if tipo == "receita" { "despesa" } else { "receita" }).and_then(|g| g.get(c)))
+                .cloned()
+                .unwrap_or_else(|| classificar(c, tipo).to_string()),
         }
     }
 
@@ -578,17 +586,17 @@ impl Livro {
         crate::simulacao::simular(comp, &self.contribuicoes(comp), cenario, das)
     }
 
-    /// Lançamentos do mês agregados por linha da DRE, categoria e contraparte (para `causas`).
+    /// Lançamentos do mês agregados por linha da DRE, categoria, contraparte e tipo (para `causas`).
     pub fn movimentos(&self, comp: &str) -> Vec<crate::causas::Movimento> {
-        let mut m: BTreeMap<(String, String, Option<String>), (i64, i64)> = BTreeMap::new();
+        let mut m: BTreeMap<(String, String, Option<String>, String), (i64, i64)> = BTreeMap::new();
         for l in self.do_mes(comp).filter(|l| self.operacional(l)) {
             let cat = l.categoria.clone().unwrap_or_else(|| "Sem categoria".into());
-            let e = m.entry((self.linha(l), cat, l.contraparte.clone())).or_default();
+            let e = m.entry((self.linha(l), cat, l.contraparte.clone(), l.tipo.clone())).or_default();
             e.0 += if l.tipo == "receita" { l.centavos } else { -l.centavos };
             e.1 += 1;
         }
         m.into_iter()
-            .map(|((linha, categoria, contraparte), (centavos, qtd))| crate::causas::Movimento { linha, categoria, contraparte, centavos, qtd })
+            .map(|((linha, categoria, contraparte, _), (centavos, qtd))| crate::causas::Movimento { linha, categoria, contraparte, centavos, qtd })
             .collect()
     }
 

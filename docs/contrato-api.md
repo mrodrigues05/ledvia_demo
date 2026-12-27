@@ -679,6 +679,7 @@ ficam fora. **Conferir o leiaute na primeira importação real (regras-para-vali
 - `GET /api/clientes/:id/por-que-mudou?competencia=` → `{competencia, competencia_anterior, resultado_anterior,
   resultado_atual, variacao, causas: [{tipo, titulo, efeito, detalhe, passos}], confere, resumo, mensagem_cliente}`.
   `tipo` ∈ `volume` (nº de vendas × ticket anterior), `valor_medio` (Δticket × vendas atuais), `receita`,
+  `devolucao` (devolução lançada na conta de receita; não conta como venda),
   `proporcional` (custo que acompanhou a receita), `fora_da_proporcao`, `conta` (categoria), `outras`.
   Σ efeitos == variação ao centavo (`confere`). Calculado em `motor::causas::explicar`; sem IA.
   Causas do tipo `conta` trazem `conta` (nome da categoria). Para o escritório, a resposta traz também a **memória do
