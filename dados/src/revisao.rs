@@ -146,10 +146,10 @@ pub async fn resumo(pool: &SqlitePool, cliente_id: i64, competencia: &str, agora
             decidi.push(Parte { texto, centavos: 0, link });
         }
     };
-    parte(pelo_nome, format!("{} de {} classificados pelo nome da conta", n(pelo_nome), qtd(total, "lançamento", "lançamentos")), "/plano-contas");
+    parte(pelo_nome, format!("{} de {} classificados pelo nome", n(pelo_nome), qtd(total, "lançamento", "lançamentos")), "/plano-contas");
     parte(ligados, format!("{} de {} do extrato conciliados", n(ligados), qtd(movimentos, "movimento", "movimentos")), "/fontes");
     if let Some(c) = &notas {
-        parte(c.casadas as i64, format!("{} de {} com receita", n(c.casadas as i64), qtd(c.notas, "nota de venda", "notas de venda")), "/notas");
+        parte(c.casadas as i64, format!("{} de {} com receita", n(c.casadas as i64), qtd(c.notas, "nota", "notas")), "/notas");
     }
 
     let mut supus = Vec::new();
@@ -158,8 +158,8 @@ pub async fn resumo(pool: &SqlitePool, cliente_id: i64, competencia: &str, agora
     if let Some((nome, grupo, centavos)) = contas.first() {
         supus.push(Parte { texto: format!("{nome} em {}, só pelo nome da conta", crate::plano_contas::rotulo(grupo)), centavos: *centavos, link: "/plano-contas" });
         detalhe = match contas.len() {
-            1 => "nenhum mês aprovado tem essa conta".into(),
-            n => format!("a maior de {n} contas que nenhum mês aprovado tem"),
+            1 => "conta sem mês aprovado".into(),
+            n => format!("a maior de {n} contas sem mês aprovado"),
         };
     }
     let (n, centavos) = provisoes(pool, cliente_id, competencia).await?;
@@ -230,7 +230,7 @@ mod testes {
         let movs = conta("SELECT COUNT(*) FROM movimentos_bancarios WHERE cliente_id = ? AND data LIKE '2026-11%'").await;
         let ligados = conta("SELECT COUNT(lancamento_id) FROM movimentos_bancarios WHERE cliente_id = ? AND data LIKE '2026-11%'").await;
         let a = ver(c).await;
-        assert_eq!(texto(&a.decidi, "/plano-contas"), format!("{com_grupo} de {total} lançamentos classificados pelo nome da conta"));
+        assert_eq!(texto(&a.decidi, "/plano-contas"), format!("{com_grupo} de {total} lançamentos classificados pelo nome"));
         assert_eq!(texto(&a.decidi, "/fontes"), format!("{ligados} de {movs} movimentos do extrato conciliados"));
         assert!(texto(&a.decidi, "/notas").contains("com receita"));
         let maior = conta("SELECT CAST(ROUND(SUM(valor) * 100) AS INTEGER) FROM vw_lancamentos WHERE cliente_id = ? AND status <> 'cancelado' AND competencia = '2026-11' AND categoria IS NOT NULL GROUP BY categoria ORDER BY 1 DESC LIMIT 1").await;

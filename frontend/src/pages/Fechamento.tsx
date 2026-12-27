@@ -224,7 +224,7 @@ function Revisao({ f, cliente, proximo, gerando, aoGerar, aoAtualizar }: { f: TF
   }
   return (
     <div className={`revisao rascunho nao-imprimir${abrindo ? " aprovando" : ""}`} ref={caixa}>
-      <Icone nome="info" tamanho={16} />
+      {(abrindo || !resumo.dados) && <Icone nome="info" tamanho={16} />}
       <div>
         {!abrindo && resumo.dados ? <ResumoRevisao r={resumo.dados} />
           : !abrindo && comResumo && resumo.carregando ? <Skeleton altura={72} />
@@ -333,7 +333,7 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
   }
 
   return (
-    <article className="relatorio">
+    <article className={`relatorio${!ehCliente && f.status === "rascunho" ? " para-revisar" : ""}`}>
       <FolhaFechamento f={f} cliente={cliente} escritorio={usuario.escritorio} porQue={porQue} />
       <header className="pagina-cab">
         <div>

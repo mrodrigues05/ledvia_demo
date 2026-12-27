@@ -602,6 +602,17 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
 .resumo-revisao dd { margin: 0; }
 .resumo-revisao .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .resumo-revisao .forte .num { font-weight: 600; }
+/* no celular, o resumo vem antes dos botões de baixar e copiar, para caber sem rolar */
+@media screen and (max-width: 860px) {
+  .para-revisar { gap: 16px; }
+  .para-revisar > .pagina-cab { display: contents; }
+  .para-revisar > .pagina-cab > div:first-child { order: -3; }
+  .para-revisar > .revisao { order: -2; margin-bottom: 0; }
+  .para-revisar > .pagina-cab > .rel-acoes { order: -1; }
+  .resumo-revisao > div { display: block; }
+  .resumo-revisao :is(dt, dd) { display: inline; }
+  .resumo-revisao dt { margin-right: 6px; }
+}
 .conf-certas { margin: 0; font-size: var(--letra-2); }
 .aprovar-pendencias { margin-top: 12px; }
 .aprovar-pendencias ul { list-style: none; margin: 8px 0; padding: 0; }
