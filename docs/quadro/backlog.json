@@ -246,7 +246,8 @@
    "area": "backend",
    "valor": "Resposta com número sem origem não chega ao contador",
    "pronto": "Cinco ou seis regras escritas e checadas nas respostas gravadas, sem gastar com IA",
-   "estado": "feito", "entrega": "Seis regras conferidas em código no assistente e no fechamento; resposta que quebra duas vezes não aparece e fica no registro da IA"
+   "estado": "feito",
+   "entrega": "Seis regras conferidas em código no assistente e no fechamento; resposta que quebra duas vezes não aparece e fica no registro da IA"
   },
   {
    "id": "P12",
@@ -297,7 +298,7 @@
    "area": "marketing",
    "valor": "Responde à desconfiança antes da reunião",
    "pronto": "Página em rascunho, só com o que já é verdade hoje",
-   "estado": "proximo"
+   "estado": "fazendo"
   },
   {
    "id": "P18",
