@@ -20,7 +20,8 @@ export function useMesAprovado() {
 
 /** O resumo com os números aprovados: o que muda na base depois da aprovação não vale como revisado. */
 export function comoAprovado(r: Resumo, fechamentos: Fechamento[]): { resumo: Resumo; mudou: boolean } {
-  const aprovado = (c: string) => fechamentos.find((f) => f.status === "revisado" && f.competencia === c)?.metricas;
+  const fechamento = (c: string) => fechamentos.find((f) => f.status === "revisado" && f.competencia === c);
+  const aprovado = (c: string) => fechamento(c)?.metricas;
   const serie = r.serie.map((p) => {
     const a = aprovado(p.competencia);
     return a ? { ...p, receita: a.receita ?? p.receita, despesa: a.despesa ?? p.despesa, resultado: a.resultado } : p;
@@ -39,6 +40,9 @@ export function comoAprovado(r: Resumo, fechamentos: Fechamento[]): { resumo: Re
     a_receber_vencido: m.a_receber_vencido.valor,
     a_pagar_vencido: m.a_pagar_vencido.valor,
   };
+  // o servidor compara também as linhas da DRE; sem a resposta dele, só os totais
+  const depois = fechamento(r.competencia)?.mudou_depois;
+  if (depois) return { resumo, mudou: depois.dre || depois.caixa };
   return { resumo, mudou: (["receita", "despesa", "resultado", "caixa_entradas", "caixa_saidas"] as const).some((k) => Math.abs(resumo[k] - r[k]) >= 0.005) };
 }
 

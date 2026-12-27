@@ -109,6 +109,8 @@ pub struct Entrada {
     pub dado_depois: bool,
     /// Resultado do fechamento aprovado pelo contador, se houver.
     pub aprovado: Option<i64>,
+    /// As linhas da DRE aprovada já não são as da base (o resultado pode até ser o mesmo).
+    pub dre_mudou: bool,
     /// Maiores lançamentos do dia do corte (ver [`corte`]).
     pub do_dia: Vec<Lancamento>,
 }
@@ -319,7 +321,7 @@ pub struct Conta {
 pub struct Resultado {
     pub competencia: String,
     pub periodo: &'static str,
-    /// Sempre true, menos no mês aprovado cujo resultado ainda é o da base.
+    /// Sempre true, menos no mês aprovado cujo resultado e cujas linhas da DRE ainda são os da base.
     pub previa: bool,
     /// completo | em_curso | faltam_dados (o mês acabou, mas o dado não chegou até o fim)
     pub situacao: &'static str,
@@ -1216,9 +1218,12 @@ pub fn montar(e: &Entrada, periodo: Periodo) -> Option<Resultado> {
     if hist.is_empty() || !com_historico {
         avisos.push("Sem meses anteriores suficientes, nenhum gasto é apontado como fora do padrão.".into());
     }
-    let previa = !(completo && e.aprovado == Some(total.resultado));
+    let previa = !(completo && e.aprovado == Some(total.resultado) && !e.dre_mudou);
     if let Some(a) = e.aprovado.filter(|a| *a != total.resultado) {
         avisos.push(format!("O fechamento aprovado tem resultado de {} e a base hoje dá {}: os dados mudaram depois da aprovação.", rs(a), rs(total.resultado)));
+    }
+    if e.dre_mudou && e.aprovado == Some(total.resultado) {
+        avisos.push(format!("O resultado ainda é o do fechamento aprovado ({}), mas algum valor mudou de linha na DRE depois da aprovação.", rs(total.resultado)));
     }
     let ultima = e.atual.movimentos.iter().map(|m| m.dia).max().filter(|_| completo).unwrap_or(dia);
     Some(Resultado {
@@ -1291,6 +1296,7 @@ mod testes {
             fontes: vec![Fonte { nome: "Planilha".into(), tipo: "planilha".into(), alimenta: "resultado", ultima: dia(false), ultima_receita: dia(true) }],
             dado_depois: false,
             aprovado: None,
+            dre_mudou: false,
             do_dia: vec![],
             atual,
         }

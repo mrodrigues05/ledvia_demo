@@ -406,6 +406,8 @@ export interface Fechamento {
   nota_revisao: string | null;
   /** Rascunho cujos lançamentos mudaram depois de gerado: precisa ser gerado de novo. */
   desatualizado?: boolean;
+  /** Mês aprovado: o que mudou na base depois da aprovação (os números aprovados não mudam). */
+  mudou_depois?: { dre: boolean; caixa: boolean };
   /** Muda com os números ou o texto; volta ao aprovar, para só valer o que estava na tela. */
   versao?: string;
   metricas: {

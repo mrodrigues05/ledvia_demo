@@ -74,7 +74,10 @@ const rotas: [string, RegExp, Rota][] = [
     return chamar("resumo", { id: +m[1], competencia: q.get("competencia") ?? "", hoje: hoje() });
   }],
   // fechamentos
-  ["GET", /^\/api\/clientes\/(\d+)\/fechamentos$/, (m) => obter(+m[1]).fechamentos],
+  ["GET", /^\/api\/clientes\/(\d+)\/fechamentos$/, async (m) => {
+    const e = obter(+m[1]);
+    return Promise.all(e.fechamentos.map(async (f) => (f.status === "revisado" ? { ...f, mudou_depois: await chamar("mudou_depois", { id: e.id, competencia: f.competencia, metricas: f.metricas }) } : f)));
+  }],
   ["POST", /^\/api\/clientes\/(\d+)\/fechamentos$/, async (m, _q, c) => {
     obter(+m[1]);
     const comp = String((c as { competencia?: string })?.competencia ?? "").trim();

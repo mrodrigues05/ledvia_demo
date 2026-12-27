@@ -116,7 +116,7 @@ pub async fn em_curso(pool: &SqlitePool, cliente_id: i64, competencia: &str, hoj
     let mut anteriores = meses(pool, cliente_id, &competencias).await?;
     let Some(atual) = anteriores.pop() else { return Ok(None) };
     let fontes = fontes(pool, cliente_id, &format!("{competencia}-01"), hoje).await?;
-    Ok(Some(Entrada { hoje, atual, anteriores, fontes, dado_depois: false, aprovado: None, do_dia: vec![] }))
+    Ok(Some(Entrada { hoje, atual, anteriores, fontes, dado_depois: false, aprovado: None, dre_mudou: false, do_dia: vec![] }))
 }
 
 async fn maiores_do_dia(pool: &SqlitePool, cliente_id: i64, dia: &str) -> Result<Vec<Lancamento>, sqlx::Error> {
@@ -150,21 +150,26 @@ pub async fn resultado(pool: &SqlitePool, cliente_id: i64, competencia: &str, ho
     .bind(format!("{}T99", iso(hoje)))
     .fetch_one(pool)
     .await?;
-    let aprovado: Option<f64> = sqlx::query_scalar(
-        "SELECT CAST(json_extract(metricas, '$.resultado') AS REAL) FROM fechamentos WHERE cliente_id = ? AND competencia = ? AND status = 'revisado'",
+    let gravadas: Option<String> = sqlx::query_scalar(
+        "SELECT metricas FROM fechamentos WHERE cliente_id = ? AND competencia = ? AND status = 'revisado'",
     )
     .bind(cliente_id)
     .bind(competencia)
     .fetch_optional(pool)
-    .await?
-    .flatten();
+    .await?;
+    let gravadas: Option<serde_json::Value> = gravadas.and_then(|m| serde_json::from_str(&m).ok());
+    let dre_mudou = match &gravadas {
+        Some(m) => crate::metricas::base_por_mes(pool, cliente_id, Some(competencia)).await?.remove(competencia).unwrap_or_default().mudou_depois(m).dre,
+        None => false,
+    };
     let mut e = Entrada {
         hoje,
         atual,
         anteriores,
         fontes: fontes(pool, cliente_id, &desde, fim.min(hoje)).await?,
         dado_depois,
-        aprovado: aprovado.map(|v| (v * 100.0).round() as i64),
+        aprovado: gravadas.as_ref().and_then(|m| m["resultado"].as_f64()).map(|v| (v * 100.0).round() as i64),
+        dre_mudou,
         do_dia: vec![],
     };
     let dia = corte(&e);

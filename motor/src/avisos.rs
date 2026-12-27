@@ -510,7 +510,7 @@ mod testes {
             anteriores,
             fontes: vec![Fonte { nome: "p".into(), tipo: "planilha".into(), alimenta: "resultado", ultima: Some(d("2026-12-11")), ultima_receita: Some(d("2026-12-02")) }],
             dado_depois: false,
-            aprovado: None,
+            aprovado: None, dre_mudou: false,
             do_dia: vec![],
         };
         let achados = fora_do_padrao(&e);

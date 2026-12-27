@@ -210,10 +210,15 @@ impl Relatorio {
         self.revisado.is_none()
     }
 
-    /// Os lançamentos de hoje não dão mais o resultado gravado (mudaram depois da aprovação).
+    /// Os lançamentos de hoje não dão mais o resultado ou as linhas da DRE gravados (mudaram depois
+    /// da aprovação). Devolve a diferença no resultado: zero quando só as linhas mudaram.
     fn mudou_depois(&self) -> Option<f64> {
-        let d = arred2(self.base.por_que.resultado_atual - self.metricas.resultado);
-        (d.abs() >= 0.005).then_some(d)
+        let mut hoje = crate::metricas::BaseDoMes::default();
+        for l in &self.base.lancamentos {
+            hoje.somar(&l.linha, l.tipo == "receita", (l.valor * 100.0).round() as i64);
+        }
+        let dre: Vec<(&str, f64)> = self.metricas.dre.iter().map(|d| (d.grupo.as_str(), d.valor)).collect();
+        hoje.dre_mudou(self.metricas.resultado, &dre).then(|| arred2(self.base.por_que.resultado_atual - self.metricas.resultado))
     }
 
     /// Título, competência e situação: linhas 1 a 3 de toda aba, repetidas em cada página impressa.
@@ -335,6 +340,12 @@ impl Relatorio {
     }
 
     fn aviso_mudou(&self, onde: &str, d: f64) -> String {
+        if d.abs() < 0.005 {
+            return format!(
+                "Os lançamentos mudaram depois que este mês foi aprovado. {onde} usa os de agora: o resultado é o mesmo ({}), mas algum valor está em outra linha da DRE.",
+                formatar_reais(self.metricas.resultado)
+            );
+        }
         format!(
             "Os lançamentos mudaram depois que este mês foi aprovado. {onde} usa os de agora e dá {} de diferença para o resultado aprovado ({}).",
             formatar_reais(d),
@@ -647,6 +658,48 @@ mod testes {
         for aba in ["Resumo", "O que mudou", "Lançamentos"] {
             let faixa = l.worksheet_range(aba).unwrap();
             assert!(faixa.used_cells().any(|(_, _, d)| matches!(d, Data::String(s) if s.contains("mudaram depois") && s.contains("R$ 100,00"))), "{aba}");
+        }
+    }
+
+    /// Média 4 da P8: trocar o grupo de uma conta não muda o resultado, mas muda as linhas aprovadas.
+    #[tokio::test]
+    async fn conta_que_trocou_de_linha_depois_da_aprovacao_avisa() {
+        let (pool, _d) = crate::pipeline::testes::banco().await;
+        let cofre = crate::cofre::Cofre::com_chave(&[3; 32]);
+        let id = crate::demo::carregar_demo(&pool, &cofre).await.unwrap()[0].id;
+        let avisa = |r: &Relatorio| {
+            let mut l = abrir(r.xlsx().unwrap());
+            ["Resumo", "O que mudou", "Lançamentos"].map(|aba| l.worksheet_range(aba).unwrap().used_cells().any(|(_, _, d)| matches!(d, Data::String(s) if s.contains("mudaram depois") && s.contains("o mesmo"))))
+        };
+        let mut r = relatorio(&pool, id, "2026-11", true).await;
+        assert_eq!(avisa(&r), [false; 3], "nada mudou");
+        sqlx::query("UPDATE categorias SET grupo_dre = 'custos' WHERE cliente_id = ? AND nome = 'Aluguel'").bind(id).execute(&pool).await.unwrap();
+        r.base = base(&pool, id, "2026-11").await.unwrap().unwrap();
+        assert_eq!(r.metricas.resultado, r.base.por_que.resultado_atual);
+        assert_eq!(avisa(&r), [true; 3]);
+    }
+
+    /// Mês aprovado quando a linha ainda somava o estorno: nada mudou na base, então não avisa.
+    #[tokio::test]
+    async fn mes_aprovado_antes_de_o_estorno_abater_nao_avisa_a_toa() {
+        let (pool, _d) = crate::pipeline::testes::banco().await;
+        let cofre = crate::cofre::Cofre::com_chave(&[3; 32]);
+        let id = crate::demo::carregar_demo(&pool, &cofre).await.unwrap()[0].id;
+        sqlx::query(
+            "INSERT INTO lancamentos (cliente_id, fonte_id, id_externo, tipo, categoria_id, descricao, data_competencia, valor, status)
+             SELECT cliente_id, fonte_id, 'devolucao', 'despesa', categoria_id, 'Devolução', '2026-11-20', 100, 'aberto' FROM lancamentos
+             WHERE cliente_id = ? AND categoria_id IN (SELECT id FROM categorias WHERE grupo_dre = 'receita_bruta') LIMIT 1",
+        )
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let mut r = relatorio(&pool, id, "2026-11", true).await;
+        // como era gravado: venda + devolução
+        r.metricas.dre.iter_mut().find(|d| d.grupo == "receita_bruta").unwrap().valor += 200.0;
+        let mut l = abrir(r.xlsx().unwrap());
+        for aba in ["Resumo", "O que mudou", "Lançamentos"] {
+            assert!(!l.worksheet_range(aba).unwrap().used_cells().any(|(_, _, d)| matches!(d, Data::String(s) if s.contains("mudaram depois que"))), "{aba}");
         }
     }
 

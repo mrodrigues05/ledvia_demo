@@ -178,6 +178,14 @@ async fn conferir(pool: &SqlitePool, id: i64, ls: &[L], comp: &str, hoje: NaiveD
         igual(&format!("motor da página: {g}"), c(v), m.dre.iter().find(|d| d.grupo == g).map_or(0, |d| c(d.valor)));
     }
 
+    // ---- aprovar agora e comparar com a base: nada mudou
+    let gravado = serde_json::to_value(&m).unwrap();
+    let hoje_na_base = dados::metricas::base_por_mes(pool, id, None).await.unwrap().remove(comp).unwrap_or_default();
+    for (o, b) in [("servidor", hoje_na_base), ("motor da página", livro.base_do_mes(comp))] {
+        let mudou = b.mudou_depois(&gravado);
+        igual(&format!("mudou depois, sem nada mudar ({o})"), (mudou.dre || mudou.caixa) as i64, 0);
+    }
+
     // ---- o caixa da página e o da consulta do assistente
     let r = livro.fechamento(comp, &hoje.to_string());
     igual("motor da página: entradas", c(r.caixa.entradas), c(m.caixa.entradas));

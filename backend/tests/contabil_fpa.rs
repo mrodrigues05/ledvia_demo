@@ -129,6 +129,7 @@ async fn fechamento_revisado_e_o_numero_oficial() {
     assert_eq!(r["revisado_por"], "Sofia");
     assert_eq!(r["nota_revisao"], "Conferido com o extrato.");
 
+    assert_eq!(r["mudou_depois"], json!({"dre": false, "caixa": false}), "acabou de aprovar");
     // revisado: congela. Uma mudança posterior na base não altera o realizado do FP&A
     sqlx_alterar_receita(&app, &socio, cli).await;
     let (_, fpa2) = req(&app, "GET", &format!("{base}/fpa?competencia=2026-11"), &socio, None).await;
@@ -136,6 +137,8 @@ async fn fechamento_revisado_e_o_numero_oficial() {
     assert!((fpa2["totais"]["receita_realizada"].as_f64().unwrap() - receita_base).abs() < 0.01);
     let (_, lista) = req(&app, "GET", &format!("{base}/fechamentos"), &cliente, None).await;
     assert_eq!(lista.as_array().unwrap().len(), 1, "o cliente vê o revisado");
+
+    assert_eq!(lista[0]["mudou_depois"], json!({"dre": true, "caixa": false}), "a base mudou depois da aprovação");
 
     // regerar um revisado é recusado; reabrir libera
     assert_eq!(req(&app, "POST", &format!("{base}/fechamentos"), &socio, Some(json!({"competencia": "2026-11"}))).await.0, StatusCode::CONFLICT);

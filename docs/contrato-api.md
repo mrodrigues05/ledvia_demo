@@ -434,6 +434,8 @@ Tudo contado em código; nada é estimado pela IA. Sem amostra suficiente (5 cas
   Lançamentos; totais em fórmula), com o nome e o logo do escritório (`/api/escritorio/marca`). Mês não revisado sai marcado como prévia em todas as abas e com `-previa` no nome;
   para o papel `cliente`, mês não revisado → **404**. Rascunho desatualizado → **409**. Cada download fica na auditoria.
 - `Fechamento.desatualizado`: os lançamentos (ou as notas fiscais de venda do mês) mudaram depois do rascunho. Revisar devolve `409`; gere de novo antes.
+- `Fechamento.mudou_depois: {dre, caixa}` (só em mês aprovado): a base mudou depois da aprovação? `dre` olha o resultado e
+  cada linha da DRE; `caixa`, entradas e saídas. Os números aprovados seguem congelados.
 - Gerar de novo um fechamento revisado → **409** (reabra antes).
 - `GET /api/clientes/:id/avisos` (escritório) → `[{id, canal, destino, assunto, corpo, status: "pendente"|"enviado"|"falhou", criado_em, enviado_em, erro}]`
 

@@ -4,6 +4,8 @@
 //! Convenção: `margem`, `variacao_pct` e `participacao` são FRAÇÕES
 //! (0.12 = 12%). `variacao_pct` é `null` quando o valor anterior é zero.
 
+use std::collections::HashMap;
+
 use sqlx::SqlitePool;
 
 pub use motor::metricas::*;
@@ -242,6 +244,44 @@ pub async fn numeros_do_mes(pool: &SqlitePool, cliente_id: i64, competencia: &st
     let mut dre = dre_mes(pool, cliente_id, competencia).await?;
     dre.retain(|(g, _)| linhas.iter().any(|(l, _)| l == g));
     Ok(NumerosDoMes { resultado: arred2(receita - despesa), entradas, saidas, dre, notas_saida: notas_de_venda(pool, cliente_id, competencia).await? })
+}
+
+/// Os números de cada mês na base de hoje, para comparar com os meses aprovados. Sai dos totais por
+/// mês (`agregado_contabil`), de uma vez: a lista de fechamentos chama com todos os meses do cliente.
+pub async fn base_por_mes(pool: &SqlitePool, cliente_id: i64, competencia: Option<&str>) -> Result<HashMap<String, BaseDoMes>, sqlx::Error> {
+    let mut meses: HashMap<String, BaseDoMes> = HashMap::new();
+    let linhas: Vec<(String, String, bool, i64)> = sqlx::query_as(
+        "SELECT a.competencia, CASE WHEN COALESCE(c.grupo_dre, 'nao_classificado') = 'nao_classificado'
+                     THEN 'nao_classificado_' || a.tipo ELSE c.grupo_dre END AS linha, a.tipo = 'receita', SUM(a.centavos)
+         FROM agregado_contabil a LEFT JOIN categorias c ON c.id = a.categoria_id
+         WHERE a.cliente_id = ?1 AND a.qtd > 0 AND COALESCE(c.grupo_dre, '') <> 'nao_operacional' AND (?2 IS NULL OR a.competencia = ?2)
+         GROUP BY 1, 2, 3",
+    )
+    .bind(cliente_id)
+    .bind(competencia)
+    .fetch_all(pool)
+    .await?;
+    for (comp, linha, receita, centavos) in linhas {
+        meses.entry(comp).or_default().somar(&linha, receita, centavos);
+    }
+    let caixa: Vec<(String, i64, i64, i64)> = sqlx::query_as(
+        "SELECT pagamento, e, s, MIN(te, ts) FROM (
+            SELECT a.pagamento, COALESCE(SUM(CASE WHEN a.tipo = 'receita' THEN a.pagos END), 0) AS e, COALESCE(SUM(CASE WHEN a.tipo = 'despesa' THEN a.pagos END), 0) AS s,
+                   COALESCE(SUM(CASE WHEN a.tipo = 'receita' AND c.grupo_dre = 'nao_operacional' AND c.nome LIKE '%transfer%' THEN a.pagos END), 0) AS te,
+                   COALESCE(SUM(CASE WHEN a.tipo = 'despesa' AND c.grupo_dre = 'nao_operacional' AND c.nome LIKE '%transfer%' THEN a.pagos END), 0) AS ts
+            FROM agregado_contabil a LEFT JOIN categorias c ON c.id = a.categoria_id
+            WHERE a.cliente_id = ?1 AND a.qtd > 0 AND a.status = 'quitado' AND a.pagamento <> '' AND (?2 IS NULL OR a.pagamento = ?2)
+            GROUP BY a.pagamento)",
+    )
+    .bind(cliente_id)
+    .bind(competencia)
+    .fetch_all(pool)
+    .await?;
+    for (comp, e, s, t) in caixa {
+        let m = meses.entry(comp).or_default();
+        (m.entradas, m.saidas, m.entre_contas) = (e - t, s - t, t);
+    }
+    Ok(meses)
 }
 
 /// Métricas do fechamento mensal (formato do contrato da API).

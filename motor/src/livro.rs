@@ -272,9 +272,19 @@ impl Livro {
         (r, d)
     }
 
-    /// Entradas e saídas do mês, sem a transferência entre contas da empresa. Desconta dos dois lados
+    /// Os números do mês na base de hoje, para comparar com os do mês aprovado.
+    pub fn base_do_mes(&self, comp: &str) -> crate::metricas::BaseDoMes {
+        let (entradas, saidas, entre_contas) = self.caixa_c(comp);
+        let mut b = crate::metricas::BaseDoMes { entradas, saidas, entre_contas, ..Default::default() };
+        for l in self.do_mes(comp).filter(|l| self.operacional(l)) {
+            b.somar(&self.linha(l), l.tipo == "receita", l.centavos);
+        }
+        b
+    }
+
+    /// (entradas, saídas, transferido entre contas): entradas e saídas do mês, sem a transferência entre contas da empresa. Desconta dos dois lados
     /// só o que aparece nos dois (a menor das pontas): o saldo não muda e ponta sem par continua contando.
-    fn caixa_c(&self, comp: &str) -> (i64, i64) {
+    fn caixa_c(&self, comp: &str) -> (i64, i64, i64) {
         let (mut e, mut s) = (0, 0);
         let (mut te, mut ts) = (0, 0);
         for l in self.lancamentos.iter().filter(|l| l.status == "quitado") {
@@ -292,7 +302,8 @@ impl Livro {
                 ts += if transferencia { v } else { 0 };
             }
         }
-        (e - te.min(ts), s - te.min(ts))
+        let entre_contas = te.min(ts);
+        (e - entre_contas, s - entre_contas, entre_contas)
     }
 
     /// Vencidos na referência (fim do mês, ou hoje se o mês está em curso).
@@ -347,7 +358,7 @@ impl Livro {
         let (r, d) = self.receita_despesa_c(&comp);
         let (receita, despesa) = (reais(r), reais(d));
         let resultado = arred2(receita - despesa);
-        let (e, s) = self.caixa_c(&comp);
+        let (e, s, _) = self.caixa_c(&comp);
         let serie = self.serie_mensal(&comp, 12);
         Resumo {
             receita,
@@ -395,7 +406,7 @@ impl Livro {
         let (r, d) = self.receita_despesa_c(comp);
         let (receita, despesa) = (reais(r), reais(d));
         let resultado = arred2(receita - despesa);
-        let (e, s) = self.caixa_c(comp);
+        let (e, s, _) = self.caixa_c(comp);
         let (rv, rq) = self.vencidos(comp, "receita", hoje);
         let (pv, pq) = self.vencidos(comp, "despesa", hoje);
         let desp_atual = self.despesas_por_categoria(comp);
