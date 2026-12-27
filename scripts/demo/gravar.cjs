@@ -1,7 +1,7 @@
 // Grava as respostas do back-end real para a demonstração estática.
 //
 //   1. suba um back-end com banco vazio (AGENDADOR=desligado) servindo frontend/dist
-//   2. node scripts/demo/gravar.cjs http://localhost:8091 pasta/demo-dados
+//   2. BANCO=caminho/do/banco.db node scripts/demo/gravar.cjs http://localhost:8091 pasta/demo-dados
 //      (CHROME=/caminho/do/chrome se o Playwright não tiver o próprio navegador)
 //
 // A gravação sai em uma pasta: um arquivo geral, um por empresa e um do portal do
@@ -45,6 +45,15 @@ async function chamar(token, metodo, caminho, corpo) {
   const demo = (await chamar(socio, "POST", "/api/demo?carteira=ampliada")).b;
   const clientes = demo.clientes;
   const padaria = clientes.find((c) => c.regime_tributario === "simples_nacional") ?? clientes[0];
+  // caso fictício para a demonstração do aviso "conta que faltou": o aluguel de dezembro da padaria
+  // some, como se o cliente não tivesse mandado. A API não apaga lançamento, por isso vai direto no banco.
+  if (process.env.BANCO) {
+    const { DatabaseSync } = require("node:sqlite");
+    const db = new DatabaseSync(process.env.BANCO);
+    const n = db.prepare("DELETE FROM lancamentos WHERE cliente_id = ? AND data_competencia >= ? AND categoria_id IN (SELECT id FROM categorias WHERE nome = 'Aluguel')").run(padaria.id, `${EM_CURSO}-01`).changes;
+    db.close();
+    if (n !== 1) throw new Error(`aluguel de ${EM_CURSO} da padaria: esperava apagar 1 lançamento, apaguei ${n}`);
+  } else console.warn("Sem BANCO=caminho/do/banco.db a demonstração não mostra o aviso de conta que faltou.");
   for (const [i, c] of clientes.entries()) {
     for (const m of MESES) {
       // a fila de novembro mostra as três situações: não gerado, rascunho e revisado

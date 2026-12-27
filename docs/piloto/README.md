@@ -9,6 +9,7 @@ critérios e veredito); este kit é o lado das pessoas.
 | [Proposta](proposta.md), em PDF (`docs/Ledvia-proposta-piloto.pdf`) e em [página](https://claude.ai/artifact/9iyYmrG41k7WwsX6DzGxce) para enviar por link (privada até ser compartilhada) | o escritório | depois da primeira conversa |
 | [Vinte escritórios em uma semana](vinte-escritorios.md): nota de 0 a 5, mensagens prontas, rotina e [planilha](vinte-escritorios.csv) | o fundador | antes de tudo, para conseguir a primeira conversa |
 | [Primeira abordagem](primeira-abordagem.md): pesquisa, buscas prontas, outras objeções e LGPD | o fundador | apoio aos vinte escritórios |
+| [Dois níveis de preço](precos-dois-niveis.md): hipótese com a conta e as perguntas para três escritórios | o fundador | nas primeiras conversas; não muda a proposta |
 | [Teste da calculadora com a pasta real](teste-da-calculadora.md): convite, 20 minutos e o diagnóstico da leitura | o fundador, com o contador | antes do piloto, ou como primeiro contato |
 | [Roteiro da primeira conversa](roteiro-conversa.md) | o fundador | na primeira conversa (45 min) |
 | [Termo do piloto](../lgpd/termo-de-piloto.md) e [DPA](../lgpd/dpa.md) (minutas) | o escritório, depois do advogado | antes de qualquer dado real |

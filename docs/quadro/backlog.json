@@ -71,7 +71,7 @@
    "id": "P8",
    "titulo": "Tentar quebrar o relatório e a conta diária",
    "area": "qualidade",
-   "estado": "proximo",
+   "estado": "fazendo",
    "valor": "Nada entra no produto com número errado",
    "pronto": "Lista de falhas com o passo para repetir; as graves corrigidas"
   },
@@ -292,7 +292,8 @@
    "area": "produto",
    "valor": "Barato para olhar a carteira toda, maior para o cliente com relatório",
    "pronto": "Hipótese com a conta feita e perguntas para três escritórios",
-   "estado": "fazendo"
+   "estado": "feito",
+   "entrega": "Hipótese de dois níveis com a conta para 30, 100 e 300 empresas, quando ela é pior e as perguntas para três escritórios. A proposta atual não mudou"
   },
   {
    "id": "P17",
@@ -309,7 +310,8 @@
    "area": "aquisicao",
    "valor": "Começa as conversas pela decisão de março",
    "pronto": "Critérios de escolha e mensagens prontas para o fundador enviar",
-   "estado": "fazendo"
+   "estado": "feito",
+   "entrega": "Nota de 0 a 5 para escolher, mensagens prontas, rotina da semana e planilha de controle. Falta conferir o prazo de março no site oficial"
   },
   {
    "id": "P19",
