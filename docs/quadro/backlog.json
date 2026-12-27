@@ -1,5 +1,5 @@
 {
- "atualizado": "2026-12-26",
+ "atualizado": "2026-12-27",
  "itens": [
   {
    "id": "U1",
@@ -336,7 +336,8 @@
    "area": "backend",
    "valor": "O escritório entrega ou apaga tudo o que tem de um cliente, como a lei pede",
    "pronto": "Exportação com ajustes, papéis, checklist, propostas e arquivos; exclusão sem sobrar nome em conversas e lotes; textos de LGPD iguais ao código; /mcp diz \"prévia\" em mês aberto",
-   "estado": "fazendo"
+   "estado": "feito",
+   "entrega": "O sócio baixa um .zip com os dados e os arquivos de uma empresa, e pode apagá-la sem sobrar nome, CNPJ nem conversa"
   },
   {
    "id": "S1",

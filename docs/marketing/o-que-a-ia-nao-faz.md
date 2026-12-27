@@ -43,8 +43,8 @@ demanda, pelo programa de ataque; os demais testes citados não foram rodados aq
 | Chaves de Omie, Conta Azul e Bling cifradas | `dados/src/cofre.rs:63`, `dados/src/pipeline.rs:150`, teste `fonte_api_exige_campos_e_cifra_config` | Só as chaves (e o segredo das duas etapas). Lançamentos, notas e nomes **não** são cifrados pelo programa: depende da hospedagem. A chave do cofre precisa ficar fora do banco |
 | Duas etapas, exigível dos sócios, bloqueio de 15 min | `acesso.rs:28-29`, `:265`, `:402-438`; testes `backend/tests/contas.rs:72`, `acesso.rs:207` (em `backend/tests`) | A exigência vem ligada na imagem de produção (`Dockerfile:58`), desligada fora dela |
 | Registro de quem fez cada ação e quando | `acesso.rs:290-324`, `:588`; testes em `backend/tests/acesso.rs:141` e `:222` | Leitura comum, login e resposta pelo link sem senha não entram. A tela mostra as últimas 500. Se a gravação falhar, a ação segue (só vai ao registro técnico) |
-| Exportar | `dados/src/lgpd.rs:13` e `:57`; só sócio: `acesso.rs:207`; teste `backend/tests/acesso.rs:222` | Não sai tudo (falha 2) |
-| Excluir a empresa e esses dados | `lgpd.rs:93-129`, teste `exporta_sem_segredos_e_exclui_tudo`; só sócio: `acesso.rs:215` | Fica o nome em lotes e preparos, e a conversa do escritório todo (falha 2). Cópias de segurança, quando houver, guardam até o rodízio |
+| Exportar | `dados/src/lgpd/exportacao.rs` e `inventario.rs`; só sócio: `acesso.rs:207`; testes `lgpd_exportar_e_excluir` e `exporta_tudo_da_empresa_sem_segredo_e_sem_a_outra` | Arquivo original que traz também outra empresa não vai no .zip (só o nome dele). Medições, e-mails de sistema e auditoria são do escritório e não saem |
+| Excluir a empresa e esses dados | `dados/src/lgpd.rs:89`, teste `excluir_nao_deixa_rastro_em_tabela_nenhuma_nem_no_armazem`; só sócio: `acesso.rs:215` | Fica na auditoria quem, quando, a ação e o número interno. Apelido em texto livre não é achado. Cópias de segurança, quando houver, guardam até o rodízio |
 
 ## 4. O que ainda não temos e o que a conferência não pega
 
@@ -82,19 +82,12 @@ JOIN; apelido igual a nome de tabela; maiúsculas, acentos, aspas, `--`/`/*` den
 lista de colunas; `usuarios`/`fontes.config_cifrada`/`sqlite_master`). **Nenhuma vazou** dado de outro cliente/escritório: cada tentativa
 voltou vazia (filtrada) ou foi recusada pela guarda ou pelo banco.
 
-## Falhas que seguem para o quadro (P21)
+## Falhas 2, 3 e 4: corrigidas (P21)
 
-**2. Média: exportar e excluir não cobrem tudo.** `docs/lgpd/README.md` diz "todas as tabelas do cliente". Faltam na lista de
-`lgpd.rs:13`, entre outras: `ajustes_contabeis`, `papeis_trabalho`, `checklist_itens`, `acoes_propostas`, `duplicidades`,
-`oportunidades_decisoes` e os arquivos originais. Na exclusão, ficam as conversas sem cliente (`conversas.cliente_id` nulo), o nome da
-empresa em `lotes_fechamento.detalhes` (`ia/fila.rs:92`) e `preparos.resultado`. Para repetir: perguntar algo da empresa na conversa
-do escritório todo, excluir a empresa e consultar `conversas`.
-
-**3. Baixa: mês aberto sem "prévia" no assistente externo.** `mcp.rs:177` devolve as métricas sem dizer se o mês foi aprovado, contra
-a regra "prévia em toda tela e em todo arquivo". Para repetir: chamar `calcular_fechamento` por `/mcp` num mês em rascunho.
-
-**4. Baixa: documento promete mais que o código.** `docs/lgpd/README.md` diz "toda ação autenticada fica registrada"; leituras não
-ficam (`acesso.rs:291-292`). O DPA não cita o WhatsApp (Meta) como suboperador, e o código envia mensagens por ele.
+**2. Exportar e excluir não cobriam tudo.** Agora cada tabela do banco tem o destino escrito em `dados/src/lgpd/inventario.rs`, e um
+teste falha se surgir uma sem essa decisão. O que fica depois de excluir está em `docs/lgpd/retencao.md`.
+**3. Mês aberto sem "prévia" no assistente externo.** O `/mcp` devolve o aviso junto do resultado.
+**4. Documento prometia mais que o código.** Os textos de `docs/lgpd` foram refeitos pelo que o código faz.
 
 ## Antes de enviar
 
