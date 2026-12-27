@@ -5,7 +5,7 @@
 //! com o valor da tela gravado junto. Texto que veio do cliente entra sempre como
 //! texto: `=HYPERLINK(...)` numa descrição não vira fórmula.
 
-use rust_xlsxwriter::{DocProperties, ExcelDateTime, Format, FormatAlign, FormatBorder, Formula, Workbook, Worksheet, XlsxError};
+use rust_xlsxwriter::{DocProperties, ExcelDateTime, Format, FormatAlign, FormatBorder, Formula, Image, Workbook, Worksheet, XlsxError};
 use sqlx::SqlitePool;
 
 use crate::causas::PorQueMudou;
@@ -19,8 +19,13 @@ pub const PREVIA: &str = "Prévia, ainda não revisada pelo contador";
 /// Limite de linhas de uma planilha do Excel, com folga para cabeçalho e totais.
 const MAX_LANCAMENTOS: usize = 1_000_000;
 
+/// Espaço do logo no topo de cada aba, em pixels.
+const LOGO: (u32, u32) = (180, 48);
+
 pub struct Relatorio {
     pub escritorio: String,
+    /// PNG ou JPEG já conferido por `marca::conferir_logo`.
+    pub logo: Option<Vec<u8>>,
     pub cliente: String,
     pub cnpj: Option<String>,
     /// Quem aprovou e quando; `None` = prévia.
@@ -140,10 +145,11 @@ struct Estilos {
     total: Format,
     total_dinheiro: Format,
     paragrafo: Format,
+    logo: Option<Image>,
 }
 
 impl Estilos {
-    fn novo() -> Self {
+    fn novo(logo: Option<Image>) -> Self {
         let base = || Format::new().set_font_name("Calibri").set_font_size(11).set_align(FormatAlign::Top);
         let fio = |f: Format| f.set_border_bottom(FormatBorder::Hair).set_border_bottom_color("#C3D2CA");
         let cab = || base().set_bold().set_background_color("#E3EDE8").set_border_bottom(FormatBorder::Thin).set_border_bottom_color("#0F4D3A").set_text_wrap();
@@ -169,6 +175,7 @@ impl Estilos {
             total: total(),
             total_dinheiro: total().set_num_format(DINHEIRO),
             paragrafo: base().set_text_wrap(),
+            logo,
         }
     }
 }
@@ -217,10 +224,20 @@ impl Relatorio {
 
     /// Título, competência e situação: linhas 1 a 3 de toda aba, repetidas em cada página impressa.
     fn cabecalho(&self, a: &mut Worksheet, e: &Estilos, titulo: &str, ultima: u16) -> Feito {
-        texto(a, 0, 0, &format!("{titulo} · {}", self.cliente), &e.titulo)?;
-        a.set_row_height(0, 24)?;
+        // o logo fica acima do título, na mesma linha: nada muda de lugar e o nome do cliente cabe inteiro
+        match &e.logo {
+            Some(logo) => {
+                texto(a, 0, 0, &format!("{titulo} · {}", self.cliente), &e.titulo.clone().set_align(FormatAlign::Bottom))?;
+                a.set_row_height_pixels(0, LOGO.1 + 40)?;
+                a.insert_image_with_offset(0, 0, logo, 2, 4)?;
+            }
+            None => {
+                texto(a, 0, 0, &format!("{titulo} · {}", self.cliente), &e.titulo)?;
+                a.set_row_height(0, 24)?;
+            }
+        }
         let cnpj = self.cnpj.as_deref().filter(|c| !c.trim().is_empty()).map(|c| format!(" · CNPJ {}", crate::util::formatar_documento(c))).unwrap_or_default();
-        texto(a, 1, 0, &format!("Fechamento de {}{cnpj} · {}", mes_longo(&self.metricas.competencia), self.escritorio), &e.sub)?;
+        texto(a, 1, 0, &format!("Preparado por {} · Fechamento de {}{cnpj}", self.escritorio, mes_longo(&self.metricas.competencia)), &e.sub)?;
         match &self.revisado {
             Some((por, em)) => texto(a, 2, 0, &format!("Revisado por {por} em {}", data_hora(em)), &e.revisado)?,
             None => {
@@ -480,7 +497,11 @@ impl Relatorio {
         if self.base.lancamentos.len() > MAX_LANCAMENTOS {
             return Err(XlsxError::ParameterError(format!("mais de {MAX_LANCAMENTOS} lançamentos no mês: não cabem numa planilha do Excel")));
         }
-        let e = Estilos::novo();
+        // um logo que a biblioteca não leia não pode impedir o relatório: sai com o nome
+        let logo = self.logo.as_deref().and_then(|b| Image::new_from_buffer(b).ok()).map(|i| {
+            i.set_scale_to_size(LOGO.0, LOGO.1, true).set_alt_text(limpo(&format!("Logo de {}", self.escritorio)))
+        });
+        let e = Estilos::novo(logo);
         let (mut resumo, mut dre, mut mudou, mut lanc) = (Worksheet::new(), Worksheet::new(), Worksheet::new(), Worksheet::new());
         resumo.set_name("Resumo")?;
         dre.set_name("DRE")?;
@@ -515,6 +536,7 @@ mod testes {
     async fn relatorio(pool: &SqlitePool, id: i64, comp: &str, revisado: bool) -> Relatorio {
         Relatorio {
             escritorio: "Contabilidade & Filhos".into(),
+            logo: None,
             cliente: "=1+1 Padaria".into(),
             cnpj: None,
             revisado: revisado.then(|| ("Ana".into(), "2026-12-05 14:32:10".into())),
@@ -629,6 +651,33 @@ mod testes {
             let faixa = l.worksheet_range(aba).unwrap();
             assert!(faixa.used_cells().any(|(_, _, d)| matches!(d, Data::String(s) if s.contains("mudaram depois") && s.contains("R$ 100,00"))), "{aba}");
         }
+    }
+
+    #[tokio::test]
+    async fn logo_em_todas_as_abas_sem_mudar_as_linhas_nem_a_previa() {
+        let (pool, _d) = crate::pipeline::testes::banco().await;
+        let cofre = crate::cofre::Cofre::com_chave(&[3; 32]);
+        let id = crate::demo::carregar_demo(&pool, &cofre).await.unwrap()[0].id;
+        let mut r = relatorio(&pool, id, "2026-11", false).await;
+        let sem = r.xlsx().unwrap();
+        let png = crate::marca::testes::png(900, 300);
+        r.logo = Some(png.clone());
+        let com = r.xlsx().unwrap();
+        for aba in ABAS {
+            let (a, b) = (abrir(sem.clone()).worksheet_range(aba).unwrap(), abrir(com.clone()).worksheet_range(aba).unwrap());
+            assert_eq!(a, b, "{aba}: o logo não muda nenhuma célula");
+            assert_eq!(b.get_value((1, 0)), Some(&Data::String("Preparado por Contabilidade & Filhos · Fechamento de novembro de 2026".into())));
+            assert_eq!(b.get_value((2, 0)), Some(&Data::String(PREVIA.into())));
+        }
+        let mut z = zip::ZipArchive::new(Cursor::new(com)).unwrap();
+        let mut bytes = vec![];
+        std::io::Read::read_to_end(&mut z.by_name("xl/media/image1.png").unwrap(), &mut bytes).unwrap();
+        assert_eq!(bytes, png);
+        assert_eq!(z.file_names().filter(|n| n.as_ref().is_ok_and(|n| n.starts_with("xl/drawings/drawing"))).count(), 4);
+        assert_eq!(z.file_names().filter(|n| n.as_ref().is_ok_and(|n| n.starts_with("xl/media/"))).count(), 1, "um arquivo só, usado nas quatro abas");
+        // logo ilegível: o relatório sai mesmo assim
+        r.logo = Some(vec![0; 40]);
+        assert!(r.xlsx().is_ok());
     }
 
     #[test]

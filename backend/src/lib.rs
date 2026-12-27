@@ -11,6 +11,7 @@ pub mod diagnostico;
 pub mod dominio;
 pub mod ia;
 pub mod importar;
+pub mod marca;
 pub mod mcp;
 pub mod memoria;
 pub mod oportunidades;

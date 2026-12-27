@@ -34,6 +34,7 @@ mod indices;
 pub mod lgpd;
 pub mod contabil;
 pub mod livro;
+pub mod marca;
 pub mod memoria;
 pub mod memoria_leitura;
 pub mod fpa;

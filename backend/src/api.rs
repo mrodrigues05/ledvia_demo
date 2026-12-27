@@ -212,6 +212,11 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/fechamentos/lotes", get(listar_lotes))
         .route("/api/fechamentos/lotes/{lote}", get(obter_lote))
         .route("/api/escritorio/configuracao", get(obter_configuracao).put(salvar_configuracao))
+        .route("/api/escritorio/marca", get(crate::marca::rota_obter).put(crate::marca::rota_nome))
+        .route(
+            "/api/escritorio/marca/logo",
+            get(crate::marca::rota_logo).put(crate::marca::rota_enviar_logo).delete(crate::marca::rota_remover_logo).layer(DefaultBodyLimit::max(dados::marca::MAX_BYTES)),
+        )
         .route("/api/clientes/{id}/fechamentos/{competencia}/explicacao", put(editar_explicacao))
         .route("/api/clientes/{id}/fechamentos/{competencia}/edicoes", get(listar_edicoes))
         .route("/api/clientes/{id}/fechamentos/{competencia}/exportar", get(crate::relatorio::rota_exportar))
