@@ -380,6 +380,13 @@ async fn servidor_mcp_com_chave_pessoal() {
     let b = escritorio_b(&est, &app).await;
     let (_, cb) = req(&app, "POST", "/api/tokens-api", Some(&b), Some(json!({"nome": "B"}))).await;
     let chave_b = cb["chave"].as_str().unwrap();
+    // a consulta livre não alcança outro escritório nem a tabela de usuários, nem com uma CTE de mesmo nome
+    for tabela in ["usuarios", "registros_brutos", "tokens_api", "clientes"] {
+        let sql = format!("SELECT u.* FROM {tabela} u, (WITH {tabela} AS (SELECT 1 AS x) SELECT x FROM {tabela}) t");
+        let (_, r) = mcp(&app, chave_b, "tools/call", json!({"name": "consultar_sql", "arguments": {"sql": sql}})).await;
+        assert_eq!(r["result"]["isError"], true, "{r}");
+        assert!(!r.to_string().contains('@') && !r.to_string().contains("argon2"), "{r}");
+    }
     let (_, r) = mcp(&app, chave_b, "tools/call", json!({"name": "prever_caixa", "arguments": {"cliente_id": c1}})).await;
     assert_eq!(r["result"]["isError"], true, "{r}");
     let (_, r) = mcp(&app, chave_b, "tools/call", json!({"name": "listar_clientes", "arguments": {}})).await;

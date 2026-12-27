@@ -6,7 +6,11 @@
 //! 4. Com cliente definido, REESCREVE toda referência a tabela num subselect
 //!    filtrado pelo cliente — o modelo não lê dados de outro cliente nem se
 //!    esquecer o filtro.
-//! 5. Limita o resultado (LIMIT) e a execução acontece num pool somente
+//! 5. Renomeia toda CTE com um prefixo que nenhuma tabela tem. Uma referência é
+//!    sempre uma de duas coisas: tabela permitida e filtrada, ou CTE renomeada.
+//!    Quem batiza uma CTE com nome de tabela para furar a lista não alcança a
+//!    tabela: o banco procura o nome com prefixo e falha.
+//! 6. Limita o resultado (LIMIT) e a execução acontece num pool somente
 //!    leitura, com `query_only`, dentro de uma transação desfeita e com timeout.
 
 use std::collections::HashSet;
@@ -14,7 +18,7 @@ use std::ops::ControlFlow;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use sqlparser::ast::{Expr, Query, SetExpr, Statement, TableFactor, Visit, VisitMut, Visitor, VisitorMut};
+use sqlparser::ast::{Expr, Ident, ObjectName, Query, SetExpr, Statement, TableAlias, TableFactor, Visit, VisitMut, Visitor, VisitorMut};
 use sqlparser::dialect::SQLiteDialect;
 use sqlparser::parser::Parser;
 use sqlx::{Column, Row, SqlitePool, TypeInfo, ValueRef};
@@ -54,6 +58,23 @@ pub enum ErroSql {
     Proibido(String),
 }
 
+/// Prefixo das CTEs no SQL executado. Nenhuma tabela ou view do banco começa assim (há teste).
+const PREFIXO_CTE: &str = "cte__";
+
+fn cte_renomeada(nome: &str) -> Ident {
+    Ident::with_quote('"', format!("{PREFIXO_CTE}{nome}"))
+}
+
+/// Só SELECT, VALUES e a união deles. `TABLE x`, por exemplo, lê uma tabela sem passar pelo FROM.
+fn corpo_permitido(e: &SetExpr) -> bool {
+    match e {
+        SetExpr::Select(s) => s.into.is_none(),
+        SetExpr::SetOperation { left, right, .. } => corpo_permitido(left) && corpo_permitido(right),
+        SetExpr::Query(_) | SetExpr::Values(_) => true,
+        _ => false,
+    }
+}
+
 fn proibido<T>(msg: impl Into<String>) -> Result<T, ErroSql> {
     Err(ErroSql::Proibido(msg.into()))
 }
@@ -81,10 +102,9 @@ impl Visitor for Inspetor {
                 self.ctes.insert(nome);
             }
         }
-        if let SetExpr::Select(s) = q.body.as_ref()
-            && s.into.is_some() {
-                return ControlFlow::Break(ErroSql::Proibido("SELECT INTO não é permitido".into()));
-            }
+        if !corpo_permitido(&q.body) {
+            return ControlFlow::Break(ErroSql::Proibido("forma de consulta não permitida; use SELECT simples".into()));
+        }
         ControlFlow::Continue(())
     }
 
@@ -109,6 +129,13 @@ struct Escopo<'a> {
 impl VisitorMut for Escopo<'_> {
     type Break = ErroSql;
 
+    fn post_visit_query(&mut self, q: &mut Query) -> ControlFlow<ErroSql> {
+        for cte in q.with.iter_mut().flat_map(|w| &mut w.cte_tables) {
+            cte.alias.name = cte_renomeada(&cte.alias.name.value.to_lowercase());
+        }
+        ControlFlow::Continue(())
+    }
+
     // pós-visita: o nó novo (subselect) não é revisitado, evitando reescrita em laço
     fn post_visit_table_factor(&mut self, tf: &mut TableFactor) -> ControlFlow<ErroSql> {
         match tf {
@@ -116,13 +143,21 @@ impl VisitorMut for Escopo<'_> {
                 if args.is_some() {
                     return ControlFlow::Break(ErroSql::Proibido("funções de tabela não são permitidas".into()));
                 }
-                if name.0.len() != 1 {
+                let [parte] = name.0.as_slice() else {
                     return ControlFlow::Break(ErroSql::Proibido(format!(
                         "use só o nome da tabela, sem esquema: {name}"
                     )));
-                }
-                let tabela = name.to_string().trim_matches(['"', '`', '[', ']']).to_lowercase();
+                };
+                let Some(original) = parte.as_ident().cloned() else {
+                    return ControlFlow::Break(ErroSql::Proibido("nome de tabela não permitido".into()));
+                };
+                let tabela = original.value.to_lowercase();
                 if self.ctes.contains(&tabela) {
+                    // o apelido mantém `r.valor` valendo; se a CTE não estiver no alcance, o banco dá erro
+                    *name = ObjectName::from(vec![cte_renomeada(&tabela)]);
+                    if alias.is_none() {
+                        *alias = Some(TableAlias { explicit: true, name: original, columns: vec![], at: None });
+                    }
                     return ControlFlow::Continue(());
                 }
                 if !TABELAS_PERMITIDAS.contains(&tabela.as_str()) {
@@ -317,7 +352,7 @@ mod testes {
         assert!(s.contains("(SELECT * FROM contrapartes WHERE cliente_id = 7) c"), "{s}");
         assert_eq!(s.matches("cliente_id = 7").count(), 3, "{s}");
         // a CTE não é reescrita como tabela
-        assert!(!s.contains("FROM r WHERE"), "{s}");
+        assert!(s.contains("WITH \"cte__r\" AS") && s.contains("FROM \"cte__r\" AS r"), "{s}");
         // clientes filtra por id
         let s = preparar("SELECT nome FROM clientes", Some(7)).unwrap();
         assert!(s.contains("WHERE id = 7"), "{s}");
@@ -349,6 +384,51 @@ mod testes {
         let r = executar(&leitura, "SELECT SUM(valor) AS total FROM vw_lancamentos", &[1, 2]).await.unwrap();
         assert_eq!(r.linhas[0][0], serde_json::json!(1099.0));
         assert!(executar(&leitura, "DELETE FROM lancamentos", &[1]).await.is_err());
+    }
+
+    /// O nome de uma CTE nunca libera a tabela de mesmo nome, em nenhum alcance.
+    #[tokio::test]
+    async fn cte_com_nome_de_tabela_nao_fura_o_escopo() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}?mode=rwc", dir.path().join("g.db").display());
+        let pool = dados::conectar(&url).await.unwrap();
+        sqlx::query("INSERT INTO escritorios (id, nome) VALUES (91, 'Um'), (92, 'Outro')").execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO usuarios (escritorio_id, nome, email, senha_hash, papel) VALUES (92, 'Zé', 'segredo@outro.com', 'hash-secreto', 'socio')").execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO clientes (id, nome, escritorio_id) VALUES (1, 'A', 91), (2, 'segredo B', 92)").execute(&pool).await.unwrap();
+        let prefixo: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_master WHERE lower(name) LIKE 'cte\\_\\_%' ESCAPE '\\'").fetch_one(&pool).await.unwrap();
+        assert_eq!(prefixo, 0);
+        let leitura = dados::conectar_leitura(&url).await.unwrap();
+        for sql in [
+            "SELECT u.email, u.senha_hash FROM usuarios u, (WITH usuarios AS (SELECT 1 AS x) SELECT x FROM usuarios) t",
+            "SELECT * FROM usuarios WHERE 1 IN (WITH usuarios AS (SELECT 1 AS x) SELECT x FROM usuarios)",
+            "SELECT * FROM \"usuarios\" WHERE 1 IN (WITH USUARIOS AS (SELECT 1 AS x) SELECT x FROM [Usuarios])",
+            "WITH usuarios AS (SELECT * FROM usuarios) SELECT * FROM usuarios",
+            "SELECT (WITH usuarios AS (SELECT 1 AS x) SELECT x FROM usuarios) AS n, (SELECT group_concat(email) FROM usuarios) AS e",
+            "SELECT email FROM usuarios UNION ALL SELECT x FROM (WITH usuarios AS (SELECT 'a' AS x) SELECT x FROM usuarios)",
+            "SELECT * FROM sqlite_master WHERE 1 IN (WITH sqlite_master AS (SELECT 1 AS x) SELECT x FROM sqlite_master)",
+            "SELECT c.nome FROM clientes c, (WITH clientes AS (SELECT 1 AS x) SELECT x FROM clientes) t",
+            "SELECT * FROM (TABLE usuarios)",
+            "TABLE usuarios",
+            "SELECT 1 WHERE 'segredo@outro.com' IN usuarios",
+        ] {
+            let r = executar(&leitura, sql, &[1]).await;
+            // recusar é o normal; se algo passar, não pode trazer nada do outro escritório
+            let texto = r.as_ref().map(|r| serde_json::to_string(&r.linhas).unwrap()).unwrap_or_default();
+            assert!(!texto.contains("outro.com") && !texto.contains("hash") && !texto.contains("segredo") && !texto.contains("CREATE TABLE"), "{sql}: {texto}");
+            assert!(r.is_err(), "deveria falhar: {sql}");
+        }
+        // aqui o nome é mesmo o da CTE, declarada depois: responde a CTE, não a tabela
+        let r = executar(&leitura, "WITH a AS (SELECT * FROM usuarios), usuarios AS (SELECT 1 AS x) SELECT * FROM a", &[1]).await.unwrap();
+        assert_eq!(r.linhas, vec![vec![serde_json::json!(1)]]);
+        // CTE de verdade continua valendo, também dentro de subconsulta, com e sem apelido
+        for sql in [
+            "WITH r AS (SELECT id, nome FROM clientes) SELECT r.nome FROM r",
+            "WITH r AS (SELECT id, nome FROM clientes), Z AS (SELECT * FROM R) SELECT x.nome FROM z x JOIN r ON r.id = x.id",
+            "SELECT t.nome FROM (WITH r AS (SELECT nome FROM clientes) SELECT * FROM r) t",
+        ] {
+            let r = executar(&leitura, sql, &[1]).await.unwrap_or_else(|e| panic!("{sql}: {e}"));
+            assert_eq!(r.linhas, vec![vec![serde_json::json!("A")]], "{sql}");
+        }
     }
 
     #[test]
