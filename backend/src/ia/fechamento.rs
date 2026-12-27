@@ -451,6 +451,7 @@ pub async fn definir_revisao(
             .execute(&mut *tx)
             .await?;
     }
+    let reabrindo = aprovacao.is_none();
     let afetadas = match aprovacao {
         Some(a) => sqlx::query(
             "UPDATE fechamentos SET status = 'revisado', revisado_por = ?, revisado_em = datetime('now'), nota_revisao = ?
@@ -478,6 +479,9 @@ pub async fn definir_revisao(
             status: StatusCode::CONFLICT,
             mensagem: "o rascunho mudou enquanto era aprovado; confira os números de novo".into(),
         }));
+    }
+    if reabrindo {
+        dados::avisos::fechamento_reaberto(&mut tx, cliente_id, competencia).await?;
     }
     tx.commit().await?;
     Ok(listar(pool, cliente_id)
