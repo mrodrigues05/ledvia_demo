@@ -24,6 +24,12 @@ function periodo(de: string, ate: string): string {
   return de === ate ? competenciaLonga(de) : `${competenciaLonga(de)} a ${competenciaLonga(ate)}`;
 }
 
+/** Quantos meses do período (AAAA-MM, com as duas pontas) o contador ainda não aprovou. */
+export function semAprovacao(de: string, ate: string, aprovados: string[]): number {
+  const n = (c: string) => +c.slice(0, 4) * 12 + +c.slice(5, 7);
+  return Math.max(0, n(ate) - n(de) + 1 - new Set(aprovados.filter((c) => c >= de && c <= ate)).size);
+}
+
 /** Diário, balancete e razão em partidas dobradas, gerados em código a partir dos títulos. */
 export function Contabilidade() {
   const { usuario } = useAcesso();
@@ -39,12 +45,16 @@ export function Contabilidade() {
 
   const bal = useAssincrono(id !== null ? () => api.balancete(id, de || undefined, ate || undefined) : null, [id, de, ate]);
 
+  const fechamentos = useAssincrono(id !== null ? () => api.fechamentos(id) : null, [id]);
+
   if (usuario.papel === "cliente") return <Navigate to="/" replace />;
   if (selecao === "todos") return <PrecisaCliente titulo="Contabilidade" />;
   if (!cliente || id === null) return null;
 
   const deEf = de || bal.dados?.de || "";
   const ateEf = ate || bal.dados?.ate || "";
+
+  const previa = fechamentos.dados !== null && deEf && ateEf ? semAprovacao(deEf, ateEf, fechamentos.dados.filter((f) => f.status === "revisado").map((f) => f.competencia)) : 0;
 
   // sempre os dois lados: o período fica explícito, não depende do padrão do servidor
   function mudarPeriodo(novoDe: string, novoAte: string) {
@@ -65,6 +75,7 @@ export function Contabilidade() {
           <p className="suave">
             {cliente.nome}
             {deEf && ` · ${periodo(deEf, ateEf)}`}
+            {previa > 0 && <> · <strong>Prévia: {deEf === ateEf ? "mês ainda não aprovado" : `${qtd(previa, "mês ainda não aprovado", "meses ainda não aprovados")} no período`}</strong></>}
           </p>
         </div>
         <div className="contabil-periodo">

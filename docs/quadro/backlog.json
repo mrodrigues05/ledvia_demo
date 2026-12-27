@@ -397,9 +397,10 @@
    "id": "P27",
    "titulo": "Simplificar as telas mais cheias",
    "area": "design",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Menos coisa para ler no fechamento",
-   "pronto": "Fechamento, Piloto e Contabilidade revistas em claro, escuro e celular"
+   "pronto": "Fechamento, Piloto e Contabilidade revistas em claro, escuro e celular",
+   "entrega": "Fechamento com cerca de 40% menos texto e Piloto com um terço do que tinha; a ação principal fica no topo e o apoio, recolhido. A Contabilidade agora marca mês não aprovado como prévia"
   }
  ]
 }
