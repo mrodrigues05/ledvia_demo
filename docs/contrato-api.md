@@ -26,8 +26,12 @@ inexistente, para não revelar o que existe).
   `PATCH /api/usuarios/:id` `{ativo}` (desativar derruba as sessões)
 - `GET /api/auditoria` (sócio) → últimas 500 ações `{usuario_email, metodo, caminho, cliente_id, status, detalhe, em}`.
   `detalhe` = o que mudou, de → para (hoje, na edição do cliente); `null` nas outras ações. Excluir o cliente apaga o detalhe
-- `GET /api/clientes/:id/exportar` (sócio, LGPD) → todos os dados do cliente em JSON, sem segredos
-- `DELETE /api/clientes/:id` (sócio, LGPD) → 204; apaga todas as camadas do cliente
+- `GET /api/clientes/:id/exportar` (sócio, LGPD) → `application/zip`: `dados/<tabela>.json`, `arquivos/` (originais), `anexos/`
+  (comprovantes) e `LEIA-ME.txt` (o que não saiu e por quê), sem segredos. O destino de cada tabela está em `dados/src/lgpd/inventario.rs`
+- `GET /api/clientes/:id/exclusao` (sócio) → `{arquivos_com_outras_empresas: [{id, nome, outras: [nome]}]}`: originais que a
+  exclusão apaga e que também alimentam outra empresa
+- `DELETE /api/clientes/:id` (sócio, LGPD) → 204; apaga a empresa, os arquivos dela e o que o escritório guardava sobre ela
+  (`docs/lgpd/retencao.md`). 409 se há importação dela em andamento
 
 `Sessao = {token, usuario: Usuario}` (vale 12 h) ·
 `Usuario = {id, escritorio_id, escritorio, nome, email, papel: "socio"|"analista"|"cliente", cliente_id}`
@@ -738,7 +742,8 @@ usuário dono (escritório todo, ou só a empresa no acesso de cliente) e só l�
 - Ferramentas: `listar_clientes` + as de leitura do assistente (`consultar_sql`, `calcular_fechamento`, `analisar_fpa`,
   `calcular`, `prever_caixa`, `comparar_cnae`, `explicar_variacao`, `verificar_qualidade`, `listar_fontes`, `estimar_das`,
   `simular_cenario`), com os mesmos esquemas; as `propor_*` ficam de fora. Resultado: `{content: [{type: "text", text:
-  JSON do motor}], isError}`. Cada chamada vai para a auditoria como `POST /mcp/<ferramenta>`
+  JSON do motor}], isError}`. Resultado com número de mês que o contador não
+  aprovou traz `aviso_previa` ("Prévia: …"). Cada chamada vai para a auditoria como `POST /mcp/<ferramenta>`
 - Conectar: `claude mcp add --transport http ledvia https://SEU-HOST/mcp --header "Authorization: Bearer ldv_…"`
 
 ## Memória do escritório (anotações)

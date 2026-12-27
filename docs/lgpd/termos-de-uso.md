@@ -30,7 +30,8 @@ integrante destes termos.
 
 **7. Preço e pagamento.** [Plano, por empresa atendida ou por escritório; reajuste; inadimplência.]
 
-**8. Encerramento.** O Escritório pode exportar os dados de cada cliente a qualquer momento. Após o
+**8. Encerramento.** O Escritório pode exportar os dados e os arquivos de cada cliente a qualquer momento (um sócio, na tela
+Equipe e acesso). Arquivo original que traz dados de mais de uma empresa não entra na exportação. Após o
 encerramento, os dados são excluídos conforme a Política de Retenção.
 
 **9. Responsabilidade.** [Limitação de responsabilidade; exclusão de lucros cessantes; teto.]

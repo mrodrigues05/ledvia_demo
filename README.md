@@ -86,7 +86,7 @@ contabil-ia/
 │   ├── src/formulas.rs   catálogo de fórmulas
 │   ├── src/agregado.rs   conferência do agregado mensal
 │   ├── src/avisos.rs     caixa de saída de avisos
-│   └── src/lgpd.rs       exportar e excluir dados de um cliente
+│   └── src/lgpd.rs       exportar e excluir dados de um cliente (`lgpd/inventario.rs`: o destino de cada tabela)
 ├── backend/    API HTTP + agente de IA (crate Rust `backend`, axum)
 │   ├── src/acesso.rs     login, sessões, papéis, autorização por rota, auditoria
 │   └── src/ia/           agente, ferramentas, guarda de SQL, regras da IA, fechamento
