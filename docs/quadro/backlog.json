@@ -238,7 +238,7 @@
    "area": "frontend",
    "valor": "Aprovar um mês leva menos tempo: o que foi decidido, o que foi suposto, o que precisa de olhar",
    "pronto": "Três linhas montadas em código no topo do fechamento, cada uma levando ao item",
-   "estado": "proximo"
+   "estado": "fazendo"
   },
   {
    "id": "P11",
@@ -312,6 +312,14 @@
    "valor": "Mede o tempo antes e depois; é a prova que falta",
    "pronto": "Mês fechado com o tempo anotado. Espera o contato de um escritório",
    "estado": "espera"
+  },
+  {
+   "id": "P20",
+   "titulo": "Tirar os totais que podem contar o mesmo dinheiro duas vezes",
+   "area": "contabil",
+   "valor": "O checklist soma \"R$ em jogo\" de itens que podem falar do mesmo lançamento",
+   "pronto": "Nenhuma tela soma valores que se repetem; cada item mostra o seu",
+   "estado": "proximo"
   }
  ]
 }

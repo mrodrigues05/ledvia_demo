@@ -4,7 +4,7 @@ import { api, textoErro, type LoteFechamento } from "../api";
 import { useEstado } from "../estado";
 import { useAcesso } from "../components/Acesso";
 import { useAssincrono } from "../hooks";
-import { competencia, competenciaAnterior, dataHora, rotuloModelo, qtd } from "../format";
+import { competencia, competenciaAnterior, dataHora, moeda, rotuloModelo, qtd } from "../format";
 import { Situacao } from "../components/Situacao";
 import { Icone } from "../components/Icone";
 import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Spinner } from "../components/ui";
@@ -51,6 +51,7 @@ export function FilaFechamentos() {
 
   const itens = fila.dados?.itens ?? [];
   const n = (s: string) => itens.filter((i) => i.status === s).length;
+  const semDados = lote?.detalhes?.filter((d) => d.resultado === "sem_lancamento") ?? [];
   const andamento = lote && !lote.concluido_em;
 
   return (
@@ -73,7 +74,8 @@ export function FilaFechamentos() {
           {andamento ? <Spinner /> : <Icone nome="conferido" tamanho={16} />}
           {andamento
             ? `Gerando os rascunhos de ${competencia(lote.competencia)} para ${lote.total} clientes… você pode sair desta tela.`
-            : `${lote.gerados} gerados, ${lote.pulados} já revisados (mantidos), ${lote.falhas} com falha.`}
+            : `${lote.gerados} gerados, ${lote.pulados - semDados.length} já revisados (mantidos), ${semDados.length} sem lançamento no mês, ${lote.falhas} com falha.`}
+          {semDados.length > 0 && <small className="bloco">Sem lançamento em {competencia(lote.competencia)}: {semDados.map((d) => d.nome).join(", ")}. Envie os dados; se a empresa ficou sem movimento, abra o cliente e confirme.</small>}
           {lote.detalhes?.filter((d) => d.resultado === "falhou").map((d) => (
             <small key={d.cliente_id} className="bloco erro-acesso">{d.nome}: {d.erro}</small>
           ))}
@@ -98,7 +100,11 @@ export function FilaFechamentos() {
               {itens.map((i) => {
                 return (
                   <tr key={i.cliente_id}>
-                    <td>{i.cliente}</td>
+                    <td>
+                      {i.cliente}
+                      {(i.sem_grupo ?? 0) > 0 && <span className="fila-pendencia">{moeda(i.sem_grupo ?? 0)} sem grupo da DRE</span>}
+                      {i.sem_lancamento && <span className="fila-pendencia">Nenhum lançamento no mês</span>}
+                    </td>
                     <td>
                       <Situacao s={i.status} />
                       {i.gerado_em && <small className="suave bloco">{rotuloModelo(i.gerado_por ?? "")} · {dataHora(i.gerado_em)}{i.revisado_por ? ` · por ${i.revisado_por}` : ""}</small>}

@@ -375,11 +375,19 @@ Tudo contado em código; nada é estimado pela IA. Sem amostra suficiente (5 cas
 - Revisão de fechamento aceita `minutos` (1 a 600) declarados pelo revisor; reabrir apaga.
 
 ## Fechamento mensal
-- `POST /api/clientes/:id/fechamentos` `{"competencia": "2026-11"}` → `Fechamento`
+- `POST /api/clientes/:id/fechamentos` `{"competencia": "2026-11", "sem_movimento"?: true}` → `Fechamento`. Mês sem
+  lançamento (cancelado não conta) → **409** `{erro, sem_lancamento: true}` com o que fazer; `sem_movimento: true` é a
+  confirmação do contador de que a empresa ficou sem movimento, e o texto sai com essa pendência.
+- Receita ou despesa sem grupo da DRE entra em `explicacao.pendencias` com o valor, também quando a IA escreve o texto.
+- `GET /api/clientes/:id/fechamentos/:competencia/pendencias` (escritório) → `{itens: [{origem: "sem_lancamento" |
+  "sem_grupo" | "checklist", titulo, detalhe, centavos, link}]}`: o que falta para aprovar. Não há
+  total: o mesmo valor pode estar em mais de um item. Item do checklist aceito com ressalva ou "não se aplica" não entra.
 - `GET /api/clientes/:id/fechamentos` → `[Fechamento]` (mês mais recente primeiro; um por cliente e mês —
   gerar de novo substitui). Para o papel `cliente`, só os **revisados**.
-- `POST /api/clientes/:id/fechamentos/:competencia/revisao` `{nota?, minutos?}` → `Fechamento` + `avisos_enfileirados`:
+- `POST /api/clientes/:id/fechamentos/:competencia/revisao` `{nota?, minutos?, confirmar_pendencias?}` → `Fechamento` + `avisos_enfileirados`:
   marca como revisado (congela). Avisa por e-mail (caixa de saída) cada acesso de cliente da empresa.
+  Com item por resolver e sem `confirmar_pendencias: true` → **409** `{erro, pendencias}` (a mesma lista do GET). Confirmado,
+  a auditoria ganha a linha `APROVADO COM PENDÊNCIAS` com o mês em `caminho` e os itens e valores em `detalhe` (que sai se a empresa for excluída).
 - `DELETE /api/clientes/:id/fechamentos/:competencia/revisao` → reabre como rascunho.
 - `GET /api/clientes/:id/fechamentos/:competencia/exportar` → o relatório do mês em `.xlsx` (abas Resumo, DRE, O que mudou e
   Lançamentos; totais em fórmula). Mês não revisado sai marcado como prévia em todas as abas e com `-previa` no nome;
@@ -592,8 +600,10 @@ ficam fora. **Conferir o leiaute na primeira importação real (regras-para-vali
 
 ## Fila de fechamentos
 - `GET /api/fechamentos/fila?competencia=` → `{competencia, itens: [{cliente_id, cliente, status: "sem_fechamento"|"rascunho"|"revisado",
-  gerado_por, gerado_em, revisado_por, numeros_sem_origem, alertas, alertas_altos, edicoes}]}` na ordem de trabalho (sem fechamento → rascunho com problema → rascunho → revisado)
-- `POST /api/fechamentos/lote` `{competencia}` → **202** `Lote` (gera todos em segundo plano, 3 por vez; pula revisados;
+  gerado_por, gerado_em, revisado_por, numeros_sem_origem, alertas, alertas_altos, edicoes,
+  sem_grupo (R$ do mês sem grupo da DRE), sem_lancamento}]}` na ordem de trabalho (sem fechamento → rascunho com problema → rascunho → revisado)
+- `POST /api/fechamentos/lote` `{competencia}` → **202** `Lote` (gera todos em segundo plano, 3 por vez; pula revisados e
+  meses sem lançamento, que saem em `detalhes` com `resultado: "sem_lancamento"` e somam em `pulados`;
   falhas viram alerta por e-mail ao sócio) · `GET /api/fechamentos/lotes` · `GET /api/fechamentos/lotes/:lote`
 - `GET|PUT /api/escritorio/configuracao` `{dia_fechamento_auto: 1..28 | null}` (PUT: sócio) — no dia, o agendador gera os
   rascunhos do mês anterior sozinho

@@ -640,9 +640,9 @@ pub async fn gravar(e: &AppEstado, escritorio_id: i64, previa: &Previa, decisao:
         let fechamento = if decisao.fechamento {
             let competencia = m.livro.competencia_padrao(&chrono::Local::now().format("%Y-%m-%d").to_string());
             prog.etapa("fechamento", if e.ia.is_some() { "ia" } else { "regras" }, format!("{}: gerando o fechamento de {competencia}…", m.empresa)).await;
-            match ia::fechamento::gerar(&e.pool, e.ia.as_ref(), cliente_id, &competencia).await {
+            match ia::fechamento::gerar(&e.pool, e.ia.as_ref(), cliente_id, &competencia, false).await {
                 Ok(f) => Some(json!({"competencia": f.competencia, "gerado_por": f.gerado_por, "verificacao": f.verificacao})),
-                Err(err) => Some(json!({"competencia": competencia, "erro": err.mensagem})),
+                Err(err) => Some(json!({"competencia": competencia, "erro": err.mensagem()})),
             }
         } else {
             None

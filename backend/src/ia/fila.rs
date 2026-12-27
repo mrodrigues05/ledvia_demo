@@ -77,7 +77,7 @@ pub async fn criar_lote(pool: &SqlitePool, escritorio: i64, competencia: &str, o
 }
 
 /// Executa o lote: gera o rascunho de cada cliente do escritório (pula os já
-/// revisados) e registra o resultado de cada um.
+/// revisados e os meses sem lançamento) e registra o resultado de cada um.
 pub async fn executar_lote(estado: Arc<Estado>, escritorio: i64, lote: i64, competencia: String) -> Result<(), sqlx::Error> {
     let clientes: Vec<(i64, String)> = sqlx::query_as("SELECT id, nome FROM clientes WHERE escritorio_id = ? ORDER BY nome")
         .bind(escritorio)
@@ -98,9 +98,11 @@ pub async fn executar_lote(estado: Arc<Estado>, escritorio: i64, lote: i64, comp
                 if status.as_deref() == Some("revisado") {
                     return json!({"cliente_id": id, "nome": nome, "resultado": "pulado", "erro": null});
                 }
-                match fechamento::gerar(&estado.pool, estado.ia.as_ref(), id, &competencia).await {
+                match fechamento::gerar(&estado.pool, estado.ia.as_ref(), id, &competencia, false).await {
                     Ok(f) => json!({"cliente_id": id, "nome": nome, "resultado": "gerado", "gerado_por": f.gerado_por, "erro": null}),
-                    Err(e) => json!({"cliente_id": id, "nome": nome, "resultado": "falhou", "erro": e.mensagem}),
+                    // falta receber os dados: não é falha da geração (e não vira alerta por e-mail)
+                    Err(e @ fechamento::Recusa::SemLancamento(_)) => json!({"cliente_id": id, "nome": nome, "resultado": "sem_lancamento", "erro": e.mensagem()}),
+                    Err(e) => json!({"cliente_id": id, "nome": nome, "resultado": "falhou", "erro": e.mensagem()}),
                 }
             }
         })
@@ -111,7 +113,7 @@ pub async fn executar_lote(estado: Arc<Estado>, escritorio: i64, lote: i64, comp
     sqlx::query("UPDATE lotes_fechamento SET concluido_em = datetime('now'), total = ?, gerados = ?, pulados = ?, falhas = ?, detalhes = ? WHERE id = ?")
         .bind(resultados.len() as i64)
         .bind(conta("gerado"))
-        .bind(conta("pulado"))
+        .bind(conta("pulado") + conta("sem_lancamento"))
         .bind(conta("falhou"))
         .bind(serde_json::Value::Array(resultados.clone()).to_string())
         .bind(lote)
@@ -212,20 +214,30 @@ pub struct ItemFila {
     pub alertas: i64,
     pub alertas_altos: i64,
     pub edicoes: i64,
+    /// R$ de receita e despesa do mês em conta sem grupo da DRE.
+    pub sem_grupo: f64,
+    /// Nenhum lançamento no mês: falta receber os dados (ou a empresa ficou sem movimento).
+    pub sem_lancamento: bool,
 }
 
 /// Situação do fechamento da competência para cada cliente visível, na ordem
 /// de trabalho: sem fechamento e rascunhos com problema primeiro.
 pub async fn fila(pool: &SqlitePool, clientes: &[i64], competencia: &str) -> Result<Vec<ItemFila>, sqlx::Error> {
     let ids = serde_json::to_string(clientes).unwrap_or_else(|_| "[]".into());
+    let (ini, fim) = dados::util::intervalo_mes(competencia).unwrap_or_default();
     let linhas = sqlx::query(
         "SELECT c.id, c.nome, f.status, f.gerado_por, f.gerado_em, f.revisado_por, f.verificacao, f.explicacao,
-                (SELECT COUNT(*) FROM fechamento_edicoes e WHERE e.fechamento_id = f.id)
-         FROM clientes c LEFT JOIN fechamentos f ON f.cliente_id = c.id AND f.competencia = ?
-         WHERE c.id IN (SELECT value FROM json_each(?)) ORDER BY c.nome",
+                (SELECT COUNT(*) FROM fechamento_edicoes e WHERE e.fechamento_id = f.id),
+                (SELECT COALESCE(SUM(ABS(t)), 0) FROM (SELECT SUM(a.centavos) AS t FROM agregado_mensal a LEFT JOIN categorias g ON g.id = a.categoria_id
+                  WHERE a.cliente_id = c.id AND a.competencia = ?1 AND a.qtd > 0 AND COALESCE(g.grupo_dre, 'nao_classificado') = 'nao_classificado' GROUP BY a.tipo)),
+                NOT EXISTS (SELECT 1 FROM lancamentos l WHERE l.cliente_id = c.id AND l.status <> 'cancelado' AND l.data_competencia >= ?3 AND l.data_competencia < ?4)
+         FROM clientes c LEFT JOIN fechamentos f ON f.cliente_id = c.id AND f.competencia = ?1
+         WHERE c.id IN (SELECT value FROM json_each(?2)) ORDER BY c.nome",
     )
     .bind(competencia)
     .bind(ids)
+    .bind(ini)
+    .bind(fim)
     .fetch_all(pool)
     .await?;
     let mut itens: Vec<ItemFila> = linhas
@@ -245,12 +257,14 @@ pub async fn fila(pool: &SqlitePool, clientes: &[i64], competencia: &str) -> Res
                 alertas: alertas.len() as i64,
                 alertas_altos: alertas.iter().filter(|a| a["severidade"] == "alta").count() as i64,
                 edicoes: r.get(8),
+                sem_grupo: r.get::<i64, _>(9) as f64 / 100.0,
+                sem_lancamento: r.get(10),
             }
         })
         .collect();
     let ordem = |i: &ItemFila| match i.status.as_str() {
         "sem_fechamento" => 0,
-        "rascunho" if i.numeros_sem_origem > 0 || i.alertas_altos > 0 => 1,
+        "rascunho" if i.sem_grupo > 0.0 || i.numeros_sem_origem > 0 || i.alertas_altos > 0 => 1,
         "rascunho" => 2,
         _ => 3,
     };

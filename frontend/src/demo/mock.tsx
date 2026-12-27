@@ -5,6 +5,8 @@
 // demo-dados: um arquivo geral e um por empresa, baixado quando ela é aberta. 
 // Nada é gravado. Aprovar um mês vale até recarregar a página, para dar para percorrer a fila;
 // as outras ações que mudam dados devolvem um aviso.
+import type { Checklist } from "../api";
+import { pendenciasSemServidor } from "../pendencias";
 import { guardarToken } from "../sessao";
 
 export const DEMO = import.meta.env.VITE_DEMO === "1";
@@ -147,6 +149,14 @@ if (DEMO) {
       const todos = ((await baixar<Empresa>(`empresa-${id}`)).r[url]?.b ?? []) as Mes[];
       const jaVe = new Set((g.b as Mes[]).map((f) => f.competencia));
       return resposta(200, [...todos.filter((f) => aprovados.has(`${id}|${f.competencia}`) && !jaVe.has(f.competencia)).map((f) => comAprovacao(id, f)), ...(g.b as Mes[])]);
+    }
+    // gravação anterior à rota: a lista sai do checklist e da DRE já gravados
+    const pend = /^\/api\/clientes\/(\d+)\/fechamentos\/([\d-]+)\/pendencias$/.exec(url);
+    if (!g && pend) {
+      const { r } = await baixar<Empresa>(`empresa-${pend[1]}`);
+      const f = (r[`/api/clientes/${pend[1]}/fechamentos`]?.b as { competencia: string; metricas: { dre: { grupo: string; valor: number }[] } }[] | undefined)?.find((x) => x.competencia === pend[2]);
+      const ch = r[`/api/clientes/${pend[1]}/checklist?competencia=${pend[2]}`];
+      return resposta(200, pendenciasSemServidor(f?.metricas.dre ?? [], ch?.s === 200 ? (ch.b as Checklist) : null));
     }
     if (g) return resposta(g.s, g.s === 200 ? atualizar(url, g.b) : g.b);
     return resposta(404, { erro: "Esta combinação não foi gravada na demonstração (tente outro mês ou outra tela)." });
