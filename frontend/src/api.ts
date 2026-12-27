@@ -1932,7 +1932,22 @@ export const api = {
     req<MembroEquipe>("/api/usuarios", json("POST", d)),
   alterarAtivo: (id: number, ativo: boolean) => req<void>(`/api/usuarios/${id}`, json("PATCH", { ativo })),
   auditoria: () => req<RegistroAuditoria[]>("/api/auditoria"),
-  exportarCliente: (id: number) => req<unknown>(`/api/clientes/${id}/exportar`),
+  /** LGPD: baixa o `.zip` com os dados e os arquivos da empresa; o nome vem do servidor. */
+  exportarCliente: async (id: number) => {
+    const headers = new Headers();
+    const t = token();
+    if (t) headers.set("Authorization", `Bearer ${t}`);
+    const res = await fetch(`/api/clientes/${id}/exportar`, { headers });
+    if (!res.ok) throw new ErroApi(await mensagemDeErro(res), res.status);
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? `ledvia-empresa-${id}.zip`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
+  /** O que mostrar ao sócio antes de excluir: arquivos que também são de outra empresa. */
+  antesDeExcluir: (id: number) => req<AntesDeExcluir>(`/api/clientes/${id}/exclusao`),
   excluirCliente: (id: number) => req<void>(`/api/clientes/${id}`, { method: "DELETE" }),
   formulas: () => req<Formula[]>("/api/formulas"),
   clientes: () => req<Cliente[]>("/api/clientes"),
@@ -2258,6 +2273,8 @@ export type AchadoConferencia = {
 export type Conferencia = { calculado_em: string | null; achados: AchadoConferencia[] };
 
 /** Lançamento que sumiu da fonte (excluído no ERP). */
+export type AntesDeExcluir = { arquivos_com_outras_empresas: { id: number; nome: string; outras: string[] }[] };
+
 export type ExclusaoOrigem = {
   id: number;
   fonte_id: number;

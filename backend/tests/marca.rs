@@ -128,8 +128,9 @@ async fn marca_so_do_socio_e_nunca_de_outro_escritorio() {
     }
 
     // LGPD: a marca é do escritório, não do cliente: não sai na exportação e fica quando a empresa é excluída
-    let (_, exp) = req(&app, "GET", &format!("/api/clientes/{c1}/exportar"), &ana, Value::Null).await;
-    assert!(!exp.to_string().contains("marca_escritorio") && exp["tabelas"].is_object());
+    let (_, _, zip) = bruto(&app, "GET", &format!("/api/clientes/{c1}/exportar"), Some(&ana), None, vec![]).await;
+    let tem = |nome: &str| zip.windows(nome.len()).any(|w| w == nome.as_bytes());
+    assert!(tem("dados/clientes.json") && !tem("dados/marca_escritorio.json"));
     assert_eq!(req(&app, "DELETE", &format!("/api/clientes/{c1}"), &ana, Value::Null).await.0, StatusCode::NO_CONTENT);
     assert_eq!(bruto(&app, "GET", LOGO, Some(&ana), None, vec![]).await.0, StatusCode::OK);
 

@@ -615,3 +615,67 @@ async fn leitor_se_corrige_pergunta_na_duvida_e_a_resposta_vira_memoria() {
     let (s, _) = json_corpo(&app, "POST", &format!("/api/importacoes/{id}/responder"), json!({"respostas": [{"duvida": 0, "opcao": 0}]})).await;
     assert_eq!(s, StatusCode::CONFLICT);
 }
+
+/// LGPD pelo caminho real: uma planilha com duas empresas, lote e preparo do mês; excluir uma não
+/// deixa o nome dela em coluna nenhuma nem no armazenamento, e a outra continua com os números.
+#[tokio::test]
+async fn excluir_empresa_que_veio_numa_planilha_com_outra() {
+    let (app, estado, _d) = app_com_estado(None).await;
+    let mut planilha = String::from("Empresa;Data;Descrição;Categoria;Valor\n");
+    for mes in ["10", "11"] {
+        for (e, v) in [("Floricultura Bem Me Quer Ltda", "1.000,00"), ("Oficina Roda Viva Ltda", "2.500,00")] {
+            planilha += &format!("{e};05/{mes}/2026;Venda do dia;Vendas;{v}\n{e};10/{mes}/2026;Aluguel da loja;Aluguel;-300,00\n");
+        }
+    }
+    // o contador já ensinou que a primeira coluna é a empresa
+    let arq = motor::planilha::ler("x.csv", planilha.as_bytes()).unwrap();
+    let mut mapa = motor::planilha::sugerir(&arq);
+    mapa.empresa = None;
+    mapa.tabelas[0].coluna_empresa = Some("A".into());
+    let sugestoes = json!([{"nome": "Floricultura Bem Me Quer Ltda", "atividade": "flores"}, {"nome": "Oficina Roda Viva Ltda"}]);
+    dados::memoria_leitura::lembrar_leitura(&estado.pool, 1, &motor::planilha::impressao(&arq), &serde_json::to_value(&mapa).unwrap(), &sugestoes, "contador", "modelo.csv").await.unwrap();
+    let (s, r) = enviar_para(&app, "/api/importar", "bem me quer e roda viva.csv", planilha.as_bytes()).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    let id = |nome: &str| r["empresas"].as_array().unwrap().iter().find(|e| e["nome"].as_str().unwrap().contains(nome)).unwrap_or_else(|| panic!("{r}"))["cliente_id"].as_i64().unwrap();
+    let (flor, oficina) = (id("Bem Me Quer"), id("Roda Viva"));
+    // uma segunda planilha, só dela, que ninguém confirmou
+    let mut so_dela = planilha.lines().filter(|l| !l.contains("Oficina")).collect::<Vec<_>>().join("\n");
+    so_dela.push('\n');
+    assert_eq!(previa(&app, "novembro.csv", so_dela.as_bytes()).await["estado"], "revisao");
+    assert!(json(&app, "POST", "/api/preparos", json!({"competencia": "2026-11"})).await.is_success());
+    let lote = backend::ia::fila::criar_lote(&estado.pool, 1, "2026-11", "manual", Some("ana")).await.unwrap().unwrap();
+    backend::ia::fila::executar_lote(estado.clone(), 1, lote, "2026-11".into()).await.unwrap();
+    let fpa = |id: i64| get_dono(&app, format!("/api/clientes/{id}/fpa?competencia=2026-11"));
+    let antes = fpa(oficina).await;
+
+    let aviso = get(&app, &format!("/api/clientes/{flor}/exclusao")).await;
+    assert_eq!(aviso["arquivos_com_outras_empresas"][0]["outras"], json!(["Oficina Roda Viva Ltda"]), "{aviso}");
+    let onde = || async {
+        let mut achados = Vec::new();
+        let colunas: Vec<(String, String)> = sqlx::query_as("SELECT m.name, c.name FROM sqlite_master m, pragma_table_info(m.name) c WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite%'").fetch_all(&estado.pool).await.unwrap();
+        for (t, c) in colunas {
+            let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM \"{t}\" WHERE CAST(\"{c}\" AS TEXT) LIKE '%bem me quer%'"))).fetch_one(&estado.pool).await.unwrap();
+            if n > 0 {
+                achados.push(format!("{t}.{c}: {n}"));
+            }
+        }
+        achados
+    };
+    let tinha = onde().await;
+    for t in ["lotes_fechamento.detalhes", "preparos.resultado", "importacoes.previa", "arquivos_enviados.nome", "leituras_memorizadas.empresas"] {
+        assert!(tinha.iter().any(|a| a.starts_with(t)), "o caminho real grava o nome em {t}: {tinha:?}");
+    }
+    assert_eq!(json(&app, "DELETE", &format!("/api/clientes/{flor}"), Value::Null).await, StatusCode::NO_CONTENT);
+    // a origem do dado bruto da oficina é o nome do arquivo, e ele cita as duas: é da oficina
+    let sobrou: Vec<String> = onde().await.into_iter().filter(|a| !["fontes.nome", "registros_brutos.payload", "ingestoes.descricao"].iter().any(|t| a.starts_with(t))).collect();
+    assert_eq!(sobrou, Vec::<String>::new());
+    assert_eq!(estado.armazem.listar().await.unwrap(), Vec::<String>::new());
+    let depois = fpa(oficina).await;
+    for (campo, v) in antes.as_object().unwrap().iter().filter(|(c, _)| *c != "calculado_em_ms") {
+        assert_eq!(&depois[campo], v, "a outra empresa tem os mesmos números: {campo}");
+    }
+}
+
+async fn get_dono(app: &Router, uri: String) -> Value {
+    get(app, &uri).await
+}

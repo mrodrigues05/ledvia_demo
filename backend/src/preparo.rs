@@ -192,6 +192,9 @@ pub async fn preparar(pool: &SqlitePool, escritorio_id: i64, clientes: &[i64], c
     for c in clientes {
         resultado.push(preparar_cliente(pool, &o, &escritorio, *c, competencia).await?);
     }
+    // empresa excluída enquanto o preparo rodava: o resultado dela não volta para o banco
+    let restam: Vec<i64> = sqlx::query_scalar("SELECT id FROM clientes WHERE escritorio_id = ?").bind(escritorio_id).fetch_all(pool).await?;
+    resultado.retain(|r: &PreparoCliente| restam.contains(&r.cliente_id));
     // travados primeiro, depois o que espera aprovação
     let ordem = |s: &str| ["travado", "aguardando_aprovacao", "revisar_fechamento", "pronto"].iter().position(|x| *x == s).unwrap_or(9);
     resultado.sort_by(|a, b| ordem(&a.situacao).cmp(&ordem(&b.situacao)).then(a.cliente.cmp(&b.cliente)));

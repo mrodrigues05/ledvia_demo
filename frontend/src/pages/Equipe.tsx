@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Navigate } from "react-router-dom";
-import { api, textoErro, type Papel } from "../api";
+import { api, textoErro, type AntesDeExcluir, type Papel } from "../api";
 import { useEstado } from "../estado";
 import { useAcesso } from "../components/Acesso";
 import { useAssincrono } from "../hooks";
@@ -29,6 +29,7 @@ function EquipeSocio() {
   const [excluindo, setExcluindo] = useState<{ id: number; nome: string } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [exportando, setExportando] = useState<number | null>(null);
   const [zerando, setZerando] = useState<number | null>(null);
   const nomeCliente = new Map(clientes.map((c) => [c.id, c.nome]));
 
@@ -66,19 +67,16 @@ function EquipeSocio() {
     }
   }
 
-  async function exportar(id: number, nome: string) {
+  async function exportar(id: number) {
     setErro(null);
+    setExportando(id);
     try {
-      const dados = await api.exportarCliente(id);
-      const url = URL.createObjectURL(new Blob([JSON.stringify(dados, null, 2)], { type: "application/json" }));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `ledvia-${nome.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await api.exportarCliente(id);
       auditoria.recarregar();
     } catch (e) {
       setErro(textoErro(e));
+    } finally {
+      setExportando(null);
     }
   }
 
@@ -142,13 +140,13 @@ function EquipeSocio() {
       </Cartao>
 
       <Cartao titulo="Dados dos clientes (LGPD)">
-        <p className="suave">Exporte todos os dados de uma empresa (pedido do titular) ou exclua tudo de forma definitiva. As duas ações ficam na auditoria.</p>
+        <p className="suave">Exporte os dados e os arquivos de uma empresa (pedido do titular) num .zip, sem senhas nem chaves, ou exclua tudo de forma definitiva. As duas ações ficam na auditoria.</p>
         {clientes.length === 0 && <p className="suave">Nenhum cliente cadastrado ainda.</p>}
         <ul className="lista-lgpd">
           {clientes.map((c) => (
             <li key={c.id}>
               <span>{c.nome}</span>
-              <button type="button" className="btn btn-sec btn-sm" onClick={() => exportar(c.id, c.nome)}>Exportar dados</button>
+              <button type="button" className="btn btn-sec btn-sm" disabled={exportando !== null} onClick={() => void exportar(c.id)}>{exportando === c.id ? <Spinner rotulo="Preparando…" /> : "Exportar dados"}</button>
               <button type="button" className="btn btn-perigo-contorno btn-sm" onClick={() => setExcluindo({ id: c.id, nome: c.nome })}>Excluir</button>
             </li>
           ))}
@@ -254,17 +252,20 @@ function ConfirmarExclusao({ cliente, aoFechar, aoExcluir }: { cliente: { id: nu
   const [texto, setTexto] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const antes = useAssincrono(() => api.antesDeExcluir(cliente.id), [cliente.id]);
   return (
     <Modal titulo={`Excluir ${cliente.nome}`} aoFechar={aoFechar}>
-      <p>Isto apaga de forma definitiva todos os dados da empresa: fontes, lançamentos, extratos, notas, fechamentos, conversas e acessos de cliente. Não dá para desfazer.</p>
+      <OQueSai comuns={antes.dados?.arquivos_com_outras_empresas ?? []} />
+      {antes.erro && <CaixaErro mensagem={antes.erro} aoTentar={antes.recarregar} />}
       <label className="campo"><span>Digite o nome da empresa para confirmar</span><input value={texto} onChange={(e) => setTexto(e.target.value)} /></label>
       {erro && <p className="erro-acesso" role="alert">{erro}</p>}
       <button
         type="button"
         className="btn btn-perigo"
-        disabled={texto.trim() !== cliente.nome || enviando}
+        disabled={!antes.dados || texto.trim() !== cliente.nome.trim() || enviando}
         onClick={async () => {
           setEnviando(true);
+          setErro(null);
           try {
             await aoExcluir();
           } catch (e) {
@@ -276,5 +277,22 @@ function ConfirmarExclusao({ cliente, aoFechar, aoExcluir }: { cliente: { id: nu
         {enviando ? <Spinner rotulo="Excluindo…" /> : "Excluir definitivamente"}
       </button>
     </Modal>
+  );
+}
+
+/** O que a exclusão apaga e o que fica. Igual ao que o código faz (`dados/src/lgpd/inventario.rs`). */
+export function OQueSai({ comuns }: { comuns: AntesDeExcluir["arquivos_com_outras_empresas"] }) {
+  return (
+    <div className="exclusao-texto">
+      <p><strong>Não dá para desfazer.</strong> Saem fontes, lançamentos, extratos, notas, fechamentos, papéis de trabalho, pedidos, arquivos enviados e os acessos das pessoas da empresa.</p>
+      <p>Saem também as conversas do assistente feitas sobre o escritório todo, porque podem citar esta empresa.</p>
+      {comuns.length > 0 && (
+        <div className="aviso-acesso">
+          <p>{comuns.length === 1 ? "Este arquivo também traz dados de outra empresa e será apagado." : "Estes arquivos também trazem dados de outras empresas e serão apagados."} Os lançamentos das outras ficam. Guarde a sua cópia antes:</p>
+          <ul>{comuns.map((a) => <li key={a.id}>{a.nome} ({a.outras.join(", ")})</li>)}</ul>
+        </div>
+      )}
+      <p className="suave">Fica na auditoria só quem fez cada ação, quando, e o número interno da empresa. As cópias de segurança perdem os dados quando a mais antiga sai do rodízio (14 dias no padrão).</p>
+    </div>
   );
 }

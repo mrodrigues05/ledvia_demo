@@ -44,7 +44,8 @@ durante o teste: definir com o advogado.]
 **7. Dados pessoais.** O Escritório é o controlador dos dados das suas empresas clientes e
 declara ter base legal e autorização contratual delas para compartilhá-los com a Ledvia, que
 atua como operadora nos termos do DPA anexo, com os suboperadores nele listados (inclusive a
-API de IA, que recebe métricas e perguntas para redigir textos). Credenciais de ERP fornecidas
+API de IA, que recebe métricas, perguntas e trechos de planilhas para redigir textos, e a Meta, se o
+envio automático pelo WhatsApp for ligado). Credenciais de ERP fornecidas
 pelas empresas clientes são usadas só para ler os dados do piloto e ficam cifradas.
 
 **8. Confidencialidade.** As partes mantêm em sigilo as informações da outra e das empresas
@@ -53,7 +54,7 @@ divulgação sem autorização por escrito. A Ledvia pode usar aprendizados agre
 anonimizados (por exemplo, "x% dos fechamentos revisados sem edição") para melhorar o produto.
 
 **9. Fim do piloto.** Ao fim do prazo, sem contrato novo, o Escritório tem [30] dias para
-exportar os dados (exportação completa no sistema); depois disso a Ledvia exclui todas as
+exportar os dados (exportação por empresa, no sistema); depois disso a Ledvia exclui todas as
 empresas do Escritório. Cópias de segurança saem do rodízio em até 14 dias, conforme a
 Política de Retenção. [Conferir com o prazo de 90 dias da Política de Retenção.]
 

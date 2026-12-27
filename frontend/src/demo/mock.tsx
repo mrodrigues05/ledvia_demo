@@ -146,6 +146,7 @@ if (DEMO) {
       const l = await baixar<{ tipo: string; b64: string }>("logo");
       return new Response(Uint8Array.from(atob(l.b64), (c) => c.charCodeAt(0)), { status: 200, headers: { "content-type": l.tipo } });
     }
+    if (/^\/api\/clientes\/\d+\/exclusao$/.test(url)) return resposta(200, { arquivos_com_outras_empresas: [] });
     const id = empresaDe(url);
     const g = papel === "cliente" ? (await baixar<Respostas>("cliente"))[url] : id ? (await baixar<Empresa>(`empresa-${id}`)).r[url] : (await baixar<Respostas>("geral"))[url];
     if (g && papel === "cliente" && id && url.endsWith("/fechamentos") && aprovados.size > 0) {

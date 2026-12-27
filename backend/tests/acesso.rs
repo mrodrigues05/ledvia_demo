@@ -171,6 +171,7 @@ async fn papel_cliente_ve_so_a_propria_empresa() {
         ("POST", "/api/demo".to_string()),
         ("GET", "/api/usuarios".to_string()),
         ("GET", format!("/api/clientes/{c1}/exportar")),
+        ("GET", format!("/api/clientes/{c1}/exclusao")),
         ("DELETE", format!("/api/clientes/{c1}")),
         ("GET", "/api/oportunidades".to_string()),
         ("GET", format!("/api/clientes/{c1}/oportunidades")),
@@ -233,10 +234,15 @@ async fn lgpd_exportar_e_excluir() {
     let a = configurar(&app).await;
     let (_, demo) = req(&app, "POST", "/api/demo", Some(&a), None).await;
     let c1 = demo["clientes"][0]["id"].as_i64().unwrap();
-    let (s, exp) = req(&app, "GET", &format!("/api/clientes/{c1}/exportar"), Some(&a), None).await;
-    assert_eq!(s, StatusCode::OK);
-    assert!(exp["tabelas"]["lancamentos"].as_array().unwrap().len() > 10);
-    assert!(!exp.to_string().contains("config_cifrada"));
+    let r = Request::builder().uri(format!("/api/clientes/{c1}/exportar")).header("authorization", format!("Bearer {a}")).header("accept-encoding", "gzip").body(Body::empty()).unwrap();
+    let r = app.clone().oneshot(r).await.unwrap();
+    assert_eq!((r.status(), &r.headers()["content-type"], &r.headers()["content-encoding"]), (StatusCode::OK, &"application/zip".parse().unwrap(), &"identity".parse().unwrap()));
+    assert!(r.headers()["content-disposition"].to_str().unwrap().contains("ledvia-"), "{:?}", r.headers());
+    let tamanho: usize = r.headers()["content-length"].to_str().unwrap().parse().unwrap();
+    let zip = r.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!((zip.len(), &zip[..2]), (tamanho, &b"PK"[..]));
+    let (s, v) = req(&app, "GET", &format!("/api/clientes/{c1}/exclusao"), Some(&a), None).await;
+    assert_eq!((s, v), (StatusCode::OK, json!({"arquivos_com_outras_empresas": []})));
     assert_eq!(req(&app, "DELETE", &format!("/api/clientes/{c1}"), Some(&a), None).await.0, StatusCode::NO_CONTENT);
     assert_eq!(req(&app, "GET", &format!("/api/clientes/{c1}/fpa"), Some(&a), None).await.0, StatusCode::NOT_FOUND);
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM lancamentos WHERE cliente_id = ?").bind(c1).fetch_one(&est.pool).await.unwrap();
@@ -428,4 +434,58 @@ async fn servidor_mcp_com_chave_pessoal() {
     assert_eq!(mcp(&app, &chave, "tools/list", json!({})).await.0, StatusCode::UNAUTHORIZED);
     let (_, minhas) = req(&app, "GET", "/api/tokens-api", Some(&a), None).await;
     assert_eq!(minhas, json!([]));
+}
+
+/// Mês sem a aprovação do contador é prévia também para o assistente ligado por chave.
+#[tokio::test]
+async fn mcp_diz_previa_em_mes_aberto() {
+    let (est, _d) = estado(None).await;
+    let app = rotas(est.clone());
+    let a = configurar(&app).await;
+    let (_, demo) = req(&app, "POST", "/api/demo", Some(&a), None).await;
+    let c1 = demo["clientes"][0]["id"].as_i64().unwrap();
+    let (_, criada) = req(&app, "POST", "/api/tokens-api", Some(&a), Some(json!({"nome": "Claude"}))).await;
+    let chave = criada["chave"].as_str().unwrap().to_string();
+    let pedir = |nome: &'static str, args: Value| {
+        let (app, chave) = (app.clone(), chave.clone());
+        async move {
+            let (_, r) = mcp(&app, &chave, "tools/call", json!({"name": nome, "arguments": args})).await;
+            assert_eq!(r["result"]["isError"], false, "{nome}: {r}");
+            serde_json::from_str::<Value>(r["result"]["content"][0]["text"].as_str().unwrap()).unwrap_or_else(|e| panic!("{nome}: {e}: {r}"))
+        }
+    };
+    let aviso = |v: &Value| v["aviso_previa"].as_str().unwrap_or("").to_string();
+    let mes = |c: &str| json!({"cliente_id": c1, "competencia": c});
+    sqlx::query("DELETE FROM fechamentos WHERE cliente_id = ?").bind(c1).execute(&est.pool).await.unwrap();
+
+    let aberto = pedir("calcular_fechamento", mes("2026-10")).await;
+    assert_eq!(aviso(&aberto), "Prévia: outubro/2026 ainda não foi aprovado pelo contador. Os números podem mudar; diga isso ao citar.");
+    for (nome, args) in [
+        ("analisar_fpa", mes("2026-10")),
+        ("explicar_variacao", mes("2026-10")),
+        ("comparar_notas", mes("2026-10")),
+        ("prever_caixa", json!({"cliente_id": c1})),
+        ("comparar_cnae", json!({"cliente_id": c1})),
+        ("simular_cenario", json!({"cliente_id": c1, "competencia": "2026-10", "receita_pct": 0.1, "custos_acompanham_receita": true, "ajustes": []})),
+        ("consultar_sql", json!({"sql": "SELECT SUM(valor) FROM lancamentos"})),
+        ("consultar_sql", json!({"sql": format!("SELECT SUM(valor) FROM lancamentos WHERE cliente_id = {c1} AND substr(data_competencia, 1, 7) = '2026-10'")})),
+    ] {
+        let v = pedir(nome, args).await;
+        assert!(aviso(&v).starts_with("Prévia: "), "{nome}: {v}");
+    }
+    assert_eq!(aviso(&pedir("calcular", json!({"contas": [{"rotulo": "x", "expressao": "1+1"}]})).await), "");
+    assert_eq!(aviso(&pedir("listar_clientes", json!({})).await), "");
+
+    // aprovado: o aviso some do mês, e só dele; os números são os mesmos
+    let (s, v) = req(&app, "POST", &format!("/api/clientes/{c1}/fechamentos"), Some(&a), Some(json!({"competencia": "2026-10"}))).await;
+    assert!(s.is_success(), "{v}");
+    let (s, v) = req(&app, "POST", &format!("/api/clientes/{c1}/fechamentos/2026-10/revisao"), Some(&a), Some(json!({"confirmar_pendencias": true}))).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let mut sem = aberto.clone();
+    sem.as_object_mut().unwrap().remove("aviso_previa");
+    assert_eq!(pedir("calcular_fechamento", mes("2026-10")).await, sem);
+    assert!(aviso(&pedir("explicar_variacao", mes("2026-10")).await).contains("setembro/2026"), "o mês de comparação está aberto");
+    assert!(aviso(&pedir("calcular_fechamento", mes("2026-11")).await).contains("novembro/2026"));
+    let desde = json!({"sql": format!("SELECT SUM(valor) FROM lancamentos WHERE cliente_id = {c1} AND data_competencia >= '2026-10-01'")});
+    assert!(aviso(&pedir("consultar_sql", desde).await).starts_with("Prévia: "), "consulta aberta: novembro entra na soma");
 }

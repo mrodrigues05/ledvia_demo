@@ -35,6 +35,8 @@ pub enum ErroArmazem {
     Configuracao(String),
     #[error(transparent)]
     Banco(#[from] sqlx::Error),
+    #[error("escrita do arquivo: {0}")]
+    Escrita(#[from] std::io::Error),
 }
 
 #[derive(Clone)]
@@ -175,6 +177,24 @@ impl Armazem {
             return Err(ErroArmazem::Corrompido(sha.into()));
         }
         Ok(bytes.to_vec())
+    }
+
+    /// Copia para `destino` aos poucos (sem carregar o arquivo na memória) e confere o hash no
+    /// fim. Com erro, o que já foi escrito não vale.
+    pub async fn copiar(&self, sha: &str, destino: &mut (dyn std::io::Write + Send)) -> Result<(), ErroArmazem> {
+        use futures::TryStreamExt;
+        use sha2::{Digest, Sha256};
+        let mut partes = match self.loja.get(&chave(sha)).await {
+            Ok(r) => r.into_stream(),
+            Err(object_store::Error::NotFound { .. }) => return Err(ErroArmazem::NaoEncontrado(sha.into())),
+            Err(e) => return Err(e.into()),
+        };
+        let mut conta = Sha256::new();
+        while let Some(b) = partes.try_next().await? {
+            conta.update(&b);
+            destino.write_all(&b)?;
+        }
+        if hex::encode(conta.finalize()) != sha { Err(ErroArmazem::Corrompido(sha.into())) } else { Ok(()) }
     }
 
     /// Os sha256 guardados.

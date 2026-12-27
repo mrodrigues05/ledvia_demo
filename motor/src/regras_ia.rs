@@ -452,14 +452,51 @@ fn aviso_previa(texto: &str, ctx: &Contexto) -> Option<String> {
     }
     let citados = ctx.meses_do_texto(texto);
     let abertos = ctx.sem_aprovacao(if citados.is_empty() { &ctx.meses_consultados } else { &citados });
+    Some(format!("**Prévia:** {}. Os números podem mudar.", quais_abertos(&abertos, ctx)?))
+}
+
+/// "novembro/2026 ainda não foi aprovado pelo contador"; `None` = nenhum mês aberto.
+fn quais_abertos(abertos: &[String], ctx: &Contexto) -> Option<String> {
     let quem = if ctx.varios_clientes { "em todos os clientes" } else { "pelo contador" };
-    let quais = match abertos.as_slice() {
+    Some(match abertos {
         [] => return None,
         [m] => format!("{} ainda não foi aprovado {quem}", mes_extenso(m)),
         [a, b] => format!("{} e {} ainda não foram aprovados {quem}", mes_extenso(a), mes_extenso(b)),
         [a, .., b] => format!("{} meses, de {} a {}, ainda não foram aprovados {quem}", abertos.len(), mes_extenso(a), mes_extenso(b)),
+    })
+}
+
+/// O mesmo aviso para o resultado cru de uma ferramenta, entregue a um assistente de fora (MCP):
+/// lá não há texto nosso para conferir depois. `ctx` já recebeu a chamada (`Contexto::ferramenta`).
+/// Na dúvida, avisa: numa consulta livre aberta (`>=`, sem mês) não dá para saber quais meses entraram.
+pub fn aviso_do_resultado(nome: &str, entrada: &Value, resultado: &str, ctx: &Contexto) -> Option<String> {
+    // não trazem número de um mês da empresa
+    if ["calcular", "listar_clientes", "listar_fontes", "verificar_qualidade"].contains(&nome) {
+        return None;
+    }
+    let pedidos = meses(&entrada.to_string(), true, &|_| None);
+    let trazidos = || meses(resultado, true, &|_| None);
+    let (olhados, certeza) = match nome {
+        "consultar_sql" => {
+            let sql = entrada["sql"].as_str().unwrap_or("").to_lowercase();
+            let vistos: BTreeSet<String> = pedidos.into_iter().chain(trazidos()).collect();
+            let certeza = !vistos.is_empty() && !["<", ">", "between"].iter().any(|o| sql.contains(o));
+            (vistos, certeza)
+        }
+        // compara com o mês anterior, que também aparece
+        "explicar_variacao" => (pedidos.iter().cloned().chain(pedidos.iter().filter_map(|m| crate::util::competencia_anterior(m))).collect(), true),
+        _ if !pedidos.is_empty() => (pedidos, true),
+        _ => {
+            let t = trazidos();
+            let certeza = !t.is_empty();
+            (t, certeza)
+        }
     };
-    Some(format!("**Prévia:** {quais}. Os números podem mudar."))
+    match quais_abertos(&ctx.sem_aprovacao(&olhados), ctx) {
+        Some(q) => Some(format!("Prévia: {q}. Os números podem mudar; diga isso ao citar.")),
+        None if !certeza => Some("Prévia: este resultado pode incluir mês que o contador ainda não aprovou. Os números podem mudar; diga isso ao citar.".into()),
+        None => None,
+    }
 }
 
 // ---------- 4. não diz que fez ----------
@@ -774,6 +811,27 @@ mod testes {
     }
 
     /// Mede alarmes falsos e falhas não pegas no conjunto inteiro.
+    #[test]
+    fn resultado_cru_de_mes_aberto_vai_com_aviso() {
+        let mut ctx = Contexto::novo("2026-12");
+        ctx.meses_aprovados = ["2026-09".to_string(), "2026-10".to_string()].into();
+        let aviso = |nome: &str, entrada: Value, resultado: &str| aviso_do_resultado(nome, &entrada, resultado, &ctx);
+        let mes = |m: &str| serde_json::json!({"competencia": m});
+        let sql = |s: &str| serde_json::json!({"sql": s});
+        assert_eq!(aviso("calcular_fechamento", mes("2026-10"), "{}"), None);
+        assert!(aviso("calcular_fechamento", mes("2026-11"), "{}").unwrap().starts_with("Prévia: novembro/2026 ainda não foi aprovado pelo contador"));
+        assert_eq!(aviso("explicar_variacao", mes("2026-10"), "{}"), None, "setembro e outubro aprovados");
+        assert!(aviso("explicar_variacao", mes("2026-09"), "{}").unwrap().contains("agosto/2026"));
+        // sem mês no pedido: vale o que veio; sem mês em lugar nenhum, avisa na dúvida
+        assert!(aviso("comparar_cnae", serde_json::json!({}), r#"{"ate":"2026-11"}"#).unwrap().contains("novembro/2026"));
+        assert!(aviso("comparar_cnae", serde_json::json!({}), "{}").unwrap().contains("pode incluir"));
+        // consulta livre: mês fechado é certeza; intervalo aberto, não
+        assert_eq!(aviso("consultar_sql", sql("select 1 where substr(d,1,7) = '2026-10'"), "{}"), None);
+        assert!(aviso("consultar_sql", sql("select 1 where d >= '2026-10-01'"), "{}").unwrap().contains("pode incluir"));
+        assert!(aviso("consultar_sql", sql("select m, v"), r#"{"linhas":[["2026-11",5]]}"#).unwrap().contains("novembro/2026"));
+        assert_eq!(aviso("calcular", serde_json::json!({}), "{}"), None);
+    }
+
     #[test]
     fn placar_das_respostas_gravadas() {
         let casos: Vec<Caso> = serde_json::from_str(include_str!("../../avaliacao/respostas_ia.json")).unwrap();

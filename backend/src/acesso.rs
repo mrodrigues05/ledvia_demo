@@ -204,7 +204,7 @@ fn permitido(u: &Usuario, metodo: &Method, partes: &[&str]) -> Result<(), &'stat
     let so_escritorio = "acesso de cliente não permite essa ação; fale com o seu escritório";
     match partes {
         ["api", "usuarios", ..] | ["api", "auditoria", ..] | ["api", "operacao"] if !u.e_socio() => Err(so_socio),
-        ["api", "clientes", _, "exportar"] if !u.e_socio() => Err(so_socio),
+        ["api", "clientes", _, "exportar" | "exclusao"] if !u.e_socio() => Err(so_socio),
         // piloto: o painel e os parâmetros são do sócio; ocorrências e eventos, de toda a equipe
         ["api", "piloto"] if !u.e_socio() => Err(so_socio),
         ["api", "piloto", sub, ..] if !matches!(*sub, "ocorrencias" | "eventos") && !u.e_socio() => Err(so_socio),
@@ -623,6 +623,8 @@ mod testes {
         assert!(p("socio", Method::DELETE, "/api/usuarios/4/2fa"));
         assert!(p("cliente", Method::POST, "/api/2fa/codigos"));
         assert!(!p("analista", Method::GET, "/api/clientes/3/exportar"));
+        assert!(!p("analista", Method::GET, "/api/clientes/3/exclusao"));
+        assert!(!p("cliente", Method::GET, "/api/clientes/3/exclusao"));
         assert!(!p("analista", Method::DELETE, "/api/clientes/3"));
         assert!(p("analista", Method::PATCH, "/api/clientes/3"));
         assert!(!p("cliente", Method::PATCH, "/api/clientes/3"));
