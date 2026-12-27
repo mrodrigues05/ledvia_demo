@@ -272,17 +272,27 @@ impl Livro {
         (r, d)
     }
 
+    /// Entradas e saídas do mês, sem a transferência entre contas da empresa. Desconta dos dois lados
+    /// só o que aparece nos dois (a menor das pontas): o saldo não muda e ponta sem par continua contando.
     fn caixa_c(&self, comp: &str) -> (i64, i64) {
         let (mut e, mut s) = (0, 0);
+        let (mut te, mut ts) = (0, 0);
         for l in self.lancamentos.iter().filter(|l| l.status == "quitado") {
             let Some(p) = l.data_pagamento.as_deref() else { continue };
             if competencia(p) != comp {
                 continue;
             }
             let v = l.centavos_pagos.unwrap_or(l.centavos);
-            if l.tipo == "receita" { e += v } else { s += v }
+            let transferencia = !self.operacional(l) && l.categoria.as_deref().is_some_and(|c| crate::util::normalizar_texto(c).contains("transfer"));
+            if l.tipo == "receita" {
+                e += v;
+                te += if transferencia { v } else { 0 };
+            } else {
+                s += v;
+                ts += if transferencia { v } else { 0 };
+            }
         }
-        (e, s)
+        (e - te.min(ts), s - te.min(ts))
     }
 
     /// Vencidos na referência (fim do mês, ou hoje se o mês está em curso).

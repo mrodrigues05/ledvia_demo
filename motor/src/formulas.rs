@@ -85,8 +85,8 @@ pub const FORMULAS: &[Formula] = &[
         id: "caixa_mes",
         grupo: "Caixa",
         nome: "Entradas e saídas de caixa",
-        formula: "Σ valor pago (ou valor do título) dos lançamentos quitados com data de pagamento no mês, por tipo",
-        detalhes: "Regime de caixa: conta a data em que o dinheiro entrou ou saiu, não a competência.",
+        formula: "Σ valor pago (ou valor do título) dos lançamentos quitados com data de pagamento no mês, por tipo, menos a transferência entre contas da empresa",
+        detalhes: "Regime de caixa: conta a data em que o dinheiro entrou ou saiu, não a competência. Transferência: conta fora do resultado com \"transferência\" no nome; sai das entradas e das saídas até onde as duas pontas aparecem no mês, então o saldo não muda.",
         codigo: "dados/src/metricas.rs::caixa",
     },
     Formula {

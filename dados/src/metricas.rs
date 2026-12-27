@@ -60,12 +60,17 @@ async fn receita_despesa(pool: &SqlitePool, cliente_id: i64, competencia: &str) 
     Ok((arred2(r), arred2(d)))
 }
 
+/// Entradas e saídas do mês, sem a transferência entre contas da empresa. Desconta dos dois lados
+/// só o que aparece nos dois (a menor das pontas): o saldo não muda e ponta sem par continua contando.
 async fn caixa(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<(f64, f64), sqlx::Error> {
     // mesma regra de vw_fluxo_caixa_mensal, por intervalo de data_pagamento (indexado)
     let (e, s): (f64, f64) = sqlx::query_as(
-        "SELECT COALESCE(SUM(CASE WHEN tipo = 'receita' THEN CAST(ROUND(COALESCE(valor_pago, valor) * 100) AS INTEGER) END), 0) / 100.0,
-                COALESCE(SUM(CASE WHEN tipo = 'despesa' THEN CAST(ROUND(COALESCE(valor_pago, valor) * 100) AS INTEGER) END), 0) / 100.0
-         FROM lancamentos WHERE cliente_id = ? AND data_pagamento >= ? AND data_pagamento < ? AND status = 'quitado'",
+        "SELECT (e - MIN(te, ts)) / 100.0, (s - MIN(te, ts)) / 100.0 FROM (
+            SELECT COALESCE(SUM(CASE WHEN tipo = 'receita' THEN c END), 0) AS e, COALESCE(SUM(CASE WHEN tipo = 'despesa' THEN c END), 0) AS s,
+                   COALESCE(SUM(CASE WHEN tipo = 'receita' AND t THEN c END), 0) AS te, COALESCE(SUM(CASE WHEN tipo = 'despesa' AND t THEN c END), 0) AS ts
+            FROM (SELECT tipo, CAST(ROUND(COALESCE(valor_pago, valor) * 100) AS INTEGER) AS c,
+                         categoria_id IN (SELECT id FROM categorias WHERE cliente_id = ?1 AND grupo_dre = 'nao_operacional' AND nome LIKE '%transfer%') AS t
+                  FROM lancamentos WHERE cliente_id = ?1 AND data_pagamento >= ?2 AND data_pagamento < ?3 AND status = 'quitado'))",
     )
     .bind(cliente_id)
     .bind(mes(competencia).0)

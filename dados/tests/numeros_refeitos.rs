@@ -139,8 +139,11 @@ async fn conferir(pool: &SqlitePool, id: i64, ls: &[L], comp: &str, hoje: NaiveD
     igual("soma das linhas da DRE", total.0, res(comp));
     igual("soma das linhas da DRE do mês anterior", total.1, res(&antes));
     let caixa = |rec: bool| ls.iter().filter(|l| l.status == "quitado" && l.receita == rec && l.pago.as_deref().is_some_and(|p| p.starts_with(comp))).map(|l| l.centavos).sum::<i64>();
-    igual("entradas", c(m.caixa.entradas), caixa(true));
-    igual("saídas", c(m.caixa.saidas), caixa(false));
+    // o que foi de uma conta da empresa para outra não é entrada nem saída (vale até onde as duas pontas aparecem)
+    let transf = |rec: bool| ls.iter().filter(|l| l.status == "quitado" && l.receita == rec && l.conta.is_some_and(|c| c == ("Transferência entre contas", "nao_operacional")) && l.pago.as_deref().is_some_and(|p| p.starts_with(comp))).map(|l| l.centavos).sum::<i64>();
+    let entre_contas = transf(true).min(transf(false));
+    igual("entradas", c(m.caixa.entradas), caixa(true) - entre_contas);
+    igual("saídas", c(m.caixa.saidas), caixa(false) - entre_contas);
     igual("saldo", c(m.caixa.saldo), caixa(true) - caixa(false));
     let fim = dados::util::fim_do_mes(comp).unwrap().min(chrono::Local::now().date_naive()).to_string();
     let venc = |rec: bool| ls.iter().filter(|l| l.receita == rec && l.status != "cancelado" && l.data[..10] < *fim && l.pago.as_deref().is_none_or(|p| p[..10] > *fim)).map(|l| l.centavos).sum::<i64>();
@@ -174,6 +177,16 @@ async fn conferir(pool: &SqlitePool, id: i64, ls: &[L], comp: &str, hoje: NaiveD
     for (g, v) in livro.dre_mes(comp) {
         igual(&format!("motor da página: {g}"), c(v), m.dre.iter().find(|d| d.grupo == g).map_or(0, |d| c(d.valor)));
     }
+
+    // ---- o caixa da página e o da consulta do assistente
+    let r = livro.fechamento(comp, &hoje.to_string());
+    igual("motor da página: entradas", c(r.caixa.entradas), c(m.caixa.entradas));
+    igual("motor da página: saídas", c(r.caixa.saidas), c(m.caixa.saidas));
+    let v: Option<(f64, f64, f64)> = sqlx::query_as("SELECT entradas, saidas, saldo FROM vw_fluxo_caixa_mensal WHERE cliente_id = ? AND mes = ?").bind(id).bind(comp).fetch_optional(pool).await.unwrap();
+    let v = v.unwrap_or_default();
+    igual("consulta do assistente: entradas", c(v.0), c(m.caixa.entradas));
+    igual("consulta do assistente: saídas", c(v.1), c(m.caixa.saidas));
+    igual("consulta do assistente: saldo", c(v.2), c(m.caixa.saldo));
 
     // ---- Excel
     let explicacao = motor::explicacao::explicacao_por_regras("=1+1 & <b>\"", &m);
