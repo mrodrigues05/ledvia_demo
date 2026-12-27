@@ -50,3 +50,25 @@ receita financeira.
 o número mede regressão, não acerto no mundo real. O próximo passo é juntar planilhas reais
 (anonimizadas) dos primeiros escritórios, com o gabarito conferido pelo contador, e medir
 regras e IA nelas. Basta colocar o arquivo e o `.gabarito.json` nesta pasta.
+
+# Avaliação das regras da IA
+
+`respostas_ia.json` tem 124 respostas **fictícias** (65 boas e 59 ruins) para medir as regras de
+`motor/src/regras_ia.rs` sem chamar a IA. `quebra` diz qual regra a resposta deveria disparar;
+`escapa` marca a ruim que a conferência sabidamente não pega.
+
+```bash
+cargo test -p motor --lib regras_ia -- --nocapture   # imprime o placar; falha se piorar
+```
+
+Resultado de cada lote na **primeira** vez que rodou, antes de ajustar as regras com ele:
+
+| Lote | Boas com alarme falso | Ruins não pegas |
+|---|---|---|
+| 1 | 1 de 39 | 9 de 35 (8 já esperadas) |
+| 2 | 0 de 14 | 6 de 12 |
+| 3 | 0 de 12 | 3 de 12 |
+| Hoje, com os três | 0 de 65 | 10 de 59 |
+
+O placar de hoje é melhor porque as regras foram ajustadas com esses casos: ele serve para
+notar piora, não para prever o acerto com a IA de verdade. Quem escreveu os casos escreveu as regras.

@@ -1,13 +1,13 @@
 // Fechamento na versão do navegador, no mesmo desenho do servidor:
 // 1) o motor calcula as métricas (e uma narrativa por regras, de reserva);
 // 2) a IA escreve a explicação usando só os números das métricas;
-// 3) o motor confere cada número citado; se algum não tiver origem, a IA
-//    tem mais uma tentativa; se ainda assim não conferir, vale a narrativa por regras.
+// 3) o motor confere o texto com as regras da IA (`regras_ia`); se uma quebrar, a IA
+//    tem mais uma tentativa; se quebrar de novo, vale a narrativa por regras.
 
 import type { PendenciasMes, Verificacao } from "../api";
 import { competenciaLonga } from "../format";
 import { pendenciasSemServidor, resumoPendencias } from "../pendencias";
-import { agora, empresa, gravar, gravarLivro, hoje, type EmpresaLocal, type FechamentoLocal } from "./base";
+import { agora, empresa, empresas, gravar, gravarLivro, hoje, type EmpresaLocal, type FechamentoLocal } from "./base";
 import { ErroIa, explicarFechamento, obterIa, type Explicacao } from "./ia";
 import { chamar } from "./motor";
 
@@ -75,21 +75,32 @@ export async function gerarFechamento(id: number, competencia: string, semMovime
   const ia = await obterIa();
   if (ia) {
     const regime = e.livro.empresa.regime_tributario ?? "não informado";
+    const conferir = (explicacao: Explicacao) =>
+      chamar<{ correcao: string; verificacao: Verificacao }>("revisar_explicacao", {
+        explicacao,
+        metricas: base.metricas,
+        hoje: hoje(),
+        cliente: e.nome,
+        outros_clientes: empresas().filter((x) => x.id !== e.id).map((x) => x.nome),
+        aprovados: e.fechamentos.filter((f) => f.status === "revisado").map((f) => f.competencia),
+        lido: mem ? [...mem.alertas, ...mem.perguntas] : [],
+      });
+    const quebrou = (v: Verificacao) => (v.regras ?? []).length > 0;
     try {
       let tentativa = await explicarFechamento(ia, e.nome, regime, base.metricas, mem, null);
-      let c = await chamar<Verificacao>("conferir_explicacao", { explicacao: tentativa, metricas: base.metricas });
-      if (c.nao_verificados.length > 0) {
-        tentativa = await explicarFechamento(ia, e.nome, regime, base.metricas, mem, c.nao_verificados);
-        c = await chamar<Verificacao>("conferir_explicacao", { explicacao: tentativa, metricas: base.metricas });
+      let c = await conferir(tentativa);
+      if (quebrou(c.verificacao)) {
+        tentativa = await explicarFechamento(ia, e.nome, regime, base.metricas, mem, c.correcao);
+        c = await conferir(tentativa);
       }
-      if (c.nao_verificados.length === 0) {
+      if (!quebrou(c.verificacao)) {
         // o valor sem grupo não depende de a IA lembrar dele
         const faltam = (base.pendencias_sem_grupo ?? []).filter((p) => !tentativa.pendencias.includes(p));
         explicacao = { ...tentativa, pendencias: [...faltam, ...tentativa.pendencias] };
-        verificacao = c;
+        verificacao = c.verificacao;
         gerado_por = "Claude (IA)";
       } else {
-        aviso = `A IA citou números sem origem no motor (${c.nao_verificados.join(", ")}); valeu o texto por regras.`;
+        aviso = `O texto da IA quebrou uma regra duas vezes (${(c.verificacao.regras ?? []).map((q) => q.nome).join(", ")}); valeu o texto por regras.`;
       }
     } catch (err) {
       aviso = err instanceof ErroIa ? `${err.message} Valeu o texto por regras.` : `A IA falhou (${String(err)}); valeu o texto por regras.`;

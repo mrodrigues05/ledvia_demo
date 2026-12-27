@@ -279,6 +279,15 @@ export interface ChamadaIa {
   tokens_cache_lido: number;
   custo_usd: number | null;
   erro: string | null;
+  /** Regras de comportamento que a resposta quebrou. */
+  regras: string[];
+}
+export interface RegraIa {
+  id: string;
+  nome: string;
+  texto: string;
+  acao: "refazer" | "avisar";
+  falhas_30d: number;
 }
 export interface ResumoOrigemIa {
   origem: string;
@@ -294,6 +303,7 @@ export interface ResumoOrigemIa {
 export interface RegistroIa {
   chamadas: ChamadaIa[];
   resumo_30d: ResumoOrigemIa[];
+  regras: RegraIa[];
 }
 
 export interface Ingestao {
@@ -596,6 +606,10 @@ export interface Verificacao {
   total: number;
   verificados: number;
   nao_verificados: string[];
+  /** Regras de comportamento da IA que o texto quebrou (`motor::regras_ia`). */
+  regras?: { regra: string; nome: string; detalhe: string }[];
+  /** A resposta da IA quebrou uma regra duas vezes e não foi mostrada. */
+  segurada?: boolean;
 }
 
 /** Uma fórmula do motor (GET /api/formulas). */

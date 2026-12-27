@@ -16,6 +16,7 @@ use serde::Serialize;
 use serde_json::json;
 use sqlx::{Row, SqlitePool};
 
+use super::regras::{self, Contexto, Quebra};
 use super::{BETA_FALLBACK, Ia};
 use crate::acesso::Usuario;
 use crate::api::ErroApi;
@@ -98,7 +99,7 @@ fn secao_memoria(mem: &Memoria) -> String {
 const INSTRUCAO: &str = "Você é um analista contábil sênior. Escreva a explicação do fechamento mensal de um cliente do escritório \
 para o CONTADOR, em português do Brasil. Use SOMENTE os números do JSON de métricas fornecido — não invente nem recalcule valores \
 que não estejam lá. Você não faz contas: se uma diferença ou variação não estiver no JSON, descreva-a em palavras sem citar \
-o número. Um verificador automático confere cada número do texto contra o JSON. Percentuais no JSON são frações (0.12 = 12%); escreva-os como 12,0%. Dinheiro como R$ 1.234,56. \
+o número. Percentuais no JSON são frações (0.12 = 12%); escreva-os como 12,0%. Dinheiro como R$ 1.234,56. \
 Seja acionável: destaque o que mudou e por quê importa, gere alertas com severidade (alta | media | baixa) e ação sugerida, \
 perguntas objetivas para enviar ao cliente e pendências de dados a resolver (categorias, conciliação, duplicidades, NF x receita).";
 
@@ -109,11 +110,12 @@ async fn explicar_com_ia(
     m: &MetricasFechamento,
     memoria: Option<&Memoria>,
     anotacoes: &str,
-    correcao: Option<&[String]>,
-) -> Result<Explicacao, String> {
+    correcao: Option<&[Quebra]>,
+) -> Result<(Explicacao, Option<i64>), String> {
     let metricas = serde_json::to_string_pretty(m).map_err(|e| e.to_string())?;
     let mut pedido = format!(
-        "{INSTRUCAO}\n\nCliente: {nome_cliente} (regime: {regime}).\nCompetência: {}.\n\nMétricas (JSON):\n{metricas}",
+        "{INSTRUCAO}\n\nRegras conferidas em código antes de o texto aparecer:\n{}\n\nCliente: {nome_cliente} (regime: {regime}).\nCompetência: {}.\n\nMétricas (JSON):\n{metricas}",
+        regras::para_prompt_do_fechamento(),
         m.competencia
     );
     if let Some(mem) = memoria {
@@ -126,11 +128,11 @@ async fn explicar_com_ia(
              [não se repete] não deve virar alerta de tendência. Não cite números que estejam só nas anotações.\n{anotacoes}"
         ));
     }
-    if let Some(numeros) = correcao {
+    if let Some(quebras) = correcao {
         pedido.push_str(&format!(
-            "\n\nATENÇÃO: numa versão anterior você citou números que não estão no JSON ({}). Não faça contas: use só os \
-             números do JSON (arredondar para exibir é permitido) ou descreva sem o número.",
-            numeros.join(", ")
+            "\n\n{}\nAqui não há ferramentas nem calculadora: use só os números do JSON (arredondar para exibir é permitido) \
+             ou descreva sem o número.",
+            regras::pedido_de_correcao(quebras)
         ));
     }
     let params = MessageCreateParams::new(ia.modelo.clone(), [BetaMessageParam::user(pedido)], 16000)
@@ -158,32 +160,34 @@ async fn explicar_com_ia(
         erro: resposta.parsed_output.as_ref().err().map(|e| e.to_string()),
         ..Default::default()
     };
-    super::registrar(uso.0, &chamada, &ia.modelo, inicio, desfecho).await;
-    resposta.parsed_output.map_err(|e| e.to_string())
+    let registro = super::registrar(uso.0, &chamada, &ia.modelo, inicio, desfecho).await;
+    resposta.parsed_output.map(|e| (e, registro)).map_err(|e| e.to_string())
 }
 
-/// Explicação da IA conferida: uma segunda tentativa se citar número sem origem;
-/// se ainda assim não conferir, a explicação por regras (100% do motor) assume.
+/// Explicação da IA conferida (`motor::regras_ia`): uma segunda tentativa se quebrar
+/// uma regra; se quebrar de novo, a explicação por regras (100% do motor) assume.
 async fn explicar_conferido(
     uso: (&SqlitePool, i64),
     ia: &Ia,
-    nome_cliente: &str,
-    regime: &str,
+    cliente: (&str, &str),
     m: &MetricasFechamento,
     memoria: Option<&Memoria>,
     anotacoes: &str,
+    ctx: &Contexto,
 ) -> Result<Explicacao, String> {
-    let primeira = explicar_com_ia(uso, ia, (nome_cliente, regime), m, memoria, anotacoes, None).await?;
-    let c = conferir_explicacao(&primeira, m);
-    if c.ok() {
+    let (primeira, registro) = explicar_com_ia(uso, ia, cliente, m, memoria, anotacoes, None).await?;
+    let c = regras::revisar_explicacao(&primeira, m, ctx);
+    if c.regras.is_empty() {
         return Ok(primeira);
     }
-    let segunda = explicar_com_ia(uso, ia, (nome_cliente, regime), m, memoria, anotacoes, Some(&c.nao_verificados)).await?;
-    let c2 = conferir_explicacao(&segunda, m);
-    if c2.ok() {
+    regras::marcar(uso.0, registro, &c.regras).await;
+    let (segunda, registro) = explicar_com_ia(uso, ia, cliente, m, memoria, anotacoes, Some(&c.regras)).await?;
+    let c2 = regras::revisar_explicacao(&segunda, m, ctx);
+    if c2.regras.is_empty() {
         Ok(segunda)
     } else {
-        Err(format!("a explicação citou números sem origem no motor: {}", c2.nao_verificados.join(", ")))
+        regras::marcar(uso.0, registro, &c2.regras).await;
+        Err(format!("a explicação quebrou de novo: {}", c2.regras.iter().map(|q| q.nome).collect::<Vec<_>>().join(", ")))
     }
 }
 
@@ -289,6 +293,8 @@ pub async fn gerar(
     let mut notas = dados::memoria::do_mes(pool, cliente_id, competencia).await?;
     notas.extend(dados::memoria::anteriores(pool, cliente_id, competencia).await?.into_iter().take(10));
     let anotacoes = dados::memoria::para_ia(&notas);
+    let lembranca = memoria.as_ref().map(secao_memoria).unwrap_or_default();
+    let ctx = regras::do_fechamento(pool, cliente_id, &[&anotacoes, &lembranca]).await;
     let por_regras = || {
         let mut e = explicacao_por_regras(&cliente.nome, &metricas);
         if let Some(mem) = &memoria {
@@ -299,7 +305,7 @@ pub async fn gerar(
 
     // mês sem movimento não tem o que explicar: não gasta IA
     let (mut explicacao, gerado_por) = match ia.filter(|_| !vazio) {
-        Some(ia) => match explicar_conferido((pool, cliente_id), ia, &cliente.nome, &regime, &metricas, memoria.as_ref(), &anotacoes).await {
+        Some(ia) => match explicar_conferido((pool, cliente_id), ia, (&cliente.nome, &regime), &metricas, memoria.as_ref(), &anotacoes, &ctx).await {
             Ok(e) => (e, ia.modelo.clone()),
             Err(erro) => {
                 tracing::warn!("explicação por IA falhou ({erro}); usando regras");
@@ -314,7 +320,7 @@ pub async fn gerar(
     }
     let metricas_json = serde_json::to_value(&metricas).unwrap_or_default();
     let explicacao_json = serde_json::to_value(&explicacao).unwrap_or_default();
-    let verificacao = conferir_explicacao(&explicacao, &metricas);
+    let verificacao = regras::revisar_explicacao(&explicacao, &metricas, &ctx);
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO fechamentos (cliente_id, competencia, gerado_por, metricas, explicacao, verificacao) VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (cliente_id, competencia) DO UPDATE SET gerado_por = excluded.gerado_por,

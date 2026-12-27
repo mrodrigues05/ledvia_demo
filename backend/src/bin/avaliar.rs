@@ -109,13 +109,15 @@ async fn main() -> anyhow::Result<()> {
             let (texto, conf, ferramentas) = perguntar(&ia, &pool, c.id, &p).await;
             let sem_origem = conf["nao_verificados"].as_array().map(|a| a.len()).unwrap_or(0);
             let acertou = cita(&texto, esperado);
-            let ok = acertou && sem_origem == 0;
+            let regras: Vec<&str> = conf["regras"].as_array().into_iter().flatten().filter_map(|q| q["nome"].as_str()).collect();
+            let ok = acertou && regras.is_empty();
             let detalhe = format!(
-                "esperado {} · {} · ferramentas: {}{}",
+                "esperado {} · {} · ferramentas: {}{}{}",
                 dados::util::formatar_reais(esperado),
                 if acertou { "citado" } else { "NÃO citado" },
                 if ferramentas.is_empty() { "nenhuma".into() } else { ferramentas.join(", ") },
-                if sem_origem > 0 { format!(" · {sem_origem} número(s) sem origem") } else { String::new() }
+                if sem_origem > 0 { format!(" · {sem_origem} número(s) sem origem") } else { String::new() },
+                if regras.is_empty() { String::new() } else { format!(" · quebrou: {}", regras.join(", ")) }
             );
             casos.push(Caso { cliente: c.nome.clone(), nome: nome.to_string(), ok, detalhe, segundos: t.elapsed().as_secs_f64() });
             if !ok {

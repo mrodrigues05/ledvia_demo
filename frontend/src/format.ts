@@ -125,7 +125,7 @@ export function nomeFerramenta(f: string): string {
     verificar_qualidade: "Verificou a qualidade dos dados",
     listar_fontes: "Listou as fontes",
     calcular: "Calculou no motor",
-    verificar_numeros: "Conferiu os números",
+    conferir_resposta: "Conferiu a resposta",
     resposta_direta: "Respondeu pelo motor",
     explicar_variacao: "Explicou a variação",
     comparar_notas: "Comparou notas e receita",

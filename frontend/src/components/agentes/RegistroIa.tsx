@@ -78,6 +78,35 @@ export function RegistroIa() {
               </table>
             </div>
           )}
+          <div className="registro-cab">
+            <h3>Regras que a IA segue</h3>
+          </div>
+          <p className="suave">
+            O sistema confere cada resposta do assistente e cada texto de fechamento, sem gastar com IA. A contagem é de respostas que quebraram a regra em 30 dias.
+          </p>
+          <div className="tabela-rolagem">
+            <table className="tabela tabela-compacta">
+              <thead>
+                <tr>
+                  <th>Regra</th>
+                  <th>Se quebrar no assistente</th>
+                  <th className="num">Quebras</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.dados.regras.map((x) => (
+                  <tr key={x.id}>
+                    <td>
+                      {x.nome}
+                      <small className="suave bloco">{x.texto}</small>
+                    </td>
+                    <td>{x.acao === "refazer" ? "A IA refaz; se repetir, a resposta não aparece" : "A resposta aparece com um aviso"}</td>
+                    <td className="num">{x.falhas_30d > 0 ? <Badge tom="atencao" semIcone>{x.falhas_30d}</Badge> : 0}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           {(r.dados.chamadas.length > 0 || origem) && (
             <>
           <div className="registro-cab">
@@ -119,7 +148,14 @@ export function RegistroIa() {
                       {c.referencia && <small className="suave bloco">{c.referencia}</small>}
                     </td>
                     <td className="num">{segundos(c.duracao_ms)}</td>
-                    <td>{c.erro ? <Badge tom="critico">{c.erro.slice(0, 80)}</Badge> : (c.parada ?? "—")}</td>
+                    <td>
+                      {c.erro ? <Badge tom="critico">{c.erro.slice(0, 80)}</Badge> : (c.parada ?? "—")}
+                      {c.regras.length > 0 && (
+                        <span className="bloco">
+                          <Badge tom="atencao">Quebrou: {c.regras.join(", ")}</Badge>
+                        </span>
+                      )}
+                    </td>
                     <td>{c.ferramentas.length ? c.ferramentas.map(nomeFerramenta).join(", ") : "—"}</td>
                     <td className="num">{inteiro(c.tokens_entrada + c.tokens_cache_lido)} / {inteiro(c.tokens_saida)}</td>
                     <td className="num">{dolar(c.custo_usd)}</td>

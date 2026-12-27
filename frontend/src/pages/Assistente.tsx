@@ -18,7 +18,7 @@ interface Turno {
   id: number;
   role: "user" | "assistant";
   texto: string;
-  /** Texto da IA chegando, ainda sem a conferência dos números. */
+  /** Texto da IA chegando, frase a frase; a conferência completa vem com a resposta. */
   rascunho?: string;
   passos: PassoAgente[];
   verificacao?: Verificacao;
@@ -154,9 +154,9 @@ function Mensagem({ t }: { t: Turno }) {
           <div className="markdown rascunho" aria-live="polite">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{t.rascunho}</ReactMarkdown>
             {t.emAndamento ? (
-              <small className="suave rascunho-aviso"><Spinner rotulo="Escrevendo · os números são conferidos no fim" /></small>
+              <small className="suave rascunho-aviso"><Spinner rotulo="Escrevendo · conferindo cada frase" /></small>
             ) : (
-              <small className="suave rascunho-aviso">Parou antes da conferência dos números: não use estes valores.</small>
+              <small className="suave rascunho-aviso">Parou antes do fim da conferência: não use este trecho.</small>
             )}
           </div>
         )}
