@@ -1405,7 +1405,20 @@ export interface ModeloChecklist {
   automaticas: { chave: string; titulo: string; descricao: string; dia_util: number }[];
 }
 
+let abertas = 0;
+/** Há chamada de dados em andamento? O download adiantado das outras telas espera por ela. */
+export const redeOcupada = () => abertas > 0;
+
 async function req<T>(caminho: string, init?: RequestInit): Promise<T> {
+  abertas++;
+  try {
+    return await pedir<T>(caminho, init);
+  } finally {
+    abertas--;
+  }
+}
+
+async function pedir<T>(caminho: string, init?: RequestInit): Promise<T> {
   let res: Response;
   const headers = new Headers(init?.headers);
   const t = token();
