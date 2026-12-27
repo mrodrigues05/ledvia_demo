@@ -69,7 +69,7 @@ pub const FORMULAS: &[Formula] = &[
         grupo: "Resultado (competência)",
         nome: "DRE por grupo",
         formula: "Σ valor por grupo da DRE da categoria (receita bruta, deduções, custos, despesas operacionais, financeiras, impostos sobre o lucro, outras)",
-        detalhes: "Lançamento sem categoria entra como “não classificado”, separado por tipo. O grupo vem do plano de contas do cliente, editável pelo contador.",
+        detalhes: "Lançamento sem categoria entra como “não classificado”, separado por tipo. O estorno (lançamento de sinal contrário ao da conta) abate a linha: devolução lançada em Vendas diminui a receita bruta. O grupo vem do plano de contas do cliente, editável pelo contador.",
         codigo: "dados/src/metricas.rs::dre_mes",
     },
     Formula {

@@ -73,23 +73,31 @@ pub async fn recibo(pool: &SqlitePool, cliente_id: i64, competencia: &str, grupo
          LEFT JOIN contrapartes cp ON cp.id = l.contraparte_id JOIN fontes f ON f.id = l.fonte_id
          WHERE l.cliente_id = ?1 AND l.data_competencia >= ?2 AND l.data_competencia < ?3 AND l.status <> 'cancelado' AND {filtro}"
     );
-    let (centavos, qtd): (i64, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT COALESCE(SUM(CAST(ROUND(l.valor * 100) AS INTEGER)), 0), COUNT(*) {base}")))
+    // tipo natural da linha: o lançamento do outro tipo é estorno e entra negativo
+    let natural = natural(grupo);
+    let (centavos, qtd): (i64, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT COALESCE(SUM(CASE WHEN l.tipo = ?6 THEN 1 ELSE -1 END * CAST(ROUND(l.valor * 100) AS INTEGER)), 0), COUNT(*) {base}"
+    )))
         .bind(cliente_id)
         .bind(&ini)
         .bind(&fim)
         .bind(grupo)
+        .bind(limite)
+        .bind(natural)
         .fetch_one(pool)
         .await?;
     let lancamentos: Vec<LinhaRecibo> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT l.id, l.data_competencia, l.descricao, cp.nome AS contraparte, c.nome AS categoria, l.tipo, l.valor, l.status,
+        "SELECT l.id, l.data_competencia, l.descricao, cp.nome AS contraparte, c.nome AS categoria, l.tipo,
+                CASE WHEN l.tipo = ?6 THEN l.valor ELSE -l.valor END AS valor, l.status,
                 f.nome AS fonte, f.tipo AS fonte_tipo, l.bruto_id
-         {base} ORDER BY l.valor DESC, l.id LIMIT ?5"
+         {base} ORDER BY valor DESC, l.id LIMIT ?5"
     )))
     .bind(cliente_id)
     .bind(&ini)
     .bind(&fim)
     .bind(grupo)
     .bind(limite)
+    .bind(natural)
     .fetch_all(pool)
     .await?;
     // o número que a tela mostra (agregado mantido por gatilhos), para conferir
@@ -112,6 +120,10 @@ pub async fn recibo(pool: &SqlitePool, cliente_id: i64, competencia: &str, grupo
     }))
 }
 
+fn natural(grupo: &str) -> &'static str {
+    if grupo == "receita" || motor::classificar::sinal_da_linha(grupo) == 1 { "receita" } else { "despesa" }
+}
+
 /// O número da DRE em centavos, lido do agregado (o que painel e fechamento usam).
 async fn numero_da_tela(pool: &SqlitePool, cliente_id: i64, competencia: &str, grupo: &str) -> Result<i64, sqlx::Error> {
     let filtro = match grupo {
@@ -122,12 +134,13 @@ async fn numero_da_tela(pool: &SqlitePool, cliente_id: i64, competencia: &str, g
         _ => "COALESCE(c.grupo_dre, 'nao_classificado') = ?3 AND COALESCE(c.grupo_dre, '') <> 'nao_operacional'",
     };
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT COALESCE(SUM(a.centavos), 0) FROM agregado_mensal a LEFT JOIN categorias c ON c.id = a.categoria_id
+        "SELECT COALESCE(SUM(CASE WHEN a.tipo = ?4 THEN a.centavos ELSE -a.centavos END), 0) FROM agregado_mensal a LEFT JOIN categorias c ON c.id = a.categoria_id
          WHERE a.cliente_id = ?1 AND a.competencia = ?2 AND a.qtd > 0 AND {filtro}"
     )))
     .bind(cliente_id)
     .bind(competencia)
     .bind(grupo)
+    .bind(natural(grupo))
     .fetch_one(pool)
     .await
 }

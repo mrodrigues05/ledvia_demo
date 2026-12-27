@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 
-use crate::classificar::classificar;
+use crate::classificar::{classificar, sinal_da_linha};
 use crate::fpa::{self, InsumosFpa, LeituraFpa};
 use crate::metricas::{
     Caixa, Concentracao, DespesaCategoria, LinhaDre, MetricasFechamento, NotasVsReceita, PontoSerie, Qualidade, QualidadeResumo, Resumo, fracao,
@@ -233,13 +233,15 @@ impl Livro {
         m.into_iter().collect()
     }
 
-    /// DRE do mês por linha, valores positivos em reais.
+    /// DRE do mês por linha, em reais. O estorno abate a linha (mesma regra do servidor).
     pub fn dre_mes(&self, comp: &str) -> Vec<(String, f64)> {
-        let mut m: BTreeMap<String, i64> = BTreeMap::new();
-        for l in self.do_mes(comp).filter(|l| self.operacional(l)) {
-            *m.entry(self.linha(l)).or_default() += l.centavos;
-        }
-        m.into_iter().map(|(g, c)| (g, reais(c))).collect()
+        self.contribuicoes(comp)
+            .into_iter()
+            .map(|(g, c)| {
+                let v = sinal_da_linha(&g) * c;
+                (g, reais(v))
+            })
+            .collect()
     }
 
     fn receita_despesa_c(&self, comp: &str) -> (i64, i64) {
@@ -674,15 +676,18 @@ impl Livro {
                 g => self.operacional(l) && self.linha(l) == g,
             })
             .collect();
-        let total: i64 = itens.iter().map(|l| l.centavos).sum();
+        // tipo natural da linha: o lançamento do outro tipo é estorno e entra negativo
+        let natural = if grupo == "receita" || sinal_da_linha(grupo) == 1 { "receita" } else { "despesa" };
+        let com_sinal = |l: &Lancamento| if l.tipo == natural { l.centavos } else { -l.centavos };
+        let total: i64 = itens.iter().map(|l| com_sinal(l)).sum();
         let qtd = itens.len() as i64;
         // o número da tela, pelo mesmo caminho da DRE
         let mostrado: i64 = match grupo {
             "receita" => self.receita_despesa_c(comp).0,
             "despesa" => self.receita_despesa_c(comp).1,
-            g => self.contribuicoes(comp).into_iter().find(|(x, _)| x == g).map(|(_, c)| c.abs()).unwrap_or(0),
+            g => self.contribuicoes(comp).into_iter().find(|(x, _)| x == g).map(|(_, c)| sinal_da_linha(g) * c).unwrap_or(0),
         };
-        itens.sort_by(|a, b| b.centavos.cmp(&a.centavos).then(a.id.cmp(&b.id)));
+        itens.sort_by(|a, b| com_sinal(b).cmp(&com_sinal(a)).then(a.id.cmp(&b.id)));
         Some(Recibo {
             competencia: comp.to_string(),
             grupo: grupo.to_string(),
@@ -694,7 +699,7 @@ impl Livro {
             total: reais(total),
             qtd,
             confere: mostrado == total,
-            lancamentos: itens.into_iter().take(limite).map(|l| self.linha_recibo(l)).collect(),
+            lancamentos: itens.into_iter().take(limite).map(|l| LinhaRecibo { valor: reais(com_sinal(l)), ..self.linha_recibo(l) }).collect(),
         })
     }
 
@@ -845,6 +850,27 @@ mod testes {
         assert_eq!(p.saldo_atual, 1000.0);
         assert!(p.semanas.iter().flat_map(|w| &w.itens).any(|i| i.origem == "mensal" && i.descricao == "Aluguel"));
         assert!(p.semanas.iter().flat_map(|w| &w.itens).any(|i| i.origem == "titulo" && i.valor == 1500.0));
+    }
+
+    /// Devolução lançada na conta de vendas e estorno na conta de despesa abatem a própria linha.
+    #[test]
+    fn estorno_abate_a_linha_da_dre() {
+        let livro = Livro {
+            lancamentos: vec![
+                l(1, "receita", "2026-11-05", 1000.0, Some("Vendas")),
+                l(2, "despesa", "2026-11-06", 100.0, Some("Vendas")),
+                l(3, "despesa", "2026-11-07", 300.0, Some("Aluguel")),
+                l(4, "receita", "2026-11-08", 50.0, Some("Aluguel")),
+            ],
+            grupos: [("Vendas".to_string(), "receita_bruta".to_string()), ("Aluguel".to_string(), "despesas_operacionais".to_string())].into(),
+            ..Default::default()
+        };
+        let f = livro.fechamento("2026-11", "2026-12-19");
+        let linha = |g: &str| f.dre.iter().find(|d| d.grupo == g).unwrap().valor;
+        assert_eq!((linha("receita_bruta"), linha("despesas_operacionais"), f.resultado), (900.0, 250.0, 650.0));
+        let r = livro.recibo("2026-11", "receita_bruta", 10).unwrap();
+        assert!(r.confere);
+        assert_eq!((r.total, r.lancamentos.iter().map(|l| l.valor).collect::<Vec<_>>()), (900.0, vec![1000.0, -100.0]));
     }
 
     #[test]
