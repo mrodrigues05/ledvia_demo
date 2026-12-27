@@ -35,6 +35,7 @@ mod indices;
 pub mod lgpd;
 pub mod contabil;
 pub mod livro;
+pub mod marca;
 pub mod memoria;
 pub mod memoria_leitura;
 pub mod fpa;
@@ -57,6 +58,7 @@ pub mod simulacao;
 pub mod modelo;
 pub mod pipeline;
 pub mod util;
+pub mod trava_leitura;
 pub mod whatsapp;
 
 use std::str::FromStr;
@@ -90,7 +92,8 @@ pub async fn conectar(url: &str) -> anyhow::Result<SqlitePool> {
 }
 
 /// Pool somente-leitura sobre o mesmo arquivo, usado pelas consultas geradas
-/// pela IA (defesa em profundidade, além do validador de SQL).
+/// pela IA (defesa em profundidade, além do validador de SQL). Só lê as tabelas
+/// de `trava_leitura`: qualquer outra é negada pelo próprio banco.
 pub async fn conectar_leitura(url: &str) -> anyhow::Result<SqlitePool> {
     let opcoes = SqliteConnectOptions::from_str(url)?
         .read_only(true)
@@ -99,6 +102,7 @@ pub async fn conectar_leitura(url: &str) -> anyhow::Result<SqlitePool> {
         .pragma("query_only", "ON");
     let pool = SqlitePoolOptions::new()
         .max_connections(4)
+        .after_connect(|conn, _| Box::pin(trava_leitura::ligar(conn)))
         .connect_with(opcoes)
         .await?;
     Ok(pool)

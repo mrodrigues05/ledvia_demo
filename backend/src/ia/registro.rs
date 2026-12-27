@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::acesso::Usuario;
 use crate::api::{AppEstado, ErroApi};
+use crate::ia::regras;
 
 #[derive(Debug, Deserialize)]
 pub struct Filtro {
@@ -34,6 +35,16 @@ pub struct ChamadaRegistrada {
     pub tokens_cache_lido: i64,
     pub custo_usd: Option<f64>,
     pub erro: Option<String>,
+    /// Regras de comportamento que a resposta desta chamada quebrou.
+    pub regras: Vec<String>,
+}
+
+/// Uma regra da IA e quantas respostas a quebraram em 30 dias.
+#[derive(Debug, Serialize)]
+pub struct RegraConferida {
+    #[serde(flatten)]
+    pub regra: &'static regras::Regra,
+    pub falhas_30d: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -54,10 +65,11 @@ pub struct ResumoOrigem {
 pub struct Registro {
     pub chamadas: Vec<ChamadaRegistrada>,
     pub resumo_30d: Vec<ResumoOrigem>,
+    pub regras: Vec<RegraConferida>,
 }
 
-/// origem, modelo, duração, entrada, saída, cache lido, cache gravado, deu erro.
-type LinhaMes = (String, String, Option<i64>, i64, i64, i64, i64, bool);
+/// origem, modelo, duração, entrada, saída, cache lido, cache gravado, erro (ou regra quebrada).
+type LinhaMes = (String, String, Option<i64>, i64, i64, i64, i64, Option<String>);
 
 pub fn custo(modelo: &str, ent: i64, sai: i64, lido: i64, gravado: i64) -> Option<f64> {
     super::preco_por_mtok(modelo).map(|(e, s, l, g)| (ent as f64 * e + sai as f64 * s + lido as f64 * l + gravado as f64 * g) / 1e6)
@@ -107,17 +119,20 @@ pub async fn rota(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, 
             tokens_entrada: r.10,
             tokens_saida: r.11,
             tokens_cache_lido: r.12,
-            erro: r.14,
+            regras: r.14.as_deref().and_then(regras::do_registro).unwrap_or_default().iter().map(|id| regras::regra(id).map(|x| x.nome).unwrap_or(id).to_string()).collect(),
+            erro: r.14.filter(|e| regras::do_registro(e).is_none()),
         })
         .collect();
 
     let mes: Vec<LinhaMes> = sqlx::query_as(
-        "SELECT origem, modelo, duracao_ms, tokens_entrada, tokens_saida, tokens_cache_lido, tokens_cache_gravado, erro IS NOT NULL
+        "SELECT origem, modelo, duracao_ms, tokens_entrada, tokens_saida, tokens_cache_lido, tokens_cache_gravado, erro
          FROM uso_ia WHERE escritorio_id = ? AND criado_em >= datetime('now', '-30 days')",
     )
     .bind(u.escritorio_id)
     .fetch_all(&e.pool)
     .await?;
+    let quebradas: Vec<String> = mes.iter().filter_map(|l| l.7.as_deref().and_then(regras::do_registro)).flatten().collect();
+    let conferidas = regras::REGRAS.iter().map(|r| RegraConferida { regra: r, falhas_30d: quebradas.iter().filter(|q| *q == r.id).count() }).collect();
     let mut por: std::collections::BTreeMap<String, Vec<_>> = Default::default();
     for l in mes {
         por.entry(l.0.clone()).or_default().push(l);
@@ -133,7 +148,7 @@ pub async fn rota(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, 
             ResumoOrigem {
                 origem,
                 chamadas: ls.len(),
-                erros: ls.iter().filter(|l| l.7).count(),
+                erros: ls.iter().filter(|l| l.7.as_deref().is_some_and(|e| regras::do_registro(e).is_none())).count(),
                 p50_ms: percentil(&tempos, 0.5),
                 p95_ms: percentil(&tempos, 0.95),
                 tokens_entrada: ent,
@@ -143,5 +158,5 @@ pub async fn rota(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, 
             }
         })
         .collect();
-    Ok(Json(Registro { chamadas, resumo_30d }))
+    Ok(Json(Registro { chamadas, resumo_30d, regras: conferidas }))
 }

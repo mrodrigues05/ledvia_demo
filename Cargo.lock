@@ -787,6 +787,7 @@ dependencies = [
  "csv",
  "futures",
  "hex",
+ "libsqlite3-sys",
  "motor",
  "object_store",
  "reqwest",

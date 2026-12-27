@@ -279,6 +279,15 @@ export interface ChamadaIa {
   tokens_cache_lido: number;
   custo_usd: number | null;
   erro: string | null;
+  /** Regras de comportamento que a resposta quebrou. */
+  regras: string[];
+}
+export interface RegraIa {
+  id: string;
+  nome: string;
+  texto: string;
+  acao: "refazer" | "avisar";
+  falhas_30d: number;
 }
 export interface ResumoOrigemIa {
   origem: string;
@@ -294,6 +303,7 @@ export interface ResumoOrigemIa {
 export interface RegistroIa {
   chamadas: ChamadaIa[];
   resumo_30d: ResumoOrigemIa[];
+  regras: RegraIa[];
 }
 
 export interface Ingestao {
@@ -510,6 +520,13 @@ export interface MensagemChat {
   content: string;
 }
 
+/** Nome e logo do escritório no relatório do cliente. O escritório vem da sessão. */
+export interface MarcaEscritorio {
+  nome: string;
+  nome_padrao: string;
+  logo: { largura: number; altura: number; versao: string } | null;
+}
+
 export interface ConfiguracaoEscritorio {
   dia_fechamento_auto: number | null;
   dia_preparo_auto: number | null;
@@ -603,6 +620,10 @@ export interface Verificacao {
   total: number;
   verificados: number;
   nao_verificados: string[];
+  /** Regras de comportamento da IA que o texto quebrou (`motor::regras_ia`). */
+  regras?: { regra: string; nome: string; detalhe: string }[];
+  /** A resposta da IA quebrou uma regra duas vezes e não foi mostrada. */
+  segurada?: boolean;
 }
 
 /** Uma fórmula do motor (GET /api/formulas). */
@@ -1983,6 +2004,25 @@ export const api = {
   gerarLote: (competencia: string) => req<LoteFechamento>("/api/fechamentos/lote", json("POST", { competencia })),
   lotes: () => req<LoteFechamento[]>("/api/fechamentos/lotes"),
   lote: (id: number) => req<LoteFechamento>(`/api/fechamentos/lotes/${id}`),
+  marca: () => req<MarcaEscritorio>("/api/escritorio/marca"),
+  salvarNomeMarca: (nome: string) => req<MarcaEscritorio>("/api/escritorio/marca", json("PUT", { nome })),
+  enviarLogoMarca: (arquivo: Blob) => req<MarcaEscritorio>("/api/escritorio/marca/logo", { method: "PUT", body: arquivo }),
+  removerLogoMarca: () => req<MarcaEscritorio>("/api/escritorio/marca/logo", { method: "DELETE" }),
+  /** O logo como `data:` (a rota pede o token, então não serve de endereço para uma imagem). */
+  logoMarca: async (): Promise<string> => {
+    const headers = new Headers();
+    const t = token();
+    if (t) headers.set("Authorization", `Bearer ${t}`);
+    const res = await fetch("/api/escritorio/marca/logo", { headers });
+    if (!res.ok) throw new ErroApi(await mensagemDeErro(res), res.status);
+    const arquivo = await res.blob();
+    return new Promise((ok, falha) => {
+      const l = new FileReader();
+      l.onload = () => ok(String(l.result));
+      l.onerror = () => falha(new ErroApi("Não consegui ler o logo do escritório.", 0));
+      l.readAsDataURL(arquivo);
+    });
+  },
   configuracaoEscritorio: () => req<ConfiguracaoEscritorio>("/api/escritorio/configuracao"),
   /** Salva só o que mudou: lê a configuração atual e junta (um campo não apaga o outro). */
   salvarConfiguracaoEscritorio: async (mudanca: Partial<ConfiguracaoEscritorio>) => {

@@ -238,7 +238,8 @@
    "area": "frontend",
    "valor": "Aprovar um mês leva menos tempo: o que foi decidido, o que foi suposto, o que precisa de olhar",
    "pronto": "Três linhas montadas em código no topo do fechamento, cada uma levando ao item",
-   "estado": "fazendo"
+   "estado": "feito",
+   "entrega": "Três linhas no topo do rascunho: o que o sistema decidiu, o que supôs e o maior valor para olhar, cada uma com o caminho até o item"
   },
   {
    "id": "P11",
@@ -246,7 +247,8 @@
    "area": "backend",
    "valor": "Resposta com número sem origem não chega ao contador",
    "pronto": "Cinco ou seis regras escritas e checadas nas respostas gravadas, sem gastar com IA",
-   "estado": "fazendo"
+   "estado": "feito",
+   "entrega": "Seis regras conferidas em código no assistente e no fechamento; resposta que quebra duas vezes não aparece e fica no registro da IA"
   },
   {
    "id": "P12",
@@ -272,7 +274,8 @@
    "area": "design",
    "valor": "O cliente recebe o PDF e o Excel como trabalho do escritório, não da Ledvia",
    "pronto": "Logo e nome do escritório saem nos dois arquivos",
-   "estado": "fazendo"
+   "estado": "feito",
+   "entrega": "PDF e Excel do fechamento saem com o logo e o nome do escritório; prévia continua marcada em toda página"
   },
   {
    "id": "P15",
@@ -280,7 +283,7 @@
    "area": "contabil",
    "valor": "Problema visto a tempo de corrigir: conta que faltou, gasto fora do padrão, venda sem nota",
    "pronto": "Três avisos, cada um com valor em R$ e a conta",
-   "estado": "proximo"
+   "estado": "fazendo"
   },
   {
    "id": "P16",
@@ -296,7 +299,7 @@
    "area": "marketing",
    "valor": "Responde à desconfiança antes da reunião",
    "pronto": "Página em rascunho, só com o que já é verdade hoje",
-   "estado": "proximo"
+   "estado": "fazendo"
   },
   {
    "id": "P18",
@@ -321,6 +324,23 @@
    "valor": "O checklist soma \"R$ em jogo\" de itens que podem falar do mesmo lançamento",
    "pronto": "Nenhuma tela soma valores que se repetem; cada item mostra o seu",
    "estado": "proximo"
+  },
+  {
+   "id": "P21",
+   "titulo": "Exportar e excluir a empresa por inteiro (LGPD)",
+   "area": "backend",
+   "valor": "O escritório entrega ou apaga tudo o que tem de um cliente, como a lei pede",
+   "pronto": "Exportação com ajustes, papéis, checklist, propostas e arquivos; exclusão sem sobrar nome em conversas e lotes; textos de LGPD iguais ao código; /mcp diz \"prévia\" em mês aberto",
+   "estado": "proximo"
+  },
+  {
+   "id": "S1",
+   "titulo": "Fechar a falha que deixava a consulta livre ler outro escritório",
+   "area": "qualidade",
+   "valor": "Um escritório nunca alcança dado ou senha de outro",
+   "pronto": "Teste que repete o ataque pela porta externa e é recusado",
+   "estado": "feito",
+   "entrega": "Duas travas: a guarda recusa as formas de escrever que furavam o filtro, e o próprio banco nega qualquer tabela fora da lista. Os ataques viraram teste permanente"
   }
  ]
 }

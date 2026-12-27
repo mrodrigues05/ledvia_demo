@@ -13,7 +13,6 @@ use serde_json::{Value, json};
 use crate::livro::{Filtro, Livro};
 use crate::planilha::{self, Arquivo, Classe, Leitura, Mapeamento};
 use crate::simulacao::Cenario;
-use crate::verificador::{Referencias, conferir};
 
 #[derive(Default)]
 struct Estado {
@@ -151,16 +150,19 @@ fn executar(v: &Value) -> Result<Value, String> {
                 e.livros.remove(&id(v, "id")?);
                 Ok(Value::Null)
             }
-            "conferir" => {
-                let mut refs = Referencias::default();
-                for r in v.get("referencias").and_then(Value::as_array).into_iter().flatten() {
-                    match r {
-                        Value::String(s) => refs.adicionar_json(s),
-                        outro => refs.adicionar_json(&outro.to_string()),
-                    }
-                }
-                val(conferir(texto(v, "texto")?, &refs))
+            // resposta da IA contra as regras de comportamento (`regras_ia`), no mesmo caminho do servidor
+            "revisar_resposta" => {
+                let ctx = contexto_ia(v);
+                let r = crate::regras_ia::revisar(texto(v, "texto")?, &ctx);
+                Ok(json!({"refazer": r.refazer(), "texto": r.texto, "correcao": crate::regras_ia::pedido_de_correcao(&r.regras),
+                          "segurado": crate::regras_ia::texto_segurado(&r.regras), "verificacao": r}))
             }
+            // resposta do motor: só os avisos de contexto (mês em prévia, outro cliente)
+            "rotular_resposta" => {
+                let r = crate::regras_ia::rotular(texto(v, "texto")?, Default::default(), &contexto_ia(v));
+                Ok(json!(r.texto))
+            }
+            "regras_ia" => Ok(json!({"assistente": crate::regras_ia::para_prompt(), "fechamento": crate::regras_ia::para_prompt_do_fechamento()})),
             "calcular" => {
                 let itens: Vec<(String, String)> = de(v, "itens")?;
                 val(crate::calculadora::avaliar_lote(&itens))
@@ -169,6 +171,12 @@ fn executar(v: &Value) -> Result<Value, String> {
                 let e: crate::explicacao::Explicacao = de(v, "explicacao")?;
                 let m: crate::metricas::MetricasFechamento = de(v, "metricas")?;
                 val(crate::explicacao::conferir_explicacao(&e, &m))
+            }
+            "revisar_explicacao" => {
+                let e: crate::explicacao::Explicacao = de(v, "explicacao")?;
+                let m: crate::metricas::MetricasFechamento = de(v, "metricas")?;
+                let r = crate::regras_ia::revisar_explicacao(&e, &m, &contexto_ia(v));
+                Ok(json!({"correcao": crate::regras_ia::pedido_de_correcao(&r.regras), "verificacao": r}))
             }
             "formulas" => val(crate::formulas::FORMULAS),
             "tipo_pela_regra" => Ok(json!(planilha::tipo_pela_regra(texto(v, "nome")?))),
@@ -182,6 +190,24 @@ fn executar(v: &Value) -> Result<Value, String> {
             }
         }
     })
+}
+
+/// O que a conferência das regras da IA precisa saber da conversa.
+fn contexto_ia(v: &Value) -> crate::regras_ia::Contexto {
+    let lista = |k: &str| -> Vec<String> { v.get(k).and_then(Value::as_array).into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect() };
+    let mut c = crate::regras_ia::Contexto::novo(v.get("hoje").and_then(Value::as_str).and_then(|h| h.get(..7)).unwrap_or("2100-01"));
+    c.cliente = v.get("cliente").and_then(Value::as_str).map(String::from);
+    c.varios_clientes = c.cliente.is_none();
+    c.outros_clientes = lista("outros_clientes");
+    c.meses_aprovados = lista("aprovados").into_iter().collect();
+    c.meses_consultados = lista("consultados").into_iter().collect();
+    lista("anteriores").iter().for_each(|t| c.resposta_anterior(t));
+    lista("perguntas").iter().for_each(|t| c.pergunta(t));
+    lista("lido").iter().for_each(|t| c.fonte(t));
+    for f in v.get("ferramentas").and_then(Value::as_array).into_iter().flatten() {
+        c.ferramenta(f["nome"].as_str().unwrap_or_default(), &f["entrada"], &f["resultado"].to_string(), false);
+    }
+    c
 }
 
 fn consultar(l: &Livro, op: &str, v: &Value) -> Result<Value, String> {

@@ -342,7 +342,7 @@ function Medidas({ d }: { d: PainelPiloto }) {
         <div><dt>Mês zero</dt><dd>{d.linha_de_base.minutos_por_fechamento === null ? "não registrado" : `${numero(d.linha_de_base.minutos_por_fechamento)} min por fechamento`}</dd></div>
         <div><dt title={f.horas_ate_revisao.nota}>Tempo corrido até a revisão</dt><dd>mediana {horas(f.horas_ate_revisao.mediana)} · p75 {horas(f.horas_ate_revisao.p75)} <span className="suave">(não é esforço)</span></dd></div>
         <div><dt>Chamadas à IA / com erro</dt><dd>{inteiro(d.ia.chamadas)} / {inteiro(d.ia.erros)}</dd></div>
-        <div><dt>Correções do verificador</dt><dd>{inteiro(d.ia.correcoes_do_verificador)} <span className="suave">(número da IA que não batia e voltou)</span></dd></div>
+        <div><dt>Correções do verificador</dt><dd>{inteiro(d.ia.correcoes_do_verificador)} <span className="suave">(texto da IA que quebrou uma regra e voltou)</span></dd></div>
         <div><dt>Custo da IA</dt><dd>{d.ia.custo_reais === null ? "—" : `${moeda(d.ia.custo_reais)} · ${moeda(d.ia.custo_por_cnpj_mes_reais)} por CNPJ/mês (${d.ia.cnpjs} CNPJs)`}</dd></div>
         <div><dt>Alertas que geraram ação</dt><dd>{inteiro(d.eventos.alerta_gerou_acao ?? 0)} de {inteiro((d.eventos.alerta_gerou_acao ?? 0) + (d.eventos.alerta_sem_acao ?? 0))} marcados</dd></div>
         <div><dt>Planilhas importadas</dt><dd>{Object.keys(d.leitura).length === 0 ? "nenhuma" : Object.entries(d.leitura).map(([k, v]) => `${v} ${k}`).join(" · ")}</dd></div>

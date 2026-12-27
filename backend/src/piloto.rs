@@ -842,7 +842,7 @@ pub async fn painel(pool: &SqlitePool, escritorio: i64, ids: &[i64], de: NaiveDa
 
     // IA: chamadas, erros e custo do escritório no período
     let uso: Vec<LinhaUso> = sqlx::query_as(
-        "SELECT cliente_id, origem, modelo, COUNT(*), SUM(erro IS NOT NULL),
+        "SELECT cliente_id, origem, modelo, COUNT(*), SUM(erro IS NOT NULL AND erro NOT LIKE 'regra_ia:%'),
                 SUM(tokens_entrada), SUM(tokens_saida), SUM(tokens_cache_lido), SUM(tokens_cache_gravado)
          FROM uso_ia WHERE escritorio_id = ? AND date(criado_em) BETWEEN ? AND ?
          GROUP BY cliente_id, origem, modelo",

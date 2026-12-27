@@ -27,9 +27,12 @@ pub async fn rota_exportar(State(e): State<AppEstado>, Extension(u): Extension<U
     let ilegivel = |err: serde_json::Error| ErroApi::interno(format!("não consegui ler o fechamento gravado: {err}"));
     let revisado = (f.status == "revisado").then(|| (f.revisado_por.unwrap_or_default(), f.revisado_em.unwrap_or_default()));
     let nome = dados::relatorio::nome_arquivo(&cliente.nome, &competencia, revisado.is_none());
+    let marca = dados::marca::obter(&e.pool, u.escritorio_id).await?;
+    let logo = dados::marca::logo(&e.pool, u.escritorio_id).await?.map(|(bytes, ..)| bytes);
     let relatorio = dados::relatorio::Relatorio {
-        // o nome vem do escritório do usuário, que é o dono do cliente (conferido em `acesso::autorizar`)
-        escritorio: u.escritorio,
+        // nome e logo vêm do escritório do usuário, que é o dono do cliente (conferido em `acesso::autorizar`)
+        escritorio: marca.nome,
+        logo,
         cliente: cliente.nome,
         cnpj: cliente.cnpj,
         revisado,

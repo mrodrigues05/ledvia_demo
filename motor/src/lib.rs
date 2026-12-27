@@ -27,6 +27,7 @@ pub mod metricas;
 pub mod planilha;
 pub mod ponte;
 pub mod reforma;
+pub mod regras_ia;
 pub mod respostas;
 pub mod segregacao;
 pub mod simples;

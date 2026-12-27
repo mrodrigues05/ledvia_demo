@@ -44,8 +44,10 @@ inexistente, para não revelar o que existe).
 
 - `GET /api/ia/registro?origem=&referencia=&limite=100` (usuários do escritório) → `{chamadas: [{id, criado_em,
   origem, modelo, cliente_id, cliente, referencia, duracao_ms, parada, ferramentas: [nome], tokens_entrada,
-  tokens_saida, tokens_cache_lido, custo_usd, erro}], resumo_30d: [{origem, chamadas, erros, p50_ms, p95_ms,
-  tokens_entrada, tokens_saida, taxa_cache, custo_usd}]}`. Cada chamada ao modelo é registrada, inclusive as que
+  tokens_saida, tokens_cache_lido, custo_usd, erro, regras: [nome da regra quebrada]}], resumo_30d: [{origem, chamadas, erros, p50_ms, p95_ms,
+  tokens_entrada, tokens_saida, taxa_cache, custo_usd}], regras: [{id, nome, texto, acao: "refazer"|"avisar",
+  falhas_30d}]}`. Regra quebrada não conta como erro; fica gravada em `uso_ia.erro` só com o nome
+  (`regra_ia:numero_com_origem`), sem o texto. Cada chamada ao modelo é registrada, inclusive as que
   falham. `origem` ∈ chat, fechamento, fechamento_correcao, leitura_planilha, classificacao_planilha,
   correcao_planilha, preparar_mes, rotina; `referencia` liga a chamada ao que ela serviu (`conversa:12`,
   `fechamento:2026-11`, `importacao:7`). O custo é estimado pelo preço de lista.
@@ -204,14 +206,32 @@ Resposta `text/event-stream`. Eventos:
 - `event: passo` `data: {"ferramenta": "consultar_sql", "entrada": {...}, "resumo": "12 linhas",
   "sql": "SELECT ...", "colunas": ["..."], "linhas": [[...]]}` — a cada ferramenta que o agente usa
   (`sql`, `colunas`, `linhas` só em consultas; no máximo 50 linhas)
-- `event: verificacao` `data: {"total": 5, "verificados": 5, "nao_verificados": []}` — conferência dos números
-  da resposta contra os resultados das ferramentas e as mensagens do usuário. Se algum não confere, o agente
-  recebe uma correção e reescreve uma vez (passo `verificar_numeros`) antes de responder
+- `event: verificacao` `data: {"total": 5, "verificados": 5, "nao_verificados": [], "regras"?: [{regra, nome,
+  detalhe}], "segurada"?: true}` — conferência da resposta com as regras abaixo. A que quebra uma regra "refaz"
+  volta uma vez para a IA (passo `conferir_resposta`); se quebrar de novo vem `segurada: true` e o texto da IA
+  não é enviado: responde o motor, quando ele sabe a pergunta, ou um aviso que diz qual regra quebrou
 - `event: parcial` `data: {"texto": "trecho"}` — o texto da IA chegando enquanto é escrito. É rascunho: um `passo`
-  novo (ferramenta ou correção do verificador) o descarta, e a `resposta` o substitui pelo texto conferido
+  novo (ferramenta ou correção) o descarta, e a `resposta` o substitui. Sai por frase inteira, já conferida: a
+  frase que quebra uma regra não aparece e o rascunho para ali
 - `event: resposta` `data: {"texto": "markdown em português", "origem"?: "motor", "ms"?: number}`
 - `event: erro` `data: {"mensagem": "..."}`
 - `event: fim` `data: {}`
+
+### Regras de comportamento da IA
+Texto e código no mesmo lugar: `motor/src/regras_ia.rs` (o prompt lê o texto dali). Valem para o assistente, para o
+texto do fechamento e para a versão no navegador. No fechamento, qualquer quebra repetida dá lugar ao texto do motor.
+
+| Regra | O que o código confere | Se quebrar no assistente |
+|---|---|---|
+| Número com origem | R$, % e número formatado veio de ferramenta, da pergunta ou de resposta já conferida | refaz |
+| Regra fiscal com fonte | lei, artigo ou norma citada veio do sistema ou da pergunta | aparece com aviso |
+| Mês aberto é prévia | não chama de aprovado o mês sem aprovação | refaz; o rótulo "Prévia" é escrito pelo código |
+| Não diz que fez | "aprovei", "enviei", "lancei"... e proposta tratada como executada | refaz |
+| Só o cliente aberto | não dá número com o nome de outro cliente | refaz |
+| Avisa quando falta dado | consulta vazia precisa ser dita | aparece com aviso |
+
+O código procura palavras e números, não entende o assunto: não vê número certo no lugar errado, número por extenso
+nem regra fiscal errada dita sem citar a lei. Os casos conhecidos estão em `avaliacao/respostas_ia.json` (`escapa`).
 
 Ferramentas do agente: `consultar_sql` (só leitura, limitado aos clientes
 que o usuário enxerga), `calcular_fechamento`, `analisar_fpa`, `verificar_qualidade`, `listar_fontes` e `calcular` — a calculadora do motor
@@ -397,7 +417,7 @@ Tudo contado em código; nada é estimado pela IA. Sem amostra suficiente (5 cas
   a auditoria ganha a linha `APROVADO COM PENDÊNCIAS` com o mês em `caminho` e os itens e valores em `detalhe` (que sai se a empresa for excluída).
 - `DELETE /api/clientes/:id/fechamentos/:competencia/revisao` → reabre como rascunho.
 - `GET /api/clientes/:id/fechamentos/:competencia/exportar` → o relatório do mês em `.xlsx` (abas Resumo, DRE, O que mudou e
-  Lançamentos; totais em fórmula). Mês não revisado sai marcado como prévia em todas as abas e com `-previa` no nome;
+  Lançamentos; totais em fórmula), com o nome e o logo do escritório (`/api/escritorio/marca`). Mês não revisado sai marcado como prévia em todas as abas e com `-previa` no nome;
   para o papel `cliente`, mês não revisado → **404**. Rascunho desatualizado → **409**. Cada download fica na auditoria.
 - `Fechamento.desatualizado`: os lançamentos (ou as notas fiscais de venda do mês) mudaram depois do rascunho. Revisar devolve `409`; gere de novo antes.
 - Gerar de novo um fechamento revisado → **409** (reabra antes).
@@ -614,6 +634,14 @@ ficam fora. **Conferir o leiaute na primeira importação real (regras-para-vali
   falhas viram alerta por e-mail ao sócio) · `GET /api/fechamentos/lotes` · `GET /api/fechamentos/lotes/:lote`
 - `GET|PUT /api/escritorio/configuracao` `{dia_fechamento_auto: 1..28 | null}` (PUT: sócio) — no dia, o agendador gera os
   rascunhos do mês anterior sozinho
+- `GET /api/escritorio/marca` (todos os papéis) → `Marca = {nome, nome_padrao, logo: {largura, altura, versao} | null}`: o nome e o
+  logo que saem no PDF e no Excel do fechamento. O escritório vem sempre da sessão.
+  - `PUT /api/escritorio/marca` `{nome}` (sócio) → `Marca`. Até 80 letras; vazio volta ao nome do cadastro.
+  - `PUT /api/escritorio/marca/logo` (sócio), com o arquivo no corpo → `Marca`. Só PNG ou JPEG, reconhecido pelo conteúdo (o
+    `Content-Type` é ignorado), até 500 KB (**413**) e de 16 a 2000 pixels de lado; fora disso, **400**. Metadados são retirados.
+  - `DELETE /api/escritorio/marca/logo` (sócio) → `Marca`.
+  - `GET /api/escritorio/marca/logo` (todos os papéis) → a imagem, com `nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`
+    e `Cache-Control: private, no-cache` + `ETag`. Sem logo, **404**.
 - `PUT /api/clientes/:id/fechamentos/:competencia/explicacao` `Explicacao` → `Fechamento` (só rascunho; os números do
   texto editado passam pela mesma conferência) · `GET .../edicoes` → histórico `[{id, usuario_nome, editado_em, explicacao_antes, explicacao_depois, verificacao}]`
 

@@ -1,8 +1,8 @@
 // Assistente da versão no navegador. A IA conversa e escolhe ferramentas; as
 // ferramentas são funções do motor (consultas aos livros, fechamento, FP&A,
 // Simples, cenários, calculadora). Ela não faz contas de cabeça: soma,
-// diferença e percentual passam pela ferramenta "calcular". No fim, o motor
-// confere cada número da resposta contra o que as ferramentas devolveram.
+// diferença e percentual passam pela ferramenta "calcular". Antes de a resposta
+// aparecer, o motor a confere com as mesmas regras do servidor (`regras_ia`).
 // A resposta sai no mesmo formato de eventos (SSE) do servidor.
 
 import type { PassoAgente, Verificacao } from "../api";
@@ -44,6 +44,19 @@ export function chatLocal(corpo: { cliente_id: number | null; mensagens: Mensage
       try {
         // pergunta direta (um indicador, um mês): o motor responde na hora, sem IA
         const ultima = corpo.mensagens[corpo.mensagens.length - 1];
+        const aberto = corpo.cliente_id == null ? null : empresa(corpo.cliente_id);
+        // mês aprovado, na conversa da carteira, é o aprovado em todas as empresas
+        const base = aberto ? [aberto] : empresas();
+        const revisados = base.map((e) => e.fechamentos.filter((f) => f.status === "revisado").map((f) => f.competencia));
+        const contexto_ia = {
+          hoje: hoje(),
+          cliente: aberto?.nome ?? null,
+          outros_clientes: aberto ? empresas().filter((e) => e.id !== aberto.id).map((e) => e.nome) : [],
+          aprovados: (revisados[0] ?? []).filter((c) => revisados.every((r) => r.includes(c))),
+          perguntas: corpo.mensagens.filter((m) => m.role === "user").map((m) => m.content),
+          anteriores: corpo.mensagens.filter((m) => m.role === "assistant").map((m) => m.content),
+        };
+        const rotular = (texto: string, consultados: string[] = []) => chamar<string>("rotular_resposta", { ...contexto_ia, texto, consultados });
         if (corpo.cliente_id != null && ultima?.role === "user") {
           const t0 = performance.now();
           const r = await chamar<{ resposta: { texto: string; indicador: string; competencia: string }; verificacao: Verificacao } | null>("responder", {
@@ -55,7 +68,7 @@ export function chatLocal(corpo: { cliente_id: number | null; mensagens: Mensage
             const ms = Math.round(performance.now() - t0);
             enviar("passo", { ferramenta: "resposta_direta", entrada: { indicador: r.resposta.indicador, competencia: r.resposta.competencia }, resumo: `sem IA, em ${ms} ms` });
             enviar("verificacao", r.verificacao);
-            enviar("resposta", { texto: r.resposta.texto, origem: "motor", ms });
+            enviar("resposta", { texto: await rotular(r.resposta.texto, [r.resposta.competencia]), origem: "motor", ms });
             return;
           }
         }
@@ -72,7 +85,7 @@ export function chatLocal(corpo: { cliente_id: number | null; mensagens: Mensage
             const ms = Math.round(performance.now() - t0);
             enviar("passo", { ferramenta: "explicar_variacao", entrada: { competencia: r.competencia }, resumo: `sem IA, em ${ms} ms`, colunas: ["causa", "efeito no resultado"], linhas: r.causas.map((c) => [c.titulo, c.efeito]) });
             enviar("verificacao", r.verificacao);
-            enviar("resposta", { texto: r.texto, origem: "motor", ms });
+            enviar("resposta", { texto: await rotular(r.texto, [r.competencia]), origem: "motor", ms });
             return;
           }
         }
@@ -87,7 +100,7 @@ export function chatLocal(corpo: { cliente_id: number | null; mensagens: Mensage
             const ms = Math.round(performance.now() - t0);
             enviar("passo", { ferramenta: "prever_caixa", entrada: {}, resumo: `sem IA, em ${ms} ms`, colunas: ["semana", "entradas", "saídas", "saldo no fim"], linhas: r.semanas });
             enviar("verificacao", r.verificacao);
-            enviar("resposta", { texto: r.texto, origem: "motor", ms });
+            enviar("resposta", { texto: await rotular(r.texto), origem: "motor", ms });
             return;
           }
         }
@@ -97,9 +110,9 @@ export function chatLocal(corpo: { cliente_id: number | null; mensagens: Mensage
         }
         const escopo = corpo.cliente_id == null ? null : empresa(corpo.cliente_id);
         const lista = empresas();
-        const resultados: unknown[] = [];
+        const feitas: { nome: string; entrada: unknown; resultado: unknown }[] = [];
         const passo = (p: PassoAgente, retorno: unknown) => {
-          resultados.push(retorno);
+          feitas.push({ nome: p.ferramenta, entrada: p.entrada ?? {}, resultado: retorno });
           enviar("passo", p);
           return retorno;
         };
@@ -295,21 +308,34 @@ export function chatLocal(corpo: { cliente_id: number | null; mensagens: Mensage
         const contexto = escopo
           ? `A conversa é sobre a empresa "${escopo.nome}" (empresa_id ${escopo.id}${escopo.atividade ? `, ${escopo.atividade}` : ""}).`
           : `A conversa é sobre a carteira inteira (${lista.length} empresas): ${lista.map((e) => `${e.id}=${e.nome}`).join(", ")}.`;
+        const regras = await chamar<{ assistente: string }>("regras_ia");
         const sistema = `Você é um analista contábil sênior que assiste o contador de um escritório brasileiro. Os dados vieram de planilhas dos clientes, lidas e organizadas pelo motor da Ledvia. ${contexto} Hoje é ${hoje()}.
 
 Regras:
 - Os números vêm SEMPRE das ferramentas. Não invente valores.
 - Você não faz contas de cabeça: qualquer soma, diferença, divisão ou percentual vai para a ferramenta "calcular". Pode arredondar para exibir.
-- Um verificador confere cada número da sua resposta contra o que as ferramentas devolveram.
 - Responda em português do Brasil, direto, com Markdown leve (listas e tabelas curtas). Dinheiro como R$ 1.234,56; percentuais das ferramentas são frações (0,12 = 12%).
-- Termine com uma sugestão prática quando fizer sentido.`;
+- Termine com uma sugestão prática quando fizer sentido.
+
+Conferidas em código antes de a resposta aparecer:
+${regras.assistente}`;
 
         const conversa = corpo.mensagens.map((m, i) => (i === 0 && m.role === "user" ? { ...m, content: `${sistema}\n\n---\n\n${m.content}` } : m));
-        const r = await ia(conversa, { tools: tools as never, modelTier: "default", signal });
-        const texto = r.text.trim() || "(sem resposta)";
-        enviar("resposta", { texto });
-        const v = await chamar<Verificacao>("conferir", { texto, referencias: resultados.map((x) => JSON.stringify(x)) });
-        enviar("verificacao", v);
+        const conferir = async (msgs: Mensagem[]) => {
+          const r = await ia(msgs, { tools: tools as never, modelTier: "default", signal });
+          const texto = r.text.trim() || "(sem resposta)";
+          const rev = await chamar<{ refazer: boolean; texto: string; correcao: string; segurado: string; verificacao: Verificacao }>("revisar_resposta", { ...contexto_ia, texto, ferramentas: feitas });
+          return { original: texto, ...rev };
+        };
+        let rev = await conferir(conversa);
+        if (rev.refazer) {
+          const nomes = () => (rev.verificacao.regras ?? []).map((q) => q.nome).join(", ");
+          enviar("passo", { ferramenta: "conferir_resposta", resumo: `regra quebrada: ${nomes()}; pedindo correção` });
+          rev = await conferir([...conversa, { role: "assistant", content: rev.original }, { role: "user", content: rev.correcao }]);
+          if (rev.refazer) enviar("passo", { ferramenta: "conferir_resposta", resumo: `regra quebrada: ${nomes()}; resposta da IA segurada` });
+        }
+        enviar("verificacao", rev.refazer ? { ...rev.verificacao, segurada: true } : rev.verificacao);
+        enviar("resposta", { texto: rev.refazer ? rev.segurado : rev.texto });
       } catch (e) {
         if (!signal?.aborted) enviar("erro", { mensagem: (e as { code?: string })?.code ? traduzirErro(e).message : e instanceof Error ? e.message : String(e) });
       } finally {
