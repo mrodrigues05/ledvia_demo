@@ -7,6 +7,8 @@
 //  - responde perguntas chamando ferramentas do motor.
 // Todo número que ela escreve é conferido pelo motor contra os resultados.
 
+import { chamar } from "./motor";
+
 interface OpcoesSample {
   onText?: (p: { text: string; delta: string }) => void;
   signal?: AbortSignal;
@@ -237,7 +239,7 @@ export interface Explicacao {
   pendencias: string[];
 }
 
-const INSTRUCAO_FECHAMENTO = `Você é um analista contábil sênior. Escreva a explicação do fechamento mensal de uma empresa para o CONTADOR, em português do Brasil. Use SOMENTE os números do JSON de métricas fornecido; não invente nem recalcule valores que não estejam lá. Você não faz contas: se uma diferença ou variação não estiver no JSON, descreva-a em palavras sem citar o número. Um verificador automático confere cada número do texto contra o JSON. Percentuais no JSON são frações (0.12 = 12%); escreva-os como 12,0%. Dinheiro como R$ 1.234,56. Seja acionável: destaque o que mudou e por que importa, gere alertas com severidade (alta | media | baixa) e ação sugerida, perguntas objetivas para enviar ao cliente e pendências de dados a resolver.`;
+const INSTRUCAO_FECHAMENTO = `Você é um analista contábil sênior. Escreva a explicação do fechamento mensal de uma empresa para o CONTADOR, em português do Brasil. Use SOMENTE os números do JSON de métricas fornecido; não invente nem recalcule valores que não estejam lá. Você não faz contas: se uma diferença ou variação não estiver no JSON, descreva-a em palavras sem citar o número. Percentuais no JSON são frações (0.12 = 12%); escreva-os como 12,0%. Dinheiro como R$ 1.234,56. Seja acionável: destaque o que mudou e por que importa, gere alertas com severidade (alta | media | baixa) e ação sugerida, perguntas objetivas para enviar ao cliente e pendências de dados a resolver.`;
 
 /** A IA escreve a explicação a partir das métricas do motor (uma tentativa). */
 export async function explicarFechamento(
@@ -246,14 +248,15 @@ export async function explicarFechamento(
   regime: string,
   metricas: unknown,
   memoria: { competencia: string; alertas: string[]; perguntas: string[] } | null,
-  correcao: string[] | null,
+  correcao: string | null,
 ): Promise<Explicacao> {
-  let pedido = `${INSTRUCAO_FECHAMENTO}\n\nEmpresa: ${nome} (regime: ${regime}).\n\nMétricas (JSON):\n${JSON.stringify(metricas, null, 1)}`;
+  const { fechamento: regras } = await chamar<{ fechamento: string }>("regras_ia");
+  let pedido = `${INSTRUCAO_FECHAMENTO}\n\nRegras conferidas em código antes de o texto aparecer:\n${regras}\n\nEmpresa: ${nome} (regime: ${regime}).\n\nMétricas (JSON):\n${JSON.stringify(metricas, null, 1)}`;
   if (memoria && (memoria.alertas.length || memoria.perguntas.length)) {
     pedido += `\n\nMemória do mês anterior (${memoria.competencia}): o cliente já recebeu estes pontos. Não repita o mesmo texto; se um alerta continua valendo, diga que é recorrente. Alertas: ${memoria.alertas.join("; ") || "nenhum"}. Perguntas: ${memoria.perguntas.join("; ") || "nenhuma"}.`;
   }
   if (correcao) {
-    pedido += `\n\nATENÇÃO: numa versão anterior você citou números que não estão no JSON (${correcao.join(", ")}). Não faça contas: use só os números do JSON ou descreva sem o número.`;
+    pedido += `\n\n${correcao}\nAqui não há ferramentas nem calculadora: use só os números do JSON ou descreva sem o número.`;
   }
   pedido += `\n\nResponda SOMENTE com JSON: {"resumo_executivo": "2 a 4 parágrafos curtos", "destaques": [{"titulo": "", "explicacao": ""}], "alertas": [{"severidade": "alta|media|baixa", "titulo": "", "detalhe": "", "acao_sugerida": ""}], "perguntas_para_o_cliente": [""], "pendencias": [""]}`;
   try {

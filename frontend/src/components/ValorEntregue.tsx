@@ -34,7 +34,7 @@ export function ValorEntregue() {
         <div>
           <span className="suave">Correções da conferência</span>
           <strong>{inteiro(ia.correcoes_do_verificador)}</strong>
-          <small className="suave">vezes que a IA citou um número sem origem e refez o texto</small>
+          <small className="suave">textos de fechamento que quebraram uma regra e foram refeitos</small>
         </div>
       </div>
       {(op.dados.fontes.com_erro > 0 || emailsFalhos > 0 || semReplica) && (
