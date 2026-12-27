@@ -308,6 +308,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/simples", get(simples))
         .route("/api/clientes/{id}/simples/separado", get(simples_separado))
         .route("/api/clientes/{id}/presumido", get(presumido))
+        .route("/api/clientes/{id}/comparar-regimes", get(comparar_regimes))
         .route("/api/clientes/{id}/reforma", get(reforma))
         .route("/api/clientes/{id}/tributacao", put(salvar_tributacao))
         .route("/api/clientes/{id}/simulacao", post(simulacao))
@@ -1391,6 +1392,13 @@ async fn presumido(
     Ok(Json(p))
 }
 
+/// Simples Nacional × Lucro Presumido nos últimos 12 meses fechados. Só o escritório.
+async fn comparar_regimes(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroCompetencia>) -> Resultado<dados::comparar::Painel> {
+    exigir_cliente(&e.pool, id).await?;
+    let competencia = competencia_ou_padrao(&e.pool, id, f.competencia).await?;
+    Ok(Json(dados::comparar::painel(&e.pool, id, &competencia).await?))
+}
+
 #[derive(Deserialize)]
 struct FiltroReforma {
     competencia: Option<String>,
@@ -1428,10 +1436,16 @@ struct NovaTributacao {
     fator_r: bool,
     /// Lucro Presumido: quando vem, só isto muda (o anexo e o fator R ficam como estão).
     atividades_presumido: Option<Vec<dados::presumido::Parte>>,
+    /// Comparação de regimes: pode vir junto com as atividades; o anexo e o fator R do cadastro não mudam.
+    comparacao_regimes: Option<dados::comparar::Informado>,
 }
 
 async fn salvar_tributacao(State(e): State<AppEstado>, Path(id): Path<i64>, Json(t): Json<NovaTributacao>) -> Result<StatusCode, ErroApi> {
     exigir_cliente(&e.pool, id).await?;
+    if let Some(i) = &t.comparacao_regimes {
+        dados::comparar::configurar(&e.pool, id, i, t.atividades_presumido.as_deref()).await?;
+        return Ok(StatusCode::NO_CONTENT);
+    }
     if let Some(a) = &t.atividades_presumido {
         dados::presumido::configurar(&e.pool, id, a).await?;
         return Ok(StatusCode::NO_CONTENT);

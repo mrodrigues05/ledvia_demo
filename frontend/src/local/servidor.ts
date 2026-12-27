@@ -2,7 +2,7 @@
 // mesmas rotas /api que as telas já usam, com o motor (WebAssembly) e a IA
 // do Claude de quem abre a página. As telas não sabem a diferença.
 
-import type { ParteAtividade } from "../api";
+import type { InformadoRegimes, ParteAtividade } from "../api";
 import { guardarToken } from "../sessao";
 import { empresa, empresas, gravarLivro, hoje, carregarNoMotor, type EmpresaLocal } from "./base";
 import { chatLocal } from "./chat";
@@ -126,16 +126,25 @@ const rotas: [string, RegExp, Rota][] = [
       throw new Http(400, e instanceof Error ? e.message : String(e));
     }
   }],
+  ["GET", /^\/api\/clientes\/(\d+)\/comparar-regimes$/, async (m, q) => {
+    try {
+      return await chamar("comparar", { id: +m[1], competencia: await competencia(+m[1], q), hoje: hoje() });
+    } catch (e) {
+      throw new Http(400, e instanceof Error ? e.message : String(e));
+    }
+  }],
   ["PUT", /^\/api\/clientes\/(\d+)\/tributacao$/, async (m, _q, c) => {
     const e = obter(+m[1]);
-    const { anexo_simples, fator_r, atividades_presumido } = c as { anexo_simples: string | null; fator_r: boolean; atividades_presumido?: ParteAtividade[] };
-    if (atividades_presumido) {
+    const { anexo_simples, fator_r, atividades_presumido, comparacao_regimes } = c as { anexo_simples: string | null; fator_r: boolean; atividades_presumido?: ParteAtividade[]; comparacao_regimes?: InformadoRegimes };
+    if (atividades_presumido || comparacao_regimes) {
       try {
-        await chamar("presumido_validar", { id: +m[1], atividades: atividades_presumido });
+        if (atividades_presumido) await chamar("presumido_validar", { id: +m[1], atividades: atividades_presumido });
+        if (comparacao_regimes) await chamar("comparar_validar", { id: +m[1], informado: comparacao_regimes });
       } catch (err) {
         throw new Http(400, err instanceof Error ? err.message : String(err));
       }
-      e.livro.empresa.atividades_presumido = atividades_presumido;
+      if (atividades_presumido) e.livro.empresa.atividades_presumido = atividades_presumido;
+      if (comparacao_regimes) e.livro.empresa.comparacao_regimes = comparacao_regimes;
       await gravarLivro(e);
       return undefined;
     }

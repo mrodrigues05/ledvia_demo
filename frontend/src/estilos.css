@@ -741,6 +741,8 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
 .atividade-linha { margin-bottom: 10px; }
 .atividade-linha .campo { flex: 1 1 260px; min-width: 0; }
 .atividade-linha .atividade-parte { flex: 0 1 150px; }
+.regimes-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 10px 0; }
+.regimes-marcas { display: grid; gap: 8px; margin-bottom: 12px; }
 
 .ese { display: grid; grid-template-columns: minmax(240px, 320px) 1fr; gap: 24px; }
 .ese-controles { display: flex; flex-direction: column; gap: 14px; }

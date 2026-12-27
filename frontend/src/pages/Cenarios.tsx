@@ -7,18 +7,12 @@ import { competencia, competenciaAnterior, moeda, pct } from "../format";
 import { useAcesso } from "../components/Acesso";
 import { AvisoPrevia, useMesAprovado } from "../components/MesAprovado";
 import { DasSeparado } from "../components/DasSeparado";
+import { CompararRegimes } from "../components/CompararRegimes";
 import { Presumido } from "../components/Presumido";
+import { ANEXOS } from "../components/anexos";
 import { Icone } from "../components/Icone";
 import { PrecisaCliente } from "../components/PrecisaCliente";
 import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Spinner } from "../components/ui";
-
-const ANEXOS: [string, string][] = [
-  ["I", "I · Comércio"],
-  ["II", "II · Indústria"],
-  ["III", "III · Serviços (instalação, manutenção, agências...)"],
-  ["IV", "IV · Serviços (limpeza, vigilância, obras, advocacia)"],
-  ["V", "V · Serviços (tecnologia, engenharia, auditoria...)"],
-];
 
 /** Impostos (DAS do Simples) e simulação "e se". Toda conta é do motor; a tela só mostra. */
 export function Cenarios() {
@@ -26,6 +20,9 @@ export function Cenarios() {
   const ehCliente = useAcesso().usuario.papel === "cliente";
   const mes = useMesAprovado();
   const [escolha, setComp] = useState("");
+  // salvar os dados tributários num cartão recalcula os outros
+  const [versao, setVersao] = useState(0);
+  const mudou = () => setVersao((v) => v + 1);
   const comp = escolha || (mes.pronto && (mes.ultimo || competenciaAnterior())) || "";
   if (selecao === "todos") return <PrecisaCliente titulo="Impostos e cenários" />;
   if (!cliente || !comp) return null;
@@ -41,9 +38,9 @@ export function Cenarios() {
       {mes.previa(comp) && <AvisoPrevia comp={comp} />}
       {/* o DAS só existe no Simples; sem regime informado, o cartão pede o anexo */}
       {cliente.regime_tributario == null || cliente.regime_tributario === "simples_nacional" ? (
-        <Simples key={`s-${cliente.id}`} id={cliente.id} comp={comp} />
+        <Simples key={`s-${cliente.id}`} id={cliente.id} comp={comp} aoSalvar={mudou} />
       ) : cliente.regime_tributario === "lucro_presumido" ? (
-        <Presumido key={`p-${cliente.id}`} id={cliente.id} comp={comp} previa={mes.previa} />
+        <Presumido key={`p-${cliente.id}`} id={cliente.id} comp={comp} previa={mes.previa} versao={versao} aoSalvar={mudou} />
       ) : (
         <Cartao titulo="Impostos">
           <p className="suave">
@@ -54,12 +51,15 @@ export function Cenarios() {
       )}
       {!LOCAL && !ehCliente && cliente.regime_tributario === "simples_nacional" && <DasSeparado key={`d-${cliente.id}`} id={cliente.id} comp={comp} />}
       {!LOCAL && !ehCliente && cliente.regime_tributario === "simples_nacional" && <Reforma key={`r-${cliente.id}`} id={cliente.id} comp={comp} />}
+      {!ehCliente && (cliente.regime_tributario === "simples_nacional" || cliente.regime_tributario === "lucro_presumido") && (
+        <CompararRegimes key={`c-${cliente.id}`} id={cliente.id} comp={comp} previa={mes.previa} versao={versao} aoSalvar={mudou} />
+      )}
       <ESe key={`e-${cliente.id}`} id={cliente.id} comp={comp} />
     </div>
   );
 }
 
-function Simples({ id, comp }: { id: number; comp: string }) {
+function Simples({ id, comp, aoSalvar }: { id: number; comp: string; aoSalvar: () => void }) {
   const ehCliente = useAcesso().usuario.papel === "cliente";
   const [folha, setFolha] = useState<string>("");
   const folhaNum = folha.trim() ? Number(folha.replace(/\./g, "").replace(",", ".")) : null;
@@ -73,7 +73,7 @@ function Simples({ id, comp }: { id: number; comp: string }) {
       acao={!ehCliente && !editando && !semAnexo ? <button type="button" className="btn btn-sec btn-sm" onClick={() => setEditando(true)}>Dados tributários</button> : undefined}
     >
       {(editando || (semAnexo && !ehCliente)) && (
-        <Tributacao id={id} atual={e.dados} aoSalvar={() => { setEditando(false); e.recarregar(); }} aoCancelar={semAnexo ? undefined : () => setEditando(false)} />
+        <Tributacao id={id} atual={e.dados} aoSalvar={() => { setEditando(false); e.recarregar(); aoSalvar(); }} aoCancelar={semAnexo ? undefined : () => setEditando(false)} />
       )}
       {semAnexo && ehCliente && <p className="suave">O escritório ainda não informou o anexo do Simples Nacional da empresa.</p>}
       {e.erro && !semAnexo && <CaixaErro mensagem={e.erro} aoTentar={e.recarregar} />}

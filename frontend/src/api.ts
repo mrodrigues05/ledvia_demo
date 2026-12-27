@@ -1793,6 +1793,57 @@ export interface PainelPresumido {
   lancado: { irpj_csll_centavos: number; pis_cofins_cbs_centavos: number; contas: string[] } | null;
 }
 
+/** O que o escritório informa para comparar os regimes; nulo = não informado. Pontos: 500 = 5%. */
+export interface InformadoRegimes {
+  anexo: string | null;
+  fator_r: boolean;
+  iss_pontos: number | null;
+  icms_pontos: number | null;
+  ipi_pontos: number | null;
+  rat_pontos: number | null;
+  terceiros_pontos: number | null;
+  salarios_mes_centavos: number | null;
+  pro_labore_mes_centavos: number | null;
+  suposicao: boolean;
+}
+
+export interface ComparacaoRegimes {
+  de: string;
+  ate: string;
+  meses: string[];
+  janela: string;
+  receita_centavos: number;
+  situacao: "simples" | "presumido" | "a_confirmar" | "falta_informar" | "sem_simples";
+  conclusao: string;
+  motivos: string[];
+  faltam: { campo: string; texto: string }[];
+  virada: string[];
+  /** Nulo = falta dado para calcular. */
+  linhas: { tributo: string; simples_centavos: number | null; presumido_centavos: number | null }[];
+  simples_centavos: number | null;
+  presumido_centavos: number | null;
+  /** Presumido − Simples: positivo = o Simples custa menos. */
+  diferenca_centavos: number | null;
+  com_cbs: { simples_centavos: number; presumido_centavos: number; diferenca_centavos: number; frase: string } | null;
+  blocos: { titulo: string; passos: string[] }[];
+  premissas: string[];
+  nao_entra: string[];
+  avisos: string[];
+}
+
+/** Simples Nacional × Lucro Presumido nos últimos 12 meses fechados (só o escritório). */
+export interface PainelRegimes {
+  no_simples: boolean;
+  opcoes: AtividadePresumido[];
+  atividades: ParteAtividade[];
+  informado: InformadoRegimes;
+  /** O que está nos lançamentos, para mostrar no formulário. */
+  achados: { salarios_mes_centavos: number | null; pro_labore_mes_centavos: number | null; contas_da_folha: string[]; iss_centavos: number | null; icms_centavos: number | null };
+  campos: ("iss" | "icms" | "ipi")[];
+  comparacao: ComparacaoRegimes;
+  opcao: { ate: string; vale_em: number; texto: string };
+}
+
 export interface AjusteGrupo {
   grupo: string;
   pct?: number | null;
@@ -2175,6 +2226,9 @@ export const api = {
   presumido: (id: number, competencia: string) => req<PainelPresumido>(`/api/clientes/${id}/presumido?competencia=${competencia}`),
   salvarAtividadesPresumido: (id: number, atividades_presumido: ParteAtividade[]) =>
     req<void>(`/api/clientes/${id}/tributacao`, json("PUT", { atividades_presumido })),
+  compararRegimes: (id: number, competencia: string) => req<PainelRegimes>(`/api/clientes/${id}/comparar-regimes?competencia=${competencia}`),
+  salvarComparacaoRegimes: (id: number, comparacao_regimes: InformadoRegimes, atividades_presumido: ParteAtividade[]) =>
+    req<void>(`/api/clientes/${id}/tributacao`, json("PUT", { comparacao_regimes, atividades_presumido })),
   simular: (id: number, competencia: string, cenario: Cenario) =>
     req<Simulacao>(`/api/clientes/${id}/simulacao`, json("POST", { competencia, cenario })),
   pedidos: (id: number) => req<PedidoPendencia[]>(`/api/clientes/${id}/pedidos`),

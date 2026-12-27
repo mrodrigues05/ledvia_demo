@@ -120,7 +120,7 @@ async fn das_lancado(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str) ->
 type Classe = (String, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, i64);
 
 /// Vendas por classificação fiscal em cada mês (só notas válidas que vieram com os itens).
-async fn itens_por_mes(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str) -> Result<BTreeMap<String, Vec<VendaItem>>, sqlx::Error> {
+pub(crate) async fn itens_por_mes(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str) -> Result<BTreeMap<String, Vec<VendaItem>>, sqlx::Error> {
     // itens em lote e soma aqui: com 120 mil itens, o GROUP BY de sete textos do SQLite levava 340 ms
     let lote: Option<String> = sqlx::query_scalar(
         "SELECT json_group_array(json_array(json_array(substr(n.data_emissao, 1, 7), i.cfop, i.ncm, i.icms, i.pis, i.servico, i.iss_retido), i.centavos))

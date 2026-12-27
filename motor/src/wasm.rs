@@ -289,6 +289,11 @@ fn consultar(l: &Livro, op: &str, v: &Value) -> Result<Value, String> {
             crate::presumido::validar(&partes)?;
             Ok(Value::Null)
         }
+        "comparar" => val(l.comparar(&comp()?, hoje)?),
+        "comparar_validar" => {
+            de::<crate::comparar::Informado>(v, "informado")?.validar()?;
+            Ok(Value::Null)
+        }
         "simular" => {
             let c: Cenario = de(v, "cenario")?;
             val(l.simular(&comp()?, &c)?)
