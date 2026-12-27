@@ -389,9 +389,10 @@
    "id": "P26",
    "titulo": "Abertura mais rápida e testes de tela",
    "area": "frontend",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "O app abre mais rápido e tela quebrada aparece antes de chegar a você",
-   "pronto": "Peso inicial medido antes e depois; percurso das telas nos testes automáticos"
+   "pronto": "Peso inicial medido antes e depois; percurso das telas nos testes automáticos",
+   "entrega": "Primeira abertura da Carteira de 3,2 para 2,1 segundos em internet lenta simulada. A cada envio, um robô abre 82 telas em computador e celular e acusa as que quebraram"
   },
   {
    "id": "P27",

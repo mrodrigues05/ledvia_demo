@@ -1450,3 +1450,15 @@ async fn mes_aprovado_no_meio_da_geracao_nao_e_trocado() {
     assert_eq!(s, StatusCode::CONFLICT, "{r}");
     assert!(!gravado().await.2.contains("Editado tarde"));
 }
+
+/// Rota de API que não existe é 404 em JSON, mesmo com o front-end servido junto (antes vinha o index.html com 200).
+#[tokio::test]
+async fn rota_de_api_inexistente_e_404() {
+    let (est, _d) = estado(None).await;
+    let app = logado(est).await;
+    for (metodo, uri) in [("GET", "/api/nao-existe"), ("POST", "/api/clientes/1/nao-existe")] {
+        let (s, v) = json_de(&app, metodo, uri, None).await;
+        assert_eq!(s, StatusCode::NOT_FOUND, "{metodo} {uri}");
+        assert!(v.is_object(), "{metodo} {uri}: {v}");
+    }
+}

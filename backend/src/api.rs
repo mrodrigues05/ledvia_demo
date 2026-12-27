@@ -345,7 +345,8 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}", delete(excluir_cliente).patch(editar_cliente))
         .route("/api/clientes/{id}/exportar", get(exportar_cliente))
         .route("/api/clientes/{id}/exclusao", get(antes_de_excluir))
-        .fallback(|| async { ErroApi::nao_encontrado("rota não encontrada") })
+        // rota, e não `fallback`: o do front-end passaria por cima e responderia 200 com o index.html
+        .route("/api/{*resto}", axum::routing::any(|| async { ErroApi::nao_encontrado("rota não encontrada") }))
         .layer(DefaultBodyLimit::max(25 * 1024 * 1024))
         .layer(axum::middleware::from_fn_with_state(estado.clone(), acesso::autorizar))
         .with_state(estado);
