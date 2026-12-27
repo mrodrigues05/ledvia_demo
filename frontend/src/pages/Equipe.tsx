@@ -157,17 +157,18 @@ function EquipeSocio() {
         {auditoria.erro && <CaixaErro mensagem={auditoria.erro} aoTentar={auditoria.recarregar} />}
         {auditoria.dados && auditoria.dados.length === 0 && <p className="suave">Nenhum registro ainda.</p>}
         {auditoria.dados && auditoria.dados.length > 0 && (
-          <div className="rolagem-tabela">
+          <div className="rolagem-tabela auditoria">
             <table className="tabela">
-              <thead><tr><th>Quando</th><th>Quem</th><th>Ação</th><th>Empresa</th><th>Resultado</th></tr></thead>
+              <thead><tr><th>Quando</th><th>Quem</th><th>Ação</th><th className="so-largo">Empresa</th><th className="so-largo">Resultado</th></tr></thead>
               <tbody>
                 {auditoria.dados.slice(0, 100).map((r, i) => (
                   <tr key={i}>
                     <td>{dataHora(r.em)}</td>
                     <td>{r.usuario_email ?? "—"}</td>
-                    <td><span className="mono">{r.metodo} {r.caminho}</span>{r.detalhe && <small className="bloco">{r.detalhe}</small>}</td>
-                    <td>{r.cliente_id ? nomeCliente.get(r.cliente_id) ?? `#${r.cliente_id}` : "—"}</td>
-                    <td>{r.status < 400 ? <Badge tom="bom">{r.status}</Badge> : <Badge tom="critico">{r.status}</Badge>}</td>
+                    <td><span className="mono">{r.metodo} {r.caminho}</span>{r.detalhe && <small className="bloco">{r.detalhe}</small>}
+                      <small className="bloco so-estreito">{r.cliente_id ? nomeCliente.get(r.cliente_id) ?? `#${r.cliente_id}` : ""}{r.status >= 400 && ` · não passou (${r.status})`}</small></td>
+                    <td className="so-largo">{r.cliente_id ? nomeCliente.get(r.cliente_id) ?? `#${r.cliente_id}` : "—"}</td>
+                    <td className="so-largo">{r.status < 400 ? <Badge tom="bom">{r.status}</Badge> : <Badge tom="critico">{r.status}</Badge>}</td>
                   </tr>
                 ))}
               </tbody>

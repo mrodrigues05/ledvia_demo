@@ -1651,6 +1651,8 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .proposta-linha > input { margin-top: 16px; }
 /* coluna que só cabe em tela larga; no papel ela fica */
 @media screen and (max-width: 860px) { .so-largo { display: none; } }
+@media screen and (min-width: 861px) { .so-estreito { display: none; } }
+@media screen and (max-width: 860px) { .auditoria td { white-space: normal; overflow-wrap: anywhere; } }
 .reforma-decisao .oport-lista { margin-top: 14px; }
 .recebidos { list-style: none; margin: 0; padding: 0; }
 .recebidos li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
