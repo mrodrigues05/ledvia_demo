@@ -56,7 +56,7 @@ function MarcaSocio() {
     const recusa = recusaDoLogo(a);
     setAviso(null);
     setErro(recusa);
-    if (!recusa) void executar("logo", () => api.enviarLogoMarca(a), "Logo salvo. Confira ao lado como ele sai.");
+    if (!recusa) void executar("logo", () => api.enviarLogoMarca(a), "Logo salvo. Confira em Como sai no relatório.");
   }
 
   const m = marca.dados;

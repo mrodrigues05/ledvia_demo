@@ -197,7 +197,7 @@ async function chamar(token, metodo, caminho, corpo) {
     await pagina.evaluate((t) => localStorage.setItem("ledvia:sessao", t), token);
     const rotas = papel === "socio"
       ? ["/carteira", "/oportunidades", "/diagnostico", "/resumo", "/dia-a-dia", "/fila", "/fechamento", "/fpa", "/cenarios", "/fontes", "/notas", "/plano-contas", "/pendencias", "/memoria", "/agentes",
-         "/formulas", "/piloto", "/equipe", "/marca", "/conta"]
+         "/formulas", "/piloto", "/equipe", "/marca-relatorio", "/conta"]
       : ["/", "/dia-a-dia", "/pagar", "/fechamento", "/fpa", "/cenarios", "/fontes", "/pendencias", "/formulas", "/conta"];
     const ids = papel === "socio" ? clientes.map((c) => c.id) : [padaria.id];
     for (const id of ids) {

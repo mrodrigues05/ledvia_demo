@@ -7,7 +7,7 @@ describe("menu", () => {
     expect([tem(DO_CLIENTE, false), tem(CLIENTE_FINAL, false), tem(DO_CLIENTE, true), tem(CLIENTE_FINAL, true)]).toEqual([true, true, false, false]);
   });
   it("Marca do relatório só para o sócio, e não na versão do navegador", () => {
-    const ve = (socio: boolean, local: boolean) => visiveis(ESCRITORIO, socio, local).some((g) => g.telas.some((t) => t.para === "/marca"));
+    const ve = (socio: boolean, local: boolean) => visiveis(ESCRITORIO, socio, local).some((g) => g.telas.some((t) => t.para === "/marca-relatorio"));
     expect([ve(true, false), ve(false, false), ve(true, true)]).toEqual([true, false, false]);
   });
 });

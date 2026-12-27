@@ -1639,8 +1639,9 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .folha { display: none; }
 /* o topo da folha também aparece na tela "Marca do relatório", para conferir antes de imprimir */
 .folha, .marca-previa { --d-tinta: var(--tinta-900); --d-texto-2: var(--papel-700); --d-borda: var(--papel-200); }
-.folha-cab { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding-bottom: 6px; border-bottom: 1px solid var(--d-tinta); font-size: var(--letra-1); }
+.folha-cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 6px 16px; padding-bottom: 6px; border-bottom: 1px solid var(--d-tinta); font-size: var(--letra-1); }
 .folha-marca { display: flex; align-items: center; gap: 12px; min-width: 0; font-size: var(--letra-3); }
+.folha-marca strong { min-width: 0; overflow-wrap: anywhere; }
 .folha-marca img { max-width: 180px; max-height: 48px; width: auto; height: auto; flex: none; }
 .folha-previa { margin-top: 6px; padding: 5px 10px; border: 1px solid; border-radius: var(--raio); font-weight: 600; color: var(--d-previa); background: var(--d-previa-fundo); --d-previa: #8A4B00; --d-previa-fundo: #FBF1E3; }
 .marca-duas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 32px; align-items: start; }
