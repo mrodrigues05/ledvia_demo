@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use chrono::{Duration, NaiveDate};
+use motor::avisos::SemPar;
 use motor::fiscal::{Comparacao, DIAS_JANELA, NotaVenda, ReceitaLancada, comparar};
 use serde::Serialize;
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
@@ -239,6 +240,75 @@ pub async fn do_mes(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Re
         lancamentos: r.into_iter().filter(|x| ids_r.contains(&x.id)).map(|x| (x.id, x)).collect(),
         resumo,
     }))
+}
+
+/// Vendas e notas do mês em curso, para os avisos.
+pub struct EmCurso {
+    /// Os três meses anteriores: o cliente costuma ter as duas pontas?
+    pub costume: Comparacao,
+    /// Do dia 1 até `ate`, da maior para a menor.
+    pub vendas_sem_nota: Vec<SemPar>,
+    pub notas_sem_venda: Vec<SemPar>,
+    pub ate: NaiveDate,
+}
+
+/// Compara o mês em curso até onde as **duas** pontas já chegaram, menos os dias que uma leva para
+/// alcançar a outra ([`motor::fiscal::DIAS_NOTA_RECEITA`]). `Err` = por que não dá para comparar.
+pub async fn em_curso(pool: &SqlitePool, cliente_id: i64, competencia: &str, hoje: NaiveDate) -> Result<Result<EmCurso, String>, sqlx::Error> {
+    let datas = crate::util::somar_meses(competencia, -3).as_deref().and_then(limites).zip(limites(competencia));
+    let Some(((antes, _), (de, _))) = datas else { return Ok(Err("competência inválida".into())) };
+    let ultima_nota = |a: NaiveDate, b: NaiveDate| {
+        sqlx::query_scalar::<_, Option<String>>("SELECT MAX(data_emissao) FROM notas_fiscais WHERE cliente_id = ? AND data_emissao >= ? AND data_emissao < ? AND tipo = 'saida' AND situacao = 'autorizada'")
+            .bind(cliente_id)
+            .bind(a.to_string())
+            .bind((b + Duration::days(1)).to_string())
+            .fetch_one(pool)
+    };
+    if ultima_nota(antes, de - Duration::days(1)).await?.is_none() {
+        return Ok(Err("Vendas e notas: não há nota de venda nos três meses anteriores para comparar.".into()));
+    }
+    let ultima_venda: Option<String> = sqlx::query_scalar(
+        "SELECT MAX(data_competencia) FROM lancamentos WHERE cliente_id = ? AND data_competencia >= ? AND data_competencia < ? AND tipo = 'receita' AND status <> 'cancelado'",
+    )
+    .bind(cliente_id)
+    .bind(de.to_string())
+    .bind((hoje + Duration::days(1)).to_string())
+    .fetch_one(pool)
+    .await?;
+    let (Some(n), Some(v)) = (ultima_nota(de, hoje).await?.as_deref().and_then(dia), ultima_venda.as_deref().and_then(dia)) else {
+        return Ok(Err("Vendas e notas: o mês ainda não tem as duas pontas, notas e vendas.".into()));
+    };
+    let ate = n.min(v) - Duration::days(motor::fiscal::DIAS_NOTA_RECEITA);
+    if ate < de {
+        return Ok(Err("Vendas e notas: ainda é cedo no mês para comparar.".into()));
+    }
+    let (a, b) = ((antes - Duration::days(DIAS_JANELA)).to_string(), (hoje + Duration::days(DIAS_JANELA)).to_string());
+    let (notas, canc, rec) = tokio::try_join!(vendas(pool, cliente_id, &a, &b), canceladas(pool, cliente_id, &a, &b), receitas(pool, cliente_id, &a, &b))?;
+    tokio::task::spawn_blocking(move || {
+        let costume = comparar(&notas, &canc, &rec, antes, de - Duration::days(1));
+        let atual = comparar(&notas, &canc, &rec, de, ate);
+        let linha = |oque: String, data: NaiveDate, centavos: i64, quem: Option<&str>| SemPar {
+            centavos,
+            linha: format!("{oque} de {}{}: {}", data.format("%d/%m"), quem.map(|q| format!(", {q}")).unwrap_or_default(), motor::simples::brl(centavos as f64 / 100.0)),
+        };
+        let por_id: HashMap<i64, &ReceitaLancada> = rec.iter().map(|r| (r.id, r)).collect();
+        let vendas_sem_nota = atual
+            .sem_nota
+            .iter()
+            .filter_map(|id| por_id.get(id))
+            .map(|r| linha(r.descricao.clone().unwrap_or_else(|| "Venda".into()), r.data, r.centavos, r.contraparte.as_deref()))
+            .collect();
+        let por_id: HashMap<i64, &NotaVenda> = notas.iter().map(|n| (n.id, n)).collect();
+        let notas_sem_venda = atual
+            .sem_lancamento
+            .iter()
+            .filter_map(|id| por_id.get(id))
+            .map(|n| linha(format!("Nota {}", n.numero.as_deref().unwrap_or("sem número")), n.data, n.centavos, n.nome.as_deref()))
+            .collect();
+        Ok(EmCurso { costume, vendas_sem_nota, notas_sem_venda, ate })
+    })
+    .await
+    .map_err(|e| sqlx::Error::Io(std::io::Error::other(e)))
 }
 
 /// Avisos do envio sobre notas que não entram na conta (cancelada, de outra empresa, de teste).

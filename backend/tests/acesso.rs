@@ -114,10 +114,14 @@ async fn escritorios_nao_se_enxergam() {
 
     let (_, lista) = req(&app, "GET", "/api/clientes", Some(&b), None).await;
     assert_eq!(lista, json!([]), "B não vê clientes de A");
+    assert_eq!(req(&app, "GET", "/api/avisos-do-mes", Some(&b), None).await, (StatusCode::OK, json!([])));
+    let (_, avisos) = req(&app, "GET", "/api/avisos-do-mes", Some(&a), None).await;
+    assert_eq!(avisos.as_array().map(Vec::len), demo["clientes"].as_array().map(Vec::len));
     for (m, u) in [
         ("GET", format!("/api/clientes/{cli_a}/fpa")),
         ("GET", format!("/api/clientes/{cli_a}/resumo")),
         ("GET", format!("/api/clientes/{cli_a}/resultado-por-dia?competencia=2026-11")),
+        ("GET", format!("/api/clientes/{cli_a}/avisos-do-mes")),
         ("POST", format!("/api/clientes/{cli_a}/fechamentos")),
         ("GET", "/api/fontes/1/agendamento".to_string()),
         ("POST", "/api/fontes/1/sincronizar".to_string()),
@@ -184,6 +188,10 @@ async fn papel_cliente_ve_so_a_propria_empresa() {
         assert_eq!(req(&app, m, &u, Some(&c), Some(json!({"competencia": "2026-11", "nome": "x"}))).await.0, StatusCode::FORBIDDEN, "{m} {u}");
     }
     // resultado por dia: só o da própria empresa
+    // os avisos do mês em curso são do escritório
+    for u in ["/api/avisos-do-mes".to_string(), format!("/api/clientes/{c1}/avisos-do-mes")] {
+        assert_eq!(req(&app, "GET", &u, Some(&c), None).await.0, StatusCode::FORBIDDEN, "{u}");
+    }
     let (s, r) = req(&app, "GET", &format!("/api/clientes/{c1}/resultado-por-dia?competencia=2026-11&periodo=quinzena"), Some(&c), None).await;
     assert_eq!((s, r["periodos"].as_array().map(Vec::len)), (StatusCode::OK, Some(2)), "{r}");
     assert_eq!(req(&app, "GET", &format!("/api/clientes/{c2}/resultado-por-dia?competencia=2026-11"), Some(&c), None).await.0, StatusCode::NOT_FOUND);

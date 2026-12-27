@@ -8,6 +8,7 @@
 //!
 //! A IA nunca calcula: ela lê, classifica e explica o que sai daqui.
 
+pub mod avisos;
 pub mod calculadora;
 pub mod carteira;
 pub mod benchmark;

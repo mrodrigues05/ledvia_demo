@@ -47,6 +47,7 @@ export function Papeis() {
 
   const d = r.dados;
   const t = d?.totais;
+  const maior = t?.maior_nao_explicada ?? 0;
   return (
     <div className="pagina">
       <header className="pagina-cab">
@@ -85,8 +86,8 @@ export function Papeis() {
               </span>
             </div>
             <div className="tile">
-              <span className="tile-rotulo">Diferença não explicada</span>
-              <span className={`tile-valor${t.nao_explicada ? " negativo" : ""}`}>{reais(t.nao_explicada)}</span>
+              <span className="tile-rotulo">Maior diferença não explicada</span>
+              <span className={`tile-valor${maior ? " negativo" : ""}`}>{reais(maior)}</span>
             </div>
             <div className="tile">
               <span className="tile-rotulo">Sem documento</span>

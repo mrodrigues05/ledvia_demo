@@ -86,7 +86,8 @@ pub struct Maior {
 pub struct Verificacao {
     pub ok: bool,
     pub qtd: i64,
-    /// R$ em jogo, em centavos.
+    /// R$ em jogo, em centavos. Quando os casos podem falar do mesmo dinheiro (achados da conferência,
+    /// balancete, papéis, os dois lados do extrato), é o maior deles, não a soma.
     pub centavos: i64,
     pub detalhe: String,
     /// Onde resolver, na tela.
@@ -119,6 +120,10 @@ fn maior(chave: &str, m: &Medidas) -> Option<Maior> {
     (centavos > 0).then_some(Maior { titulo, centavos, link })
 }
 
+fn com_valor((titulo, centavos): &(String, i64)) -> String {
+    if *centavos > 0 { format!("{titulo} ({})", reais(*centavos)) } else { titulo.clone() }
+}
+
 /// Situação de uma conferência automática a partir das medidas.
 pub fn avaliar(chave: &str, m: &Medidas) -> Option<Verificacao> {
     let v = |ok: bool, qtd: i64, centavos: i64, detalhe: String, link: &'static str| Some(Verificacao { ok, qtd, centavos, detalhe, link, maior: if ok { None } else { maior(chave, m) } });
@@ -144,17 +149,21 @@ pub fn avaliar(chave: &str, m: &Medidas) -> Option<Verificacao> {
             None => v(true, 0, 0, "o cliente não tem extrato bancário nas fontes".into(), "/fontes"),
             Some((0, _, _)) => v(false, 0, 0, "o extrato do mês ainda não chegou".into(), "/fontes"),
             Some((_, 0, _)) => v(true, 0, 0, "todos os movimentos do extrato do mês conciliados".into(), "/fontes"),
-            Some((total, n, c)) => v(false, n, c, format!("{n} de {total} movimentos do extrato sem lançamento, somando {}", reais(c)), "/fontes"),
+            // entradas e saídas à parte: uma transferência entre contas aparece nos dois lados
+            Some((total, n, _)) => {
+                let (entradas, saidas) = m.nao_conciliados_lados;
+                v(false, n, entradas.max(saidas), format!("{n} de {total} movimentos do extrato sem lançamento: {} de entradas e {} de saídas", reais(entradas), reais(saidas)), "/fontes")
+            }
         },
         "qualidade" => {
             let n = m.achados.len() as i64;
-            let c = m.achados.iter().map(|(_, c)| c).sum();
-            v(n == 0, n, c, if n == 0 { "sem achados de gravidade alta ou média".into() } else { m.achados.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>().join("; ") }, "/saude-dados")
+            let c = m.achados.iter().map(|(_, c)| *c).max().unwrap_or(0);
+            v(n == 0, n, c, if n == 0 { "sem achados de gravidade alta ou média".into() } else { m.achados.iter().map(com_valor).collect::<Vec<_>>().join("; ") }, "/saude-dados")
         }
         "contabil" => {
             let n = m.contabil.len() as i64;
-            let c = m.contabil.iter().map(|(_, c)| c).sum();
-            v(n == 0, n, c, if n == 0 { "todas as conferências do balancete fecham".into() } else { m.contabil.iter().map(|(t, c)| if *c > 0 { format!("{t} ({})", reais(*c)) } else { t.clone() }).collect::<Vec<_>>().join("; ") }, "/contabilidade")
+            let c = m.contabil.iter().map(|(_, c)| *c).max().unwrap_or(0);
+            v(n == 0, n, c, if n == 0 { "todas as conferências do balancete fecham".into() } else { m.contabil.iter().map(com_valor).collect::<Vec<_>>().join("; ") }, "/contabilidade")
         }
         "papeis" => match &m.papeis {
             None => v(true, 0, 0, "nenhuma conta patrimonial com saldo no mês".into(), "/papeis"),
@@ -173,12 +182,12 @@ pub fn avaliar(chave: &str, m: &Medidas) -> Option<Verificacao> {
                     if t.desatualizadas > 0 {
                         partes.push(format!("{} desatualizadas", t.desatualizadas));
                     }
-                    if t.nao_explicada > 0 {
-                        partes.push(format!("{} sem explicação", reais(t.nao_explicada)));
+                    if t.maior_nao_explicada > 0 {
+                        partes.push(format!("a maior diferença sem explicação é de {}", reais(t.maior_nao_explicada)));
                     }
                     partes.join("; ")
                 };
-                v(falta == 0, falta, t.nao_explicada, detalhe, "/papeis")
+                v(falta == 0, falta, t.maior_nao_explicada, detalhe, "/papeis")
             }
         },
         "pedidos" => {
@@ -232,10 +241,16 @@ pub struct Progresso {
     pub total: usize,
     pub concluidos: usize,
     pub atrasados: usize,
-    /// R$ em jogo nos itens automáticos ainda pendentes, em centavos.
-    pub centavos_em_aberto: i64,
+    /// O item pendente de maior valor. Não há total: dois itens podem falar do mesmo dinheiro.
+    pub maior_pendente: Option<MaiorPendente>,
     /// Menor prazo entre os itens pendentes.
     pub proximo_prazo: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct MaiorPendente {
+    pub titulo: String,
+    pub centavos: i64,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -271,7 +286,13 @@ pub fn progresso(itens: &[Item]) -> Progresso {
         total: itens.len(),
         concluidos: itens.len() - pendentes.len(),
         atrasados: pendentes.iter().filter(|i| i.atrasado).count(),
-        centavos_em_aberto: pendentes.iter().filter_map(|i| i.verificacao.as_ref()).map(|v| v.centavos).sum(),
+        maior_pendente: pendentes
+            .iter()
+            .filter_map(|i| Some(MaiorPendente { titulo: i.titulo.clone(), centavos: i.verificacao.as_ref()?.centavos }))
+            .filter(|m| m.centavos > 0)
+            // no empate fica o primeiro do checklist
+            .rev()
+            .max_by_key(|m| m.centavos),
         proximo_prazo: pendentes.iter().map(|i| i.prazo.clone()).min(),
     }
 }
@@ -605,12 +626,14 @@ pub async fn medir(pool: &SqlitePool, cliente_id: i64, competencia: &str, agora:
         ..Default::default()
     };
     let dups = crate::duplicidades::listar(pool, cliente_id, 1000).await?;
-    m.duplicidades = (dups.len() as i64, dups.iter().map(|p| (p.a.valor * 100.0).round() as i64).sum());
     m.maior_duplicidade = dups
         .iter()
         .filter(|p| p.a.data.starts_with(competencia) || p.b.data.starts_with(competencia))
         .max_by(|x, y| x.a.valor.total_cmp(&y.a.valor))
         .map(|p| (p.a.descricao.clone().or_else(|| p.b.descricao.clone()).unwrap_or_else(|| p.tipo.clone()), (p.a.valor * 100.0).round() as i64));
+    // o mesmo lançamento em três fontes dá três pares: cada valor a mais conta uma vez
+    let a_mais: std::collections::HashMap<i64, i64> = dups.iter().map(|p| (p.a.id, (p.a.valor * 100.0).round() as i64)).collect();
+    m.duplicidades = (dups.len() as i64, a_mais.values().sum());
     m.sem_categoria = sqlx::query_as(
         "SELECT COUNT(*), COALESCE(SUM(CAST(ROUND(valor * 100) AS INTEGER)), 0) FROM lancamentos
          WHERE cliente_id = ? AND status <> 'cancelado' AND categoria_id IS NULL AND data_competencia >= ? AND data_competencia < ?",
@@ -928,6 +951,14 @@ mod testes {
         assert_eq!(maior("conciliacao"), Some(("Saídas do extrato sem lançamento".into(), 50_000)));
         assert_eq!(maior("qualidade"), Some(("nota sem receita".into(), 70_000)));
         assert_eq!((maior("contabil"), maior("fontes")), (None, None));
+        // casos que podem falar do mesmo dinheiro: o maior, nunca a soma
+        m.achados = vec![("Receita caiu".into(), 50_000), ("Fonte parou".into(), 80_000)];
+        let v = avaliar("qualidade", &m).unwrap();
+        assert_eq!((v.qtd, v.centavos), (2, 80_000));
+        assert!(v.detalhe.contains("R$ 500,00") && v.detalhe.contains("R$ 800,00"), "{}", v.detalhe);
+        m.nao_conciliados = Some((10, 2, 30_000));
+        m.nao_conciliados_lados = (20_000, 10_000);
+        assert_eq!(avaliar("conciliacao", &m).unwrap().centavos, 20_000);
         m.fechamento = Some(("rascunho".into(), 2));
         assert!(!avaliar("fechamento_gerado", &m).unwrap().ok);
         m.fechamento = Some(("revisado".into(), 0));

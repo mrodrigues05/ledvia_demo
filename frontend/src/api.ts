@@ -648,6 +648,13 @@ export class ErroApi extends Error {
   }
 }
 
+/** A demonstração gravada antes de uma rota existir responde 404: a tela segue sem ela. */
+const semGravacao = <T,>(p: Promise<T>): Promise<T | null> =>
+  p.catch((e) => {
+    if (e instanceof ErroApi && e.status === 404) return null;
+    throw e;
+  });
+
 /** Extrai a mensagem amigável de uma resposta de erro (`{"erro": "..."}`). */
 export async function mensagemDeErro(res: Response): Promise<string> {
   try {
@@ -1206,7 +1213,8 @@ export interface TotaisPapeis {
   com_diferenca: number;
   sem_suporte: number;
   desatualizadas: number;
-  nao_explicada: number;
+  /** Ausente na demonstração gravada antes deste campo. */
+  maior_nao_explicada?: number;
 }
 
 export interface PapeisMes {
@@ -1329,11 +1337,38 @@ export interface EstimativaChecklist {
   premissas: string[];
 }
 
+export interface AvisoDoMes {
+  tipo: "conta_faltou" | "receita_faltou" | "fora_do_padrao" | "venda_sem_nota" | "nota_sem_venda";
+  titulo: string;
+  detalhe: string;
+  centavos: number;
+  conta: string[];
+  link: string;
+  acao: string;
+}
+
+/** Avisos do mês em curso, do maior valor para o menor. Nunca somar: dois podem falar do mesmo dinheiro. */
+export interface AvisosDoMes {
+  competencia: string;
+  ate: string | null;
+  avisos: AvisoDoMes[];
+  sem_avaliar: string[];
+}
+
+export interface ResumoAvisos {
+  cliente_id: number;
+  competencia: string;
+  ate: string | null;
+  qtd: number;
+  maior: { titulo: string; centavos: number } | null;
+}
+
 export interface ProgressoChecklist {
   total: number;
   concluidos: number;
   atrasados: number;
-  centavos_em_aberto: number;
+  /** O item pendente de maior valor; ausente na demonstração gravada antes deste campo. */
+  maior_pendente?: { titulo: string; centavos: number } | null;
   proximo_prazo: string | null;
 }
 
@@ -1992,6 +2027,8 @@ export const api = {
     req<Fechamento>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, { method: "DELETE" }),
 
   carteira: () => req<LinhaCarteira[]>("/api/carteira"),
+  avisosDaCarteira: () => semGravacao(req<ResumoAvisos[]>("/api/avisos-do-mes")),
+  avisosDoMes: (id: number) => semGravacao(req<AvisosDoMes>(`/api/clientes/${id}/avisos-do-mes`)),
   sugestoesCategoria: (id: number) => req<SugestaoCategoria[]>(`/api/clientes/${id}/sugestoes/categorias`),
   aceitarCategorias: (id: number, itens: { lancamento_id: number; categoria_id: number }[]) =>
     req<{ aplicados: number }>(`/api/clientes/${id}/sugestoes/categorias/aceitar`, json("POST", { itens })),
@@ -2251,11 +2288,10 @@ export type SaudeDados = {
     cliente_id: number;
     nome: string;
     estado: "ok" | "atencao" | "critico";
-    centavos: number;
     conferido_em: string | null;
     problemas: ProblemaDados[];
   }[];
-  resumo: { clientes: number; ok: number; atencao: number; critico: number; centavos: number };
+  resumo: { clientes: number; ok: number; atencao: number; critico: number };
   backup: Backup;
   /** Há clientes sendo conferidos em segundo plano (base anterior à conferência). */
   conferindo: boolean;

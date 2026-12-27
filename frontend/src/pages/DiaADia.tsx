@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { api, type ContaDiaria, type PeriodoDiario, type ResultadoDiario, type TipoPeriodo } from "../api";
 import { useAcesso } from "../components/Acesso";
+import { ItensDeAviso, NotaDosAvisos } from "../components/AvisosDoMes";
 import { Icone } from "../components/Icone";
 import { AvisoPrevia } from "../components/MesAprovado";
 import { PrecisaCliente } from "../components/PrecisaCliente";
@@ -275,6 +276,9 @@ function Tela({ id, dono }: { id: number; dono: boolean }) {
   const outro = useAssincrono(mes && periodo !== "dia" ? () => api.resultadoPorDia(id, periodo, mes) : null, [id, mes, periodo]);
   const agrupado = periodo === "dia" ? r : outro.dados?.competencia === mes ? outro.dados : null;
   const longo = competenciaLonga(mes);
+  // só o escritório vê, e só no mês em curso
+  const buscados = useAssincrono(dono ? null : () => api.avisosDoMes(id), [id, dono]);
+  const avisos = buscados.dados?.competencia === mes ? buscados.dados : null;
   return (
     <div className="pagina">
       <header className="pagina-cab">
@@ -286,13 +290,16 @@ function Tela({ id, dono }: { id: number; dono: boolean }) {
       {r && (
         <div className={`pilha${porDia.carregando ? " atualizando" : ""}`}>
           {r.previa && dono && <AvisoPrevia comp={mes} />}
-          {(r.situacao === "faltam_dados" || r.avisos.length > 0) && (
+          {(r.situacao === "faltam_dados" || r.avisos.length > 0 || !!avisos?.avisos.length) && (
             <ul className="dia-avisos">
               {[...(r.situacao === "faltam_dados" ? [`${longo[0].toUpperCase()}${longo.slice(1)} já terminou, mas ${r.dado_ate ? `o dado para em ${diaMes(r.dado_ate)}` : "nenhum dado chegou"}. O resto ainda é previsão.`] : []), ...r.avisos].map((a, i) => (
                 <li key={i}><Icone nome="alerta" tamanho={16} titulo="Atenção" /><span>{a}</span></li>
               ))}
+              {avisos && <ItensDeAviso a={avisos} />}
             </ul>
           )}
+          {avisos && <NotaDosAvisos a={avisos} />}
+          {buscados.erro && <p className="suave">Os avisos do mês não carregaram. <button type="button" className="link" onClick={buscados.recarregar}>Tentar de novo</button></p>}
           <Numeros r={r} dono={dono} ver={setConta} />
           <Mudanca r={r} dono={dono} />
           <Cartao

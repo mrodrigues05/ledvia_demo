@@ -3,7 +3,7 @@
 // notas com os lançamentos e todas as somas vêm do motor (motor::fiscal); a tela só mostra.
 
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, type NotaVenda, type ReceitaLancada } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
@@ -70,7 +70,8 @@ export function causaDaDiferenca(c: { canceladas_lancadas: unknown[]; sem_nota: 
 
 export function Notas() {
   const { cliente } = useEstado();
-  const [comp, setComp] = useState("");
+  const [params] = useSearchParams();
+  const [comp, setComp] = useState(params.get("competencia") ?? "");
   const r = useAssincrono(async () => {
     if (!cliente) return null;
     const d = await api.notasDoMes(cliente.id, comp || undefined);

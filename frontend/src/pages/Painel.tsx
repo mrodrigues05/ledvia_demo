@@ -7,6 +7,7 @@ import { competencia, inteiro, moeda, pct, variacao } from "../format";
 import { Icone } from "../components/Icone";
 import { PrecisaCliente } from "../components/PrecisaCliente";
 import { ReciboModal } from "../components/Recibo";
+import { textoAviso } from "../components/AvisosDoMes";
 import { OportunidadeItem } from "../components/OportunidadeItem";
 import { LOCAL } from "../local/servidor";
 import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Vazio } from "../components/ui";
@@ -33,6 +34,13 @@ function OportunidadesCliente({ id, comp }: { id: number; comp: string }) {
       </div>
     </Cartao>
   );
+}
+
+/** O maior aviso do mês em curso; a lista com a conta está no Dia a dia. */
+function AvisoDoMes({ id }: { id: number }) {
+  const a = useAssincrono(() => api.avisosDoMes(id), [id]).dados;
+  const texto = a && textoAviso({ competencia: a.competencia, qtd: a.avisos.length, maior: a.avisos[0] ?? null });
+  return texto && <p><Link className="link aviso-mes" to="/dia-a-dia">{texto}</Link></p>;
 }
 
 export const PERGUNTAS_RAPIDAS = [
@@ -241,6 +249,7 @@ export function Painel() {
             </Vazio>
           ) : (
             <>
+              {!LOCAL && <AvisoDoMes key={cliente.id} id={cliente.id} />}
               <Tiles r={r} id={cliente.id} />
               {!LOCAL && <OportunidadesCliente id={cliente.id} comp={comp || r.competencia} />}
               <div className="grade-2">

@@ -116,8 +116,9 @@ pub struct Totais {
     pub com_diferenca: usize,
     pub sem_suporte: usize,
     pub desatualizadas: usize,
-    /// Soma das diferenças não explicadas, em módulo, em centavos.
-    pub nao_explicada: i64,
+    /// A maior diferença não explicada, em módulo, em centavos. Não a soma: a mesma falta pode aparecer em
+    /// duas contas (banco e clientes).
+    pub maior_nao_explicada: i64,
 }
 
 pub fn totais(papeis: &[Papel]) -> Totais {
@@ -130,7 +131,7 @@ pub fn totais(papeis: &[Papel]) -> Totais {
         com_diferenca: n("com_diferenca"),
         sem_suporte: n("sem_suporte"),
         desatualizadas: n("desatualizado"),
-        nao_explicada: papeis.iter().filter_map(|p| p.nao_explicada).map(i64::abs).sum(),
+        maior_nao_explicada: papeis.iter().filter_map(|p| p.nao_explicada).map(i64::abs).max().unwrap_or(0),
     }
 }
 

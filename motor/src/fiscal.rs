@@ -153,7 +153,9 @@ fn pessoa(doc: Option<&str>, nome: Option<&str>) -> Pessoa {
     if crate::util::e_cnpj(&d) {
         d.truncate(8);
     }
-    Pessoa { doc: d, nome: nome.map(crate::util::normalizar_texto).unwrap_or_default() }
+    // "Consumidor final" na nota não identifica ninguém: não pode contradizer o nome do lançamento
+    let nome = nome.map(crate::util::normalizar_texto).filter(|n| !(d.is_empty() && n.starts_with("consumidor"))).unwrap_or_default();
+    Pessoa { doc: d, nome }
 }
 
 impl Pessoa {

@@ -772,6 +772,14 @@ pub fn corte(e: &Entrada) -> u32 {
     if completo(e) { dias_do_mes(&e.atual.competencia) } else { ultimo_dia(e).0 }
 }
 
+/// Só os gastos fora do padrão do mês, sem a projeção (usado nos avisos do mês em curso).
+/// `None` = sem meses anteriores suficientes para saber.
+pub fn fora_do_padrao(e: &Entrada) -> Option<Vec<ForaDoPadrao>> {
+    let hist = janela(&e.anteriores, e.anteriores.len());
+    (hist.len() >= MINIMO_HISTORICO)
+        .then(|| estimar(&e.atual.competencia, &e.atual.movimentos, &hist, corte(e), completo(e)).fora.into_iter().map(|f| f.1).collect())
+}
+
 // ---------------------------------------------------------------- erro medido
 
 /// Refaz a projeção nos meses anteriores, no mesmo dia do mês. Cada mês usa só os lançamentos

@@ -16,6 +16,9 @@ const SITUACAO: Record<ItemChecklist["situacao"], { rotulo: string; tom: Tom }> 
 
 const reais = (centavos: number) => moeda(centavos / 100);
 
+/** Achados, balancete e papéis podem falar do mesmo dinheiro: neles o servidor manda o maior caso, não a soma. */
+const DO_MAIOR = new Set(["qualidade", "contabil", "papeis", "conciliacao"]);
+
 /** Checklist de fechamento: o que falta para fechar o mês, com prazo, responsável e R$ em jogo. */
 export function Checklist() {
   const { usuario } = useAcesso();
@@ -84,10 +87,9 @@ function PainelCarteira({ comp, aoCompetencia, aoAbrir }: { comp: string; aoComp
   const total = cs.reduce((s, c) => s + c.progresso.total, 0);
   const feitos = cs.reduce((s, c) => s + c.progresso.concluidos, 0);
   const atrasados = cs.reduce((s, c) => s + c.progresso.atrasados, 0);
-  const emAberto = cs.reduce((s, c) => s + c.progresso.centavos_em_aberto, 0);
   return (
     <>
-      <div className="tiles checklist-tiles">
+      <div className="tiles checklist-tiles tres">
         <div className="tile">
           <span className="tile-rotulo">Itens concluídos</span>
           <span className="tile-valor">{feitos} de {total}</span>
@@ -95,10 +97,6 @@ function PainelCarteira({ comp, aoCompetencia, aoAbrir }: { comp: string; aoComp
         <div className="tile">
           <span className="tile-rotulo">Itens atrasados</span>
           <span className={`tile-valor${atrasados ? " negativo" : ""}`}>{atrasados}</span>
-        </div>
-        <div className="tile">
-          <span className="tile-rotulo">R$ em jogo nos pendentes</span>
-          <span className="tile-valor">{reais(emAberto)}</span>
         </div>
         <div className="tile">
           <span className="tile-rotulo">Clientes prontos</span>
@@ -116,7 +114,7 @@ function PainelCarteira({ comp, aoCompetencia, aoAbrir }: { comp: string; aoComp
                   <th>Cliente</th>
                   <th>Progresso</th>
                   <th className="num">Atrasados</th>
-                  <th className="num">R$ em jogo</th>
+                  <th className="num">Maior item pendente</th>
                   <th>Próximo prazo</th>
                   <th>O que falta</th>
                 </tr>
@@ -136,7 +134,7 @@ function PainelCarteira({ comp, aoCompetencia, aoAbrir }: { comp: string; aoComp
                       </span>
                     </td>
                     <td className="num">{c.progresso.atrasados ? <Badge tom="critico">{c.progresso.atrasados}</Badge> : "—"}</td>
-                    <td className="num">{c.progresso.centavos_em_aberto ? reais(c.progresso.centavos_em_aberto) : "—"}</td>
+                    <td className="num" title={c.progresso.maior_pendente?.titulo}>{c.progresso.maior_pendente ? reais(c.progresso.maior_pendente.centavos) : "—"}</td>
                     <td>{c.progresso.proximo_prazo ? data(c.progresso.proximo_prazo) : "—"}</td>
                     <td className="suave checklist-falta">
                       {c.pendentes.length === 0 ? "Pronto para fechar" : c.pendentes.slice(0, 2).join(" · ") + (c.pendentes.length > 2 ? ` · +${c.pendentes.length - 2}` : "")}
@@ -191,8 +189,9 @@ function PainelCliente({ cliente, comp, aoCompetencia }: { cliente: number; comp
           <span className={`tile-valor${p.atrasados ? " negativo" : ""}`}>{p.atrasados}</span>
         </div>
         <div className="tile">
-          <span className="tile-rotulo">R$ em jogo nos pendentes</span>
-          <span className="tile-valor">{reais(p.centavos_em_aberto)}</span>
+          <span className="tile-rotulo">Maior item pendente</span>
+          <span className="tile-valor">{p.maior_pendente ? reais(p.maior_pendente.centavos) : "—"}</span>
+          {p.maior_pendente && <span className="tile-delta">{p.maior_pendente.titulo}</span>}
         </div>
         <div className="tile">
           <span className="tile-rotulo">Próximo prazo</span>
@@ -292,7 +291,7 @@ function LinhaItem({
       {v && (
         <p className={`checklist-verificacao ${v.ok ? "ok" : "falha"}`}>
           {v.detalhe}
-          {!v.ok && v.centavos > 0 && <strong> · {reais(v.centavos)} em jogo</strong>}
+          {!v.ok && v.centavos > 0 && <strong> · {v.qtd > 1 && DO_MAIOR.has(i.automatica ?? "") && "o maior, "}{reais(v.centavos)} em jogo</strong>}
           {!v.ok && (
             <>
               {" · "}

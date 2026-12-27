@@ -103,14 +103,14 @@ async function chamar(token, metodo, caminho, corpo) {
     return g;
   }
   async function varrer(papel, token, ids) {
-    for (const p of ["/api/saude", "/api/saude-dados", "/api/eu", "/api/clientes", "/api/carteira", "/api/operacao", "/api/formulas", "/api/fontes/catalogo",
+    for (const p of ["/api/saude", "/api/saude-dados", "/api/eu", "/api/clientes", "/api/carteira", "/api/avisos-do-mes", "/api/operacao", "/api/formulas", "/api/fontes/catalogo",
       "/api/usuarios", "/api/auditoria", "/api/escritorio/configuracao", "/api/escritorio/marca", "/api/fechamentos/fila", "/api/fechamentos/lotes", "/api/oportunidades", "/api/reforma/decisao", "/api/diagnosticos",
       "/api/memoria", "/api/preparos", "/api/rotinas", "/api/piloto", "/api/tokens-api", "/api/checklist", "/api/checklist/modelo"]) await gravar(papel, token, p);
     for (const m of MESES) await gravar(papel, token, `/api/checklist?competencia=${m}`);
     for (const m of MESES) await gravar(papel, token, `/api/fechamentos/fila?competencia=${m}`);
     for (const id of ids) {
       const base = `/api/clientes/${id}`;
-      for (const p of ["/resumo", "/fpa", "/fontes", "/saude-fontes", "/ingestoes", "/fechamentos", "/plano-contas", "/avisos",
+      for (const p of ["/resumo", "/fpa", "/fontes", "/saude-fontes", "/ingestoes", "/fechamentos", "/plano-contas", "/avisos", "/avisos-do-mes",
         "/sugestoes/categorias", "/sugestoes/conciliacao", "/pedidos", "/pedidos/rascunho", "/oportunidades", "/diagnostico",
         "/caixa-13-semanas", "/benchmark", "/whatsapp", "/contabil/balancete", "/checklist", "/notas",
         "/arquivos", "/duplicidades", "/conferencia", "/exclusoes-origem"]) await gravar(papel, token, base + p);
