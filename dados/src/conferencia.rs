@@ -259,7 +259,7 @@ async fn fora_do_padrao(pool: &SqlitePool, cliente_id: i64, comp: &str) -> Resul
             ),
             centavos: excesso,
             conta: vec![
-                format!("Mediana de {conta} nos 12 meses antes de {}: {} ({} lançamentos)", motor::simples::mes_br(comp), brl(m), n),
+                format!("Mediana de {conta} nos 12 meses antes de {}: {} ({})", motor::simples::mes_br(comp), brl(m), crate::util::qtd(n, "lançamento", "lançamentos")),
                 format!("Maior valor da conta no período: {}", brl(maior)),
                 format!("Este lançamento: {} (mais de {}× a mediana e mais do dobro do maior)", brl(c), VEZES_A_MEDIANA),
                 format!("Acima do padrão: {} − {} = {}", brl(c), brl(m), brl(excesso)),
@@ -305,7 +305,7 @@ pub fn conferir_mes(fonte: &str, comp: &str, meses: &[(i64, i64)], atual: (i64, 
         centavos: falta,
         conta: vec![
             format!("Lançamentos da fonte nos {} meses anteriores com dados: mediana de {mq}, mediana de {}", meses.len(), brl(ms)),
-            format!("{mes}: {} lançamentos, {} (menos de {:.0}% da mediana)", atual.0, brl(atual.1), FRACAO_MES_INCOMPLETO * 100.0),
+            format!("{mes}: {}, {} (menos de {:.0}% da mediana)", crate::util::qtd(atual.0, "lançamento", "lançamentos"), brl(atual.1), FRACAO_MES_INCOMPLETO * 100.0),
             format!("Falta para o normal: {} − {} = {}", brl(ms), brl(atual.1), brl(falta)),
         ],
         acao: None,

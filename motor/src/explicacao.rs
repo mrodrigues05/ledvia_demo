@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::metricas::MetricasFechamento;
-use crate::util::formatar_reais;
+use crate::util::{formatar_reais, qtd};
 
 #[derive(Debug, Clone, Serialize, Deserialize, )]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -238,8 +238,8 @@ pub fn explicacao_por_regras(nome_cliente: &str, m: &MetricasFechamento) -> Expl
             severidade: if m.a_receber_vencido.valor > m.receita * 0.1 { Severidade::Alta } else { Severidade::Media },
             titulo: "Recebíveis vencidos".into(),
             detalhe: format!(
-                "{} títulos a receber vencidos no fim do mês, somando {}.",
-                m.a_receber_vencido.qtd,
+                "{} no fim do mês, somando {}.",
+                qtd(m.a_receber_vencido.qtd, "título a receber vencido", "títulos a receber vencidos"),
                 formatar_reais(m.a_receber_vencido.valor)
             ),
             acao_sugerida: "Acionar a cobrança e avaliar provisão para perdas.".into(),
@@ -251,8 +251,8 @@ pub fn explicacao_por_regras(nome_cliente: &str, m: &MetricasFechamento) -> Expl
             severidade: Severidade::Media,
             titulo: "Contas a pagar vencidas".into(),
             detalhe: format!(
-                "{} títulos a pagar vencidos ({}).",
-                m.a_pagar_vencido.qtd,
+                "{} ({}).",
+                qtd(m.a_pagar_vencido.qtd, "título a pagar vencido", "títulos a pagar vencidos"),
                 formatar_reais(m.a_pagar_vencido.valor)
             ),
             acao_sugerida: "Confirmar se foram pagos e não baixados, ou renegociar para evitar multa e juros.".into(),
@@ -275,10 +275,10 @@ pub fn explicacao_por_regras(nome_cliente: &str, m: &MetricasFechamento) -> Expl
     }
     let q = &m.qualidade;
     if q.sem_categoria > 0 {
-        pendencias.push(format!("Classificar {} lançamentos sem categoria.", q.sem_categoria));
+        pendencias.push(format!("Classificar {} sem categoria.", qtd(q.sem_categoria, "lançamento", "lançamentos")));
     }
     if q.movimentos_nao_conciliados > 0 {
-        pendencias.push(format!("Conciliar {} movimentos bancários sem lançamento.", q.movimentos_nao_conciliados));
+        pendencias.push(format!("Conciliar {} sem lançamento.", qtd(q.movimentos_nao_conciliados, "movimento bancário", "movimentos bancários")));
         perguntas.push("Pode enviar os comprovantes dos movimentos bancários não identificados?".into());
     }
     if q.duplicidades_suspeitas > 0 {
@@ -330,6 +330,18 @@ mod testes {
         assert!(conferir_explicacao(&e, &m).ok());
         // tudo com grupo: segue sem pendência
         assert_eq!(explicacao_por_regras("Studio Lume", &metricas(0.0, 0.0)).pendencias, [SEM_PENDENCIA]);
+    }
+
+    #[test]
+    fn um_so_fica_no_singular() {
+        let mut m = metricas(0.0, 0.0);
+        (m.a_receber_vencido, m.a_pagar_vencido) = (Vencido { valor: 10.0, qtd: 1 }, Vencido { valor: 20.0, qtd: 1 });
+        m.qualidade = Qualidade { sem_categoria: 1, movimentos_nao_conciliados: 1, duplicidades_suspeitas: 0 };
+        let e = explicacao_por_regras("Studio Lume", &m);
+        let alertas: Vec<&str> = e.alertas.iter().map(|a| a.detalhe.as_str()).collect();
+        assert!(alertas.contains(&"1 título a receber vencido no fim do mês, somando R$ 10,00."), "{alertas:?}");
+        assert!(alertas.contains(&"1 título a pagar vencido (R$ 20,00)."), "{alertas:?}");
+        assert_eq!(e.pendencias, ["Classificar 1 lançamento sem categoria.", "Conciliar 1 movimento bancário sem lançamento."]);
     }
 
     #[test]

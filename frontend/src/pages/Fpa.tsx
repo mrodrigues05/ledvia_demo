@@ -7,7 +7,7 @@ import { useNavigate } from "react-router-dom";
 import { api, textoErro, type LeituraFpa, type LinhaOrcamento, type PontoProjecao, type TomInsight } from "../api";
 import { useEstado, useIaLigada } from "../estado";
 import { useAssincrono } from "../hooks";
-import { competencia, competenciaLonga, moeda, pct, variacao } from "../format";
+import { competencia, competenciaLonga, moeda, pct, variacao, qtd } from "../format";
 import { Icone } from "../components/Icone";
 import { ValorComRecibo } from "../components/Recibo";
 import { AvisoPrevia, useMesAprovado } from "../components/MesAprovado";
@@ -294,7 +294,7 @@ export function Fpa() {
     setAvisoImport(null);
     try {
       const r = await api.importarOrcamento(id, arquivo);
-      setAvisoImport({ ok: true, texto: `Orçamento importado: ${r.linhas} linhas em ${r.meses.length} ${r.meses.length === 1 ? "mês" : "meses"} (${r.meses.map(competencia).join(", ")}).` });
+      setAvisoImport({ ok: true, texto: `Orçamento importado: ${qtd(r.linhas, "linha", "linhas")} em ${qtd(r.meses.length, "mês", "meses")} (${r.meses.map(competencia).join(", ")}).` });
       setSalvo(null);
       res.recarregar();
     } catch (e) {

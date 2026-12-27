@@ -5,6 +5,7 @@
 //   confere que a soma lida bate com a soma no livro, ao centavo
 //   → fechamento do último mês gerado (motor + texto da IA conferido).
 
+import { qtd } from "../format";
 import { adicionar, empresas, gravarLivro, hoje, novoId, type EmpresaLocal, type RegistroLeitura } from "./base";
 import { gerarFechamento } from "./fechamento";
 import { classificarContas, ErroIa, mapearPlanilha, obterIa, TIPO_DO_GRUPO, type ChaveLida, type ClasseIa, type PropostaIa } from "./ia";
@@ -132,7 +133,7 @@ export async function importar(
       "Aplicando a leitura a todas as linhas",
       "código",
       "feito",
-      `${leitura.lidas} lançamentos lidos de ${leitura.percorridas} linhas com dados (na DRE mês a mês, cada conta vira um lançamento por mês); ${leitura.descartes.length} linha(s) deixada(s) de fora (totais, saldos, linhas sem valor)`,
+      `${qtd(leitura.lidas, "lançamento lido", "lançamentos lidos")} de ${qtd(leitura.percorridas, "linha", "linhas")} com dados (na DRE mês a mês, cada conta vira um lançamento por mês); ${leitura.descartes.length} linha(s) deixada(s) de fora (totais, saldos, linhas sem valor)`,
     );
 
     // 4) classificação
@@ -171,7 +172,7 @@ export async function importar(
       "Classificando as contas na DRE",
       "IA",
       avisoClasse ? "aviso" : "feito",
-      `${leitura.chaves.length} contas/descrições classificadas${semGrupo ? `; ${semGrupo} ficaram sem grupo` : ""}${avisoClasse ? `. ${avisoClasse}` : ""}`,
+      `${leitura.chaves.length} contas/descrições classificadas${semGrupo ? `; ${semGrupo} ${semGrupo === 1 ? "ficou" : "ficaram"} sem grupo` : ""}${avisoClasse ? `. ${avisoClasse}` : ""}`,
     );
 
     // 5) livros + conferência
@@ -232,7 +233,7 @@ export async function importar(
       "código",
       todasConferem ? "feito" : "aviso",
       montagens
-        .map((m) => `${m.empresa}: ${m.conferencia.linhas} lançamentos, soma lida = soma no livro ${m.conferencia.confere ? "✓" : "✗"}`)
+        .map((m) => `${m.empresa}: ${qtd(m.conferencia.linhas, "lançamento", "lançamentos")}, soma lida = soma no livro ${m.conferencia.confere ? "✓" : "✗"}`)
         .join(" · "),
     );
 

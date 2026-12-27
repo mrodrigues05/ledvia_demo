@@ -61,7 +61,7 @@ export function ArquivosDoCliente({ clienteId, aoReler }: { clienteId: number; a
     try {
       const r = await api.reler(id);
       const e = r.empresas.find((x) => x.cliente_id === clienteId) ?? r.empresas[0];
-      setMsg(`${r.arquivo} relido (${r.leitura_por === "memoria" ? "leitura lembrada" : r.leitura_por === "ia" ? "leitura da IA" : "regras"}): ${inteiro(e?.conferencia.linhas ?? 0)} lançamentos, ${qtd(e?.ingestao.brutos_novos ?? 0, "linha", "linhas")} com versão nova.`);
+      setMsg(`${r.arquivo} relido (${r.leitura_por === "memoria" ? "leitura lembrada" : r.leitura_por === "ia" ? "leitura da IA" : "regras"}): ${qtd(e?.conferencia.linhas ?? 0, "lançamento", "lançamentos")}, ${qtd(e?.ingestao.brutos_novos ?? 0, "linha", "linhas")} com versão nova.`);
       a.recarregar();
       aoReler?.();
     } catch (err) {

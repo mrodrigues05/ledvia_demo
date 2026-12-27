@@ -140,7 +140,7 @@ pub fn avaliar(chave: &str, m: &Medidas) -> Option<Verificacao> {
         }
         "categorias" => {
             let (n, c) = m.sem_categoria;
-            v(n == 0, n, c, if n == 0 { "todos os lançamentos do mês têm categoria".into() } else { format!("{n} lançamentos sem categoria, somando {}", reais(c)) }, "/saude-dados")
+            v(n == 0, n, c, if n == 0 { "todos os lançamentos do mês têm categoria".into() } else { format!("{} sem categoria, somando {}", crate::util::qtd(n, "lançamento", "lançamentos"), reais(c)) }, "/saude-dados")
         }
         "plano_contas" => {
             let (nomes, c) = &m.nao_classificadas;
@@ -154,7 +154,7 @@ pub fn avaliar(chave: &str, m: &Medidas) -> Option<Verificacao> {
             // entradas e saídas à parte: uma transferência entre contas aparece nos dois lados
             Some((total, n, _)) => {
                 let (entradas, saidas) = m.nao_conciliados_lados;
-                v(false, n, entradas.max(saidas), format!("{n} de {total} movimentos do extrato sem lançamento: {} de entradas e {} de saídas", reais(entradas), reais(saidas)), "/fontes")
+                v(false, n, entradas.max(saidas), format!("{n} de {} do extrato sem lançamento: {} de entradas e {} de saídas", crate::util::qtd(total, "movimento", "movimentos"), reais(entradas), reais(saidas)), "/fontes")
             }
         },
         "qualidade" => {
@@ -945,6 +945,10 @@ mod testes {
         assert!(!v.ok);
         assert_eq!((v.qtd, v.centavos), (3, 12_345));
         assert!(v.detalhe.contains("R$ 123,45"), "{}", v.detalhe);
+        m.sem_categoria = (1, 12_345);
+        assert_eq!(avaliar("categorias", &m).unwrap().detalhe, "1 lançamento sem categoria, somando R$ 123,45");
+        m.nao_conciliados = Some((1, 1, 500));
+        assert!(avaliar("conciliacao", &m).unwrap().detalhe.starts_with("1 de 1 movimento do extrato sem lançamento"));
         m.nao_conciliados = Some((0, 0, 0));
         assert!(!avaliar("conciliacao", &m).unwrap().ok, "extrato do mês não chegou");
         m.nao_conciliados = Some((10, 0, 0));

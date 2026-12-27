@@ -3,7 +3,7 @@ import { Navigate, useSearchParams } from "react-router-dom";
 import { api, textoErro, type Balancete, type LinhaBalancete, type PreparoDominio } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
-import { competenciaLonga, data, dataHora, documentoFiscal, inteiro, moeda } from "../format";
+import { competenciaLonga, data, dataHora, documentoFiscal, inteiro, moeda, qtd } from "../format";
 import { useAcesso } from "../components/Acesso";
 import { PrecisaCliente } from "../components/PrecisaCliente";
 import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Spinner, Vazio } from "../components/ui";
@@ -321,7 +321,7 @@ function PainelDiario({ cliente, de, ate, aoAbrir }: { cliente: number; de: stri
   }
   const d = useAssincrono(() => api.diario(cliente, de, ate, inicio), [cliente, de, ate, inicio]);
   return (
-    <Cartao titulo={d.dados ? `Diário · ${inteiro(d.dados.total)} lançamentos` : "Diário"}>
+    <Cartao titulo={d.dados ? `Diário · ${qtd(d.dados.total, "lançamento", "lançamentos")}` : "Diário"}>
       {d.erro && <CaixaErro mensagem={d.erro} aoTentar={d.recarregar} />}
       {d.carregando && !d.dados ? (
         <Skeleton altura={240} />
@@ -492,7 +492,7 @@ function PainelDominio({ cliente, competencia }: { cliente: number; competencia:
           <ol>
             <li>No Domínio, confira se {competenciaLonga(competencia)} ainda não tem esses lançamentos: importar duas vezes duplica.</li>
             <li>Utilitários → Importação → Importação Padrão, leiaute "Domínio Sistemas com Separador", conjunto de lançamentos contábeis em lote.</li>
-            <li>Escolha o arquivo baixado e confira o total importado: {moeda(d.total)} em {inteiro(d.lotes)} lançamentos.</li>
+            <li>Escolha o arquivo baixado e confira o total importado: {moeda(d.total)} em {qtd(d.lotes, "lançamento", "lançamentos")}.</li>
           </ol>
           <p className="suave">O caminho do menu pode variar com a versão do Domínio. Na primeira importação, faça numa empresa de teste.</p>
         </details>
