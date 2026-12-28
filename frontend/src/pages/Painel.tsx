@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api, type PontoSerie, type Resumo } from "../api";
+import { api, type AchadoConferencia, type PontoSerie, type Resumo } from "../api";
 import { useEstado, useIaLigada } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competencia, inteiro, moeda, pct, variacao } from "../format";
@@ -150,12 +150,31 @@ function TabelaSerie({ serie, atual }: { serie: PontoSerie[]; atual: string }) {
   );
 }
 
-function Qualidade({ q, duplicidades, semGrupo }: { q: Resumo["qualidade"]; duplicidades: number; semGrupo: number }) {
-  const ok = semGrupo === 0 && q.sem_categoria === 0 && q.movimentos_nao_conciliados === 0 && duplicidades === 0;
+/** Achados graves da conferência de Fontes que valem para o mês (ou para qualquer mês, como data impossível). */
+export function achadosGraves(achados: AchadoConferencia[], comp: string): AchadoConferencia[] {
+  return achados.filter((a) => a.gravidade === "alta" && (!a.meses?.length || a.meses.includes(comp)));
+}
+
+/** Um achado grave da conferência (data em 2062, extrato que não fecha) não pode passar por "tudo em ordem". */
+export function Qualidade({ q, duplicidades, semGrupo, graves = [] }: { q: Resumo["qualidade"]; duplicidades: number; semGrupo: number; graves?: AchadoConferencia[] }) {
+  const ok = semGrupo === 0 && q.sem_categoria === 0 && q.movimentos_nao_conciliados === 0 && duplicidades === 0 && graves.length === 0;
   return (
     <Cartao titulo="Qualidade dos dados" acao={<Link to="/fontes" className="link">Ver fontes →</Link>}>
       <div className="qualidade">
         {ok ? <Badge tom="bom">Tudo em ordem</Badge> : <Badge tom="atencao">Requer atenção</Badge>}
+        {graves.length > 0 && (
+          <ul className="qualidade-graves">
+            {graves.map((a, i) => (
+              <li key={i}>
+                <div className="porque-linha">
+                  <Link to="/fontes" className="link">{a.titulo}</Link>
+                  <strong className="num">{moeda(a.centavos / 100)}</strong>
+                </div>
+                <span className="suave">{a.mensagem}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         <dl className="lista-def">
           <div>
             <dt>Lançamentos sem categoria</dt>
@@ -192,6 +211,7 @@ export function Painel() {
   const plano = useAssincrono(id !== null && !LOCAL ? () => api.planoContas(id) : null, [id]);
   const semGrupo = (plano.dados?.contas ?? []).filter((c) => c.grupo === "nao_classificado" && c.lancamentos > 0).length;
   const dup = useAssincrono(id !== null ? () => api.duplicidades(id) : null, [id]);
+  const conf = useAssincrono(id !== null && !LOCAL ? () => api.conferencia(id) : null, [id]);
 
   if (selecao === "todos") return <PrecisaCliente titulo="Painel" />;
   if (!cliente) return null;
@@ -256,7 +276,7 @@ export function Painel() {
                 <Cartao titulo="Últimos 12 meses">
                   <TabelaSerie serie={r.serie} atual={r.competencia} />
                 </Cartao>
-                <Qualidade q={r.qualidade} duplicidades={dup.dados?.pares.length ?? 0} semGrupo={semGrupo} />
+                <Qualidade q={r.qualidade} duplicidades={dup.dados?.pares.length ?? 0} semGrupo={semGrupo} graves={achadosGraves(conf.dados?.achados ?? [], r.competencia)} />
               </div>
             </>
           )}

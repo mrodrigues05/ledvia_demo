@@ -1043,6 +1043,10 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .caixa-manchete.falta { background: var(--critico-suave); }
 .caixa-manchete.ok { background: var(--bom-suave); }
 .caixa-manchete .suave { font-size: var(--letra-1); }
+.qualidade-graves { list-style: none; margin: 0; width: 100%; box-sizing: border-box; padding: 8px 12px; border-radius: var(--raio); background: var(--critico-suave); display: flex; flex-direction: column; gap: 6px; font-size: var(--letra-2); }
+.qualidade-graves li { display: flex; flex-direction: column; gap: 2px; }
+.caixa-hipotese { padding: 8px 12px; border-radius: var(--raio); background: var(--superficie-2); font-size: var(--letra-2); }
+.caixa-hipotese ul { margin: 4px 0 0; padding-left: 20px; }
 .caixa-alavancas { margin: 0; padding-left: 20px; font-size: var(--letra-2); display: flex; flex-direction: column; gap: 4px; }
 .caixa-grafico { margin: 0; }
 .caixa-barra { cursor: pointer; }
