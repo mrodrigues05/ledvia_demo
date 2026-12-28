@@ -465,11 +465,17 @@ pub struct MembroEquipe {
     pub criado_em: String,
     /// Convite enviado e senha ainda não definida.
     pub convite_pendente: bool,
+    /// Situação do e-mail do último convite na caixa de saída: pendente | enviado | falhou.
+    /// "Enviado" só quando saiu de fato.
+    pub convite_envio: Option<String>,
     pub segundo_fator: bool,
 }
 
 const SELECT_MEMBRO: &str = "SELECT id, nome, email, papel, cliente_id, ativo = 1 AS ativo, criado_em,
-                                    senha_hash = '!convite' AS convite_pendente, totp_ativo = 1 AS segundo_fator FROM usuarios";
+                                    senha_hash = '!convite' AS convite_pendente,
+                                    (SELECT m.status FROM emails_sistema m WHERE m.usuario_id = usuarios.id AND m.tipo = 'convite'
+                                     ORDER BY m.id DESC LIMIT 1) AS convite_envio,
+                                    totp_ativo = 1 AS segundo_fator FROM usuarios";
 
 pub async fn listar_equipe(State(e): State<AppEstado>, axum::Extension(u): axum::Extension<Usuario>) -> Result<Json<Vec<MembroEquipe>>, ErroApi> {
     Ok(Json(
