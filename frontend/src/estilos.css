@@ -752,7 +752,7 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
 .regra-avisos .regra-vencida { color: var(--atencao); }
 .regra-avisos a { color: var(--ligacao); }
 .regra-selo { display: inline-flex; vertical-align: middle; }
-.regra-revisao { display: block; font-size: var(--letra-1); color: var(--atencao); font-weight: 500; }
+.regra-revisao, .meu-lista small.regra-revisao { display: block; font-size: var(--letra-1); color: var(--atencao); font-weight: 500; }
 .das h4 .badge { margin-left: 6px; }
 .das .das-numeros .lista-def .suave { font-weight: 400; }
 .das-conta { margin-top: 10px; }
