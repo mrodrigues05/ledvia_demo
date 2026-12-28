@@ -23,7 +23,7 @@ use crate::metricas::{
     linhas_dre, variacao,
 };
 use crate::ponte::Ponte;
-use crate::simples::{EstimativaDas, InsumosDas, e_devolucao_de_venda, e_folha, janela_12m};
+use crate::simples::{EstimativaDas, FolhaDas, InsumosDas, e_devolucao_de_venda, janela_12m};
 use crate::simulacao::{Cenario, Simulacao};
 use crate::util::{arred2, competencia_anterior, fim_do_mes, parse_competencia, somar_meses};
 
@@ -577,22 +577,13 @@ impl Livro {
         let devolucoes = self.devolucoes_meses(&ini12, &fim12);
         let devolucao_mes_c = self.devolucoes_meses(comp, comp).first().map(|(_, c)| *c).unwrap_or(0);
         let folha = self.empresa.fator_r.then(|| match folha_informada {
-            Some(f) => (f, vec![], true),
-            None => {
-                let mut por_cat: BTreeMap<String, i64> = BTreeMap::new();
-                for l in self.ativos().filter(|l| l.tipo == "despesa") {
-                    let c = competencia(&l.data_competencia);
-                    if let Some(cat) = l.categoria.as_deref()
-                        && c >= ini12.as_str()
-                        && c <= fim12.as_str()
-                        && e_folha(cat)
-                    {
-                        *por_cat.entry(cat.to_string()).or_default() += l.centavos;
-                    }
-                }
-                (reais(por_cat.values().sum()), por_cat.into_keys().collect(), false)
-            }
+            Some(f) => FolhaDas::informada(f),
+            None => FolhaDas::somar(
+                comp,
+                self.ativos().filter(|l| l.tipo == "despesa").filter_map(|l| Some((competencia(&l.data_competencia), l.categoria.as_deref()?, l.centavos))),
+            ),
         });
+        let primeira = self.receita_bruta_meses("", comp).first().map(|(m, _)| m.clone());
         crate::simples::calcular(&InsumosDas {
             competencia: comp,
             anexo: self.empresa.anexo_simples.as_deref(),
@@ -601,6 +592,7 @@ impl Livro {
             receita_mes_c,
             devolucoes_12m_c: &devolucoes,
             devolucao_mes_c,
+            primeira_receita: primeira.as_deref(),
             folha,
         })
     }
@@ -663,7 +655,7 @@ impl Livro {
         if parse_competencia(comp).is_none() {
             return Err("competência inválida; use AAAA-MM".into());
         }
-        let das = self.simples(comp, None).ok().map(|e| (e.das_estimado, e.aliquota_efetiva));
+        let das = self.simples(comp, None).ok().map(|e| (e.das_estimado, e.aliquota_cheia()));
         crate::simulacao::simular(comp, &self.contribuicoes(comp), cenario, das)
     }
 

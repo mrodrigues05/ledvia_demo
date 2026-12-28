@@ -262,7 +262,7 @@ mod testes {
         cliente_que_ja_separa(&pool, "DAS - Simples Nacional").await;
         let p = painel(&pool, 1, "2026-11").await.unwrap().unwrap();
         let m = p.mes.unwrap();
-        assert_eq!((m.separado_centavos, m.lancado_centavos), (720_785, Some(864_942)));
+        assert_eq!((m.separado_centavos, m.lancado_centavos), (720_784, Some(864_942)));
         assert_eq!((m.situacao.as_str(), m.a_mais_centavos, p.historico.a_mais_centavos), ("guia_sem_mes", 0, 0));
         assert_eq!(p.historico.meses_guia_sem_mes, 1);
         assert!(crate::oportunidades::do_cliente(&pool, 1, Some("2026-11")).await.unwrap().iter().all(|o| o.oportunidade.tipo != "das_a_mais"));

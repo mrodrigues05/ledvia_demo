@@ -22,7 +22,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::simples::{aliquota_efetiva, arred, brl, mes_br, pct, FATOR_R_MINIMO};
+use crate::simples::{EstimativaDas, FATOR_R_MINIMO, FATOR_R_MINIMO_CENTESIMOS, arred, brl, folha_minima_c, mes_br, pct};
 use crate::util::somar_meses;
 
 /// Contribuição do sócio sobre o pró-labore (contribuinte individual).
@@ -104,22 +104,23 @@ fn centavos(v: f64) -> i64 {
     (v * 100.0).round() as i64
 }
 
-/// Fator R a partir da receita e da folha dos últimos 12 meses (em reais).
-pub fn fator_r(empresa: &str, competencia: &str, rbt12: f64, folha_12m: f64) -> Option<Oportunidade> {
-    if rbt12 <= 0.0 {
+/// Fator R a partir da estimativa do DAS do mês, que já traz a receita e a folha de 12 meses.
+pub fn fator_r(empresa: &str, e: &EstimativaDas) -> Option<Oportunidade> {
+    let (rbt12, f) = (e.rbt12, e.fator_r.as_ref()?);
+    let (rbt12_c, folha_12m, razao) = (centavos(rbt12), f.folha_12m, f.razao);
+    if rbt12_c <= 0 {
         return None;
     }
-    let (_, _, _, ef_v) = aliquota_efetiva("V", rbt12)?;
-    let (_, _, _, ef_iii) = aliquota_efetiva("III", rbt12)?;
-    let das_v = arred(rbt12 * ef_v, 2);
-    let das_iii = arred(rbt12 * ef_iii, 2);
+    let (a_v, a_iii) = (e.aliquota("V")?, e.aliquota("III")?);
+    let (ef_v, ef_iii) = (a_v.valor(), a_iii.valor());
+    let das_v = a_v.sobre(rbt12_c) as f64 / 100.0;
+    let das_iii = a_iii.sobre(rbt12_c) as f64 / 100.0;
     let diferenca = arred(das_v - das_iii, 2);
-    let razao = arred(folha_12m / rbt12, 4);
-    let (ini, fim) = crate::simples::janela_12m(competencia)?;
+    let (ini, fim) = crate::simples::janela_12m(&e.competencia)?;
     let base = vec![
         format!("Receita bruta de {} a {} (RBT12) = {}.", mes_br(&ini), mes_br(&fim), brl(rbt12)),
         format!("Folha dos 12 meses (salários, pró-labore, encargos) = {}.", brl(folha_12m)),
-        format!("Fator R = {} ÷ {} = {}.", brl(folha_12m), brl(rbt12), pct(razao, 2)),
+        format!("Fator R = {} ÷ {} = {}. A regra corta em duas casas, sem arredondar: {}%.", brl(folha_12m), brl(rbt12), pct(razao, 2), f.centesimos),
         format!("DAS de 12 meses no Anexo V = {} × {} = {}.", brl(rbt12), pct(ef_v, 4), brl(das_v)),
         format!("DAS de 12 meses no Anexo III = {} × {} = {}.", brl(rbt12), pct(ef_iii, 4), brl(das_iii)),
     ];
@@ -127,22 +128,26 @@ pub fn fator_r(empresa: &str, competencia: &str, rbt12: f64, folha_12m: f64) -> 
         "Receita dos próximos 12 meses igual à dos últimos 12.".to_string(),
         "Estimativa pelas tabelas da LC 123/2006 (redação da LC 155/2016); o valor oficial é o do PGDAS-D.".to_string(),
     ];
-    if razao < FATOR_R_MINIMO {
-        let folha_alvo = arred(rbt12 * FATOR_R_MINIMO, 2);
-        let aumento = arred(folha_alvo - folha_12m, 2);
+    if f.centesimos < FATOR_R_MINIMO_CENTESIMOS {
+        // tudo para cima: um centavo a menos deixa a razão em 27,99%, que ainda é Anexo V
+        let folha_alvo_c = folha_minima_c(rbt12_c);
+        let folha_alvo = folha_alvo_c as f64 / 100.0;
+        let aumento_c = (folha_alvo_c - centavos(folha_12m)).max(1);
+        let aumento = aumento_c as f64 / 100.0;
+        let por_mes = ((aumento_c + 11) / 12) as f64 / 100.0;
         let inss = arred(aumento * INSS_PRO_LABORE, 2);
         let liquida = arred(diferenca - inss, 2);
         if liquida < MINIMO_ANUAL {
             return None;
         }
         let mut passos = base;
-        passos.push(format!("Folha necessária para 28% = {} × 28% = {}.", brl(rbt12), brl(folha_alvo)));
-        passos.push(format!("Aumento de folha (pró-labore) = {} − {} = {} no ano ({} por mês).", brl(folha_alvo), brl(folha_12m), brl(aumento), brl(arred(aumento / 12.0, 2))));
+        passos.push(format!("Folha necessária para 28% = {} × 28% = {}, com o centavo para cima: abaixo disso o fator é cortado em 27%.", brl(rbt12), brl(folha_alvo)));
+        passos.push(format!("Aumento de folha (pró-labore) = {} − {} = {} no ano ({} por mês).", brl(folha_alvo), brl(folha_12m), brl(aumento), brl(por_mes)));
         passos.push(format!("INSS do sócio sobre o aumento = {} × 11% = {}.", brl(aumento), brl(inss)));
         passos.push(format!("Economia líquida do INSS = ({} − {}) − {} = {} por ano, antes do imposto de renda do sócio.", brl(das_v), brl(das_iii), brl(inss), brl(liquida)));
         premissas.push("O INSS de 11% foi calculado sem o teto da contribuição (conservador).".into());
         premissas.push("Não inclui o IRPF do sócio sobre o pró-labore extra: conforme a faixa de cada um, ele pode consumir o ganho inteiro. Confira antes de propor.".into());
-        premissas.push("O fator R é apurado mês a mês sobre os 12 meses anteriores: a economia cheia aparece quando a folha acumulada chegar a 28%.".into());
+        premissas.push("O fator R é apurado mês a mês sobre a folha e a receita de 12 meses (de 2027 em diante, sem contar o mês anterior): a economia cheia aparece quando a folha acumulada chegar a 28%.".into());
         return Some(Oportunidade {
             tipo: "fator_r".into(),
             chave: "fator_r".into(),
@@ -153,7 +158,7 @@ pub fn fator_r(empresa: &str, competencia: &str, rbt12: f64, folha_12m: f64) -> 
             resumo: format!(
                 "Com a folha em {} da receita, o DAS sai pelo Anexo V. Subindo o pró-labore em {} por mês, a empresa passa ao Anexo III e economiza {} por ano, já descontado o INSS e antes do imposto de renda do sócio.",
                 pct(razao, 2),
-                brl(arred(aumento / 12.0, 2)),
+                brl(por_mes),
                 brl(liquida)
             ),
             passos,
@@ -162,14 +167,14 @@ pub fn fator_r(empresa: &str, competencia: &str, rbt12: f64, folha_12m: f64) -> 
             mensagem_cliente: format!(
                 "Olá! Revisando os impostos da {empresa}, vimos que a folha (salários e pró-labore) está em {} do faturamento, abaixo dos 28% que levam o Simples para uma tabela mais barata. Se o pró-labore subir {} por mês, estimamos uma economia de {} por ano no DAS, já descontado o INSS e antes do imposto de renda do sócio, que pode reduzir esse ganho. Podemos conversar sobre isso?",
                 pct(razao, 2),
-                brl(arred(aumento / 12.0, 2)),
+                brl(por_mes),
                 brl(liquida)
             ),
             comparacao: comparacao_fator_r(razao),
         });
     }
     if razao < FATOR_R_MINIMO + FOLGA_FATOR_R && diferenca >= MINIMO_ANUAL {
-        let folha_minima = arred(rbt12 * FATOR_R_MINIMO, 2);
+        let folha_minima = folha_minima_c(rbt12_c) as f64 / 100.0;
         let folga = arred(folha_12m - folha_minima, 2);
         let mut passos = base;
         passos.push(format!("Folha mínima para ficar no Anexo III = {} × 28% = {}; a folga é de {}.", brl(rbt12), brl(folha_minima), brl(folga)));
@@ -476,11 +481,29 @@ pub fn ordenar(v: &mut [Oportunidade]) {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use crate::simples::{FolhaDas, InsumosDas, aliquota_efetiva, calcular};
+
+    /// Estimativa com a receita e a folha de 12 meses dadas em centavos.
+    fn est(receita_c: i64, folha_c: i64) -> EstimativaDas {
+        let meses: Vec<(String, i64)> = (1..=12).map(|k| (somar_meses("2026-11", -k).unwrap(), receita_c / 12 + if k == 1 { receita_c % 12 } else { 0 })).collect();
+        calcular(&InsumosDas {
+            competencia: "2026-11",
+            anexo: Some("V"),
+            regime: None,
+            receitas_12m_c: &meses,
+            receita_mes_c: 0,
+            devolucoes_12m_c: &[],
+            devolucao_mes_c: 0,
+            primeira_receita: None,
+            folha: Some(FolhaDas { janela_c: folha_c, ..Default::default() }),
+        })
+        .unwrap()
+    }
 
     #[test]
     fn fator_r_abaixo_de_28_calcula_economia_liquida() {
         // RBT12 R$ 1,2 mi, folha 15% → Anexo V; alvo 28%
-        let o = fator_r("Studio X", "2026-11", 1_200_000.0, 180_000.0).unwrap();
+        let o = fator_r("Studio X", &est(120_000_000, 18_000_000)).unwrap();
         // o valor nunca aparece sem dizer o que falta descontar
         assert_eq!(o.ressalva.as_deref(), Some(ANTES_DO_IRPF));
         for t in [&o.resumo, &o.mensagem_cliente, o.passos.last().unwrap()] {
@@ -502,10 +525,30 @@ mod testes {
 
     #[test]
     fn fator_r_com_folga_pequena_e_risco_e_com_folga_grande_nada() {
-        let r = fator_r("X", "2026-11", 1_200_000.0, 1_200_000.0 * 0.29).unwrap();
+        let r = fator_r("X", &est(120_000_000, 34_800_000)).unwrap();
         assert_eq!(r.natureza, "risco");
-        assert!(fator_r("X", "2026-11", 1_200_000.0, 1_200_000.0 * 0.35).is_none());
-        assert!(fator_r("X", "2026-11", 0.0, 10.0).is_none());
+        assert!(fator_r("X", &est(120_000_000, 42_000_000)).is_none());
+        assert!(fator_r("X", &est(0, 1_000)).is_none());
+    }
+
+    #[test]
+    fn pro_labore_sugerido_chega_mesmo_aos_28_por_cento() {
+        // receita de R$ 1.000.000,01: 28% são R$ 280.000,0028, e R$ 280.000,00 ainda dariam 27,99%
+        let o = fator_r("X", &est(100_000_001, 27_999_900)).unwrap();
+        assert!(o.resumo.contains("Com a folha em 27,99% da receita"), "{}", o.resumo);
+        assert!(o.passos.iter().any(|p| p.contains("28% = R$ 280.000,01, com o centavo para cima")), "{:?}", o.passos);
+        // falta R$ 1,01 no ano: R$ 0,09 por mês (0,084 arredondado para cima)
+        assert!(o.resumo.contains("Subindo o pró-labore em R$ 0,09 por mês"), "{}", o.resumo);
+        assert_eq!(est(100_000_001, 28_000_000).anexo_aplicado, "V");
+        assert_eq!(est(100_000_001, 28_000_001).anexo_aplicado, "III");
+        // seja qual for a receita, a folha sugerida × 12 passa do corte
+        for receita in [12_345_678, 48_000_001, 99_999_999, 123_456_789, 359_999_993] {
+            let folha = receita / 5;
+            let alvo = folha_minima_c(receita);
+            assert_eq!((est(receita, alvo).anexo_aplicado.as_str(), est(receita, alvo - 1).anexo_aplicado.as_str()), ("III", "V"), "{receita}");
+            let por_mes = (alvo - folha + 11) / 12;
+            assert_eq!(est(receita, folha + por_mes * 12).anexo_aplicado, "III", "{receita}");
+        }
     }
 
     fn serie(base: i64, recentes: [i64; 3]) -> Vec<(String, i64)> {

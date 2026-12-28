@@ -3,7 +3,7 @@
 //! Tabelas da LC 123/2006 com a redação da LC 155/2016 (em vigor desde
 //! 2018): alíquota efetiva = (RBT12 × alíquota nominal − parcela a deduzir)
 //! ÷ RBT12; DAS = receita bruta do mês × alíquota efetiva. Fator R: folha de
-//! 12 meses ÷ RBT12 ≥ 28% leva as atividades sujeitas ao fator R do Anexo V
+//! 12 meses ÷ RBT12 ≥ 28% (cortado em duas casas) leva as atividades sujeitas ao fator R do Anexo V
 //! para o Anexo III.
 //!
 //! É uma ESTIMATIVA para planejamento: toda a receita entra num anexo só, sem separar o
@@ -33,6 +33,8 @@ pub struct Base {
     pub nome: String,
     /// Receita bruta (grupo receita_bruta da DRE) por mês, em centavos.
     receitas: BTreeMap<String, i64>,
+    /// O primeiro mês com receita bruta em toda a base, mesmo antes dos meses lidos.
+    primeira_receita: Option<String>,
     /// Devoluções de venda por mês, em centavos (positivas).
     devolucoes: BTreeMap<String, i64>,
     /// (mês, categoria, centavos) das despesas de folha; só com fator R.
@@ -59,6 +61,13 @@ impl Base {
         .bind(&ini12)
         .bind(ate)
         .fetch_all(pool)
+        .await?;
+        let primeira_receita: Option<String> = sqlx::query_scalar(
+            "SELECT MIN(a.competencia) FROM agregado_mensal a JOIN categorias c ON c.id = a.categoria_id
+             WHERE a.cliente_id = ? AND a.qtd > 0 AND a.tipo = 'receita' AND c.grupo_dre = 'receita_bruta'",
+        )
+        .bind(cliente_id)
+        .fetch_one(pool)
         .await?;
         let linhas: Vec<(String, String, i64)> = sqlx::query_as(
             "SELECT a.competencia, c.nome, SUM(a.centavos) FROM agregado_mensal a JOIN categorias c ON c.id = a.categoria_id
@@ -89,7 +98,7 @@ impl Base {
             .await?;
             folha.retain(|(_, n, _)| e_folha(n));
         }
-        Ok(Base { regime, anexo, sujeito_fator_r: sujeito == 1, cnae, nome, receitas: receitas.into_iter().collect(), devolucoes, folha })
+        Ok(Base { regime, anexo, sujeito_fator_r: sujeito == 1, cnae, nome, receitas: receitas.into_iter().collect(), primeira_receita, devolucoes, folha })
     }
 
     /// Estima o DAS de um mês. `folha_informada` substitui a folha somada das categorias.
@@ -100,14 +109,8 @@ impl Base {
         let nos_12m = |v: &BTreeMap<String, i64>| -> Vec<(String, i64)> { v.range(ini12.clone()..=fim12.clone()).map(|(m, c)| (m.clone(), *c)).collect() };
         let (meses, devolucoes) = (nos_12m(&self.receitas), nos_12m(&self.devolucoes));
         let folha = self.sujeito_fator_r.then(|| match folha_informada {
-            Some(f) => (f, vec![], true),
-            None => {
-                let mut por_cat: BTreeMap<&str, i64> = BTreeMap::new();
-                for (_, n, c) in self.folha.iter().filter(|(m, ..)| *m >= ini12 && *m <= fim12) {
-                    *por_cat.entry(n).or_default() += c;
-                }
-                (por_cat.values().sum::<i64>() as f64 / 100.0, por_cat.into_keys().map(str::to_string).collect(), false)
-            }
+            Some(f) => FolhaDas::informada(f),
+            None => FolhaDas::somar(competencia, self.folha.iter().map(|(m, n, c)| (m.as_str(), n.as_str(), *c))),
         });
         calcular(&InsumosDas {
             competencia,
@@ -117,6 +120,7 @@ impl Base {
             receita_mes_c: self.receitas.get(competencia).copied().unwrap_or(0),
             devolucoes_12m_c: &devolucoes,
             devolucao_mes_c: self.devolucoes.get(competencia).copied().unwrap_or(0),
+            primeira_receita: self.primeira_receita.as_deref(),
             folha,
         })
         .map_err(ErroSimples::Invalido)
@@ -155,7 +159,8 @@ mod testes {
         let e = estimar(&pool, c, &comp, None).await.unwrap();
         let (_, _, _, ef) = aliquota_efetiva("III", e.rbt12).unwrap();
         assert_eq!(e.aliquota_efetiva, ef);
-        assert!((e.das_estimado - arred(e.receita_mes * ef, 2)).abs() < 0.001);
+        // a alíquota do campo tem 6 casas; a conta usa todas
+        assert_eq!(e.das_estimado, arred(e.receita_mes * e.aliquota_cheia(), 2));
         assert!(e.passos.last().unwrap().starts_with("DAS estimado"));
         // fator R com folha informada: 30% → Anexo III; 10% → Anexo V
         configurar(&pool, c, Some("V"), true).await.unwrap();
@@ -194,5 +199,60 @@ mod testes {
         // na conta separada a devolução não volta como receita sem nota
         let sep = separado(crate::segregacao::painel(&pool, c, "2026-11").await.unwrap().unwrap());
         assert!(sep.cheio_centavos <= sep_antes.cheio_centavos, "{} {}", sep.cheio_centavos, sep_antes.cheio_centavos);
+    }
+
+    /// Cliente do Anexo V com fator R. `linhas`: (mês, tipo, categoria, reais); o grupo é o que a regra dá.
+    async fn cliente(pool: &SqlitePool, linhas: &[(&str, &str, &str, f64)]) {
+        sqlx::query("INSERT INTO clientes (id, nome, regime_tributario, anexo_simples, fator_r) VALUES (1, 'Estúdio', 'simples_nacional', 'V', 1)").execute(pool).await.unwrap();
+        sqlx::query("INSERT INTO fontes (id, cliente_id, tipo, nome) VALUES (1, 1, 'omie', 'ERP')").execute(pool).await.unwrap();
+        for (i, (mes, tipo, categoria, valor)) in linhas.iter().enumerate() {
+            sqlx::query("INSERT OR IGNORE INTO categorias (cliente_id, nome, tipo, grupo_dre, fonte_id, id_externo) VALUES (1, ?1, ?2, ?3, 1, ?1)")
+                .bind(categoria).bind(tipo).bind(motor::classificar::classificar(categoria, tipo)).execute(pool).await.unwrap();
+            sqlx::query("INSERT INTO lancamentos (cliente_id, tipo, valor, data_competencia, status, categoria_id, fonte_id, id_externo) VALUES (1, ?, ?, ?, 'quitado', (SELECT id FROM categorias WHERE cliente_id = 1 AND nome = ?), 1, ?)")
+                .bind(tipo).bind(valor).bind(format!("{mes}-10")).bind(categoria).bind(i.to_string()).execute(pool).await.unwrap();
+        }
+    }
+
+    /// A conta do servidor, já conferida com a da página.
+    async fn nos_dois(pool: &SqlitePool, comp: &str) -> EstimativaDas {
+        let e = estimar(pool, 1, comp, None).await.unwrap();
+        let l = crate::livro::exportar(pool, 1).await.unwrap().unwrap().simples(comp, None).unwrap();
+        assert_eq!((&l.passos, &l.avisos, l.das_estimado), (&e.passos, &e.avisos, e.das_estimado), "{comp}");
+        e
+    }
+
+    #[tokio::test]
+    async fn primeiro_mes_usa_a_folha_do_proprio_mes() {
+        let (pool, _d) = crate::pipeline::testes::banco().await;
+        cliente(&pool, &[("2026-11", "receita", "Serviços", 20_000.0), ("2026-11", "despesa", "Salários", 6_000.0)]).await;
+        // 6.000 ÷ 20.000 = 30% → Anexo III. RBT12 de 240.000: (240.000 × 11,2% − 9.360) ÷ 240.000 = 7,3% → 1.460,00
+        let e = nos_dois(&pool, "2026-11").await;
+        let f = e.fator_r.unwrap();
+        assert_eq!((e.anexo_aplicado.as_str(), f.razao, f.categorias_folha, e.das_estimado), ("III", 0.30, vec!["Salários".to_string()], 1_460.0));
+    }
+
+    #[tokio::test]
+    async fn janela_de_2027_mes_vazio_e_venda_cancelada() {
+        let (pool, _d) = crate::pipeline::testes::banco().await;
+        // vende em 11/2025 e de 01 a 12/2026, menos em 05/2026; dezembro foi o dobro
+        let meses: Vec<String> = (1..=12).filter(|m| *m != 5).map(|m| format!("2026-{m:02}")).collect();
+        let mut linhas = vec![("2025-11", "receita", "Serviços", 1_000.0), ("2027-01", "receita", "Serviços", 10_000.0), ("2027-01", "despesa", "Vendas canceladas", 1_000.0)];
+        for m in &meses {
+            linhas.push((m, "receita", "Serviços", if m == "2026-12" { 20_000.0 } else { 10_000.0 }));
+            linhas.push((m, "despesa", "Salários", 3_000.0));
+        }
+        cliente(&pool, &linhas).await;
+        // 01/2027: de 12/2025 a 11/2026 são 10 meses com venda, e a empresa já vendia em 11/2025: soma de 100.000.
+        // Folha de 30.000 = 30% → Anexo III, 6% sobre 10.000 − 1.000 = 540,00
+        let e = nos_dois(&pool, "2027-01").await;
+        assert_eq!((e.rbt12, e.meses_base, e.fator_r.as_ref().unwrap().folha_12m), (100_000.0, 12, 30_000.0));
+        assert_eq!((e.receita_mes, e.devolucoes_mes, e.anexo_aplicado.as_str(), e.das_estimado), (9_000.0, 1_000.0, "III", 540.0));
+        // 12/2026 segue a regra antiga: a janela também é de 12/2025 a 11/2026
+        assert_eq!(nos_dois(&pool, "2026-12").await.rbt12, 100_000.0);
+        // 02/2027: de 01 a 12/2026, com o dezembro dobrado
+        assert_eq!(nos_dois(&pool, "2027-02").await.rbt12, 120_000.0);
+        // na DRE, a venda cancelada está nas deduções
+        let dre = crate::metricas::fechamento(&pool, 1, "2027-01").await.unwrap().dre;
+        assert_eq!(dre.iter().find(|l| l.grupo == "deducoes").map(|l| l.valor.abs()), Some(1_000.0), "{dre:?}");
     }
 }

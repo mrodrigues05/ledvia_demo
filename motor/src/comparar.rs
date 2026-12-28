@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::presumido::{self, Atividade, Bloco, Linha, Mes, Parte, e_imposto, p, paga_iss, por_mes, r, vezes};
 use crate::reforma::Parametros;
 use crate::segregacao::{self, VendaItem};
-use crate::simples::{self, COFINS, EstimativaDas, ICMS, IPI, ISS, InsumosDas, PIS, e_devolucao_de_venda, e_folha, janela_12m, mes_br, partilha};
+use crate::simples::{self, COFINS, EstimativaDas, FolhaDas, ICMS, IPI, ISS, InsumosDas, PIS, e_devolucao_de_venda, e_folha, janela_12m, mes_br, partilha};
 use crate::transicao::{ULTIMA_COMPETENCIA, mes_extenso, primeira_cbs};
 use crate::util::{normalizar_texto, parse_competencia, parse_data, somar_meses};
 
@@ -291,15 +291,11 @@ impl Contexto<'_> {
         let devolucoes = soma(linhas, |l| l.tipo == "despesa" && l.grupo == "deducoes" && e_devolucao_de_venda(&l.categoria));
         let no_mes = |v: Vec<(String, i64)>| v.first().map_or(0, |(_, c)| *c);
         let folha = self.fator_r.then(|| match self.folha_informada {
-            Some(f) => (f, vec![], true),
-            None => {
-                let mut por: BTreeMap<&str, i64> = BTreeMap::new();
-                for l in linhas.iter().filter(|l| l.tipo == "despesa" && l.mes >= de && l.mes <= ate && e_folha(&l.categoria)) {
-                    *por.entry(&l.categoria).or_default() += l.centavos;
-                }
-                (por.values().sum::<i64>() as f64 / 100.0, por.into_keys().map(String::from).collect(), false)
-            }
+            Some(f) => FolhaDas::informada(f),
+            None => FolhaDas::somar(comp, linhas.iter().filter(|l| l.tipo == "despesa").map(|l| (l.mes.as_str(), l.categoria.as_str(), l.centavos))),
         });
+        // as linhas começam bem antes da janela: bastam para saber se a empresa já vendia
+        let primeira = receitas("", comp).first().map(|(m, _)| m.clone());
         simples::calcular(&InsumosDas {
             competencia: comp,
             anexo: Some(self.anexo),
@@ -308,6 +304,7 @@ impl Contexto<'_> {
             receita_mes_c: no_mes(receitas(comp, comp)),
             devolucoes_12m_c: &devolucoes(&de, &ate),
             devolucao_mes_c: no_mes(devolucoes(comp, comp)),
+            primeira_receita: primeira.as_deref(),
             folha,
         })
         .map_err(|e| format!("{}: {e}", mes_extenso(comp)))
@@ -972,18 +969,18 @@ mod testes {
         c.linhas.iter().find(|l| l.tributo == t).map(|l| (l.simples_centavos, l.presumido_centavos)).unwrap()
     }
 
-    // os dois casos completos foram refeitos em Python com Decimal, sem o motor
+    // os dois casos completos foram refeitos em Python, sem o motor (o DAS, com scripts/revisao/das.py)
     #[test]
     fn comercio_de_doze_meses() {
         let c = comercio().conta();
         assert_eq!((c.de.as_str(), c.ate.as_str(), c.meses.len(), c.receita_centavos), ("2025-12", "2026-11", 12, 139_500_444));
         let presumido: Vec<_> = ["IRPJ", "CSLL", "PIS e Cofins", "INSS da empresa", "ICMS"].iter().map(|t| linha(&c, t).1.unwrap()).collect();
         assert_eq!(presumido, [1_674_004, 1_506_604, 5_091_762, 5_203_200, 5_580_012]);
-        assert_eq!((c.simples_centavos, c.presumido_centavos, c.diferenca_centavos), (Some(12_470_089), Some(19_055_582), Some(6_585_493)));
-        assert_eq!(c.linhas.iter().map(|l| l.simples_centavos.unwrap()).sum::<i64>(), 12_470_089);
-        assert_eq!(c.com_cbs.as_ref().map(|x| (x.simples_centavos, x.presumido_centavos)), Some((12_470_089, 20_703_068)));
+        assert_eq!((c.simples_centavos, c.presumido_centavos, c.diferenca_centavos), (Some(12_470_074), Some(19_055_582), Some(6_585_508)));
+        assert_eq!(c.linhas.iter().map(|l| l.simples_centavos.unwrap()).sum::<i64>(), 12_470_074);
+        assert_eq!(c.com_cbs.as_ref().map(|x| (x.simples_centavos, x.presumido_centavos)), Some((12_470_074, 20_703_068)));
         assert_eq!(c.situacao, "simples", "{:?}", c.motivos);
-        assert_eq!(c.conclusao, "O Simples teria custado R$ 65.854,93 a menos que o Lucro Presumido nos 12 meses.");
+        assert_eq!(c.conclusao, "O Simples teria custado R$ 65.855,08 a menos que o Lucro Presumido nos 12 meses.");
         assert!(c.motivos.is_empty() && c.faltam.is_empty());
     }
 
@@ -992,8 +989,8 @@ mod testes {
         let c = servico().conta();
         let presumido: Vec<_> = ["IRPJ", "CSLL", "PIS e Cofins", "INSS da empresa", "ISS"].iter().map(|t| linha(&c, t).1.unwrap()).collect();
         assert_eq!(presumido, [11_480_020, 4_996_808, 6_332_762, 6_422_400, 5_205_012]);
-        assert_eq!((c.simples_centavos, c.presumido_centavos, c.diferenca_centavos), (Some(33_847_867), Some(34_437_002), Some(589_135)));
-        assert_eq!(c.com_cbs.as_ref().unwrap().diferenca_centavos, 10_958_797);
+        assert_eq!((c.simples_centavos, c.presumido_centavos, c.diferenca_centavos), (Some(33_847_890), Some(34_437_002), Some(589_112)));
+        assert_eq!(c.com_cbs.as_ref().unwrap().diferenca_centavos, 10_958_774);
         assert_eq!(c.situacao, "a_confirmar");
         assert!(c.motivos[0].contains("menor que 10%") && c.conclusao.starts_with("A confirmar."));
         // com o ISS da virada, os dois lados quase empatam
@@ -1017,10 +1014,10 @@ mod testes {
             assert_eq!(c.faltam.iter().map(|f| f.campo).collect::<Vec<_>>(), [campo]);
             assert!(c.com_cbs.is_none() && c.motivos.is_empty() && c.virada.len() == 1);
         }
-        // o que falta para empatar: 12.470.089 − (19.055.582 − 5.580.012) já passou do Simples
+        // o que falta para empatar: 12.470.074 − (19.055.582 − 5.580.012) já passou do Simples
         let mut x = comercio();
         x.informado.icms_pontos = None;
-        assert_eq!(x.conta().virada, ["Mesmo sem o que falta, o Presumido já soma R$ 134.755,70, R$ 10.054,81 acima do Simples (R$ 124.700,89)."]);
+        assert_eq!(x.conta().virada, ["Mesmo sem o que falta, o Presumido já soma R$ 134.755,70, R$ 10.054,96 acima do Simples (R$ 124.700,74)."]);
         x.informado = Informado::default();
         assert!(x.conta().virada[0].contains("empatam se o que falta somar"), "{:?}", x.conta().virada);
         // folha que não está nos lançamentos: não vira zero
@@ -1064,7 +1061,7 @@ mod testes {
         let mut x = comercio();
         x.linhas = base(25, |k| (9_000_037 + 150_000 * k, 5_000_000 + 70_000 * k, 1_200_000, 500_000));
         let c = x.em("2026-12").unwrap().comparacao;
-        assert_eq!((c.ate.as_str(), c.diferenca_centavos), ("2026-11", Some(6_585_493)));
+        assert_eq!((c.ate.as_str(), c.diferenca_centavos), ("2026-11", Some(6_585_508)));
         // 11 meses: soma só os 11, e o trimestre incompleto aparece
         x.linhas.retain(|l| l.mes.as_str() >= "2026-01" && l.mes.as_str() <= "2026-11");
         let c = x.conta();
