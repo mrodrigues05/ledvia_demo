@@ -570,25 +570,28 @@
    "id": "D6",
    "titulo": "Não dizer \"enviado\" quando nada saiu",
    "area": "backend",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "O contador acha que o cliente recebeu e não recebeu",
-   "pronto": "Convite, pedido e aviso dizem \"pronto para enviar\" sem enviador ligado, e mostram a fila"
+   "pronto": "Convite, pedido e aviso dizem \"pronto para enviar\" sem enviador ligado, e mostram a fila",
+   "entrega": "Convite, pedido e aviso dizem \"na fila, sem enviador\" até sair de verdade; fila visível em Equipe"
   },
   {
    "id": "D7",
    "titulo": "Conferências que dizem \"tudo certo\" sem estar",
    "area": "backend",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Um selo verde errado derruba a confiança no resto",
-   "pronto": "Coluna \"Entrou/Saiu\" lida certa; repetido decidível; extrato novo pede gerar de novo; linha descartada aparece"
+   "pronto": "Coluna \"Entrou/Saiu\" lida certa; repetido decidível; extrato novo pede gerar de novo; linha descartada aparece",
+   "entrega": "Entrou/Saiu lida certa; repetido decidível e na aprovação; extrato novo pede gerar de novo; linha descartada continua à vista"
   },
   {
    "id": "D8",
    "titulo": "O cliente vê só o que é dele",
    "area": "frontend",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Nota interna e botões do escritório não podem aparecer para o cliente",
-   "pronto": "Nota da revisão avisa que é pública; cliente sem botões internos; resposta pelo portal conta como respondida; pergunta vai no link do WhatsApp; novo acesso de cliente vem com a empresa aberta, nunca com outra"
+   "pronto": "Nota da revisão avisa que é pública; cliente sem botões internos; resposta pelo portal conta como respondida; pergunta vai no link do WhatsApp; novo acesso de cliente vem com a empresa aberta, nunca com outra",
+   "entrega": "Nota da revisão avisa que o cliente vê; cliente sem botões internos; resposta pelo portal conta; recado vai no WhatsApp; novo acesso nunca vem com outra empresa"
   },
   {
    "id": "D9",
@@ -634,10 +637,9 @@
    "id": "D11",
    "titulo": "Desfazer uma planilha gravada no cliente errado",
    "area": "backend",
-   "estado": "proximo",
+   "estado": "fazendo",
    "valor": "Um engano levou o resultado de R$ 12 mil para menos R$ 24 mil, sem volta",
-   "pronto": "Desfazer uma importação; planilha com nome de outro cliente avisa antes; leitura lembrada não pula linha de dados",
-   "depende": "Defeitos de confiança terminarem (mesmo código de importação)"
+   "pronto": "Desfazer uma importação; planilha com nome de outro cliente avisa antes; leitura lembrada não pula linha de dados"
   },
   {
    "id": "D12",
