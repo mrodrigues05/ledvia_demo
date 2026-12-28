@@ -417,19 +417,19 @@
    "id": "V2",
    "titulo": "Primeira ronda nas regras que mais mudam",
    "area": "vigia",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "Evita calcular 2027 com regra de 2026",
    "pronto": "Reforma, Simples, Lucro Presumido e INSS pesquisados; mudanças viram demandas",
-   "depende": "V1"
+   "depende": "V1",
+   "entrega": "Ronda de 2027: CBS em 01/03/2027, retenção de janeiro em aberto, salário mínimo R$ 1.743, desoneração 15% + 40% da CPRB. Prazo de sair do Simples: 31/12"
   },
   {
    "id": "V3",
    "titulo": "Aviso na tela quando a regra está vencida",
    "area": "vigia",
-   "estado": "proximo",
+   "estado": "fazendo",
    "valor": "O contador não confia em um número com regra velha",
-   "pronto": "O aviso aparece ao lado do valor, com a fonte e a data",
-   "depende": "V1"
+   "pronto": "O aviso aparece ao lado do valor, com a fonte e a data"
   },
   {
    "id": "V4",
@@ -597,9 +597,10 @@
    "id": "D9",
    "titulo": "Números do cliente que enganam",
    "area": "motor",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "Previsão de falta de caixa e \"valor por venda\" errados vão para o cliente",
-   "pronto": "Vendas por quinzena não viram uma venda cada; caixa não põe o mês numa semana; data 2062 aparece no painel"
+   "pronto": "Vendas por quinzena não viram uma venda cada; caixa não põe o mês numa semana; data 2062 aparece no painel",
+   "entrega": "\"Valor por venda\" só com 10+ vendas no mês; caixa espalha receita mensal pelos dias (falta de R$ 2.519 sumiu); data 2062 aparece no Painel; linha sem conta vira item do pedido"
   },
   {
    "id": "D10",
@@ -613,9 +614,10 @@
    "id": "V8",
    "titulo": "Tabelas do Simples de 2027 e indústria no Anexo I",
    "area": "vigia",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "O DAS de 2027 segue com a tabela de 2026: estimativa provisória",
-   "pronto": "Res. CGSN 196/2026 lida e na conta, com aviso até conferir"
+   "pronto": "Res. CGSN 196/2026 lida e na conta, com aviso até conferir",
+   "entrega": "Tabelas de 2027 sem confirmação suficiente: a conta não mudou, a tela avisa. Pelas fontes, faixas 1 a 5 dão o mesmo DAS; a 6ª faixa cai 0,1 ponto (aviso mostra quanto)"
   },
   {
    "id": "M2",
@@ -648,6 +650,14 @@
    "estado": "proximo",
    "valor": "Venda de nota cancelada passa sem aviso, e o cliente vê o lucro mudar sem explicação",
    "pronto": "Cancelamento ligado à venda; fechamento avisa; mês reaberto mostra que foi corrigido para escritório e cliente; reenvio diz o que mudou"
+  },
+  {
+   "id": "M3",
+   "titulo": "Desoneração da folha na comparação de regimes",
+   "area": "motor",
+   "estado": "fazendo",
+   "valor": "Empresa desonerada paga menos INSS: a comparação pode errar o vencedor em R$ 10 mil por ano",
+   "pronto": "Desoneração informada e calculada por ano (2027: 15% + 40% da CPRB); pergunta quando a atividade é típica"
   }
  ]
 }

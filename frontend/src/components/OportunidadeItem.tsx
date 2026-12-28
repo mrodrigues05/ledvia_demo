@@ -5,6 +5,10 @@ import { api, textoErro, type NaturezaOportunidade, type Oportunidade } from "..
 import { competencia, data, moeda } from "../format";
 import { Badge, type Tom } from "./ui";
 import { Icone } from "./Icone";
+import { AvisosDaConta, SeloRegra } from "./AvisoRegra";
+
+/** Fórmula de cada tipo de oportunidade que depende de regra fiscal (motor/src/formulas.rs). */
+const FORMULA: Partial<Record<Oportunidade["tipo"], string>> = { fator_r: "oportunidade_fator_r", das_a_mais: "das_separado" };
 
 export const NATUREZA: Record<NaturezaOportunidade, { rotulo: string; tom: Tom; legenda: string }> = {
   economia_anual: { rotulo: "Economia", tom: "bom", legenda: "por ano" },
@@ -22,6 +26,7 @@ export function OportunidadeItem({ o, aoMudar, compacto }: { o: Oportunidade; ao
   const [copiado, setCopiado] = useState(false);
   const n = NATUREZA[o.natureza];
   const decisao = o.decisao?.decisao;
+  const regras = FORMULA[o.tipo] ? [FORMULA[o.tipo] as string] : [];
 
   async function decidir(d: "aceita" | "descartada" | "reabrir") {
     setEnviando(true);
@@ -50,6 +55,7 @@ export function OportunidadeItem({ o, aoMudar, compacto }: { o: Oportunidade; ao
       <div className="oport-valor">
         <strong>{moeda(o.valor_centavos / 100)}</strong>
         <span className="suave">{o.tipo === "falta_de_caixa" ? "a faltar nas próximas semanas" : n.legenda}{o.ressalva && `, ${o.ressalva}`}</span>
+        <SeloRegra formulas={regras} />
       </div>
       <div className="oport-corpo">
         <div className="oport-cab">
@@ -82,6 +88,7 @@ export function OportunidadeItem({ o, aoMudar, compacto }: { o: Oportunidade; ao
                 <li key={p}>{p}</li>
               ))}
             </ul>
+            <AvisosDaConta formulas={regras} />
           </div>
         )}
         {aberto === "mensagem" && (

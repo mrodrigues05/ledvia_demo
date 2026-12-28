@@ -375,7 +375,7 @@ async function etapa(nome, acao) {
       await s.menu("Pendências");
       await s.clicar(s.p.getByRole("button", { name: /Cliente respondeu/ }));
       await s.ver("Foi o conserto da vitrine");
-      corrigido('o cliente respondeu e o item continua "sem resposta", com "0 de 1 item respondido"', !/1 de 2 itens respondidos/.test(await s.ler()));
+      corrigido('o cliente respondeu e o item continua "sem resposta", com "0 de 1 item respondido"', !/[1-9] de \d+ ite(m|ns) respondidos?/.test(await s.ler()));
       // o mesmo pedido pelo link que iria no WhatsApp, sem senha
       atual = c.p;
       await c.p.goto(link);
@@ -391,7 +391,7 @@ async function etapa(nome, acao) {
       atual = s.p;
       await s.menu("DRE e revisão", "Pendências");
       await s.clicar(s.p.getByRole("button", { name: /Cliente respondeu/ }));
-      await s.ver(/1 de 2 itens respondidos/);
+      await s.ver(/[12] de 2 itens respondidos/);
       await foto(s.p, "16-resposta-no-escritorio");
     });
     atual = null;

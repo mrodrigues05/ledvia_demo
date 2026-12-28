@@ -5,6 +5,7 @@ import { api, textoErro, type ComparacaoRegimes, type InformadoRegimes, type Pai
 import { competencia, moeda, paraCentavos, qtd } from "../format";
 import { useAssincrono } from "../hooks";
 import { ANEXOS } from "./anexos";
+import { AvisosDaConta, SeloRegra } from "./AvisoRegra";
 import { Icone } from "./Icone";
 import { LinhasAtividade, lerAtividades, linhasDe } from "./Presumido";
 import { Badge, CaixaErro, Cartao, Skeleton, Spinner, type Tom } from "./ui";
@@ -38,13 +39,16 @@ export function CompararRegimes({ id, comp, previa, versao, aoSalvar }: { id: nu
   );
 }
 
+/** Regras de docs/regras que a comparação usa (motor/src/formulas.rs). */
+const REGRAS = ["comparar_regimes", "inss_da_empresa"];
+
 export function Comparados({ d, abertos = [] }: { d: PainelRegimes; abertos?: string[] }) {
   const c = d.comparacao;
   const s = SITUACAO[c.situacao];
   const mostraTotais = c.situacao !== "sem_simples" && (c.simples_centavos !== null || c.presumido_centavos !== null);
   return (
     <div className="das">
-      <p className="reforma-indicacao"><Badge tom={s.tom}>{s.rotulo}</Badge> <strong>{c.conclusao}</strong></p>
+      <p className="reforma-indicacao"><Badge tom={s.tom}>{s.rotulo}</Badge> <SeloRegra formulas={REGRAS} /> <strong>{c.conclusao}</strong></p>
       {mostraTotais && (
         <div className="ese-cards">
           <div><span className="suave">Simples Nacional</span><strong>{reais(c.simples_centavos)}</strong><small className="suave">{c.janela}</small></div>
@@ -93,6 +97,7 @@ export function Comparados({ d, abertos = [] }: { d: PainelRegimes; abertos?: st
         {c.avisos.length > 0 && (
           <ul className="das-avisos">{c.avisos.map((a) => <li key={a}><Icone nome="info" tamanho={13} /> {a}</li>)}</ul>
         )}
+        <AvisosDaConta formulas={REGRAS} />
       </details>
     </div>
   );

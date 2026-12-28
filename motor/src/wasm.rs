@@ -179,6 +179,7 @@ fn executar(v: &Value) -> Result<Value, String> {
                 Ok(json!({"correcao": crate::regras_ia::pedido_de_correcao(&r.regras), "verificacao": r}))
             }
             "formulas" => val(crate::formulas::FORMULAS),
+            "regras" => val(crate::regras::pacote(texto(v, "hoje")?)),
             "tipo_pela_regra" => Ok(json!(planilha::tipo_pela_regra(texto(v, "nome")?))),
             "sugerir" => {
                 let arq = e.arquivos.get(&id(v, "arquivo")?).ok_or("arquivo não encontrado")?;

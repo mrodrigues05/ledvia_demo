@@ -76,7 +76,7 @@ async fn sem_login_so_o_publico() {
     assert_eq!(s, StatusCode::OK);
     assert_eq!(v["acesso_configurado"], false);
     assert_eq!(req(&app, "GET", "/api/formulas", None, None).await.0, StatusCode::OK);
-    for (m, u) in [("GET", "/api/clientes"), ("GET", "/api/clientes/1/resultado-por-dia"), ("POST", "/api/demo"), ("GET", "/api/clientes/1/fpa"), ("POST", "/api/chat"), ("GET", "/api/usuarios")] {
+    for (m, u) in [("GET", "/api/clientes"), ("GET", "/api/clientes/1/resultado-por-dia"), ("POST", "/api/demo"), ("GET", "/api/clientes/1/fpa"), ("POST", "/api/chat"), ("GET", "/api/usuarios"), ("GET", "/api/regras")] {
         assert_eq!(req(&app, m, u, None, None).await.0, StatusCode::UNAUTHORIZED, "{m} {u}");
     }
     assert_eq!(req(&app, "GET", "/api/clientes", Some(&"0".repeat(64)), None).await.0, StatusCode::UNAUTHORIZED);
@@ -166,6 +166,12 @@ async fn papel_cliente_ve_so_a_propria_empresa() {
     assert_eq!(req(&app, "GET", &format!("/api/clientes/{c1}/fechamentos"), Some(&c), None).await.0, StatusCode::OK);
     assert_eq!(req(&app, "GET", &format!("/api/clientes/{c2}/fpa"), Some(&c), None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(req(&app, "GET", &format!("/api/clientes/{c2}/presumido"), Some(&c), None).await.0, StatusCode::NOT_FOUND);
+    // a validade das regras: o portal precisa saber se a estimativa do imposto está em revisão
+    let (s, regras) = req(&app, "GET", "/api/regras", Some(&c), None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(regras["hoje"].as_str().map(str::len), Some(10));
+    assert!(regras["regras"].as_array().is_some_and(|r| !r.is_empty()));
+    assert!(regras["formulas"]["simples_das"].as_array().is_some_and(|r| !r.is_empty()));
     for (m, u) in [
         ("POST", format!("/api/clientes/{c1}/fechamentos")),
         ("POST", "/api/clientes".to_string()),
