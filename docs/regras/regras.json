@@ -1247,6 +1247,48 @@
    "gatilho": "Virada do ano, novo calendário do CGSN ou aviso da Receita.",
    "pesquisada_em": "2026-12-28",
    "observacao": "Último dia para comunicar a saída do Simples com efeito em 2027: 31/12/2026. Fonte nova (sobre o MEI) confirma a leitura da LC 227/2026; o texto oficial não foi aberto."
+  },
+  {
+   "numero": 51,
+   "titulo": "Lançamento não é venda",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/causas.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "O contador preferir outro mínimo de lançamentos para falar em valor médio por venda.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 52,
+   "titulo": "Caixa: receita lançada somada espalhada pelos dias",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/caixa.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "O cliente informar as datas em que o dinheiro entra (repasse, cartão).",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 53,
+   "titulo": "Planilha: linha sem conta fica sem categoria",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/planilha.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "O contador preferir que o histórico vire a conta.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
   }
  ]
 }

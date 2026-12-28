@@ -1542,7 +1542,7 @@ export interface CausaVariacao {
 export interface ItemCaixa {
   data: string;
   sentido: "entrada" | "saida";
-  origem: "titulo" | "mensal" | "frequente";
+  origem: "titulo" | "mensal" | "frequente" | "espalhada";
   descricao: string;
   valor: number;
   regra: string;
@@ -1608,6 +1608,8 @@ export interface PrevisaoCaixa {
   resumo: string;
   alavancas: string[];
   premissas: string[];
+  /** hipóteses que mudam a previsão (receita lançada somada, espalhada pelos dias): a tela mostra em destaque */
+  hipoteses?: string[];
 }
 /** Memória do escritório: o que o contador anotou sobre o mês de um cliente. */
 export interface Anotacao {
@@ -2422,6 +2424,8 @@ export type AchadoConferencia = {
   centavos: number;
   conta: string[];
   acao: { tipo: "saldo_inicial"; conta_bancaria_id: number; valor: number } | null;
+  /** meses de que o achado fala (AAAA-MM); ausente = vale para qualquer mês (extrato, datas impossíveis) */
+  meses?: string[];
 };
 
 export type Conferencia = { calculado_em: string | null; achados: AchadoConferencia[] };

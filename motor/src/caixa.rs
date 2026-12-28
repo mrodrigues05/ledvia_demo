@@ -15,6 +15,12 @@
 //!   compras de insumo): média semanal dos últimos 90 dias, a partir de hoje
 //!   mais o prazo típico entre a competência e o pagamento (antes disso, quem
 //!   entra ou sai são os títulos já lançados).
+//! - **Receita lançada somada** (1 ou 2 lançamentos por período, sem cliente em
+//!   nenhum, ou 2 em todos os períodos, como "vendas da 1ª quinzena"): a data do
+//!   lançamento não é a data em que o dinheiro entra. Sem data diária confiável, o
+//!   valor típico do período é espalhado pelos dias, por igual (valor ÷ 30 por dia),
+//!   e não cai inteiro num dia só, o que criaria uma falta de caixa que não existe.
+//!   A hipótese aparece na tela (`hipoteses`).
 //! - Contas que não aparecem nos 3 períodos ficam de fora (irregulares).
 //!
 //! A IA explica e sugere a partir daqui; não refaz a conta.
@@ -79,7 +85,7 @@ pub struct ItemCaixa {
     pub data: String,
     /// entrada | saida
     pub sentido: String,
-    /// titulo | mensal | frequente
+    /// titulo | mensal | frequente | espalhada
     pub origem: String,
     pub descricao: String,
     pub valor: f64,
@@ -132,6 +138,9 @@ pub struct PrevisaoCaixa {
     pub alavancas: Vec<String>,
     /// As regras usadas, com os números.
     pub premissas: Vec<String>,
+    /// Hipóteses que mudam a previsão e que a tela mostra em destaque (receita lançada somada, espalhada pelos dias).
+    #[serde(default)]
+    pub hipoteses: Vec<String>,
 }
 
 fn r(c: i64) -> f64 {
@@ -280,6 +289,9 @@ pub fn prever(e: &EntradaCaixa) -> Option<PrevisaoCaixa> {
         qtd: i64,
         dias: Vec<i64>,
         prazos: Vec<i64>,
+        /// Lançamentos em cada período.
+        quantos: [i64; 3],
+        com_contraparte: bool,
     }
     let mut contas: BTreeMap<(String, String), Conta> = BTreeMap::new();
     for p in &e.pagos {
@@ -291,8 +303,10 @@ pub fn prever(e: &EntradaCaixa) -> Option<PrevisaoCaixa> {
         let periodo = (2 - atras / 30) as usize; // 0 = mais antigo
         let c = contas
             .entry((p.tipo.clone(), p.categoria.clone()))
-            .or_insert_with(|| Conta { periodos: [0; 3], qtd: 0, dias: vec![], prazos: vec![] });
+            .or_insert_with(|| Conta { periodos: [0; 3], qtd: 0, dias: vec![], prazos: vec![], quantos: [0; 3], com_contraparte: false });
         c.periodos[periodo] += p.centavos;
+        c.quantos[periodo] += 1;
+        c.com_contraparte |= p.contraparte.is_some();
         c.qtd += 1;
         c.dias.push(pg.day() as i64);
         if let Some(comp) = data(&p.competencia) {
@@ -300,13 +314,51 @@ pub fn prever(e: &EntradaCaixa) -> Option<PrevisaoCaixa> {
         }
     }
     let mut irregulares = (0usize, 0i64);
+    let mut hipoteses = Vec::new();
     for ((tipo, categoria), mut c) in contas {
         if c.periodos.contains(&0) {
             irregulares = (irregulares.0 + 1, irregulares.1 + c.periodos.iter().sum::<i64>());
             continue;
         }
         let sinal = if tipo == "receita" { 1 } else { -1 };
-        if c.qtd <= 6 {
+        let somada = tipo == "receita" && c.qtd <= 6 && (!c.com_contraparte || c.quantos.iter().all(|q| *q == 2));
+        if somada {
+            // receita lançada somada: o valor típico do período, espalhado pelos dias
+            let mut ps = c.periodos.to_vec();
+            let valor = mediana(&mut ps).unwrap_or(0);
+            let vezes = (c.qtd + 1) / 3;
+            let por_dia = (valor + 15) / 30;
+            let texto = format!(
+                "{categoria}: lançada {} por mês, somada, sem a data de cada venda. Hipótese da previsão: entra por igual todo dia, {} por mês (mediana dos últimos 3 meses) ÷ 30 = {} por dia. Se o dinheiro entra em datas certas (repasse, cartão), lance cada entrada com a data dela.",
+                if vezes <= 1 { "uma vez".to_string() } else { format!("{vezes} vezes") },
+                brl(r(valor)),
+                brl(r(por_dia)),
+            );
+            premissas.push(texto.clone());
+            hipoteses.push(texto);
+            // acumulado arredondado: a soma das semanas fecha com valor × dias ÷ 30, ao centavo
+            let ate = |dias: i64| (valor * dias + 15) / 30;
+            for s in 0..SEMANAS {
+                let v = ate(7 * (s + 1)) - ate(7 * s);
+                if v == 0 {
+                    continue;
+                }
+                let ini = inicio + Duration::days(7 * s);
+                itens.push((
+                    s,
+                    ini,
+                    ItemCaixa {
+                        data: iso(ini),
+                        sentido: sentido(&tipo).into(),
+                        origem: "espalhada".into(),
+                        descricao: format!("{categoria} (estimado)"),
+                        valor: r(v),
+                        regra: format!("7 dias × {} por mês ÷ 30 (lançada somada, sem data de cada venda).", brl(r(valor))),
+                    },
+                    sinal * v,
+                ));
+            }
+        } else if c.qtd <= 6 {
             // mensal: valor típico no dia típico
             let mut ps = c.periodos.to_vec();
             let valor = mediana(&mut ps).unwrap_or(0);
@@ -521,6 +573,7 @@ pub fn prever(e: &EntradaCaixa) -> Option<PrevisaoCaixa> {
         resumo,
         alavancas,
         premissas,
+        hipoteses,
     })
 }
 
@@ -617,6 +670,41 @@ mod testes {
         // começa em 16/12 (02/12 + 14): semana 3 inteira
         assert_eq!(vendas[0].semana, 3);
         assert!(p.alavancas.iter().any(|a| a.contains("saldo bancário")));
+    }
+
+    /// Visto à mão na jornada: vendas lançadas por quinzena caíam inteiras no dia típico
+    /// e o caixa previa uma falta que só vinha disso (e ia parar no Diagnóstico do cliente).
+    #[test]
+    fn receita_lancada_por_quinzena_espalha_pelos_dias_e_nao_inventa_falta() {
+        let mut pagos = vec![];
+        for m in ["2026-09", "2026-10", "2026-11"] {
+            for dia in ["15", "28"] {
+                let d = format!("{m}-{dia}");
+                pagos.push(pago("receita", 10_000, &d, &d, &d, None, "Vendas balcão"));
+            }
+            let (f, a) = (format!("{m}-05"), format!("{m}-10"));
+            pagos.push(pago("despesa", 12_000, &f, &f, &f, Some("Equipe"), "Salários"));
+            pagos.push(pago("despesa", 6_000, &a, &a, &a, Some("Imobiliária"), "Aluguel"));
+        }
+        let e = EntradaCaixa { data_base: "2026-11-30".into(), saldo_centavos: Some(15_000 * 100), abertos: vec![], pagos };
+        let p = prever(&e).unwrap();
+        // antes: R$ 20.000,00 no dia 21, depois de R$ 18.000,00 de saídas → faltavam R$ 3.000,00 na semana de 08/12
+        assert_eq!((p.falta, p.primeira_negativa), (0.0, None), "{}", p.resumo);
+        assert!(p.resumo.starts_with("O caixa cobre as próximas 13 semanas"), "{}", p.resumo);
+        let vendas: Vec<&ItemCaixa> = p.semanas.iter().flat_map(|w| &w.itens).filter(|i| i.descricao.starts_with("Vendas balcão")).collect();
+        assert_eq!(vendas.len(), 13, "uma parte em cada semana");
+        assert!(vendas.iter().all(|i| i.origem == "espalhada"));
+        // R$ 20.000,00 por mês ÷ 30 × 7 dias = R$ 4.666,67 (acumulado arredondado: fecha ao centavo)
+        assert_eq!(vendas[0].valor, 4666.67);
+        let soma: i64 = vendas.iter().map(|i| (i.valor * 100.0).round() as i64).sum();
+        assert_eq!(soma, (2_000_000 * 91 + 15) / 30);
+        assert_eq!(p.hipoteses.len(), 1);
+        assert!(p.hipoteses[0].starts_with("Vendas balcão: lançada 2 vezes por mês, somada, sem a data de cada venda."), "{:?}", p.hipoteses);
+        assert!(p.hipoteses[0].contains("R$ 20.000,00 por mês (mediana dos últimos 3 meses) ÷ 30 = R$ 666,67 por dia"), "{:?}", p.hipoteses);
+        assert!(p.premissas.contains(&p.hipoteses[0]));
+        // a receita de contrato, de um cliente só, uma vez por mês, continua no dia em que costuma entrar
+        let p = prever(&entrada()).unwrap();
+        assert!(p.hipoteses.is_empty() && p.semanas.iter().flat_map(|w| &w.itens).all(|i| i.origem != "espalhada"));
     }
 
     #[test]
