@@ -424,7 +424,7 @@ function Resultado({ r }: { r: Importacao }) {
             <strong>{e.nome}</strong>
             {e.cliente_novo ? <Badge tom="info" semIcone>cliente novo</Badge> : <Badge tom="neutro" semIcone>cliente existente</Badge>}
             {e.conferencia.confere ? <Badge tom="bom">soma confere ao centavo</Badge> : <Badge tom="critico">soma não confere</Badge>}
-            {e.duplicidades > 0 && <Badge tom="atencao">{e.duplicidades === 1 ? "1 possível duplicidade" : `${inteiro(e.duplicidades)} possíveis duplicidades`} com outras fontes</Badge>}
+            {e.duplicidades > 0 && <Badge tom="atencao">{e.duplicidades === 1 ? "1 possível duplicidade" : `${inteiro(e.duplicidades)} possíveis duplicidades`}: decida abaixo</Badge>}
           </div>
           <p className="suave">
             {qtd(e.conferencia.linhas, "lançamento", "lançamentos")} · entradas {moeda(e.conferencia.entradas)} · saídas {moeda(e.conferencia.saidas)} ·{" "}

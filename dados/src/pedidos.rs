@@ -599,8 +599,11 @@ pub struct PedidoPublico {
     pub cliente_id: i64,
 }
 
+/// (id, cliente, status, assunto, itens, validade, corpo, resposta pelo portal)
+type LinhaPublica = (i64, i64, String, String, String, String, String, Option<String>);
+
 pub async fn por_link(pool: &SqlitePool, token: &str) -> Result<Option<PedidoPublico>, sqlx::Error> {
-    let linha: Option<(i64, i64, String, String, String, String, String, Option<String>)> = sqlx::query_as(
+    let linha: Option<LinhaPublica> = sqlx::query_as(
         "SELECT id, cliente_id, status, assunto, itens, link_expira, corpo, resposta FROM pedidos_pendencia
          WHERE link_hash = ? AND status IN ('enviado', 'respondido') AND link_expira > datetime('now')",
     )

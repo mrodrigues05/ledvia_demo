@@ -212,3 +212,32 @@ async fn extrato_depois_do_rascunho_pede_para_gerar_de_novo() {
     let (_, l) = req(&app, "GET", &format!("/api/clientes/{c}/fechamentos"), Some(&a), None).await;
     assert_eq!(l[0]["desatualizado"], true, "o extrato novo deixou as conferências do rascunho velhas");
 }
+
+#[tokio::test]
+async fn acesso_de_cliente_so_ve_a_propria_empresa() {
+    sem_enviador();
+    let (est, _d) = estado().await;
+    let app = rotas(est);
+    let a = socia(&app).await;
+    let (_, padaria) = req(&app, "POST", "/api/clientes", Some(&a), Some(json!({"nome": "Padaria Teste", "cnpj": "11.222.333/0001-81"}))).await;
+    let (_, mercearia) = req(&app, "POST", "/api/clientes", Some(&a), Some(json!({"nome": "Mercearia Teste", "cnpj": "11.444.777/0001-61"}))).await;
+    let (p, m) = (padaria["id"].as_i64().unwrap(), mercearia["id"].as_i64().unwrap());
+
+    // sem empresa, o servidor recusa: nunca escolhe uma por conta própria
+    let (s, _) = req(&app, "POST", "/api/usuarios", Some(&a), Some(json!({"nome": "Célia", "email": "celia@teste.example", "senha": "senha-da-celia-1", "papel": "cliente"}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = req(&app, "POST", "/api/usuarios", Some(&a), Some(json!({"nome": "Célia", "email": "celia@teste.example", "senha": "senha-da-celia-1", "papel": "cliente", "cliente_id": p}))).await;
+    assert_eq!(s, StatusCode::CREATED);
+    let (_, sessao) = req(&app, "POST", "/api/login", None, Some(json!({"email": "celia@teste.example", "senha": "senha-da-celia-1"}))).await;
+    let c = sessao["token"].as_str().unwrap().to_string();
+
+    let (_, lista) = req(&app, "GET", "/api/clientes", Some(&c), None).await;
+    let ids: Vec<i64> = lista.as_array().unwrap().iter().map(|x| x["id"].as_i64().unwrap()).collect();
+    assert_eq!(ids, vec![p]);
+    for uri in [format!("/api/clientes/{m}/fechamentos"), format!("/api/clientes/{m}/resumo"), format!("/api/clientes/{m}/pedidos")] {
+        let (s, _) = req(&app, "GET", &uri, Some(&c), None).await;
+        assert!(s == StatusCode::FORBIDDEN || s == StatusCode::NOT_FOUND, "{uri}: {s}");
+    }
+    let (s, _) = req(&app, "GET", &format!("/api/clientes/{p}/fechamentos"), Some(&c), None).await;
+    assert_eq!(s, StatusCode::OK);
+}

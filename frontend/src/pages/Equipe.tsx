@@ -228,9 +228,15 @@ function EquipeSocio() {
   );
 }
 
+/** Empresa que já vem escolhida no acesso de cliente: a aberta, se for da lista; senão nenhuma. */
+export function empresaInicial(clientes: { id: number }[], aberta: number | undefined | null): number | null {
+  return aberta != null && clientes.some((c) => c.id === aberta) ? aberta : null;
+}
+
 function NovoAcesso({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: (convite: boolean) => void }) {
-  const { clientes } = useEstado();
-  const [d, setD] = useState({ nome: "", email: "", senha: "", papel: "analista" as Papel, cliente_id: clientes[0]?.id ?? null });
+  const { clientes, cliente } = useEstado();
+  // a empresa aberta, ou nenhuma: nunca a primeira da lista (a dona de uma veria o mês da outra)
+  const [d, setD] = useState({ nome: "", email: "", senha: "", papel: "analista" as Papel, cliente_id: empresaInicial(clientes, cliente?.id) });
   const [convite, setConvite] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -271,13 +277,14 @@ function NovoAcesso({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: (con
         {d.papel === "cliente" && (
           clientes.length === 0 ? <p className="suave">Cadastre a empresa antes, em Carteira. Depois volte aqui para dar o acesso a ela.</p> :
           <label className="campo"><span>Empresa</span>
-            <select value={d.cliente_id ?? ""} onChange={(e) => setD({ ...d, cliente_id: Number(e.target.value) })}>
+            <select required value={d.cliente_id ?? ""} onChange={(e) => setD({ ...d, cliente_id: e.target.value ? Number(e.target.value) : null })}>
+              <option value="" disabled>Escolha a empresa</option>
               {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
             </select>
           </label>
         )}
         {erro && <p className="erro-acesso" role="alert">{erro}</p>}
-        <button className="btn btn-pri" type="submit" disabled={enviando || (d.papel === "cliente" && clientes.length === 0)}>{enviando ? <Spinner rotulo="Criando…" /> : convite ? "Enviar convite" : "Criar acesso"}</button>
+        <button className="btn btn-pri" type="submit" disabled={enviando || (d.papel === "cliente" && (clientes.length === 0 || d.cliente_id === null))}>{enviando ? <Spinner rotulo="Criando…" /> : convite ? "Enviar convite" : "Criar acesso"}</button>
       </form>
     </Modal>
   );
