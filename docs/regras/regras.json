@@ -1275,9 +1275,10 @@
    "fontes": [],
    "conferida_em": null,
    "situacao": "nao_se_aplica",
-   "vale_ate": "2026-12-31",
+   "vale_ate": null,
    "gatilho": "Mudarem as regras 19, 32, 40, 41, 42 ou 48.",
-   "observacao": "O método é nosso, mas a conta usa a regra 41, que muda em 1º/01/2027."
+   "motivo_sem_validade": "Escolha nossa: não vence por lei. As regras que a comparação usa (19, 32, 40 a 42, 48) têm validade própria, e a fórmula comparar_regimes mostra o aviso delas.",
+   "observacao": "O método é nosso. A conta usa a regra 41, que mudou em 1º/01/2027 (LC 239/2026: 20% no IRPJ desde janeiro e na CSLL desde março); essa mudança já está no código (motor/src/presumido.rs). Virada de 2027 (28/12/2026): sem gatilho próprio com data, a regra fica sem vale_ate."
   },
   {
    "numero": 48,
