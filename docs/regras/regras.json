@@ -320,14 +320,44 @@
      "nome": "Receita-RS: sublimite do Simples",
      "url": "https://atendimento.receita.rs.gov.br/st-sublimite-do-simples-nacional-enquadramento-ou-desenquadramento",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Manual do PGDAS-D, 2018: fator R em duas casas, sem arredondar",
+     "url": "https://www8.receita.fazenda.gov.br/simplesnacional/arquivos/manual/manual_pgdas-d_2018_v4.pdf",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Receita Federal, curso da reforma: os 12 meses de 2027",
+     "url": "https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/acoes-e-programas/reforma-tributaria-do-consumo/curso/material-de-apoio/modulos-do-curso/rtc-cfc-18-modulo-temas-complementares-gustavo-salton-rotunno.pdf",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "e-Auditoria: como calcular o Simples Nacional",
+     "url": "https://www.e-auditoria.com.br/blog/como-calcular-simples-nacional/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Anexo 3: empresa nova em 2027, primeiros meses e fator R",
+     "url": "https://anexo3contabilidade.com.br/blog/empresa-nova-simples-2027-primeiros-meses-fator-r",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Benway: fator R com folha ou receita zero",
+     "url": "https://benway.com.br/blog/fator-r-simples-nacional",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Resolução CGSN 196/2026 (LegisWeb): tabelas de 2027 e 2028",
+     "url": "https://www.legisweb.com.br/legislacao/?id=504837",
+     "tipo": "resumo_de_busca"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": "2026-12-31",
-   "gatilho": "Entrar em vigor a nova regra dos 12 meses, novas tabelas ou novo sublimite.",
+   "gatilho": "Sair o texto oficial da nova regra dos 12 meses, tabelas de 2027 ou novo sublimite.",
    "pesquisada_em": "2026-12-28",
-   "observacao": "Para 2027 há três diferenças conhecidas e ainda não aplicadas: os 12 meses deixam de incluir o mês anterior, a indústria passa ao Anexo I e a 6ª faixa muda. A Resolução CGSN 199/2026 traz tabela nova do Anexo I, mas só para 2029."
+   "observacao": "De 01/2027 em diante a conta já usa os 12 meses anteriores ao mês anterior e a 1ª faixa no 1º e no 2º mês de atividade (Resolução CGSN 190/2026, só por resumo de busca). Ainda não aplicadas: a indústria no Anexo I, a 6ª faixa e as tabelas de 2027 e 2028 (Resolução CGSN 196/2026). A Resolução CGSN 199/2026 traz tabela nova do Anexo I, mas só para 2029. O fator R é cortado em duas casas (manual do PGDAS-D). Confirmar: textos oficiais e fator sem folha nem receita."
   },
   {
    "numero": 20,
@@ -361,6 +391,16 @@
      "nome": "Previdenciarista: contribuição ao INSS em 2027 (projeção)",
      "url": "https://previdenciarista.com/blog/quanto-vai-custar-contribuir-para-o-inss-em-2027/?cat=117",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Manual do PGDAS-D, 2018: fator R em duas casas, sem arredondar",
+     "url": "https://www8.receita.fazenda.gov.br/simplesnacional/arquivos/manual/manual_pgdas-d_2018_v4.pdf",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Receita Federal, curso da reforma: os 12 meses de 2027",
+     "url": "https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/acoes-e-programas/reforma-tributaria-do-consumo/curso/material-de-apoio/modulos-do-curso/rtc-cfc-18-modulo-temas-complementares-gustavo-salton-rotunno.pdf",
+     "tipo": "resumo_de_busca"
     }
    ],
    "conferida_em": null,
@@ -368,7 +408,7 @@
    "vale_ate": "2026-12-31",
    "gatilho": "Mudar o fator R, os 11% do sócio, o teto do INSS ou a tabela do imposto de renda.",
    "pesquisada_em": "2026-12-28",
-   "observacao": "O teto do INSS de 2027 ainda é projeção. A conta usa 11% sem teto, então o teto novo não muda o número de hoje. Não achamos anúncio de mudança nos 11%."
+   "observacao": "O teto do INSS de 2027 ainda é projeção. A conta usa 11% sem teto, então o teto novo não muda o número de hoje. Não achamos anúncio de mudança nos 11%. A folha sugerida é arredondada para cima, para chegar a 28% depois do corte em duas casas. De 01/2027 em diante, folha e receita são dos 12 meses anteriores ao mês anterior."
   },
   {
    "numero": 21,
@@ -702,6 +742,16 @@
      "nome": "LC 214/2025, art. 517 (Modelo Inicial): indústria no Anexo I",
      "url": "https://modeloinicial.com.br/lei/LCP-214-2025/lei-complementar-214/art-517",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Receita Federal, curso da reforma: os 12 meses de 2027",
+     "url": "https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/acoes-e-programas/reforma-tributaria-do-consumo/curso/material-de-apoio/modulos-do-curso/rtc-cfc-18-modulo-temas-complementares-gustavo-salton-rotunno.pdf",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Resolução CGSN 196/2026 (LegisWeb): tabelas de 2027 e 2028",
+     "url": "https://www.legisweb.com.br/legislacao/?id=504837",
+     "tipo": "resumo_de_busca"
     }
    ],
    "conferida_em": null,
@@ -709,7 +759,7 @@
    "vale_ate": "2026-12-31",
    "gatilho": "Novas tabelas de partilha, fim do PIS/Cofins ou nova lista do monofásico.",
    "pesquisada_em": "2026-12-28",
-   "observacao": "Mesmas diferenças de 2027 da regra 19."
+   "observacao": "A janela de 2027 da regra 19 já está aplicada. Ainda não: a indústria no Anexo I, a 6ª faixa e a partilha de 2027 e 2028."
   },
   {
    "numero": 33,
@@ -1095,7 +1145,7 @@
    "vale_ate": "2027-01-31",
    "gatilho": "Lei mudar os 20%, o RAT, os terceiros ou a desoneração da folha.",
    "pesquisada_em": "2026-12-28",
-   "observacao": "Não achamos anúncio de mudança nos 20% para 2027, nem texto oficial aberto. As fontes divergem sobre terceiros no Anexo IV. Rever depois da portaria de janeiro do INSS."
+   "observacao": "Não achamos anúncio de mudança nos 20% para 2027, nem texto oficial aberto. As fontes divergem sobre terceiros no Anexo IV. Rever depois da portaria de janeiro do INSS. O salário ou o pró-labore informado troca só a própria conta; o resto da folha lançada continua no fator R."
   },
   {
    "numero": 49,

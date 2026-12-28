@@ -291,15 +291,15 @@ pub const FORMULAS: &[Formula] = &[
         grupo: "Impostos (estimativa)",
         nome: "DAS do Simples Nacional",
         formula: "Alíquota efetiva = (RBT12 × alíquota nominal − parcela a deduzir) ÷ RBT12; DAS = receita bruta do mês × alíquota efetiva",
-        detalhes: "Tabelas dos Anexos I a V da LC 123/2006 com a redação da LC 155/2016. RBT12 = receita bruta dos 12 meses anteriores ao mês de apuração; em início de atividade, média dos meses × 12. É estimativa gerencial a partir da receita lançada, com toda a receita num anexo só: a conta com as receitas separadas é outra fórmula. Não trata o sublimite de ICMS/ISS e não substitui o PGDAS-D.",
+        detalhes: "Tabelas dos Anexos I a V da LC 123/2006 com a redação da LC 155/2016. RBT12 = receita bruta dos 12 meses anteriores ao mês de apuração ou, de janeiro de 2027 em diante, anteriores ao mês anterior (Resolução CGSN 190/2026, a confirmar). Em início de atividade, média dos meses × 12; em 2027, 1ª faixa no 1º e no 2º mês. A alíquota não é arredondada: só o DAS vai ao centavo. Acima de R$ 4,8 milhões não há estimativa. É estimativa gerencial a partir da receita lançada, com toda a receita num anexo só: a conta com as receitas separadas é outra fórmula. Não trata o sublimite de ICMS/ISS e não substitui o PGDAS-D.",
         codigo: "motor/src/simples.rs::aliquota_efetiva",
     },
     Formula {
         id: "fator_r",
         grupo: "Impostos (estimativa)",
         nome: "Fator R",
-        formula: "Fator R = folha de salários dos 12 meses (salários, pró-labore, encargos) ÷ RBT12; ≥ 28% → Anexo III, abaixo → Anexo V",
-        detalhes: "Só para atividades sujeitas ao fator R (marcado no cliente). A folha vem das categorias de pessoal dos 12 meses anteriores ou do valor informado pelo escritório.",
+        formula: "Fator R = folha de salários dos 12 meses (salários, pró-labore, encargos) ÷ RBT12, cortado em duas casas sem arredondar; ≥ 28% → Anexo III, abaixo → Anexo V",
+        detalhes: "Só para atividades sujeitas ao fator R (marcado no cliente). A folha vem das categorias de pessoal dos mesmos 12 meses do RBT12 ou do valor informado pelo escritório. No primeiro mês, folha e receita do próprio mês. Folha sem receita: 28%; receita sem folha: 1%.",
         codigo: "motor/src/simples.rs::calcular",
     },
     Formula {
@@ -324,7 +324,7 @@ pub const FORMULAS: &[Formula] = &[
         grupo: "Oportunidades da carteira",
         nome: "Economia com o fator R",
         formula: "economia = RBT12 × (efetiva Anexo V − efetiva Anexo III) − 11% × (28% × RBT12 − folha 12 meses)",
-        detalhes: "Para empresa do Simples sujeita ao fator R com folha abaixo de 28% da receita: quanto o DAS de 12 meses cai no Anexo III, menos o INSS do sócio sobre o pró-labore extra (sem o teto, conservador; não inclui IRPF). Só aparece acima de R$ 1.000 por ano. Com o fator R entre 28% e 30%, vira risco: o quanto o DAS subiria se caísse abaixo de 28%. Com menos de 12 meses, receita e folha são anualizadas do mesmo jeito.",
+        detalhes: "Para empresa do Simples sujeita ao fator R com folha abaixo de 28% da receita: quanto o DAS de 12 meses cai no Anexo III, menos o INSS do sócio sobre o pró-labore extra (sem o teto, conservador; não inclui IRPF). A folha que falta é arredondada para cima, para o fator chegar a 28%. Só aparece acima de R$ 1.000 por ano. Com o fator R entre 28% e 30%, vira risco: o quanto o DAS subiria se caísse abaixo de 28%. Com menos de 12 meses, receita e folha são anualizadas do mesmo jeito.",
         codigo: "motor/src/oportunidades.rs::fator_r",
     },
     Formula {
