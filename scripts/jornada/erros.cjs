@@ -135,12 +135,13 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       const t = await s.ler();
       return { receita: /Receita (R\$ [\d.,]+)/.exec(t)?.[1], despesa: /Despesa (R\$ [\d.,]+)/.exec(t)?.[1], resultado: /Resultado (-?R\$ [\d.,]+)/.exec(t)?.[1], texto: t };
     };
-    const conferePainel = async (onde, d) => {
+    /** `doDefeito`: a diferença é a consequência de um defeito anotado logo antes (não derruba a jornada). */
+    const conferePainel = async (onde, d, doDefeito) => {
       const v = doMes(d), t = await painel();
       const certo = t.receita === real(v.receita) && t.despesa === real(v.saidas) && t.resultado === real(v.resultado);
-      conferidos.push([onde, "receita", real(v.receita), t.receita, t.receita === real(v.receita)]);
-      conferidos.push([onde, "despesa", real(v.saidas), t.despesa, t.despesa === real(v.saidas)]);
-      conferidos.push([onde, "resultado", real(v.resultado), t.resultado, t.resultado === real(v.resultado)]);
+      conferidos.push([onde, "receita", real(v.receita), t.receita, t.receita === real(v.receita), doDefeito]);
+      conferidos.push([onde, "despesa", real(v.saidas), t.despesa, t.despesa === real(v.saidas), doDefeito]);
+      conferidos.push([onde, "resultado", real(v.resultado), t.resultado, t.resultado === real(v.resultado), doDefeito]);
       return certo;
     };
 
@@ -194,9 +195,7 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       await s.p.waitForURL("**/fontes");
       await s.enviar(`caixa-${outubro}.csv`, outroCliente(outubro).buffer);
       await s.ver("Empresa encontrada");
-      if (OLHAR) console.log("GRAVAR EM (setup)", await gravarEm());
       await gravar();
-      if (OLHAR) { await s.menu("Carteira"); console.log(await s.ler()); }
     });
 
     // ---------- 2. a planilha de outro mês ----------
@@ -207,7 +206,6 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       await s.enviar(`caixa-${mes}.csv`, outroCliente(outubro).buffer);
       await s.ver("Empresa encontrada");
       const cartao = await cartaoEmpresa();
-      if (OLHAR) console.log("GRAVAR EM (2)", await gravarEm());
       await s.olhar("2a-previa-mes-trocado");
       await foto(s.p, "2a-previa-mes-trocado");
       const avisouAntes = /já (existe|estão|gravad|enviad)|repetid|mesm[oa]s? (linhas|lançamentos|arquivo)|nenhuma (linha )?nova|0 novas/i.test(cartao);
@@ -413,7 +411,7 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       const cl = await lucroCliente();
       if (cl.lucro !== real(doMes(dados).resultado)) throw new Error(`o XML mudou o lucro do mês aprovado que o cliente vê: ${cl.lucro}`);
       situacao.notaAntes = cliques - antes;
-      situacao.apontou = apontou || /cancelad/i.test(fontes);
+      situacao.apontou = apontou || /canceladas? continuam? na receita|receita de nota cancelada/i.test(fontes);
     });
 
     // ---------- 7. reabrir o mês, tirar a venda cancelada e aprovar de novo ----------
@@ -431,10 +429,15 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       await gravar();
       const depois = await lucroCliente();
       const mudouSemReabrir = depois.lucro !== real(doMes(dados).resultado);
-      await defeito("planilha nova num mês aprovado entra sem pedir para reabrir, e o lucro que o cliente vê muda sem o contador aprovar de novo", mudouSemReabrir, c.p);
-      if (!mudouSemReabrir && !avisouAprovado) await defeito("a prévia de uma planilha para um mês já aprovado não avisa que o mês está aprovado", true, s.p);
+      // o mês aprovado não pode mudar para o cliente antes de o contador aprovar de novo
+      if (mudouSemReabrir) throw new Error(`a planilha nova mudou o lucro do mês aprovado que o cliente vê: ${depois.lucro}`);
+      await defeito("a prévia de uma planilha para um mês já aprovado não avisa que o mês está aprovado nem que vai precisar reabrir", !avisouAprovado, s.p);
       await s.menu("Fechamento", "DRE e revisão");
       await s.olhar("8b-fechamento-depois-da-planilha");
+      const aprovadoAntigo = await s.ler();
+      const novo = real(doMes(semVenda.dados).resultado);
+      if (!/mudaram depois da aprovação/.test(aprovadoAntigo)) throw new Error("o fechamento aprovado não avisou que os lançamentos mudaram");
+      await defeito(`fechamento aprovado, depois da planilha nova: a DRE mostra o resultado aprovado (${await s.linha("Resultado")}) e "Por que o resultado mudou", logo abaixo, já explica o novo (${novo})`, (await s.linha("Resultado")) !== novo && new RegExp(`Por que o resultado mudou.*${novo.replace(/[$.]/g, "\\$&")}`).test(aprovadoAntigo), s.p);
       await s.botao("Reabrir");
       await s.olhar("8c-reaberto");
       const reaberto = await s.ler();
@@ -445,36 +448,54 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       const esperado = doMes(dados);
       const resultado = await s.linha("Resultado");
       conferidos.push(["fechamento, aprovado de novo", "resultado", real(esperado.resultado), resultado, resultado === real(esperado.resultado)]);
-      await defeito("o fechamento aprovado de novo não mostra que foi reaberto nem o que mudou desde a primeira aprovação", !/reabert|versão anterior|antes era|mudou/i.test(t), s.p);
+      await defeito("o fechamento aprovado de novo não mostra que foi reaberto nem o que mudou desde a primeira aprovação", !/reaberto|reabriu|versão anterior|antes (era|estava)|aprovado antes|primeira aprovação/i.test(t), s.p);
       const cl = await lucroCliente();
       atual = c.p;
       await foto(c.p, "8e-cliente-depois-de-reaprovar-celular");
       atual = s.p;
       numero("cliente, mês aprovado de novo", "lucro", real(esperado.resultado), cl.lucro);
       numero("cliente, mês aprovado de novo", "vendas", real(esperado.receita), cl.vendas);
-      await defeito("o cliente vê o lucro novo sem nenhum aviso de que o mês aprovado foi corrigido", !/corrigid|atualizad|reabert|mudou|nova versão/i.test(cl.texto), c.p);
+      await defeito("o cliente vê o lucro novo sem nenhum aviso de que o mês aprovado foi corrigido", !/corrigid|atualizad|reaberto|reabriu|nova versão|antes era/i.test(cl.texto), c.p);
       const ok = (await conferePainel("painel, aprovado de novo", dados)) && resultado === real(esperado.resultado);
       situacao("nota fiscal cancelada depois de lançada", true, (situacao.notaAntes ?? 0), ok, situacao.apontou ? "o sistema apontou a nota cancelada" : "o sistema não ligou o cancelamento à venda lançada; tirar a venda foi pela planilha");
       situacao("mês aprovado reaberto e aprovado de novo", true, cliques - antes, ok, mudouSemReabrir ? "a planilha mudou o mês aprovado antes de reabrir" : reaberto.includes("Aprovar") ? "" : "");
     });
 
     // ---------- 1. a planilha de outro cliente, no fim, porque não sai mais ----------
-    await etapa("1. planilha de outro cliente gravada por engano: desfazer", async () => {
+    await etapa("1. planilha de outro cliente: com o nome da empresa e sem ele", async () => {
       await s.menu("Documentos", "Fontes de dados");
       const antes = cliques;
+      // com o nome da mercearia no título: a prévia tem de propor a mercearia, não a empresa aberta
+      await s.enviar(`caixa-${mes}.csv`, outroCliente(mes).buffer);
+      await s.ver("Empresa encontrada");
+      const comNome = await gravarEm();
+      await s.olhar("1a-previa-com-nome");
+      await defeito(`planilha com "MERCEARIA BOA VISTA LTDA" no título, enviada com ${EMPRESA} aberta: a prévia propõe gravar em "${comNome}"`, comNome !== MERC, s.p);
+      await s.botao("Descartar");
+      // sem nome no arquivo: nada diz de quem é, e o contador grava na empresa aberta
       const outra = outroCliente(mes, { semNome: true });
       await s.enviar(`caixa-${mes}-mercearia.csv`, outra.buffer);
       await s.ver("Empresa encontrada");
       const destino = await gravarEm();
-      await s.olhar("1a-previa-outro-cliente");
-      await foto(s.p, "1a-previa-outro-cliente");
+      const cartao = await cartaoEmpresa();
+      await s.olhar("1b-previa-sem-nome");
+      const entradas = /entradas (R\$ [\d.,]+)/.exec(cartao)?.[1];
+      await s.clicar(s.p.locator("summary", { hasText: "Como a planilha foi lida" }).first());
+      const etapas = plano(await s.p.locator("details", { has: s.p.locator("summary", { hasText: "Como a planilha foi lida" }) }).first().innerText());
+      if (OLHAR) console.log("ETAPAS", etapas);
+      const lembrada = /lembrad|mesma leitura|já conhecida|estrutura conhecida/i.test(etapas);
+      conferidos.push(["prévia, CSV sem título", "entradas", real(outra.total.receita), entradas, entradas === real(outra.total.receita), defeitos.length + 1]);
+      await defeito(`CSV sem título, com as mesmas colunas de uma planilha já lida${lembrada ? " (a leitura lembrada foi aplicada)" : ""}: a primeira linha de dados, a venda de ${real(outra.total.receita)}, some e o selo diz "soma confere ao centavo"`, entradas !== real(outra.total.receita) && /soma confere/.test(cartao), s.p);
       await gravar();
-      await s.olhar("1b-gravada-outro-cliente");
+      await s.olhar("1c-gravada-outro-cliente");
       const desfazer = (await s.p.locator("main button, main a").allInnerTexts()).map(plano).filter((b) => /desfazer|excluir|remover|apagar|tirar|descartar/i.test(b));
-      await foto(s.p, "1b-gravada-outro-cliente");
-      await defeito(`planilha de outro cliente gravada por engano em ${EMPRESA}: não há como desfazer a leitura nem tirar o arquivo (só "Reler" e "Esquecer")`, desfazer.length === 0, s.p);
-      const ok = await conferePainel("painel, com a planilha de outro cliente", dados);
-      situacao("planilha de outro cliente", desfazer.length > 0 && ok, cliques - antes, ok, `a prévia propôs gravar em "${destino}"; ${desfazer.length ? `há ${desfazer.join(", ")}` : "nada desfaz a gravação"}`);
+      await defeito(`planilha de outro cliente gravada por engano em ${EMPRESA}: não há como desfazer a leitura nem tirar o arquivo (só "Reler" e "Esquecer"); o painel do mês passa a somar a mercearia`, desfazer.length === 0, s.p);
+      const ok = await conferePainel("painel, com a planilha de outro cliente", dados, defeitos.length);
+      // o mês aprovado que a cliente vê não pode mudar
+      const cl = await lucroCliente();
+      numero("cliente, depois da planilha de outro cliente", "lucro aprovado", real(doMes(dados).resultado), cl.lucro);
+      situacao("planilha de outro cliente", desfazer.length > 0 && ok, cliques - antes, ok,
+        `com o nome no arquivo, a prévia propôs "${comNome}"; sem o nome, "${destino}"; ${desfazer.length ? `há ${desfazer.join(", ")}` : "depois de gravada, nada desfaz"}`);
     });
     atual = null;
   } catch (e) {
@@ -492,7 +513,9 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
   console.log("\nSituações:");
   for (const x of situacoes) console.log(`  ${x.resolveu ? "resolveu" : "NÃO resolveu"} · ${x.nome} · ${x.cliques} cliques · números ${x.numerosCertos ? "certos" : "ERRADOS"}${x.nota ? ` · ${x.nota}` : ""}`);
   console.log(`\nNúmeros conferidos: ${conferidos.filter((x) => x[4]).length} de ${conferidos.length}`);
-  for (const [onde, oQue, esperado, tela, igual] of conferidos) console.log(`${igual ? "  =" : "  ≠"} ${onde} · ${oQue}: conta por fora ${esperado}, tela ${tela}`);
+  for (const [onde, oQue, esperado, tela, igual, d] of conferidos) console.log(`${igual ? "  =" : "  ≠"} ${onde} · ${oQue}: conta por fora ${esperado}, tela ${tela}${!igual && d ? ` (defeito ${d})` : ""}`);
+  // número diferente que não vem de um defeito anotado: a jornada falha
+  if (conferidos.some((x) => !x[4] && !x[5])) process.exitCode = 1;
   const vivos = defeitos.filter((d) => d[1]);
   console.log(`\nDefeitos: ${vivos.length} de ${defeitos.length} acontecem`);
   defeitos.forEach(([nome, vivo, f], i) => console.log(`  ${vivo ? "ainda" : "SUMIU"}  ${i + 1}. ${nome}${f ? ` (${path.join(FOTOS, f + ".png")})` : ""}`));
