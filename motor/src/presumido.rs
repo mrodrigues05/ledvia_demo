@@ -5,8 +5,9 @@
 //!   (Lei 9.249/1995, arts. 15 e 20) + outras receitas, inteiras.
 //! - IRPJ = 15% da base + 10% do que passa de R$ 20 mil por mês do período; CSLL = 9%.
 //! - LC 224/2025: na parte da receita acima de R$ 1,25 milhão no trimestre, o percentual de
-//!   presunção sobe 10% (32% vira 35,2%). IRPJ desde janeiro de 2026, CSLL desde abril. No
-//!   quarto trimestre a conta é refeita pelo limite do ano (IN RFB 2.305/2025, na redação da
+//!   presunção sobe 10% (32% vira 35,2%). IRPJ desde janeiro de 2026, CSLL desde abril.
+//!   A LC 239/2026 dobra o acréscimo para 20% (32% vira 38,4%): IRPJ desde janeiro de 2027, CSLL
+//!   desde março de 2027. No quarto trimestre a conta é refeita pelo limite do ano (IN RFB 2.305/2025, na redação da
 //!   2.306/2026).
 //!
 //! A atividade é escolha do escritório; o motor não deduz do CNAE. É uma ESTIMATIVA: não
@@ -294,6 +295,15 @@ impl Imposto {
             _ => Some(1),
         }
     }
+    /// Quanto da receita do trimestre já tem o acréscimo de 20% da LC 239/2026 (o resto, 10%).
+    fn receita_a_20(self, t: &Tri) -> i64 {
+        match (t.ano, t.n, self) {
+            (..=2026, ..) => 0,
+            // noventena: a CSLL só a partir de março; a lei não diz como dividir o trimestre
+            (2027, 1, Imposto::Csll) => t.marco.clamp(0, t.receita),
+            _ => t.receita,
+        }
+    }
     /// (imposto, adicional)
     fn sobre(self, base: i64) -> (i64, i64) {
         match self {
@@ -303,31 +313,54 @@ impl Imposto {
     }
 }
 
-/// Um trimestre do ano: receita bruta líquida e outras receitas.
+/// Um trimestre do ano: receita bruta líquida, a parte do terceiro mês e outras receitas.
 #[derive(Clone, Copy, Default)]
 struct Tri {
+    ano: i32,
+    n: u32,
+    /// Receita do último mês do trimestre; só é usada no primeiro (março).
+    marco: i64,
     receita: i64,
     outras: i64,
 }
 
-/// A base presumida de cada atividade, com `acima` da receita no percentual aumentado.
-fn bases(i: Imposto, receita: i64, acima: i64, partes: &[Parte]) -> Vec<(i64, i64, i64)> {
-    repartir(receita, partes)
+/// A base presumida de uma atividade no trimestre.
+struct Base {
+    receita: i64,
+    /// Receita no percentual com 10% de acréscimo.
+    a_10: i64,
+    /// Receita no percentual com 20% de acréscimo.
+    a_20: i64,
+    base: i64,
+}
+
+/// A base de cada atividade, com `acima` da receita no percentual aumentado. Quando o trimestre
+/// tem os dois acréscimos, o excedente se divide na proporção da receita dos meses.
+fn bases(i: Imposto, t: &Tri, acima: i64, partes: &[Parte]) -> Vec<Base> {
+    let nova = i.receita_a_20(t);
+    repartir(t.receita, partes)
         .into_iter()
         .zip(repartir(acima, partes))
         .zip(partes)
-        .map(|((rec, ac), x)| {
-            let ac = ac.min(rec);
+        .map(|((receita, ac), x)| {
+            let ac = ac.min(receita);
+            let a_20 = if t.receita > 0 { ((ac as i128 * nova as i128 + t.receita as i128 / 2) / t.receita as i128) as i64 } else { 0 };
+            let a_10 = ac - a_20;
             let pr = atividade(&x.atividade).map(|a| i.presuncao(a)).unwrap_or(0);
-            (rec, ac, vezes(rec - ac, pr) + vezes(ac, pr * 11 / 10))
+            Base { receita, a_10, a_20, base: vezes(receita - ac, pr) + vezes(a_10, pr * 11 / 10) + vezes(a_20, pr * 12 / 10) }
         })
         .collect()
 }
 
 fn imposto_do_tri(i: Imposto, t: Tri, acima: i64, partes: &[Parte]) -> i64 {
-    let base = bases(i, t.receita, acima, partes).iter().map(|b| b.2).sum::<i64>() + t.outras;
+    let base = bases(i, &t, acima, partes).iter().map(|b| b.base).sum::<i64>() + t.outras;
     let (a, b) = i.sobre(base);
     a + b
+}
+
+/// As leis do acréscimo da presunção que valem no ano.
+fn leis(ano: i32) -> &'static str {
+    if ano >= 2027 { "LC 224/2025 e LC 239/2026" } else { "LC 224/2025" }
 }
 
 /// O acerto do quarto trimestre pelo limite do ano: (receita acima no trimestre, a deduzir, passos).
@@ -343,7 +376,7 @@ fn acerto_do_ano(i: Imposto, tris: &[Tri; 4], desde: u32, partes: &[Parte]) -> (
     let receita: i64 = validos.iter().map(|t| t.receita).sum();
     let no_ano = (receita - limite).max(0);
     let de = if desde == 1 { "no ano" } else { "de abril a dezembro" };
-    let mut passos = vec![format!("Acerto do ano (LC 224/2025): receita {de} de {}; limite de {}; acima do limite, {}.", r(receita), r(limite), r(no_ano))];
+    let mut passos = vec![format!("Acerto do ano ({}): receita {de} de {}; limite de {}; acima do limite, {}.", leis(antes[0].ano), r(receita), r(limite), r(no_ano))];
     let no_quarto = (no_ano - soma_antes).clamp(0, acima(quarto));
     if no_quarto < acima(quarto) {
         passos.push(format!("Acima do limite só neste trimestre seriam {}, mas {} já contaram nos anteriores: aqui entram {}.", r(acima(quarto)), r(soma_antes), r(no_quarto)));
@@ -376,13 +409,16 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
     let completo = comp == fim && mes_terminou;
 
     let meses = por_mes(i.linhas);
-    let mut tris = [Tri::default(); 4];
+    let mut tris: [Tri; 4] = std::array::from_fn(|k| Tri { ano, n: k as u32 + 1, ..Tri::default() });
     for (m, v) in meses.iter().filter(|(m, _)| **m <= comp) {
         if let Some((a, k)) = parse_competencia(m)
             && a == ano
         {
             let t = &mut tris[(k as usize - 1) / 3];
             t.receita += v.receita - v.devolucoes;
+            if k == 3 {
+                t.marco = v.receita - v.devolucoes;
+            }
             t.outras += v.outras;
         }
     }
@@ -420,6 +456,7 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
 
     // ── IRPJ e CSLL ──
     let mut teve_acrescimo = false;
+    let mut rateio_da_csll = false;
     let mut da_atividade: Vec<ReceitaDaAtividade> = partes
         .iter()
         .zip(repartir(atual.receita, partes))
@@ -458,18 +495,31 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
         }
         let mut passos = passos_ano;
         if acima > 0 {
-            passos.push(format!("Receita acima de {} no trimestre: {}. Nela o percentual de presunção sobe 10% (LC 224/2025).", r(LIMITE_TRIMESTRE), r(acima)));
+            let nova = imp.receita_a_20(&atual);
+            let quanto = if nova == 0 {
+                "sobe 10%"
+            } else if nova == atual.receita {
+                "sobe 20%"
+            } else {
+                "sobe 10% na parte de janeiro e fevereiro e 20% na de março"
+            };
+            if nova > 0 && nova < atual.receita {
+                rateio_da_csll = true;
+            }
+            passos.push(format!("Receita acima de {} no trimestre: {}. Nela o percentual de presunção {quanto} ({}).", r(LIMITE_TRIMESTRE), r(acima), leis(ano)));
         }
         let mut base = atual.outras;
-        for ((rec, ac, b), (x, saida)) in bases(imp, atual.receita, acima, partes).into_iter().zip(partes.iter().zip(da_atividade.iter_mut())) {
+        for (Base { receita: rec, a_10, a_20, base: b }, (x, saida)) in bases(imp, &atual, acima, partes).into_iter().zip(partes.iter().zip(da_atividade.iter_mut())) {
             let pr = atividade(&x.atividade).map_or(0, |a| imp.presuncao(a));
             base += b;
             if imp == Imposto::Irpj { saida.base_irpj_centavos = b } else { saida.base_csll_centavos = b }
-            passos.push(if ac > 0 {
-                format!("{}: {} × {} + {} × {} = {}.", rotulo(x), r(rec - ac), p(pr), r(ac), p(pr * 11 / 10), r(b))
-            } else {
-                format!("{}: {} × {} = {}.", rotulo(x), r(rec), p(pr), r(b))
-            });
+            let mut conta = format!("{} × {}", r(rec - a_10 - a_20), p(pr));
+            for (valor, pontos) in [(a_10, pr * 11 / 10), (a_20, pr * 12 / 10)] {
+                if valor > 0 {
+                    conta += &format!(" + {} × {}", r(valor), p(pontos));
+                }
+            }
+            passos.push(format!("{}: {conta} = {}.", rotulo(x), r(b)));
         }
         if atual.outras > 0 || partes.len() > 1 {
             passos.push(format!("Base de cálculo{} = {}.", if atual.outras > 0 { format!(", com {} de outras receitas", r(atual.outras)) } else { String::new() }, r(base)));
@@ -588,7 +638,10 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
         avisos.push(format!("Quem só presta serviços e fatura até {} no ano pode usar 16% no IRPJ, menos nas profissões regulamentadas. Esta conta usa 32%.", r(SERVICO_PEQUENO_ANO)));
     }
     if teve_acrescimo {
-        avisos.push("O acréscimo da LC 224/2025 é discutido no STF e há liminares nos dois sentidos. A conta aplica a regra; quem tem decisão própria segue a decisão.".into());
+        avisos.push("O acréscimo da presunção (LC 224/2025) é discutido no STF e há liminares nos dois sentidos. A conta aplica a regra; quem tem decisão própria segue a decisão.".into());
+    }
+    if rateio_da_csll {
+        avisos.push("CSLL do 1º trimestre de 2027: o acréscimo passa de 10% para 20% em março, e a lei não diz como dividir o trimestre. Dividimos pela receita dos meses, até a Receita Federal publicar a regra.".into());
     }
     let mut premissas = vec![
         "Estimativa para planejar, a confirmar pelo contador. O valor oficial é o da apuração do escritório.".to_string(),
@@ -749,13 +802,37 @@ mod testes {
     }
 
     #[test]
+    fn em_2027_o_acrescimo_dobra_e_a_csll_muda_em_marco() {
+        // 1º tri de 2027: 300 mil, 300 mil e 900 mil. Acima: 250 mil, 60% em março
+        let linhas = vec![venda("2027-01", 300_000), venda("2027-02", 300_000), venda("2027-03", 900_000)];
+        let e = conta("2027-03", &so("servicos"), &linhas);
+        // IRPJ: 1.250.000 × 32% + 250.000 × 38,4% = 496.000
+        assert_eq!((e.irpj.base_centavos, e.irpj.total_centavos), (49_600_000, 7_440_000 + 4_360_000));
+        // CSLL: 400.000 + 100.000 × 35,2% + 150.000 × 38,4% = 492.800
+        assert_eq!((e.csll.base_centavos, e.csll.total_centavos), (49_280_000, 4_435_200));
+        assert!(e.blocos[2].passos[1].contains("100.000,00 × 35,2% + R$ 150.000,00 × 38,4%"), "{:?}", e.blocos[2].passos);
+        assert!(e.avisos.iter().any(|a| a.contains("a lei não diz como dividir")));
+        // a partir do 2º trimestre, os dois a 20%, sem divisão
+        let e = conta("2027-06", &so("comercio_industria"), &ano(2027, &[0, 1_500_000]));
+        assert_eq!((e.irpj.base_centavos, e.csll.base_centavos), (10_000_000 + 2_400_000, 15_000_000 + 3_600_000));
+        assert!(!e.avisos.iter().any(|a| a.contains("dividir")) && e.blocos[1].passos[0].contains("LC 239/2026"));
+        // dezembro de 2026 segue com 10%
+        let e = conta("2026-12", &so("servicos"), &ano(2026, &[1_250_001, 1_250_001, 1_250_001, 1_500_000]));
+        assert!(e.blocos[1].passos.iter().any(|x| x.contains("35,2%")) && !e.blocos[1].passos.iter().any(|x| x.contains("38,4%")));
+        // fevereiro: ainda não há receita a 20% na CSLL
+        let e = conta("2027-02", &so("servicos"), &[venda("2027-01", 700_000), venda("2027-02", 800_000)]);
+        assert_eq!((e.irpj.base_centavos, e.csll.base_centavos), (49_600_000, 48_800_000));
+    }
+
+    #[test]
     fn quarto_trimestre_devolve_o_acrescimo_se_o_ano_ficou_no_limite() {
         // 2027: 1,5 milhão no 1º e pouco no resto; o ano fica em 3,3 milhões
         let e = conta("2027-12", &so("servicos"), &ano(2027, &[1_500_000, 600_000, 600_000, 600_000]));
-        // o acréscimo do 1º tri: 250.000 × 3,2% = 8.000 de base → 25% no IRPJ, 9% na CSLL
-        assert_eq!((e.irpj.ajuste_centavos, e.csll.ajuste_centavos), (200_000, 72_000));
-        assert_eq!(e.irpj.total_centavos, 192_000 * 15 + 132_000 * 10 - 200_000);
-        assert!(e.blocos[1].passos[1].contains("R$ 2.000,00 de IRPJ a menos"), "{:?}", e.blocos[1]);
+        // IRPJ do 1º tri: 250.000 × 6,4% = 16.000 de base × 25%. CSLL: um terço (março) a 6,4%
+        // (250.000 × 12,8% ÷ 3) e dois terços a 3,2%: 10.666,67 de base × 9% = 960,00
+        assert_eq!((e.irpj.ajuste_centavos, e.csll.ajuste_centavos), (400_000, 96_000));
+        assert_eq!(e.irpj.total_centavos, 192_000 * 15 + 132_000 * 10 - 400_000);
+        assert!(e.blocos[1].passos[1].contains("R$ 4.000,00 de IRPJ a menos"), "{:?}", e.blocos[1]);
         // sem o ano inteiro na base, não devolve nada e avisa
         let linhas = ano(2027, &[1_500_000, 600_000, 600_000, 600_000]);
         let i = Insumos { competencia: "2027-12", regime: None, atividades: &so("servicos"), linhas: &linhas, primeiro_mes: Some("2027-03"), hoje: "2028-01-05", parametros: Parametros::default() };
@@ -784,7 +861,7 @@ mod testes {
         // último trimestre forte: só entra o que passa do limite do ano
         let e = conta("2027-12", &so("servicos"), &ano(2027, &[900_000, 900_000, 1_500_000, 2_400_000]));
         // ano 5,7; acima 0,7; já contados 0,25; aqui 0,45 (e não 1,15)
-        assert_eq!(e.irpj.base_centavos, 2_400_000 * 32 + 45_000_000 * 32 / 1_000);
+        assert_eq!(e.irpj.base_centavos, 2_400_000 * 32 + 45_000_000 * 64 / 1_000);
         assert_eq!(e.irpj.ajuste_centavos, 0);
     }
 

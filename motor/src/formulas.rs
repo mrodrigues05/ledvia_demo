@@ -363,8 +363,8 @@ pub const FORMULAS: &[Formula] = &[
         id: "presumido_acima_do_limite",
         grupo: "Lucro Presumido (estimativa)",
         nome: "Presunção maior acima do limite",
-        formula: "acima = receita bruta do trimestre − R$ 1.250.000; na parte acima, percentual × 1,10; no 4º trimestre, acima = receita do ano − R$ 5.000.000 − o que já contou antes",
-        detalhes: "LC 224/2025 e IN RFB 2.305/2025, com a redação da 2.306/2026. IRPJ desde janeiro de 2026; CSLL desde abril, com limite de R$ 3,75 milhões em 2026. Outras receitas não contam no limite. Se o ano ficar abaixo do que os trimestres contaram, a diferença sai do imposto do 4º trimestre; isso só entra com dezembro e o ano inteiro na base. A regra é discutida no STF.",
+        formula: "acima = receita bruta do trimestre − R$ 1.250.000; na parte acima, percentual × 1,10 (2026) ou × 1,20 (2027 em diante); no 4º trimestre, acima = receita do ano − R$ 5.000.000 − o que já contou antes",
+        detalhes: "LC 224/2025 e IN RFB 2.305/2025, com a redação da 2.306/2026: 10% no IRPJ desde janeiro de 2026 e na CSLL desde abril, com limite de R$ 3,75 milhões em 2026. LC 239/2026: 20% no IRPJ desde janeiro de 2027 e na CSLL desde março. No 1º trimestre de 2027, o excedente da CSLL se divide pela receita dos meses, porque a lei não diz como. Outras receitas não contam no limite. Se o ano ficar abaixo do que os trimestres contaram, a diferença sai do imposto do 4º trimestre; isso só entra com dezembro e o ano inteiro na base. A regra é discutida no STF.",
         codigo: "motor/src/presumido.rs::acerto_do_ano",
     },
     Formula {

@@ -1,5 +1,5 @@
 {
- "atualizado": "2026-12-27",
+ "atualizado": "2026-12-28",
  "itens": [
   {
    "id": "U1",
@@ -408,9 +408,10 @@
    "id": "V1",
    "titulo": "Cadastro das 50 regras com fonte e validade",
    "area": "vigia",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Saber quais regras podem vencer e quais nunca foram conferidas no texto oficial",
-   "pronto": "Cada regra com fonte, data da conferência e validade; um teste falha se faltar alguma"
+   "pronto": "Cada regra com fonte, data da conferência e validade; um teste falha se faltar alguma",
+   "entrega": "50 regras com fonte, validade e o que faria cada uma mudar. Já achou uma lei nova que mudava a conta de janeiro. Nenhuma regra foi conferida no texto oficial: os sites do governo não abrem daqui"
   },
   {
    "id": "V2",
@@ -452,15 +453,16 @@
    "id": "R1",
    "titulo": "Refazer o DAS do Simples sem ver o código",
    "area": "revisor",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "É o imposto da maior parte da carteira",
-   "pronto": "Casos de todos os anexos e viradas de faixa iguais ao centavo, ou a lista de diferenças"
+   "pronto": "Casos de todos os anexos e viradas de faixa iguais ao centavo, ou a lista de diferenças",
+   "entrega": "350 casos refeitos sem ver o código. Tabelas e faixas batem; achou 3 erros que mudam o imposto e centavos de arredondamento"
   },
   {
    "id": "R2",
    "titulo": "Refazer Lucro Presumido, INSS e a comparação",
    "area": "revisor",
-   "estado": "proximo",
+   "estado": "fazendo",
    "valor": "Regras novas, ainda sem conferência de ninguém de fora",
    "pronto": "Mesma conferência, com viradas de trimestre e do limite de R$ 1,25 milhão",
    "depende": "R1"
@@ -533,6 +535,32 @@
    "valor": "Uma mudança não quebra o caminho principal sem ninguém ver",
    "pronto": "A jornada roda no GitHub em até 2 minutos",
    "depende": "T1"
+  },
+  {
+   "id": "V6",
+   "titulo": "Lucro Presumido com o acréscimo de 20%",
+   "area": "vigia",
+   "estado": "feito",
+   "valor": "Sem isso, a estimativa de 2027 sairia baixa para quem fatura mais de R$ 5 milhões",
+   "pronto": "Conta certa por data, com aviso onde a lei não explica",
+   "entrega": "A LC 239/2026 já está na conta: IRPJ desde janeiro e CSLL desde março de 2027. Achado do próprio Vigia"
+  },
+  {
+   "id": "V7",
+   "titulo": "Abrir os textos oficiais das leis",
+   "area": "vigia",
+   "estado": "espera",
+   "valor": "Nenhuma das 25 regras de lei foi conferida no texto oficial",
+   "pronto": "Os 13 links oficiais lidos e comparados com a regra",
+   "depende": "Liberar os sites do governo na rede deste ambiente"
+  },
+  {
+   "id": "M1",
+   "titulo": "Corrigir o DAS com o que o Revisor achou",
+   "area": "motor",
+   "estado": "fazendo",
+   "valor": "Um fator R de 27,996% virava 28% e o imposto saía pela metade",
+   "pronto": "Os 350 casos do Revisor iguais ao centavo e a janela nova de 2027 na conta"
   }
  ]
 }
