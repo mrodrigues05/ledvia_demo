@@ -427,9 +427,10 @@
    "id": "V3",
    "titulo": "Aviso na tela quando a regra está vencida",
    "area": "vigia",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "O contador não confia em um número com regra velha",
-   "pronto": "O aviso aparece ao lado do valor, com a fonte e a data"
+   "pronto": "O aviso aparece ao lado do valor, com a fonte e a data",
+   "entrega": "No \"ver a conta\", cada valor de imposto mostra a regra, a fonte e até quando vale; regra vencida ganha selo, e o cliente vê \"estimativa, em revisão pelo escritório\""
   },
   {
    "id": "V4",
@@ -658,6 +659,32 @@
    "estado": "fazendo",
    "valor": "Empresa desonerada paga menos INSS: a comparação pode errar o vencedor em R$ 10 mil por ano",
    "pronto": "Desoneração informada e calculada por ano (2027: 15% + 40% da CPRB); pergunta quando a atividade é típica"
+  },
+  {
+   "id": "V9",
+   "titulo": "Virada do ano das regras",
+   "area": "vigia",
+   "estado": "feito",
+   "valor": "Sem isso, metade dos impostos ficaria \"vencida\" em 1º de janeiro sem motivo",
+   "pronto": "Cada regra que vence até janeiro revista",
+   "entrega": "Vencidas em 02/01: 0 (eram 6). Em 01/02 vencem 6 de propósito, se ninguém abrir os textos do CGSN"
+  },
+  {
+   "id": "V10",
+   "titulo": "Selo de regra olhando o mês do valor e o caso",
+   "area": "vigia",
+   "estado": "proximo",
+   "valor": "DAS de dezembro não pode ganhar selo por regra de 2027; selo da 6ª faixa só para quem está nela",
+   "pronto": "Selo pela competência do valor e pelo resultado (6ª faixa, indústria)"
+  },
+  {
+   "id": "M4",
+   "titulo": "Devolução em 2027 de venda de 2026",
+   "area": "motor",
+   "estado": "proximo",
+   "valor": "Pela Res. CGSN 196, ajusta o período de 2026, não o mês atual",
+   "pronto": "Devolução ajusta o período da venda, com aviso",
+   "depende": "Texto oficial da Res. CGSN 196"
   }
  ]
 }
