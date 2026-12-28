@@ -31,8 +31,9 @@ const CONTAS = [
   ["propaganda insta", "despesa", "Impulsionamento", 21, [30000, 30000, 45000]],
   ["Zeca diversos", "sem grupo", "Pagto Zeca", 24, [27500, 31000, 48000]],
 ];
-/** Só no mês a fechar: o conserto lançado duas vezes e a compra com data que não existe. */
+/** Só no mês a fechar: o conserto lançado duas vezes, o PIX sem conta nenhuma e a compra com data que não existe. */
 const REPETIDO = ["manutenção forno", "despesa", "Conserto do forno NF 482", 19, 118000];
+const SEM_CONTA = ["", "sem conta", "PIX enviado J Moreira", 25, 64000];
 const DATA_ERRADA = ["embalagens", "custo", "Caixas para panetone", 27385];
 
 const brl = (c) => (c / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -43,8 +44,9 @@ function meses(hoje = new Date()) {
   return [3, 2, 1].map((n) => { const d = new Date(hoje.getFullYear(), hoje.getMonth() - n, 1); return `${d.getFullYear()}-${dois(d.getMonth() + 1)}`; });
 }
 
-/** Linhas da planilha e, por mês, o total de cada grupo (sem a data errada e com o repetido contado duas vezes). */
-function montar(competencias = meses()) {
+/** Linhas da planilha e, por mês, o total de cada grupo. Como o cliente mandou, a linha de data errada fica fora da soma e o
+ * conserto conta duas vezes; na `corrigida`, a data vira o último dia do mês e o conserto entra uma vez só. */
+function montar({ competencias = meses(), corrigida = false } = {}) {
   const linhas = [];
   const totais = {};
   competencias.forEach((comp, m) => {
@@ -52,18 +54,32 @@ function montar(competencias = meses()) {
     const ultimo = new Date(ano, mes, 0).getDate();
     const doMes = CONTAS.map(([conta, grupo, historico, dia, v]) => ({ conta, grupo, historico, dia: Math.min(dia, ultimo), centavos: v[m] }));
     if (m === 2) {
-      const [conta, grupo, historico, dia, centavos] = REPETIDO;
-      doMes.push({ conta, grupo, historico, dia, centavos }, { conta, grupo, historico, dia, centavos });
+      for (const [conta, grupo, historico, dia, centavos] of [REPETIDO, ...(corrigida ? [[...DATA_ERRADA.slice(0, 3), ultimo, DATA_ERRADA[3]]] : [REPETIDO]), SEM_CONTA]) doMes.push({ conta, grupo, historico, dia, centavos });
     }
     doMes.sort((a, b) => a.dia - b.dia);
-    const t = (totais[comp] = { receita: 0, deducao: 0, custo: 0, despesa: 0, financeiro: 0, "sem grupo": 0 });
+    const t = (totais[comp] = { receita: 0, deducao: 0, custo: 0, despesa: 0, financeiro: 0, "sem grupo": 0, "sem conta": 0 });
     for (const l of doMes) { t[l.grupo] += l.centavos; linhas.push({ ...l, comp, data: `${dois(l.dia)}/${dois(mes)}/${ano}`, serie: Date.UTC(ano, mes - 1, l.dia) / 864e5 + 25569 }); }
-    if (m === 2) {
+    if (m === 2 && !corrigida) {
       const [conta, grupo, historico, centavos] = DATA_ERRADA;
       linhas.push({ conta, grupo, historico, centavos, comp, data: `${ultimo + 1}/${dois(mes)}/${ano}`, serie: null });
     }
   });
   return { competencias, linhas, totais };
+}
+
+/** Movimento que está no banco e não está na planilha: é o que dá para perguntar ao cliente. */
+const SO_NO_BANCO = ["PIX ENVIADO M SOUZA", 27, 89000];
+
+/** Extrato OFX do mês a fechar: o que a planilha corrigida tem e o PIX que ela não tem. */
+function gerarOfx({ competencias, linhas }) {
+  const comp = competencias[2], dia = (n) => comp.replace("-", "") + dois(n);
+  const movs = linhas.filter((l) => l.comp === comp).map((l) => [l.historico, l.dia, l.grupo === "receita" ? l.centavos : -l.centavos]);
+  movs.push([SO_NO_BANCO[0], SO_NO_BANCO[1], -SO_NO_BANCO[2]]);
+  const ultimo = new Date(+comp.slice(0, 4), +comp.slice(5), 0).getDate();
+  const saldo = movs.reduce((s, m) => s + m[2], 1500000);
+  return Buffer.from(`OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\nSECURITY:NONE\nENCODING:UTF-8\nCHARSET:NONE\nCOMPRESSION:NONE\nOLDFILEUID:NONE\nNEWFILEUID:NONE\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>BRL</CURDEF><BANKACCTFROM><BANKID>001</BANKID><ACCTID>99999-9</ACCTID><ACCTTYPE>CHECKING</ACCTTYPE></BANKACCTFROM><BANKTRANLIST><DTSTART>${dia(1)}</DTSTART><DTEND>${dia(ultimo)}</DTEND>
+${movs.map(([h, d, c], i) => `<STMTTRN><TRNTYPE>${c > 0 ? "CREDIT" : "DEBIT"}</TRNTYPE><DTPOSTED>${dia(d)}</DTPOSTED><TRNAMT>${(c / 100).toFixed(2)}</TRNAMT><FITID>${comp}-${i + 1}</FITID><MEMO>${h}</MEMO></STMTTRN>`).join("\n")}
+</BANKTRANLIST><LEDGERBAL><BALAMT>${(saldo / 100).toFixed(2)}</BALAMT><DTASOF>${dia(ultimo)}</DTASOF></LEDGERBAL></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\n`);
 }
 
 // ---------- xlsx mínimo, sem biblioteca ----------
@@ -105,20 +121,20 @@ function lerXlsx(buf) {
 }
 
 /** O arquivo: título em cima, linha em branco entre os meses, valores ora número, ora texto "R$ 1.234,56", datas ora data, ora texto. */
-function gerarXlsx({ linhas }) {
+function gerarXlsx({ linhas }, colunas = ["Entrada", "Saída"]) {
   let n = 0;
   const saida = [];
   const linha = (...cel) => { n++; saida.push(`<row r="${n}">${cel.map((c, i) => { const r = `${"ABCDE"[i]}${n}`; return c == null ? "" : typeof c === "object" ? `<c r="${r}" s="1"><v>${c.data}</v></c>` : typeof c === "number" ? `<c r="${r}"><v>${c}</v></c>` : `<c r="${r}" t="inlineStr"><is><t xml:space="preserve">${xml(c)}</t></is></c>`; }).join("")}</row>`); };
   linha("PADARIA TRIGO DOURADO - livro caixa");
   linha("quem preenche: Celia");
   linha();
-  linha("Data", "Histórico", "Conta", "Entrou", "Saiu");
+  linha("Data", "Histórico", "Conta", ...colunas);
   let anterior = linhas[0].comp;
   linhas.forEach((l, i) => {
     if (l.comp !== anterior) { linha(); anterior = l.comp; }
     const valor = i % 7 === 3 ? `R$ ${brl(l.centavos)}` : l.centavos / 100;
     const data = l.serie === null || i % 9 === 4 ? l.data : { data: l.serie };
-    linha(data, l.historico, l.conta, l.grupo === "receita" ? valor : null, l.grupo === "receita" ? null : valor);
+    linha(data, l.historico, l.conta || null, l.grupo === "receita" ? valor : null, l.grupo === "receita" ? null : valor);
   });
   const c = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', m = "http://schemas.openxmlformats.org/spreadsheetml/2006/main", o = "http://schemas.openxmlformats.org", t = `${o}/officeDocument/2006/relationships`, ct = "application/vnd.openxmlformats-officedocument.spreadsheetml";
   return zip({
@@ -131,4 +147,4 @@ function gerarXlsx({ linhas }) {
   });
 }
 
-module.exports = { montar, gerarXlsx, lerXlsx, brl, REPETIDO, DATA_ERRADA };
+module.exports = { montar, gerarXlsx, gerarOfx, lerXlsx, brl, REPETIDO, SEM_CONTA, DATA_ERRADA, SO_NO_BANCO };
