@@ -2,6 +2,7 @@
 //! É um ponto de partida: o contador pode corrigir (grupo_dre_manual = 1) e a
 //! ingestão nunca sobrescreve uma classificação manual.
 
+use crate::simples::e_venda_cancelada;
 use crate::util::normalizar_texto;
 
 /// Grupos da DRE gerencial, na ordem de apresentação, com rótulo.
@@ -117,6 +118,7 @@ pub fn classificar(nome: &str, tipo: &str) -> &'static str {
     if e_guia_das(&n)
         || tem_palavra(&n, &["icms", "iss", "issqn", "pis", "cofins", "ipi"])
         || tem(&n, &["simples", "devolucao", "devolucoes", "imposto sobre venda", "impostos sobre venda"])
+        || e_venda_cancelada(&n)
     {
         return "deducoes";
     }
@@ -169,6 +171,29 @@ mod testes {
         assert_eq!(classificar("IRPJ", "despesa"), "impostos_sobre_lucro");
         assert_eq!(classificar("Transferência entre contas", "despesa"), "nao_operacional");
         assert_eq!(classificar("Diversos", "despesa"), "nao_classificado");
+    }
+
+    #[test]
+    fn venda_cancelada_abate_a_receita_e_o_que_se_paga_por_ela_nao() {
+        for n in ["Venda cancelada", "Vendas canceladas", "Cancelamento de vendas", "Cancelamento de venda", "CANCELAMENTOS DE VENDAS", "Vendas de mercadorias canceladas", "Cancelamento de venda de serviços"] {
+            assert_eq!(classificar(n, "despesa"), "deducoes", "{n}");
+            assert!(crate::simples::e_devolucao_de_venda(n), "{n}");
+        }
+        for (n, grupo) in [
+            ("Cancelamento de assinatura", "despesas_operacionais"),
+            ("Cancelamento de contrato", "nao_classificado"),
+            ("Cancelamento de contrato de venda", "nao_classificado"),
+            ("Multa por cancelamento de venda", "despesas_financeiras"),
+            ("Taxa de cancelamento de vendas", "despesas_operacionais"),
+            ("Comissão sobre vendas canceladas", "nao_classificado"),
+            ("Frete de vendas canceladas", "despesas_operacionais"),
+            ("Cancelamento do sistema de vendas", "despesas_operacionais"),
+            ("Cancelamento de compra", "custos"),
+            ("Comissão de vendas", "nao_classificado"),
+        ] {
+            assert_eq!(classificar(n, "despesa"), grupo, "{n}");
+            assert!(!crate::simples::e_devolucao_de_venda(n), "{n}");
+        }
     }
 
     #[test]

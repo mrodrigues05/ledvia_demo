@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::presumido::{self, Atividade, Bloco, Linha, Mes, Parte, e_imposto, p, paga_iss, por_mes, r, vezes};
 use crate::reforma::Parametros;
 use crate::segregacao::{self, VendaItem};
-use crate::simples::{self, COFINS, EstimativaDas, ICMS, IPI, ISS, InsumosDas, PIS, e_devolucao_de_venda, e_folha, janela_12m, mes_br, partilha};
+use crate::simples::{self, COFINS, EstimativaDas, FolhaDas, ICMS, IPI, ISS, InsumosDas, PIS, e_devolucao_de_venda, e_folha, janela_12m, mes_br, partilha};
 use crate::transicao::{ULTIMA_COMPETENCIA, mes_extenso, primeira_cbs};
 use crate::util::{normalizar_texto, parse_competencia, parse_data, somar_meses};
 
@@ -234,20 +234,24 @@ fn soma<'a>(linhas: &'a [Linha], quais: impl Fn(&Linha) -> bool + 'a) -> impl Fn
 struct Folha {
     salarios: i64,
     pro_labore: i64,
-    contas: BTreeSet<String>,
+    /// (é pró-labore, conta)
+    contas: BTreeSet<(bool, String)>,
     meses: BTreeSet<String>,
+}
+
+/// A conta é de pró-labore (`true`) ou de salários (`false`)? `None`: FGTS, INSS e encargos, que
+/// não são base da contribuição, e o que não é folha.
+fn e_pro_labore(categoria: &str) -> Option<bool> {
+    let n = normalizar_texto(categoria);
+    (e_folha(categoria) && !["fgts", "inss", "encargo"].iter().any(|k| n.contains(k))).then(|| n.contains("pro labore") || n.contains("prolabore"))
 }
 
 fn folha_lancada(linhas: &[Linha], de: &str, ate: &str) -> Folha {
     let mut f = Folha::default();
-    for l in linhas.iter().filter(|l| l.tipo == "despesa" && l.mes.as_str() >= de && l.mes.as_str() <= ate && e_folha(&l.categoria)) {
-        let n = normalizar_texto(&l.categoria);
-        // encargos pagos sobre a folha não são base da contribuição
-        if ["fgts", "inss", "encargo"].iter().any(|k| n.contains(k)) {
-            continue;
-        }
-        if n.contains("pro labore") || n.contains("prolabore") { f.pro_labore += l.centavos } else { f.salarios += l.centavos }
-        f.contas.insert(l.categoria.clone());
+    for l in linhas.iter().filter(|l| l.tipo == "despesa" && l.mes.as_str() >= de && l.mes.as_str() <= ate) {
+        let Some(pro) = e_pro_labore(&l.categoria) else { continue };
+        if pro { f.pro_labore += l.centavos } else { f.salarios += l.centavos }
+        f.contas.insert((pro, l.categoria.clone()));
         f.meses.insert(l.mes.clone());
     }
     f
@@ -280,7 +284,6 @@ struct Contexto<'a> {
     i: &'a Insumos<'a>,
     anexo: &'a str,
     fator_r: bool,
-    folha_informada: Option<f64>,
 }
 
 impl Contexto<'_> {
@@ -290,15 +293,23 @@ impl Contexto<'_> {
         let receitas = soma(linhas, |l| l.tipo == "receita" && l.grupo == "receita_bruta");
         let devolucoes = soma(linhas, |l| l.tipo == "despesa" && l.grupo == "deducoes" && e_devolucao_de_venda(&l.categoria));
         let no_mes = |v: Vec<(String, i64)>| v.first().map_or(0, |(_, c)| *c);
-        let folha = self.fator_r.then(|| match self.folha_informada {
-            Some(f) => (f, vec![], true),
-            None => {
-                let mut por: BTreeMap<&str, i64> = BTreeMap::new();
-                for l in linhas.iter().filter(|l| l.tipo == "despesa" && l.mes >= de && l.mes <= ate && e_folha(&l.categoria)) {
-                    *por.entry(&l.categoria).or_default() += l.centavos;
-                }
-                (por.values().sum::<i64>() as f64 / 100.0, por.into_keys().map(String::from).collect(), false)
-            }
+        // as linhas começam bem antes da janela: bastam para saber se a empresa já vendia
+        let primeira = receitas("", comp).first().map(|(m, _)| m.clone());
+        let folha = self.fator_r.then(|| {
+            // o que o escritório informa troca só a conta dele; o resto da folha lançada continua
+            let (salarios, pro_labore) = (self.i.informado.salarios_mes_centavos, self.i.informado.pro_labore_mes_centavos);
+            let trocada = |c: &str| e_pro_labore(c).is_some_and(|pro| if pro { pro_labore.is_some() } else { salarios.is_some() });
+            let lancadas = linhas.iter().filter(|l| l.tipo == "despesa" && !trocada(&l.categoria)).map(|l| (l.mes.as_str(), l.categoria.as_str(), l.centavos));
+            // nos 12 meses ou, em início de atividade, nos meses com receita, que são os da média; e no próprio mês
+            let mut meses: Vec<String> = if primeira.as_deref().is_some_and(|p| p <= de.as_str()) {
+                (0..12).filter_map(|k| somar_meses(&de, k)).collect()
+            } else {
+                receitas(&de, &ate).into_iter().map(|(m, _)| m).collect()
+            };
+            meses.push(comp.to_string());
+            let informadas = [(salarios, "Salários (informado)"), (pro_labore, "Pró-labore (informado)")];
+            let informadas = informadas.iter().flat_map(|(v, nome)| meses.iter().filter_map(move |m| v.map(|c| (m.as_str(), *nome, c))));
+            FolhaDas::somar(comp, lancadas.chain(informadas))
         });
         simples::calcular(&InsumosDas {
             competencia: comp,
@@ -308,6 +319,7 @@ impl Contexto<'_> {
             receita_mes_c: no_mes(receitas(comp, comp)),
             devolucoes_12m_c: &devolucoes(&de, &ate),
             devolucao_mes_c: no_mes(devolucoes(comp, comp)),
+            primeira_receita: primeira.as_deref(),
             folha,
         })
         .map_err(|e| format!("{}: {e}", mes_extenso(comp)))
@@ -491,26 +503,20 @@ pub fn painel(i: &Insumos) -> Result<Painel, String> {
     // ── folha ──
     let folha = folha_lancada(i.linhas, &ini, fim);
     let media = |v: i64| (v + n as i64 / 2) / n as i64;
-    let achou = !folha.contas.is_empty();
-    let salarios = inf.salarios_mes_centavos.map(|v| v * n as i64).or(achou.then_some(folha.salarios));
-    let pro_labore = inf.pro_labore_mes_centavos.map(|v| v * n as i64).or(achou.then_some(folha.pro_labore));
+    // o que não está nos lançamentos falta: não vira zero
+    let achado = |v: i64| (v > 0).then_some(v);
+    let salarios = inf.salarios_mes_centavos.map(|v| v * n as i64).or(achado(folha.salarios));
+    let pro_labore = inf.pro_labore_mes_centavos.map(|v| v * n as i64).or(achado(folha.pro_labore));
     let folha_informada = inf.salarios_mes_centavos.is_some() || inf.pro_labore_mes_centavos.is_some();
     if salarios.is_none() || pro_labore.is_none() {
         let texto = match (salarios, pro_labore) {
-            (None, Some(_)) => "salários por mês",
-            (Some(_), None) => "pró-labore por mês",
+            (None, Some(_)) => "salários por mês (não achamos nos lançamentos; se não há, informe 0)",
+            (Some(_), None) => "pró-labore por mês (não achamos nos lançamentos; se não há, informe 0)",
             _ => "salários e pró-labore por mês (não achamos nos lançamentos)",
         };
         faltam.push(Falta { campo: "folha", texto: texto.into() });
-    } else {
-        if !folha_informada && folha.meses.len() < n {
-            avisos.push(format!("Há folha lançada em só {} dos {n} meses: confira ou informe a média do mês.", folha.meses.len()));
-        }
-        for (v, nome) in [(salarios, "salário"), (pro_labore, "pró-labore")] {
-            if v == Some(0) && !folha_informada {
-                avisos.push(format!("Não há {nome} nos lançamentos: a conta usa zero. Se existe, informe."));
-            }
-        }
+    } else if !folha_informada && folha.meses.len() < n {
+        avisos.push(format!("Há folha lançada em só {} dos {n} meses: confira ou informe a média do mês.", folha.meses.len()));
     }
     let (sal, pro) = (salarios.unwrap_or(0), pro_labore.unwrap_or(0));
     let precisa_encargos = sal > 0 || salarios.is_none();
@@ -531,7 +537,7 @@ pub fn painel(i: &Insumos) -> Result<Painel, String> {
     let mut das = None;
     let mut das_cbs = None;
     if let Some(a) = anexo {
-        let c = Contexto { i, anexo: a, fator_r, folha_informada: folha_informada.then(|| (sal + pro) as f64 / 100.0 / n as f64 * 12.0) };
+        let c = Contexto { i, anexo: a, fator_r };
         match c.das(&meses, false).and_then(|d| Ok((d, c.das(&meses, true)?))) {
             Ok((d, outro)) => {
                 das = Some(d);
@@ -640,7 +646,13 @@ pub fn painel(i: &Insumos) -> Result<Painel, String> {
     }
     let (irpj, csll) = f.as_ref().map_or((0, 0), |f| (f.irpj, f.csll));
     if !falta("folha") {
-        let origem = if folha_informada { "valor informado pelo escritório".to_string() } else { format!("contas {}", folha.contas.iter().cloned().collect::<Vec<_>>().join(", ")) };
+        let informados = [(inf.salarios_mes_centavos, "salários"), (inf.pro_labore_mes_centavos, "pró-labore")].into_iter().filter_map(|(v, nome)| v.map(|_| nome)).collect::<Vec<_>>().join(" e ");
+        let contas = folha.contas.iter().filter(|(pro, _)| if *pro { inf.pro_labore_mes_centavos.is_none() } else { inf.salarios_mes_centavos.is_none() }).map(|(_, c)| c.as_str()).collect::<Vec<_>>().join(", ");
+        let origem = match (informados.as_str(), contas.as_str()) {
+            ("", c) => format!("contas {c}"),
+            (i, "") => format!("{i} informados pelo escritório"),
+            (i, c) => format!("{i} pelo valor informado; o resto, das contas {c}"),
+        };
         let mut passos = vec![
             format!("Salários {nos_meses}: {}. Pró-labore: {}. De onde veio: {origem}.", r(sal), r(pro)),
             format!("INSS da empresa: ({} + {}) × 20% = {}.", r(sal), r(pro), r(patronal)),
@@ -830,7 +842,7 @@ pub fn painel(i: &Insumos) -> Result<Painel, String> {
         "INSS da empresa: 20% sobre salários e pró-labore; RAT e terceiros só sobre salários. Usa o valor lançado: se a folha foi lançada líquida, informe o valor bruto. No Anexo IV, os 20% e o RAT são pagos fora do DAS, sem terceiros.".into(),
     ];
     if folha_informada && fator_r {
-        premissas.push("O fator R usa a folha informada × 12, sem FGTS nem INSS da empresa: o fator real pode ser um pouco maior.".into());
+        premissas.push("No fator R, o valor informado entra no lugar do lançado, igual em todos os meses, e o resto da folha lançada continua na conta. Se FGTS e INSS da empresa não estão nos lançamentos, o fator real pode ser um pouco maior.".into());
     }
     if com_cbs.is_some() {
         premissas.push("A CBS é cobrada por fora do preço. A conta trata como custo da empresa, mas o cliente que toma crédito a recupera: o efeito real depende de para quem a empresa vende. A alíquota é a cheia, sem reduções por setor.".into());
@@ -849,9 +861,9 @@ pub fn painel(i: &Insumos) -> Result<Painel, String> {
     }
 
     let achados = Achados {
-        salarios_mes_centavos: achou.then(|| media(folha.salarios)),
-        pro_labore_mes_centavos: achou.then(|| media(folha.pro_labore)),
-        contas_da_folha: folha.contas.into_iter().collect(),
+        salarios_mes_centavos: achado(folha.salarios).map(media),
+        pro_labore_mes_centavos: achado(folha.pro_labore).map(media),
+        contas_da_folha: folha.contas.into_iter().map(|(_, c)| c).collect::<BTreeSet<_>>().into_iter().collect(),
         iss_centavos: (!iss_lancado.is_empty()).then(|| iss_lancado.values().sum()),
         icms_centavos: (!icms_lancado.is_empty()).then(|| icms_lancado.values().sum()),
     };
@@ -972,18 +984,18 @@ mod testes {
         c.linhas.iter().find(|l| l.tributo == t).map(|l| (l.simples_centavos, l.presumido_centavos)).unwrap()
     }
 
-    // os dois casos completos foram refeitos em Python com Decimal, sem o motor
+    // os dois casos completos foram refeitos em Python, sem o motor (o DAS, com scripts/revisao/das.py)
     #[test]
     fn comercio_de_doze_meses() {
         let c = comercio().conta();
         assert_eq!((c.de.as_str(), c.ate.as_str(), c.meses.len(), c.receita_centavos), ("2025-12", "2026-11", 12, 139_500_444));
         let presumido: Vec<_> = ["IRPJ", "CSLL", "PIS e Cofins", "INSS da empresa", "ICMS"].iter().map(|t| linha(&c, t).1.unwrap()).collect();
         assert_eq!(presumido, [1_674_004, 1_506_604, 5_091_762, 5_203_200, 5_580_012]);
-        assert_eq!((c.simples_centavos, c.presumido_centavos, c.diferenca_centavos), (Some(12_470_089), Some(19_055_582), Some(6_585_493)));
-        assert_eq!(c.linhas.iter().map(|l| l.simples_centavos.unwrap()).sum::<i64>(), 12_470_089);
-        assert_eq!(c.com_cbs.as_ref().map(|x| (x.simples_centavos, x.presumido_centavos)), Some((12_470_089, 20_703_068)));
+        assert_eq!((c.simples_centavos, c.presumido_centavos, c.diferenca_centavos), (Some(12_470_074), Some(19_055_582), Some(6_585_508)));
+        assert_eq!(c.linhas.iter().map(|l| l.simples_centavos.unwrap()).sum::<i64>(), 12_470_074);
+        assert_eq!(c.com_cbs.as_ref().map(|x| (x.simples_centavos, x.presumido_centavos)), Some((12_470_074, 20_703_068)));
         assert_eq!(c.situacao, "simples", "{:?}", c.motivos);
-        assert_eq!(c.conclusao, "O Simples teria custado R$ 65.854,93 a menos que o Lucro Presumido nos 12 meses.");
+        assert_eq!(c.conclusao, "O Simples teria custado R$ 65.855,08 a menos que o Lucro Presumido nos 12 meses.");
         assert!(c.motivos.is_empty() && c.faltam.is_empty());
     }
 
@@ -992,8 +1004,8 @@ mod testes {
         let c = servico().conta();
         let presumido: Vec<_> = ["IRPJ", "CSLL", "PIS e Cofins", "INSS da empresa", "ISS"].iter().map(|t| linha(&c, t).1.unwrap()).collect();
         assert_eq!(presumido, [11_480_020, 4_996_808, 6_332_762, 6_422_400, 5_205_012]);
-        assert_eq!((c.simples_centavos, c.presumido_centavos, c.diferenca_centavos), (Some(33_847_867), Some(34_437_002), Some(589_135)));
-        assert_eq!(c.com_cbs.as_ref().unwrap().diferenca_centavos, 10_958_797);
+        assert_eq!((c.simples_centavos, c.presumido_centavos, c.diferenca_centavos), (Some(33_847_890), Some(34_437_002), Some(589_112)));
+        assert_eq!(c.com_cbs.as_ref().unwrap().diferenca_centavos, 10_958_774);
         assert_eq!(c.situacao, "a_confirmar");
         assert!(c.motivos[0].contains("menor que 10%") && c.conclusao.starts_with("A confirmar."));
         // com o ISS da virada, os dois lados quase empatam
@@ -1017,10 +1029,10 @@ mod testes {
             assert_eq!(c.faltam.iter().map(|f| f.campo).collect::<Vec<_>>(), [campo]);
             assert!(c.com_cbs.is_none() && c.motivos.is_empty() && c.virada.len() == 1);
         }
-        // o que falta para empatar: 12.470.089 − (19.055.582 − 5.580.012) já passou do Simples
+        // o que falta para empatar: 12.470.074 − (19.055.582 − 5.580.012) já passou do Simples
         let mut x = comercio();
         x.informado.icms_pontos = None;
-        assert_eq!(x.conta().virada, ["Mesmo sem o que falta, o Presumido já soma R$ 134.755,70, R$ 10.054,81 acima do Simples (R$ 124.700,89)."]);
+        assert_eq!(x.conta().virada, ["Mesmo sem o que falta, o Presumido já soma R$ 134.755,70, R$ 10.054,96 acima do Simples (R$ 124.700,74)."]);
         x.informado = Informado::default();
         assert!(x.conta().virada[0].contains("empatam se o que falta somar"), "{:?}", x.conta().virada);
         // folha que não está nos lançamentos: não vira zero
@@ -1039,6 +1051,52 @@ mod testes {
         assert_eq!((x.conta().faltam[0].campo, x.conta().presumido_centavos), ("anexo", Some(19_055_582)));
         x.informado.anexo = Some("I".into());
         assert_eq!(x.conta().diferenca_centavos, comercio().conta().diferenca_centavos);
+    }
+
+    /// Caso 439 da revisão do Presumido: receita de R$ 60.000 e folha lançada de R$ 17.200 por mês.
+    #[test]
+    fn o_informado_completa_a_folha_lancada() {
+        let mut x = servico();
+        x.linhas = base(24, |_| (6_000_000, 0, 1_200_000, 200_000));
+        for k in 0..24 {
+            x.linhas.push(l(&somar_meses("2024-12", k).unwrap(), "despesa", "despesas_operacionais", "FGTS", 320_000));
+        }
+        // 17.200 ÷ 60.000 = 28,66% → III. (720.000 × 13,5% − 17.640) ÷ 720.000 = 11,05% → 6.630,00 por mês
+        let so_lancada = x.conta();
+        assert_eq!(so_lancada.simples_centavos, Some(12 * 663_000));
+        // informar o mesmo pró-labore não muda nada
+        x.informado.pro_labore_mes_centavos = Some(200_000);
+        let c = x.conta();
+        assert_eq!((c.simples_centavos, c.presumido_centavos), (so_lancada.simples_centavos, so_lancada.presumido_centavos));
+        assert!(c.blocos.iter().flat_map(|b| &b.passos).any(|p| p.contains("pró-labore pelo valor informado; o resto, das contas Salários")));
+        // o valor diferente troca só o pró-labore: 12.000 + 1.500 + 3.200 = 16.700 → 27,83% → V.
+        // (720.000 × 19,5% − 9.900) ÷ 720.000 = 18,125% → 10.875,00 por mês
+        x.informado.pro_labore_mes_centavos = Some(150_000);
+        assert_eq!(x.conta().simples_centavos, Some(12 * 1_087_500));
+        // INSS do Presumido: (12.000 + 1.500) × 20% + 12.000 × 6,8% = 3.516,00
+        assert_eq!(linha(&x.conta(), "INSS da empresa").1, Some(12 * 351_600));
+        // salário informado: 11.600 + 2.000 + 3.200 = 16.800 → 28% → III
+        x.informado = Informado { salarios_mes_centavos: Some(1_160_000), pro_labore_mes_centavos: None, ..x.informado };
+        assert_eq!(x.conta().simples_centavos, Some(12 * 663_000));
+        // empresa nova: a folha informada não é multiplicada além dos meses da média
+        x.linhas.retain(|l| l.mes.as_str() >= "2026-01");
+        assert_eq!(x.conta().simples_centavos, Some(11 * 663_000));
+    }
+
+    /// Caso 332: só salários lançados. O pró-labore falta; não é zero.
+    #[test]
+    fn folha_lancada_pela_metade_nao_aponta_vencedor() {
+        for (some, falta) in [("Pró-labore", "pró-labore por mês"), ("Salários", "salários por mês")] {
+            let mut x = servico();
+            x.linhas.retain(|l| l.categoria != some);
+            let c = x.conta();
+            assert_eq!((c.situacao, c.diferenca_centavos, c.presumido_centavos), ("falta_informar", None, None), "{some}");
+            assert!(c.com_cbs.is_none() && c.faltam.len() == 1 && c.faltam[0].texto.starts_with(falta), "{:?}", c.faltam);
+            // zero informado é resposta
+            let zero = Some(0);
+            if some == "Salários" { x.informado.salarios_mes_centavos = zero } else { x.informado.pro_labore_mes_centavos = zero }
+            assert!(x.conta().faltam.is_empty() && x.conta().diferenca_centavos.is_some());
+        }
     }
 
     #[test]
@@ -1064,7 +1122,7 @@ mod testes {
         let mut x = comercio();
         x.linhas = base(25, |k| (9_000_037 + 150_000 * k, 5_000_000 + 70_000 * k, 1_200_000, 500_000));
         let c = x.em("2026-12").unwrap().comparacao;
-        assert_eq!((c.ate.as_str(), c.diferenca_centavos), ("2026-11", Some(6_585_493)));
+        assert_eq!((c.ate.as_str(), c.diferenca_centavos), ("2026-11", Some(6_585_508)));
         // 11 meses: soma só os 11, e o trimestre incompleto aparece
         x.linhas.retain(|l| l.mes.as_str() >= "2026-01" && l.mes.as_str() <= "2026-11");
         let c = x.conta();
@@ -1084,6 +1142,7 @@ mod testes {
     fn trimestre_cortado_nao_muda_o_total() {
         let mut x = servico();
         x.linhas = base(24, |_| (15_000_000, 0, 1_000_000, 0));
+        x.informado.pro_labore_mes_centavos = Some(0);
         let cortado = x.conta();
         let inteiro = x.em("2026-09").unwrap().comparacao;
         assert_eq!(linha(&cortado, "IRPJ").1, linha(&inteiro, "IRPJ").1);

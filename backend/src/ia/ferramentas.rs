@@ -90,7 +90,7 @@ pub struct EstimarDas {
     pub competencia: String,
     /// Id do cliente. Obrigatório só quando a conversa é do escritório todo; ignorado quando a conversa já é de um cliente.
     pub cliente_id: Option<i64>,
-    /// Folha de salários dos 12 meses anteriores, em reais, quando o usuário informar. null = somar das categorias de folha.
+    /// Folha de salários dos mesmos 12 meses do RBT12, em reais, quando o usuário informar. null = somar das categorias de folha.
     pub folha_12m: Option<f64>,
 }
 

@@ -4,13 +4,21 @@
 //! 2018): alíquota efetiva = (RBT12 × alíquota nominal − parcela a deduzir)
 //! ÷ RBT12; DAS = receita bruta do mês × alíquota efetiva. Fator R: folha de
 //! 12 meses ÷ RBT12 ≥ 28% leva as atividades sujeitas ao fator R do Anexo V
-//! para o Anexo III.
+//! para o Anexo III; a razão é cortada em duas casas, sem arredondar (27,99% é 27%).
+//!
+//! Dinheiro em centavos inteiros e alíquota em fração exata: só o DAS final é arredondado
+//! (metade para cima). O que sai em `f64` é para mostrar.
+//!
+//! Da competência 01/2027 em diante, os 12 meses terminam no mês anterior ao mês anterior
+//! (Res. CGSN 190/2026, lida em fontes secundárias): ver [`janela_12m`].
 //!
 //! É uma ESTIMATIVA para planejamento: toda a receita entra num anexo só e sem
 //! separar o que já foi recolhido antes. As receitas separadas (ST, monofásicos,
 //! exportação, ISS retido, mais de um anexo) ficam em [`crate::segregacao`], a partir
 //! das notas. Não trata o sublimite estadual de ICMS/ISS (R$ 3,6 milhões). O valor
 //! oficial é o do PGDAS-D.
+
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -62,6 +70,10 @@ pub const ANEXO_V: [Faixa; 6] = [
 
 pub const LIMITE_SIMPLES: f64 = 4_800_000.0;
 pub const FATOR_R_MINIMO: f64 = 0.28;
+/// O mesmo limite em centésimos: é com ele que o anexo é decidido.
+pub const FATOR_R_MINIMO_CENTESIMOS: i64 = 28;
+/// Primeira competência com a janela de 12 meses e o início de atividade da Res. CGSN 190/2026.
+pub const JANELA_NOVA_DESDE: &str = "2027-01";
 
 pub fn tabela(anexo: &str) -> Option<&'static [Faixa; 6]> {
     Some(match anexo {
@@ -130,15 +142,18 @@ const REPARTICAO_V: Reparticao = [
 
 /// Fatia de cada tributo no DAS (frações na ordem de [`TRIBUTOS`]), como está na tabela.
 pub fn reparticao(anexo: &str, faixa: usize) -> Option<[f64; 8]> {
-    let t = match anexo {
+    Some(tabela_reparticao(anexo)?.get(faixa.checked_sub(1)?)?.map(|v| v as f64 / 10_000.0))
+}
+
+fn tabela_reparticao(anexo: &str) -> Option<&'static Reparticao> {
+    Some(match anexo {
         "I" => &REPARTICAO_I,
         "II" => &REPARTICAO_II,
         "III" => &REPARTICAO_III,
         "IV" => &REPARTICAO_IV,
         "V" => &REPARTICAO_V,
         _ => return None,
-    };
-    Some(t.get(faixa.checked_sub(1)?)?.map(|v| v as f64 / 10_000.0))
+    })
 }
 
 /// [`reparticao`] com o teto do ISS: quando a fatia do ISS passaria de 5% da receita, ela
@@ -160,17 +175,100 @@ pub fn arred(v: f64, casas: i32) -> f64 {
     (v * f).round() / f
 }
 
-/// Alíquota efetiva pela tabela: (faixa 1..6, nominal, parcela, efetiva).
-/// None acima do limite do Simples.
-pub fn aliquota_efetiva(anexo: &str, rbt12: f64) -> Option<(usize, f64, f64, f64)> {
-    let t = tabela(anexo)?;
-    if rbt12 > LIMITE_SIMPLES {
-        return None;
+/// Valor em centavos como fração exata: a média × 12 do início de atividade nem sempre é inteira.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fracao {
+    pub num: i128,
+    pub den: i128,
+}
+
+impl Fracao {
+    pub fn inteira(centavos: i64) -> Fracao {
+        Fracao { num: centavos as i128, den: 1 }
     }
-    let (i, &(_, nominal, parcela)) = t.iter().enumerate().find(|(_, (lim, _, _))| rbt12 <= *lim)?;
-    // na primeira faixa a efetiva é a nominal (inclusive com RBT12 = 0)
-    let efetiva = if rbt12 <= 0.0 { nominal } else { (rbt12 * nominal - parcela) / rbt12 };
-    Some((i + 1, nominal, parcela, arred(efetiva, 6)))
+    /// De um valor em reais (digitado ou já arredondado ao centavo).
+    pub fn de_reais(v: f64) -> Fracao {
+        Fracao::inteira((v * 100.0).round() as i64)
+    }
+    /// Em reais, arredondada ao centavo, para mostrar.
+    pub fn reais(self) -> f64 {
+        dividir(self.num, self.den) as f64 / 100.0
+    }
+}
+
+/// Divisão arredondada: metade para cima. Só para valores que não são negativos.
+fn dividir(num: i128, den: i128) -> i64 {
+    ((2 * num + den) / (2 * den)) as i64
+}
+
+/// Alíquota efetiva em fração exata, com a faixa que a formou.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Aliquota {
+    pub faixa: usize,
+    pub nominal: f64,
+    pub parcela: f64,
+    num: i128,
+    den: i128,
+}
+
+impl Aliquota {
+    /// `rbt12` em centavos. `None` se o anexo não existe ou se passa do limite do Simples.
+    pub fn nova(anexo: &str, rbt12: Fracao) -> Option<Aliquota> {
+        let t = tabela(anexo)?;
+        let i = t.iter().position(|(lim, ..)| rbt12.num <= (lim * 100.0).round() as i128 * rbt12.den)?;
+        let (_, nominal, parcela) = t[i];
+        // nominal em milésimos e parcela em centavos: as tabelas não têm mais casas que isso
+        let (nom, parc) = ((nominal * 1000.0).round() as i128, (parcela * 100.0).round() as i128);
+        // na primeira faixa a efetiva é a nominal (inclusive com RBT12 = 0)
+        let (num, den) = if rbt12.num <= 0 { (nom, 1000) } else { (rbt12.num * nom - parc * 1000 * rbt12.den, 1000 * rbt12.num) };
+        Some(Aliquota { faixa: i + 1, nominal, parcela, num, den })
+    }
+
+    /// Para mostrar e para pesos: nunca para o imposto.
+    pub fn valor(&self) -> f64 {
+        self.num as f64 / self.den as f64
+    }
+
+    /// Imposto sobre a base, arredondado só aqui.
+    pub fn sobre(&self, base_centavos: i64) -> i64 {
+        dividir(base_centavos.max(0) as i128 * self.num, self.den)
+    }
+
+    /// A parte de um tributo (índice de [`TRIBUTOS`]) no imposto sobre a base, com o teto de 5% do
+    /// ISS (a sobra vai, em proporção, para os outros tributos). Cada tributo é arredondado sozinho.
+    pub fn tributo_sobre(&self, anexo: &str, tributo: usize, base_centavos: i64) -> Option<i64> {
+        let pesos = tabela_reparticao(anexo)?.get(self.faixa - 1)?;
+        let (peso, iss) = (pesos[tributo] as i128, pesos[ISS] as i128);
+        let base = base_centavos.max(0) as i128;
+        let (a, b) = (self.num, self.den);
+        // ISS acima do teto: iss/10.000 × a/b > 5/100
+        Some(if 20 * iss * a <= 10_000 * b {
+            dividir(base * peso * a, 10_000 * b)
+        } else if tributo == ISS {
+            dividir(base, 20)
+        } else {
+            dividir(base * peso * (20 * a - b), (10_000 - iss) * 20 * b)
+        })
+    }
+}
+
+/// Alíquota efetiva pela tabela, para mostrar: (faixa 1..6, nominal, parcela, efetiva com 6 casas).
+/// None acima do limite do Simples. O imposto sai de [`Aliquota::sobre`].
+pub fn aliquota_efetiva(anexo: &str, rbt12: f64) -> Option<(usize, f64, f64, f64)> {
+    let a = Aliquota::nova(anexo, Fracao::de_reais(rbt12))?;
+    Some((a.faixa, a.nominal, a.parcela, arred(a.valor(), 6)))
+}
+
+/// Fator R cortado em casas decimais, sem arredondar: `casas` = 100 para duas, 10.000 para quatro.
+fn cortar(folha: i128, receita: i128, casas: i128) -> i64 {
+    (folha * casas / receita).min(i64::MAX as i128) as i64
+}
+
+/// Menor folha, em centavos, com que o fator R chega a 28% da receita. Sempre para cima: um
+/// centavo a menos já fica em 27,99%.
+pub fn folha_minima_c(receita_centavos: i64) -> i64 {
+    let n = receita_centavos.max(0) as i128 * FATOR_R_MINIMO_CENTESIMOS as i128;
+    ((n + 99) / 100) as i64
 }
 
 /// Categorias de despesa que contam como folha no fator R (salários, pró-labore, encargos
@@ -188,18 +286,35 @@ pub fn e_folha(nome_categoria: &str) -> bool {
     n == " encargos " || (n.contains(" encargos ") && tem(&[" socia", " trabalhista", " previdencia", " patrona", " pessoal", " funcionario"]))
 }
 
+/// "Venda cancelada", "Cancelamento de vendas": a venda que não valeu. Não é o que se paga por causa
+/// dela (multa, taxa, comissão, frete), nem cancelamento de assinatura ou contrato, nem venda de bem.
+pub fn e_venda_cancelada(nome_categoria: &str) -> bool {
+    let n = format!(" {} ", normalizar_texto(nome_categoria));
+    let tem = |chaves: &[&str]| chaves.iter().any(|k| n.contains(k));
+    tem(&[" venda ", " vendas "])
+        && tem(&[" cancelad", " cancelament"])
+        && !tem(&[
+            " compra", " fornecedor", " multa", " taxa", " tarifa", " juros", " comiss", " frete", " assinatura", " contrato", " plano", " sistema", " software",
+            " ponto de venda", " pos venda", " ativo", " imobilizado", " seguro", " custo", " honorario", " indenizac",
+        ])
+}
+
 /// A categoria é devolução (ou cancelamento) de venda? Ela abate a receita bruta. Devolução de
 /// compra não. Quem chama já escolheu as despesas do grupo "deduções".
 pub fn e_devolucao_de_venda(nome_categoria: &str) -> bool {
     let n = format!(" {} ", normalizar_texto(nome_categoria));
     let tem = |chaves: &[&str]| chaves.iter().any(|k| n.contains(k));
-    (tem(&[" devoluc"]) && !tem(&[" compra", " fornecedor"])) || (tem(&[" venda"]) && tem(&[" cancelad", " cancelament"]))
+    (tem(&[" devoluc"]) && !tem(&[" compra", " fornecedor"])) || e_venda_cancelada(nome_categoria)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FatorR {
     pub folha_12m: f64,
+    /// Folha ÷ receita com quatro casas, cortadas sem arredondar: 0,2799 = 27,99%.
     pub razao: f64,
+    /// A razão cortada em duas casas, em centésimos: é ela que decide o anexo (28 ou mais = III).
+    #[serde(default)]
+    pub centesimos: i64,
     pub categorias_folha: Vec<String>,
     /// A folha veio informada pelo usuário (e não somada das categorias).
     pub informada: bool,
@@ -212,7 +327,8 @@ pub struct EstimativaDas {
     pub anexo_configurado: String,
     pub anexo_aplicado: String,
     pub rbt12: f64,
-    /// Meses com receita usados no RBT12 (menos de 12 = início de atividade, proporcionalizado).
+    /// Meses usados no RBT12: de 1 a 11 = início de atividade, média × 12; 12 = a soma, mesmo com
+    /// mês vazio em empresa antiga; 0 = ainda não há receita na janela.
     pub meses_base: i64,
     pub faixa: usize,
     pub aliquota_nominal: f64,
@@ -228,6 +344,26 @@ pub struct EstimativaDas {
     /// A conta inteira, em português, com os números.
     pub passos: Vec<String>,
     pub avisos: Vec<String>,
+    /// O RBT12 sem arredondar, para as contas que partem desta. Não vai para fora do motor.
+    #[serde(skip)]
+    pub(crate) rbt12_exato: Option<Fracao>,
+}
+
+impl EstimativaDas {
+    /// O RBT12 em centavos, sem arredondar a média × 12.
+    pub fn rbt12_em_centavos(&self) -> Fracao {
+        self.rbt12_exato.unwrap_or_else(|| Fracao::de_reais(self.rbt12))
+    }
+
+    /// Alíquota de um anexo com o RBT12 desta estimativa.
+    pub fn aliquota(&self, anexo: &str) -> Option<Aliquota> {
+        Aliquota::nova(anexo, self.rbt12_em_centavos())
+    }
+
+    /// A alíquota efetiva aplicada, com todas as casas (a do campo tem 6, para mostrar).
+    pub fn aliquota_cheia(&self) -> f64 {
+        self.aliquota(&self.anexo_aplicado).map_or(self.aliquota_efetiva, |a| a.valor())
+    }
 }
 
 pub fn brl(v: f64) -> String {
@@ -249,9 +385,47 @@ pub fn pct(v: f64, casas: usize) -> String {
     format!("{:.*}%", casas, v * 100.0).replace('.', ",")
 }
 
-/// Os 12 meses anteriores à competência: (primeiro, último).
+/// Os 12 meses do RBT12 e da folha: (primeiro, último). Até 12/2026, os 12 anteriores à
+/// competência. De 01/2027 em diante, os 12 anteriores ao mês anterior (Res. CGSN 190/2026):
+/// janeiro de 2027 usa de dezembro de 2025 a novembro de 2026.
 pub fn janela_12m(competencia: &str) -> Option<(String, String)> {
-    Some((somar_meses(competencia, -12)?, somar_meses(competencia, -1)?))
+    let atraso = i32::from(competencia >= JANELA_NOVA_DESDE);
+    Some((somar_meses(competencia, -12 - atraso)?, somar_meses(competencia, -1 - atraso)?))
+}
+
+/// Folha para o fator R. Só existe se a atividade está sujeita a ele.
+#[derive(Debug, Clone, Default)]
+pub struct FolhaDas {
+    /// Folha dos 12 meses de [`janela_12m`], em centavos.
+    pub janela_c: i64,
+    /// Folha do próprio mês, usada no primeiro mês de atividade.
+    pub mes_c: i64,
+    pub categorias: Vec<String>,
+    /// O usuário digitou a folha de 12 meses.
+    pub informada: bool,
+}
+
+impl FolhaDas {
+    pub fn informada(folha_12m: f64) -> FolhaDas {
+        FolhaDas { janela_c: (folha_12m.max(0.0) * 100.0).round() as i64, informada: true, ..Default::default() }
+    }
+
+    /// Soma as despesas de folha (mês, categoria, centavos) da janela e do próprio mês. As
+    /// categorias são as da janela ou, sem folha nela, as do mês.
+    pub fn somar<'a>(competencia: &str, despesas: impl IntoIterator<Item = (&'a str, &'a str, i64)>) -> FolhaDas {
+        let (de, ate) = janela_12m(competencia).unwrap_or_default();
+        let (mut janela, mut mes) = (BTreeMap::<&str, i64>::new(), BTreeMap::<&str, i64>::new());
+        for (m, categoria, c) in despesas.into_iter().filter(|(_, n, _)| e_folha(n)) {
+            if m >= de.as_str() && m <= ate.as_str() {
+                *janela.entry(categoria).or_default() += c;
+            } else if m == competencia {
+                *mes.entry(categoria).or_default() += c;
+            }
+        }
+        let (janela_c, mes_c) = (janela.values().sum(), mes.values().sum());
+        let categorias = if janela.is_empty() { mes } else { janela }.into_keys().map(str::to_string).collect();
+        FolhaDas { janela_c, mes_c, categorias, informada: false }
+    }
 }
 
 /// O que o cálculo do DAS precisa, já lido da base (servidor) ou do livro (navegador).
@@ -260,14 +434,74 @@ pub struct InsumosDas<'a> {
     pub competencia: &'a str,
     pub anexo: Option<&'a str>,
     pub regime: Option<&'a str>,
-    /// Receita bruta (grupo receita_bruta) dos meses COM receita nos 12 anteriores, em centavos.
+    /// Receita bruta (grupo receita_bruta) dos meses COM receita na janela, em centavos.
     pub receitas_12m_c: &'a [(String, i64)],
     pub receita_mes_c: i64,
-    /// Devoluções de venda (positivas) nos 12 meses anteriores e no mês, em centavos.
+    /// Devoluções de venda (positivas) na janela e no mês, em centavos.
     pub devolucoes_12m_c: &'a [(String, i64)],
     pub devolucao_mes_c: i64,
-    /// Só se a atividade está sujeita ao fator R: (folha de 12 meses, categorias somadas, informada pelo usuário).
-    pub folha: Option<(f64, Vec<String>, bool)>,
+    /// O primeiro mês com receita bruta em toda a base: se já havia receita no começo da janela, a
+    /// empresa não está em início de atividade e o RBT12 é a soma, mesmo com meses vazios.
+    pub primeira_receita: Option<&'a str>,
+    pub folha: Option<FolhaDas>,
+}
+
+/// Como o RBT12 foi montado.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Base {
+    /// Soma dos 12 meses.
+    Soma,
+    /// Início de atividade: média dos meses com receita × 12.
+    Media(i64),
+    /// Primeiro mês, até 12/2026: a receita do próprio mês × 12.
+    ProprioMes,
+    /// Primeiro e segundo mês, de 01/2027 em diante: 1ª faixa e fator R de 28%.
+    PrimeirosMeses,
+}
+
+/// O fator R: (folha, receita) quando há divisão a fazer, ou o valor que a regra fixa.
+fn fator_r(base: Base, f: &FolhaDas, receita12_c: i64, receita_mes_c: i64, rbt12: Fracao) -> (FatorR, String) {
+    let real = |c: i64| brl(c as f64 / 100.0);
+    let fixo = |centesimos: i64, folha_c: i64, porque: &str| {
+        let f = FatorR { folha_12m: folha_c as f64 / 100.0, razao: centesimos as f64 / 100.0, centesimos, categorias_folha: f.categorias.clone(), informada: f.informada };
+        (f, format!("Fator R = {centesimos}%: {porque}"))
+    };
+    if base == Base::PrimeirosMeses {
+        return fixo(FATOR_R_MINIMO_CENTESIMOS, f.janela_c, "no primeiro e no segundo mês de atividade a regra de 2027 fixa esse valor");
+    }
+    // a folha somada e a receita são dos mesmos meses: a média × 12 vale para as duas e não muda a
+    // razão. A folha digitada já é de 12 meses e se compara com o RBT12
+    let proprio_mes = base == Base::ProprioMes && !f.informada && f.janela_c == 0;
+    let (folha, receita) = if f.informada {
+        (f.janela_c as i128 * rbt12.den, rbt12.num)
+    } else if proprio_mes {
+        (f.mes_c as i128, receita_mes_c as i128)
+    } else if base == Base::ProprioMes {
+        // já havia folha, mas ainda não havia receita
+        (f.janela_c as i128, 0)
+    } else {
+        (f.janela_c as i128, receita12_c as i128)
+    };
+    let folha_12m_c = match base {
+        Base::Media(m) if !f.informada => dividir(f.janela_c as i128 * 12, m as i128),
+        _ if proprio_mes => f.mes_c * 12,
+        _ => f.janela_c,
+    };
+    // Res. CGSN 140/2018, art. 26: sem folha, 0,01; com folha e sem receita, 0,28
+    if folha <= 0 {
+        return fixo(1, 0, "sem folha, a regra manda usar 0,01");
+    }
+    if receita <= 0 {
+        return fixo(FATOR_R_MINIMO_CENTESIMOS, folha_12m_c, &format!("há folha ({}) e não há receita antes deste mês, e para isso a regra manda usar 0,28", real(folha_12m_c)));
+    }
+    let (razao, centesimos) = (cortar(folha, receita, 10_000) as f64 / 10_000.0, cortar(folha, receita, 100));
+    let conta = if proprio_mes {
+        format!("folha ÷ receita do próprio mês = {} ÷ {}", real(f.mes_c), real(receita_mes_c))
+    } else {
+        format!("folha de 12 meses ÷ RBT12 = {} ÷ {}", real(folha_12m_c), brl(rbt12.reais()))
+    };
+    let texto = format!("Fator R = {conta} = {}. A regra corta em duas casas, sem arredondar: {centesimos}%", pct(razao, 2));
+    (FatorR { folha_12m: folha_12m_c as f64 / 100.0, razao, centesimos, categorias_folha: f.categorias.clone(), informada: f.informada }, texto)
 }
 
 /// Estima o DAS do mês, passo a passo.
@@ -283,103 +517,121 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
     let Some((ini12, fim12)) = janela_12m(competencia) else {
         return Err("competência inválida; use AAAA-MM".into());
     };
+    let regra_2027 = competencia >= JANELA_NOVA_DESDE;
+    let real = |c: i64| brl(c as f64 / 100.0);
     let meses = i.receitas_12m_c;
     let mut passos = Vec::new();
     // a devolução abate a receita no mês em que acontece (Res. CGSN 140/2018, art. 17)
     let receita_mes_c = (i.receita_mes_c - i.devolucao_mes_c).max(0);
     if i.devolucao_mes_c > i.receita_mes_c {
-        avisos.push(format!("As devoluções do mês ({}) passaram das vendas ({}): a sobra abate os meses seguintes e não entrou nesta conta.", brl(i.devolucao_mes_c as f64 / 100.0), brl(i.receita_mes_c as f64 / 100.0)));
+        avisos.push(format!("As devoluções do mês ({}) passaram das vendas ({}): a sobra abate os meses seguintes e não entrou nesta conta.", real(i.devolucao_mes_c), real(i.receita_mes_c)));
+    }
+    if regra_2027 {
+        let pulado = somar_meses(competencia, -1).unwrap_or_default();
+        passos.push(format!("De 2027 em diante, os 12 meses param um mês antes: vão de {} a {}, e {} fica de fora.", mes_br(&ini12), mes_br(&fim12), mes_br(&pulado)));
+        avisos.push("Regra nova de 2027 (Resolução CGSN 190/2026), lida em fontes secundárias: confira os 12 meses no PGDAS-D. As tabelas novas de 2027 ainda não estão nesta conta.".into());
     }
     let vendas12_c: i64 = meses.iter().map(|(_, c)| c).sum();
     let devolvido12_c: i64 = i.devolucoes_12m_c.iter().map(|(_, c)| c).sum();
     let soma12_c = (vendas12_c - devolvido12_c).max(0);
     if devolvido12_c > 0 {
-        passos.push(format!(
-            "Receita dos 12 meses anteriores: vendas de {} − devoluções de {} = {}.",
-            brl(vendas12_c as f64 / 100.0),
-            brl(devolvido12_c as f64 / 100.0),
-            brl(soma12_c as f64 / 100.0)
-        ));
+        passos.push(format!("Receita dos 12 meses anteriores: vendas de {} − devoluções de {} = {}.", real(vendas12_c), real(devolvido12_c), real(soma12_c)));
     }
-    let meses_base = meses.len() as i64;
-    // início de atividade (LC 123, art. 18, §§ 1º-2º): média dos meses × 12
-    let rbt12 = if meses_base == 0 {
-        avisos.push("Primeiro mês de atividade: o RBT12 usa a receita do próprio mês × 12.".into());
-        receita_mes_c as f64 / 100.0 * 12.0
-    } else if meses_base < 12 {
-        let r = soma12_c as f64 / 100.0 / meses_base as f64 * 12.0;
-        passos.push(format!("Há receita em só {meses_base} dos 12 meses anteriores: RBT12 proporcional = {} ÷ {meses_base} × 12 = {}.", brl(soma12_c as f64 / 100.0), brl(r)));
-        avisos.push(format!(
-            "A conta supõe início de atividade: média dos {meses_base} meses com receita × 12. Se a empresa é antiga e só não vendeu nos outros meses, o RBT12 é a soma dos 12 meses ({}): confira no PGDAS-D.",
-            brl(soma12_c as f64 / 100.0)
-        ));
-        r
-    } else {
-        soma12_c as f64 / 100.0
+    let com_receita = meses.len() as i64;
+    // receita no primeiro mês da janela, ou antes, prova que a empresa já existia nos 12 meses
+    let ja_existia = i.primeira_receita.is_some_and(|m| m <= ini12.as_str());
+    let base = match com_receita {
+        12.. => Base::Soma,
+        _ if ja_existia => Base::Soma,
+        0 if regra_2027 => Base::PrimeirosMeses,
+        0 => Base::ProprioMes,
+        n => Base::Media(n),
     };
-    let rbt12 = arred(rbt12, 2);
-    if meses_base >= 12 {
-        passos.push(format!("RBT12 (receita bruta de {} a {}) = {}.", mes_br(&ini12), mes_br(&fim12), brl(rbt12)));
+    // início de atividade (LC 123, art. 18, §§ 1º-2º): média dos meses × 12
+    let rbt12 = match base {
+        Base::Soma => Fracao::inteira(soma12_c),
+        Base::Media(n) => Fracao { num: soma12_c as i128 * 12, den: n as i128 },
+        Base::ProprioMes => Fracao::inteira(receita_mes_c * 12),
+        Base::PrimeirosMeses => Fracao::inteira(0),
+    };
+    let rbt12_reais = rbt12.reais();
+    match base {
+        Base::Soma => {
+            if com_receita < 12 {
+                let desde = mes_br(i.primeira_receita.unwrap_or_default());
+                passos.push(format!("Há receita em {com_receita} dos 12 meses, mas a empresa já vendia em {desde}: não é início de atividade, e o RBT12 é a soma dos 12 meses."));
+                avisos.push("Os meses sem receita entraram como zero. Se faltam lançamentos neles, a receita e a alíquota estão a menos.".into());
+            }
+            passos.push(format!("RBT12 (receita bruta de {} a {}) = {}.", mes_br(&ini12), mes_br(&fim12), brl(rbt12_reais)));
+        }
+        Base::Media(n) => {
+            passos.push(format!("Há receita em só {n} dos 12 meses anteriores: RBT12 proporcional = {} ÷ {n} × 12 = {}.", real(soma12_c), brl(rbt12_reais)));
+            avisos.push(format!(
+                "A conta supõe início de atividade: média dos {n} meses com receita × 12. Se a empresa é antiga e só não vendeu nos outros meses, o RBT12 é a soma dos 12 meses ({}): confira no PGDAS-D.",
+                real(soma12_c)
+            ));
+        }
+        Base::ProprioMes => {
+            passos.push(format!("Primeiro mês com receita: RBT12 = {} × 12 = {}.", real(receita_mes_c), brl(rbt12_reais)));
+            avisos.push("Primeiro mês de atividade: o RBT12 usa a receita do próprio mês × 12.".into());
+        }
+        Base::PrimeirosMeses => {
+            passos.push(format!("Sem receita de {} a {}: a conta supõe o primeiro ou o segundo mês de atividade, que pela regra de 2027 usa a 1ª faixa do anexo.", mes_br(&ini12), mes_br(&fim12)));
+            avisos.push("A conta supõe empresa no primeiro ou no segundo mês de atividade. Se ela é mais antiga, lance a receita dos meses anteriores.".into());
+        }
     }
-    if rbt12 > LIMITE_SIMPLES {
-        return Err(format!("RBT12 de {} passa do limite do Simples Nacional ({}).", brl(rbt12), brl(LIMITE_SIMPLES)));
+    if rbt12.num > (LIMITE_SIMPLES * 100.0) as i128 * rbt12.den {
+        // não usar a palavra que as telas procuram para pedir os dados tributários
+        return Err(format!(
+            "A receita de 12 meses (RBT12) é de {} e passa do limite do Simples Nacional, de {}. Acima do limite a Ledvia não estima o DAS: a empresa pode ter de sair do Simples. Confira o enquadramento e a apuração no PGDAS-D.",
+            brl(rbt12_reais),
+            brl(LIMITE_SIMPLES)
+        ));
     }
-    if rbt12 > 3_600_000.0 {
+    if rbt12.num > 360_000_000 * rbt12.den {
         avisos.push("RBT12 acima do sublimite de R$ 3,6 milhões: ICMS e ISS passam a ser recolhidos fora do DAS (não tratado nesta estimativa).".into());
     }
 
     // fator R
     let mut aplicado = anexo.to_string();
     let mut fator = None;
-    if let Some((folha, categorias, informada)) = i.folha.clone() {
-        // início de atividade: a receita foi anualizada acima; a folha somada da base
-        // cobre os mesmos meses e é anualizada do mesmo jeito (a informada já é de 12 meses)
-        let folha = if !informada && (1..12).contains(&meses_base) {
-            let anual = arred(folha / meses_base as f64 * 12.0, 2);
-            passos.push(format!("Folha proporcional, como a receita: {} ÷ {meses_base} × 12 = {}.", brl(folha), brl(anual)));
-            anual
-        } else {
-            folha
-        };
-        let razao = if rbt12 > 0.0 { arred(folha / rbt12, 4) } else { 0.0 };
-        aplicado = if razao >= FATOR_R_MINIMO { "III".into() } else { "V".into() };
-        passos.push(format!(
-            "Fator R = folha de 12 meses ÷ RBT12 = {} ÷ {} = {} → {} 28%, então a atividade é tributada no Anexo {aplicado}.",
-            brl(folha),
-            brl(rbt12),
-            pct(razao, 2),
-            if razao >= FATOR_R_MINIMO { "igual ou acima de" } else { "abaixo de" }
-        ));
-        if !informada && categorias.is_empty() {
+    if let Some(f) = &i.folha {
+        if let Base::Media(n) = base
+            && !f.informada
+            && f.janela_c > 0
+        {
+            passos.push(format!("Folha proporcional, como a receita: {} ÷ {n} × 12 = {}.", real(f.janela_c), real(dividir(f.janela_c as i128 * 12, n as i128))));
+        }
+        let (r, conta) = fator_r(base, f, soma12_c, receita_mes_c, rbt12);
+        let chega = r.centesimos >= FATOR_R_MINIMO_CENTESIMOS;
+        aplicado = if chega { "III".into() } else { "V".into() };
+        passos.push(format!("{conta} → {} 28%, então a atividade é tributada no Anexo {aplicado}.", if chega { "igual ou acima de" } else { "abaixo de" }));
+        if !f.informada && f.categorias.is_empty() {
             avisos.push("Nenhuma categoria de folha encontrada (salários, pró-labore, encargos): informe a folha de 12 meses para um fator R correto.".into());
         }
-        fator = Some(FatorR { folha_12m: arred(folha, 2), razao, categorias_folha: categorias, informada });
+        fator = Some(r);
     }
 
-    let Some((faixa, nominal, parcela, efetiva)) = aliquota_efetiva(&aplicado, rbt12) else {
+    let Some(aliquota) = Aliquota::nova(&aplicado, rbt12) else {
         return Err(format!("anexo inválido: {aplicado}"));
     };
+    let Aliquota { faixa, nominal, parcela, .. } = aliquota;
+    let efetiva = arred(aliquota.valor(), 6);
     passos.push(format!("Anexo {aplicado}, faixa {faixa}: alíquota nominal {} e parcela a deduzir {}.", pct(nominal, 2), brl(parcela)));
-    if rbt12 > 0.0 {
+    if rbt12.num > 0 {
         passos.push(format!(
-            "Alíquota efetiva = ({} × {} − {}) ÷ {} = {}.",
-            brl(rbt12),
+            "Alíquota efetiva = ({} × {} − {}) ÷ {} = {} (a conta usa todas as casas; aqui aparecem quatro).",
+            brl(rbt12_reais),
             pct(nominal, 2),
             brl(parcela),
-            brl(rbt12),
+            brl(rbt12_reais),
             pct(efetiva, 4)
         ));
     }
     let receita_mes = receita_mes_c as f64 / 100.0;
-    let das = arred(receita_mes * efetiva, 2);
+    let das = aliquota.sobre(receita_mes_c) as f64 / 100.0;
     if i.devolucao_mes_c > 0 {
-        passos.push(format!(
-            "Receita de {}: vendas de {} − devoluções de {} = {}.",
-            mes_br(competencia),
-            brl(i.receita_mes_c as f64 / 100.0),
-            brl(i.devolucao_mes_c as f64 / 100.0),
-            brl(receita_mes)
-        ));
+        passos.push(format!("Receita de {}: vendas de {} − devoluções de {} = {}.", mes_br(competencia), real(i.receita_mes_c), real(i.devolucao_mes_c), brl(receita_mes)));
     }
     passos.push(format!("DAS estimado = receita bruta de {} ({}) × {} = {}.", mes_br(competencia), brl(receita_mes), pct(efetiva, 4), brl(das)));
     Ok(EstimativaDas {
@@ -387,8 +639,11 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
         estimativa: true,
         anexo_configurado: anexo.to_string(),
         anexo_aplicado: aplicado,
-        rbt12,
-        meses_base,
+        rbt12: rbt12_reais,
+        meses_base: match base {
+            Base::Soma => 12,
+            _ => com_receita,
+        },
         faixa,
         aliquota_nominal: nominal,
         parcela_deduzir: parcela,
@@ -399,6 +654,7 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
         fator_r: fator,
         passos,
         avisos,
+        rbt12_exato: Some(rbt12),
     })
 }
 
@@ -459,7 +715,7 @@ mod testes {
     #[test]
     fn devolucao_abate_o_mes_e_o_rbt12() {
         let vendas: Vec<(String, i64)> = (1..=12).map(|k| (somar_meses("2026-11", -k).unwrap(), if k == 1 { 8_333_337 } else { 8_333_333 })).collect();
-        let base = InsumosDas { competencia: "2026-11", anexo: Some("I"), regime: Some("simples_nacional"), receitas_12m_c: &vendas, receita_mes_c: 10_000_000, devolucoes_12m_c: &[], devolucao_mes_c: 500_000, folha: None };
+        let base = InsumosDas { competencia: "2026-11", anexo: Some("I"), regime: Some("simples_nacional"), receitas_12m_c: &vendas, receita_mes_c: 10_000_000, devolucoes_12m_c: &[], devolucao_mes_c: 500_000, primeira_receita: None, folha: None };
         // RBT12 de R$ 1.000.000, venda de R$ 100.000 e devolução de R$ 5.000: 95.000 × 8,45%
         let e = calcular(&base).unwrap();
         assert_eq!((e.receita_mes, e.devolucoes_mes, e.das_estimado), (95_000.0, 5_000.0, 8_027.5));
@@ -495,9 +751,155 @@ mod testes {
             receita_mes_c: 5_000_000,
             devolucoes_12m_c: &[],
             devolucao_mes_c: 0,
-            folha: Some((folha as f64 / 100.0, vec!["Salários".into()], false)),
+            primeira_receita: None,
+            folha: Some(FolhaDas { janela_c: folha, categorias: vec!["Salários".into()], ..Default::default() }),
         })
         .unwrap();
         assert_eq!((e.fator_r.unwrap().razao, e.anexo_aplicado.as_str()), (0.25, "V"));
+    }
+
+    /// `n` meses de receita, terminando no último da janela da competência.
+    fn historico(comp: &str, n: i32, centavos: i64) -> Vec<(String, i64)> {
+        let fim = janela_12m(comp).unwrap().1;
+        (0..n).map(|k| (somar_meses(&fim, -k).unwrap(), centavos)).collect()
+    }
+
+    fn com<'a>(comp: &'a str, anexo: &'a str, meses: &'a [(String, i64)], mes_c: i64, folha: Option<FolhaDas>) -> InsumosDas<'a> {
+        InsumosDas { competencia: comp, anexo: Some(anexo), regime: Some("simples_nacional"), receitas_12m_c: meses, receita_mes_c: mes_c, devolucoes_12m_c: &[], devolucao_mes_c: 0, primeira_receita: None, folha }
+    }
+
+    fn folha(janela_c: i64, mes_c: i64) -> Option<FolhaDas> {
+        Some(FolhaDas { janela_c, mes_c, categorias: vec!["Salários".into()], informada: false })
+    }
+
+    #[test]
+    fn fator_r_corta_em_duas_casas() {
+        // RBT12 de R$ 600.000: 28% são R$ 168.000,00
+        let m = meses_de_50_mil();
+        let e = |c| calcular(&com("2026-11", "V", &m, 5_000_000, folha(c, 0))).unwrap();
+        let abaixo = e(16_799_999);
+        let f = abaixo.fator_r.clone().unwrap();
+        assert_eq!((abaixo.anexo_aplicado.as_str(), f.centesimos, f.razao), ("V", 27, 0.2799));
+        let passo = "Fator R = folha de 12 meses ÷ RBT12 = R$ 167.999,99 ÷ R$ 600.000,00 = 27,99%. A regra corta em duas casas, sem arredondar: 27% → abaixo de 28%, então a atividade é tributada no Anexo V.";
+        assert!(abaixo.passos.iter().any(|p| p == passo), "{:?}", abaixo.passos);
+        // V: (600.000 × 19,5% − 9.900) ÷ 600.000 = 17,85% → 8.925,00; III: (600.000 × 13,5% − 17.640) ÷ 600.000 = 10,56% → 5.280,00
+        assert_eq!(abaixo.das_estimado, 8_925.0);
+        let igual = e(16_800_000);
+        assert_eq!((igual.anexo_aplicado.as_str(), igual.fator_r.unwrap().centesimos, igual.das_estimado), ("III", 28, 5_280.0));
+        // a folha digitada passa pelo mesmo corte
+        let d = |v| calcular(&com("2026-11", "V", &m, 5_000_000, Some(FolhaDas::informada(v)))).unwrap().anexo_aplicado;
+        assert_eq!((d(167_999.99), d(168_000.0)), ("V".to_string(), "III".to_string()));
+    }
+
+    #[test]
+    fn fator_r_sem_receita_ou_sem_folha() {
+        // primeiro mês: receita de 20.000 e folha de 6.000 do próprio mês = 30% → III, 1ª faixa? RBT12 = 240.000, 2ª faixa
+        let e = calcular(&com("2026-11", "V", &[], 2_000_000, folha(0, 600_000))).unwrap();
+        assert_eq!((e.anexo_aplicado.as_str(), e.fator_r.unwrap().centesimos, e.rbt12, e.meses_base), ("III", 30, 240_000.0, 0));
+        // (240.000 × 11,2% − 9.360) ÷ 240.000 = 7,3% → 1.460,00
+        assert_eq!(e.das_estimado, 1_460.0);
+        // folha de 25% do próprio mês: V. (240.000 × 18% − 4.500) ÷ 240.000 = 16,125% → 3.225,00
+        let e = calcular(&com("2026-11", "V", &[], 2_000_000, folha(0, 500_000))).unwrap();
+        assert_eq!((e.anexo_aplicado.as_str(), e.das_estimado), ("V", 3_225.0));
+        // havia folha antes e nenhuma receita: 0,28
+        let e = calcular(&com("2026-11", "V", &[], 2_000_000, folha(600_000, 0))).unwrap();
+        assert_eq!((e.anexo_aplicado.as_str(), e.fator_r.unwrap().razao), ("III", 0.28));
+        // receita e nenhuma folha: 0,01
+        let e = calcular(&com("2026-11", "V", &meses_de_50_mil(), 2_000_000, folha(0, 600_000))).unwrap();
+        assert_eq!((e.anexo_aplicado.as_str(), e.fator_r.unwrap().razao), ("V", 0.01));
+    }
+
+    #[test]
+    fn a_aliquota_nao_e_arredondada_no_meio() {
+        // RBT12 de R$ 1.400.000, Anexo I: 10,7% − 22.500 ÷ 1.400.000 = 9,092857142…%
+        // R$ 400.000 × 9,092857142…% = 36.371,4285… → 36.371,43 (com 6 casas, 9,0929% daria 36.371,60)
+        let mut m = historico("2026-11", 12, 11_666_666);
+        m[0].1 += 8;
+        let e = calcular(&com("2026-11", "I", &m, 40_000_000, None)).unwrap();
+        assert_eq!((e.rbt12, e.aliquota_efetiva, e.das_estimado), (1_400_000.0, 0.090929, 36_371.43));
+        // metade para cima: 1ª faixa do Anexo II, R$ 1,00 × 4,5% = 4,5 centavos → 5
+        let a = Aliquota::nova("II", Fracao::inteira(0)).unwrap();
+        assert_eq!((a.sobre(100), a.sobre(99), a.sobre(0)), (5, 4, 0));
+        // a média × 12 fica inteira: 1.000,00 em 7 meses → RBT12 de 1.714,285714…
+        assert_eq!(Fracao { num: 100_000 * 12, den: 7 }.reais(), 1_714.29);
+        // teto do ISS, Anexo III, RBT12 de R$ 3.000.000: 21% − 4,188% = 16,812%; 33,5% disso passa de 5%
+        let a = Aliquota::nova("III", Fracao::inteira(300_000_000)).unwrap();
+        // R$ 10.000: total 1.681,20; ISS 500,00; Cofins 1.181,20 × 12,82 ÷ 66,5 = 227,7141… → 227,71
+        assert_eq!((a.sobre(1_000_000), a.tributo_sobre("III", ISS, 1_000_000), a.tributo_sobre("III", COFINS, 1_000_000)), (168_120, Some(50_000), Some(22_771)));
+    }
+
+    #[test]
+    fn janela_de_2027_para_um_mes_antes() {
+        let j = |c| janela_12m(c).unwrap();
+        assert_eq!(j("2026-12"), ("2025-12".into(), "2026-11".into()));
+        assert_eq!(j("2027-01"), ("2025-12".into(), "2026-11".into()));
+        assert_eq!(j("2027-02"), ("2026-01".into(), "2026-12".into()));
+        assert_eq!(j("2028-01"), ("2026-12".into(), "2027-11".into()));
+        // exemplo da revisão das regras: Anexo III, R$ 60.000 por mês e dezembro de 2026 de R$ 120.000.
+        // Janeiro de 2027 soma dez/2025 a nov/2026 = 720.000 → (720.000 × 13,5% − 17.640) ÷ 720.000 = 11,05% → 6.630,00
+        let e = calcular(&com("2027-01", "III", &historico("2027-01", 12, 6_000_000), 6_000_000, None)).unwrap();
+        assert_eq!((e.rbt12, e.das_estimado), (720_000.0, 6_630.0));
+        assert!(e.passos[0].contains("de 12/2025 a 11/2026, e 12/2026 fica de fora"), "{:?}", e.passos);
+        assert!(e.avisos.iter().any(|a| a.contains("Resolução CGSN 190/2026")));
+        // em dezembro de 2026 nada muda, nem o texto
+        let e = calcular(&com("2026-12", "III", &historico("2026-12", 12, 6_000_000), 6_000_000, None)).unwrap();
+        assert!(!e.avisos.iter().chain(&e.passos).any(|a| a.contains("2027") || a.contains("190")));
+    }
+
+    #[test]
+    fn empresa_nova_em_2027() {
+        // exemplo da fonte: Anexo I aberto em janeiro de 2027 com R$ 20.000, R$ 100.000 e R$ 30.000.
+        // 1º e 2º meses na 1ª faixa: 800,00 e 4.000,00
+        for (comp, mes, das) in [("2027-01", 2_000_000, 800.0), ("2027-02", 10_000_000, 4_000.0)] {
+            let e = calcular(&com(comp, "I", &[], mes, None)).unwrap();
+            assert_eq!((e.faixa, e.aliquota_efetiva, e.das_estimado, e.meses_base), (1, 0.04, das, 0), "{comp}");
+        }
+        // 3º mês: só janeiro entra. 20.000 × 12 = 240.000 → (240.000 × 7,3% − 5.940) ÷ 240.000 = 4,825% → 1.447,50
+        let e = calcular(&com("2027-03", "I", &[("2027-01".into(), 2_000_000)], 3_000_000, None)).unwrap();
+        assert_eq!((e.rbt12, e.aliquota_efetiva, e.das_estimado), (240_000.0, 0.04825, 1_447.5));
+        // 1º e 2º meses: fator R de 28% mesmo com folha baixa → Anexo III, 6%
+        let e = calcular(&com("2027-02", "V", &[], 1_000_000, folha(0, 10_000))).unwrap();
+        assert_eq!((e.anexo_aplicado.as_str(), e.fator_r.unwrap().razao, e.das_estimado), ("III", 0.28, 600.0));
+        // aberta em janeiro de 2027, o 13º mês (01/2028) ainda é média: 11 meses, de 01 a 11/2027
+        let onze = historico("2028-01", 11, 1_000_000);
+        let nova = InsumosDas { primeira_receita: Some("2027-01"), ..com("2028-01", "I", &onze, 0, None) };
+        assert_eq!(calcular(&nova).unwrap().meses_base, 11);
+        // no 14º (02/2028) a janela vai de 01 a 12/2027: soma, mesmo com um mês vazio
+        let onze: Vec<_> = historico("2028-02", 12, 1_000_000).into_iter().filter(|(m, _)| m != "2027-06").collect();
+        let e = calcular(&InsumosDas { competencia: "2028-02", receitas_12m_c: &onze, ..nova }).unwrap();
+        assert_eq!((e.meses_base, e.rbt12), (12, 110_000.0));
+    }
+
+    #[test]
+    fn empresa_antiga_com_mes_vazio_usa_a_soma() {
+        // teste 7 da revisão das regras: 8 meses de R$ 100.000 e 4 de zero, Anexo I, receita do mês de R$ 100.000
+        let m = historico("2026-11", 8, 10_000_000);
+        let sem_prova = com("2026-11", "I", &m, 10_000_000, None);
+        let e = calcular(&sem_prova).unwrap();
+        // sem prova: 1.200.000 → 10,7% − 1,875% = 8,825%
+        assert_eq!((e.rbt12, e.das_estimado, e.meses_base), (1_200_000.0, 8_825.0, 8));
+        assert!(e.avisos.iter().any(|a| a.contains("supõe início de atividade")));
+        // com receita em 06/2025: soma de 800.000 → 10,7% − 2,8125% = 7,8875%
+        let e = calcular(&InsumosDas { primeira_receita: Some("2025-06"), ..sem_prova.clone() }).unwrap();
+        assert_eq!((e.rbt12, e.das_estimado, e.meses_base), (800_000.0, 7_887.5, 12));
+        assert!(e.passos.iter().any(|p| p.contains("já vendia em 06/2025")) && !e.avisos.iter().any(|a| a.contains("supõe")), "{:?}", e.passos);
+        // receita só dentro da janela não prova
+        let e = calcular(&InsumosDas { primeira_receita: Some("2025-12"), ..sem_prova.clone() }).unwrap();
+        assert_eq!(e.meses_base, 8);
+        // fator R: 12 meses sem projetar. Folha de 224.000 ÷ 800.000 = 28%
+        let e = calcular(&InsumosDas { primeira_receita: Some("2025-06"), folha: folha(22_400_000, 0), anexo: Some("V"), ..sem_prova }).unwrap();
+        assert_eq!((e.fator_r.unwrap().folha_12m, e.anexo_aplicado.as_str()), (224_000.0, "III"));
+        // antiga sem nenhuma venda na janela: RBT12 zero, 1ª faixa
+        let e = calcular(&InsumosDas { primeira_receita: Some("2024-01"), ..com("2026-11", "I", &[], 1_000_000, None) }).unwrap();
+        assert_eq!((e.rbt12, e.faixa, e.das_estimado), (0.0, 1, 400.0));
+    }
+
+    #[test]
+    fn acima_do_limite_a_recusa_diz_o_que_fazer() {
+        let e = calcular(&com("2026-11", "I", &historico("2026-11", 12, 40_000_001), 100, None)).unwrap_err();
+        assert!(e.contains("R$ 4.800.000,12") && e.contains("passa do limite") && e.contains("PGDAS-D"), "{e}");
+        // a tela troca o erro pelo formulário quando lê "anexo"
+        assert!(!e.to_lowercase().contains("anexo"), "{e}");
+        assert!(calcular(&com("2026-11", "I", &historico("2026-11", 12, 40_000_000), 100, None)).is_ok());
     }
 }

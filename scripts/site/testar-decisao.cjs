@@ -48,8 +48,8 @@ function conferir(ok, msg) {
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: url });
   const exemplo = limpo(await page.textContent("#lista"));
   conferir((await page.locator(".emp").count()) === 4, "exemplo com 4 empresas");
-  conferir(exemplo.includes("R$ 22.056,40"), "padaria: R$ 22.056,40 a mais por fora");
-  conferir(exemplo.includes("de R$ 0,00 a R$ 26.829,90"), "traço fino: crédito de R$ 0,00 a R$ 26.829,90, a confirmar");
+  conferir(exemplo.includes("R$ 22.056,43"), "padaria: R$ 22.056,43 a mais por fora");
+  conferir(exemplo.includes("de R$ 0,00 a R$ 26.829,92"), "traço fino: crédito de R$ 0,00 a R$ 26.829,92, a confirmar");
   // 1b. o contador diz quanto das vendas a confirmar vai a quem toma crédito
   const traco = page.locator(".emp", { has: page.locator("h3", { hasText: "Traço Fino" }) });
   const indicacao = async () => limpo(await traco.locator(".ind").textContent());
@@ -59,7 +59,7 @@ function conferir(ok, msg) {
     await traco.locator("input[data-campo=parte]").press("Tab");
     await page.waitForTimeout(50);
     conferir((await indicacao()) === ind, `traço fino com "${parte}" dos compradores a confirmar: ${ind}`);
-    if (parte === "100") conferir(limpo(await traco.locator(".res").textContent()).startsWith("R$ 26.829,90de crédito a mais aos"), "com 100%, R$ 26.829,90 de crédito");
+    if (parte === "100") conferir(limpo(await traco.locator(".res").textContent()).startsWith("R$ 26.829,92de crédito a mais aos"), "com 100%, R$ 26.829,92 de crédito");
   }
   conferir(/\d/.test(await page.textContent("#prazo-dias")), "contagem da janela: " + limpo(await page.textContent("#prazo")));
   if (capturas) await page.screenshot({ path: path.join(capturas, "1-exemplo.png"), fullPage: true });

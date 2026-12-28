@@ -26,7 +26,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::simples::{aliquota_efetiva, arred, brl, pct};
+use crate::simples::{Aliquota, Fracao, arred, brl, pct};
 
 /// Fatia de Cofins + PIS/Pasep na partilha do DAS, por anexo e faixa (LC 123/2006,
 /// redação da LC 155/2016). Conferir com os Anexos XVIII a XXII da LC 214/2025.
@@ -132,16 +132,19 @@ pub fn simular(i: &Insumos) -> Result<Simulacao, String> {
     if i.rbt12 <= 0.0 {
         return Err("sem receita nos últimos 12 meses para simular".into());
     }
-    let Some((faixa, _, _, ef)) = aliquota_efetiva(i.anexo, i.rbt12) else {
+    let rbt12 = Fracao::de_reais(i.rbt12);
+    let Some(aliquota) = Aliquota::nova(i.anexo, rbt12) else {
         return Err("anexo inválido ou receita acima do limite do Simples".into());
     };
+    let (faixa, ef) = (aliquota.faixa, arred(aliquota.valor(), 6));
     let fatia = fatia_cbs_ibs(i.anexo, faixa).ok_or("anexo inválido")?;
     let p = i.parametros;
     let aliq = p.cbs + p.ibs;
     let b2b = i.fracao_b2b.clamp(0.0, 1.0);
     let compras = i.compras_creditaveis.max(0.0);
 
-    let das = arred(i.rbt12 * ef, 2);
+    // o DAS sai da fração exata; `ef` é só para mostrar
+    let das = aliquota.sobre(rbt12.num as i64) as f64 / 100.0;
     let no_das = arred(das * fatia, 2);
     let credito_dentro = arred(no_das * b2b, 2);
 
@@ -757,6 +760,7 @@ fn mes_ano(c: &str) -> String {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use crate::simples::aliquota_efetiva;
 
     fn ins(anexo: &'static str, rbt12: f64, compras: f64, b2b: f64) -> Insumos<'static> {
         Insumos { empresa: "X", anexo, rbt12, compras_creditaveis: compras, fracao_b2b: b2b, parametros: Parametros::default() }

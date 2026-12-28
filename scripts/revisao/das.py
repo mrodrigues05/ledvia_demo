@@ -69,21 +69,34 @@ def receita(linhas, mes):
     return soma(linhas, mes, "venda") - soma(linhas, mes, "devolucao")
 
 
+def janela(pa):
+    """Os 12 meses do RBT12 e da folha. De 01/2027 em diante, os 12 anteriores ao mês anterior
+    (Res. CGSN 190/2026, lida em fontes secundárias)."""
+    atraso = 1 if pa >= "2027-01" else 0
+    return [somar_meses(pa, -i - atraso) for i in range(1, 13)]
+
+
+def ja_vendia(linhas, pa):
+    """Venda no primeiro mês da janela ou antes: a empresa não está em início de atividade."""
+    return any(l[1] == "venda" and l[3] and l[0] <= janela(pa)[-1] for l in linhas)
+
+
 def rbt12(linhas, pa, leitura="regra", abertura=None):
     """(RBT12, meses usados).
 
-    regra: item 19 ao pé da letra: com receita em menos de 12 dos 12 meses anteriores, média dos
-           meses COM receita x 12, mesmo em empresa antiga.
+    regra: item 19. Empresa que já vendia no começo da janela: soma dos 12 meses, mesmo com mês vazio.
+           Sem essa prova, média dos meses COM receita x 12.
     lei:   soma dos 12 meses; só empresa aberta há menos de 13 meses usa a média, e a média conta todos
            os meses desde a abertura, com ou sem receita (LC 123, art. 18, § 2º; Res. CGSN 140, art. 21).
-           De 2027 em diante a janela termina um mês antes (Res. CGSN 190/2026, fonte secundária).
+    Nas duas, de 2027 em diante, o 1º e o 2º mês de atividade ficam na 1ª faixa: RBT12 zero aqui.
     """
-    atraso = 1 if leitura == "lei" and pa >= "2027-01" else 0
-    meses = [somar_meses(pa, -i - atraso) for i in range(1, 13)]
+    meses = janela(pa)
     if leitura == "regra":
-        usados = [m for m in meses if soma(linhas, m, "venda") or soma(linhas, m, "devolucao")]
+        usados = meses if ja_vendia(linhas, pa) else [m for m in meses if soma(linhas, m, "venda") or soma(linhas, m, "devolucao")]
     else:
         usados = [m for m in meses if not abertura or m >= abertura]
+    if not usados and pa >= "2027-01":
+        return F(0), 0
     if not usados:
         # Primeiro mês: receita do próprio mês x 12 (LC 123, art. 18, § 2º). O item 19 não fala disso.
         return F(receita(linhas, pa) * 12), 0
@@ -93,12 +106,14 @@ def rbt12(linhas, pa, leitura="regra", abertura=None):
 
 def fator_r(linhas, pa):
     """Folha ÷ receita da mesma janela de 12 meses, sem projetar nenhum dos dois lados.
-    No primeiro mês, folha e receita do próprio mês. Zeros: Res. CGSN 140, art. 26, §§ 6º e 7º.
+    No primeiro mês, folha e receita do próprio mês; de 2027 em diante, 0,28 no 1º e no 2º mês. Zeros: Res. CGSN 140, art. 26, §§ 6º e 7º.
     O manual do PGDAS-D corta em duas casas, sem arredondar (0,2774 vira 0,27): a comparação com
     28% dá o mesmo resultado que a fração exata.
     Corrigido depois de comparar (caso 136): mês só com folha também conta como mês de atividade."""
-    meses = [somar_meses(pa, -i) for i in range(1, 13)]
-    if not any(soma(linhas, m, "venda") or soma(linhas, m, "folha") for m in meses):
+    meses = janela(pa)
+    if not ja_vendia(linhas, pa) and not any(soma(linhas, m, "venda") or soma(linhas, m, "folha") for m in meses):
+        if pa >= "2027-01":
+            return F(28, 100)
         meses = [pa]
     folha = sum(soma(linhas, m, "folha") for m in meses)
     rec = sum(receita(linhas, m) for m in meses)
@@ -111,7 +126,7 @@ def faixa_de(rbt):
     for i, limite in enumerate(LIMITES):
         if rbt <= limite:
             return i
-    return 5  # acima do teto a regra não diz nada: seguimos a 6ª faixa
+    return 5
 
 
 def efetiva(anexo, rbt):
@@ -145,6 +160,8 @@ def reparticao(anexo, rbt):
 def das_simples(caso, leitura="regra"):
     linhas, pa = caso["lancamentos"], caso["competencia"]
     rbt, meses = rbt12(linhas, pa, leitura, caso.get("abertura"))
+    if rbt > LIMITES[5]:  # item 19: acima de R$ 4,8 milhões não há estimativa
+        return {"recusado": True}
     anexo, r = anexo_aplicado(caso["anexo"], caso["fator_r"], linhas, pa)
     i, ef = efetiva(anexo, rbt)
     base = max(0, receita(linhas, pa))
@@ -216,6 +233,6 @@ def das_separado(caso, leitura="regra", por_tributo=False):
 
 def calcular(caso, leitura="regra"):
     r = {"simples": das_simples(caso, leitura)}
-    if caso.get("notas"):
+    if caso.get("notas") and "recusado" not in r["simples"]:
         r["separado"] = das_separado(caso, leitura)
     return r

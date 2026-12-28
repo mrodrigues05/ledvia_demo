@@ -127,7 +127,8 @@ pub async fn reclassificar(
 
 /// Versão das regras de `motor::classificar`. Suba quando uma regra mudar de grupo um nome já
 /// usado. 2: venda de ativo, outras receitas, juros de empréstimo e palavras curtas (12/2026).
-const VERSAO_REGRAS: i64 = 2;
+/// 3: venda cancelada vai para as deduções (12/2026).
+const VERSAO_REGRAS: i64 = 3;
 
 /// Aplica as regras atuais às categorias que o código classificou, uma vez por versão (na
 /// abertura do banco). Não toca no que uma pessoa escolheu: a classificação manual e a de

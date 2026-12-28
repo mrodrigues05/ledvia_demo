@@ -462,10 +462,11 @@
    "id": "R2",
    "titulo": "Refazer Lucro Presumido, INSS e a comparação",
    "area": "revisor",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Regras novas, ainda sem conferência de ninguém de fora",
    "pronto": "Mesma conferência, com viradas de trimestre e do limite de R$ 1,25 milhão",
-   "depende": "R1"
+   "depende": "R1",
+   "entrega": "442 casos: 10% e 20%, CSLL de março, adicional, acerto e INSS batem. Achou a comparação de regimes trocando a folha inteira pelo pró-labore, o que muda o vencedor"
   },
   {
    "id": "R3",
@@ -505,10 +506,11 @@
    "id": "T2",
    "titulo": "Quando dá errado",
    "area": "contador",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "É no erro que o escritório desiste",
    "pronto": "Arquivo trocado, reenvio, nota cancelada e mês reaberto resolvidos pela tela",
-   "depende": "T1"
+   "depende": "T1",
+   "entrega": "Sete situações pela tela em 62 s: seis resolvidas, com números certos. Planilha de outro cliente não tem como desfazer. 13 defeitos, um deles de privacidade"
   },
   {
    "id": "T3",
@@ -559,9 +561,10 @@
    "id": "M1",
    "titulo": "Corrigir o DAS com o que o Revisor achou",
    "area": "motor",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Um fator R de 27,996% virava 28% e o imposto saía pela metade",
-   "pronto": "Os 350 casos do Revisor iguais ao centavo e a janela nova de 2027 na conta"
+   "pronto": "Os 350 casos do Revisor iguais ao centavo e a janela nova de 2027 na conta; comparação de regimes com a folha certa (caso 439) e sem vencedor quando falta o pró-labore (332)",
+   "entrega": "Os 371 casos do Simples iguais ao centavo (antes 210 de 350). Fator R cortado em duas casas, venda cancelada abate, primeiro mês certo, janela de 2027 e comparação de regimes com a folha inteira"
   },
   {
    "id": "D6",
@@ -585,7 +588,7 @@
    "area": "frontend",
    "estado": "fazendo",
    "valor": "Nota interna e botões do escritório não podem aparecer para o cliente",
-   "pronto": "Nota da revisão avisa que é pública; cliente sem botões internos; resposta pelo portal conta como respondida; pergunta vai no link do WhatsApp"
+   "pronto": "Nota da revisão avisa que é pública; cliente sem botões internos; resposta pelo portal conta como respondida; pergunta vai no link do WhatsApp; novo acesso de cliente vem com a empresa aberta, nunca com outra"
   },
   {
    "id": "D9",
@@ -593,8 +596,7 @@
    "area": "motor",
    "estado": "proximo",
    "valor": "Previsão de falta de caixa e \"valor por venda\" errados vão para o cliente",
-   "pronto": "Vendas por quinzena não viram uma venda cada; caixa não põe o mês numa semana; data 2062 aparece no painel",
-   "depende": "Correção do DAS terminar (mesmos arquivos)"
+   "pronto": "Vendas por quinzena não viram uma venda cada; caixa não põe o mês numa semana; data 2062 aparece no painel"
   },
   {
    "id": "D10",
@@ -603,6 +605,47 @@
    "estado": "proximo",
    "valor": "O contador acha o caminho sem perguntar",
    "pronto": "Os 5 atritos do Contador de teste resolvidos ou com motivo para ficar"
+  },
+  {
+   "id": "V8",
+   "titulo": "Tabelas do Simples de 2027 e indústria no Anexo I",
+   "area": "vigia",
+   "estado": "proximo",
+   "valor": "O DAS de 2027 segue com a tabela de 2026: estimativa provisória",
+   "pronto": "Res. CGSN 196/2026 lida e na conta, com aviso até conferir"
+  },
+  {
+   "id": "M2",
+   "titulo": "Data de abertura da empresa",
+   "area": "motor",
+   "estado": "proximo",
+   "valor": "Empresa nova com mês vazio ainda divide só pelos meses com venda",
+   "pronto": "Data de abertura no cadastro e na conta do RBT12"
+  },
+  {
+   "id": "S1",
+   "titulo": "Refazer a imagem da página de entrada com os valores novos",
+   "area": "design",
+   "estado": "proximo",
+   "valor": "A imagem mostra centavos antigos da calculadora",
+   "pronto": "decisao-larga e texto alternativo com os valores de hoje"
+  },
+  {
+   "id": "D11",
+   "titulo": "Desfazer uma planilha gravada no cliente errado",
+   "area": "backend",
+   "estado": "proximo",
+   "valor": "Um engano levou o resultado de R$ 12 mil para menos R$ 24 mil, sem volta",
+   "pronto": "Desfazer uma importação; planilha com nome de outro cliente avisa antes; leitura lembrada não pula linha de dados",
+   "depende": "Defeitos de confiança terminarem (mesmo código de importação)"
+  },
+  {
+   "id": "D12",
+   "titulo": "Nota cancelada e mês reaberto à vista",
+   "area": "backend",
+   "estado": "proximo",
+   "valor": "Venda de nota cancelada passa sem aviso, e o cliente vê o lucro mudar sem explicação",
+   "pronto": "Cancelamento ligado à venda; fechamento avisa; mês reaberto mostra que foi corrigido para escritório e cliente; reenvio diz o que mudou"
   }
  ]
 }
