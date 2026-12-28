@@ -174,6 +174,42 @@ export interface EmpresaImportada {
   ingestao: Ingestao;
   fechamento: { competencia: string; gerado_por?: string; erro?: string } | null;
   duplicidades: number;
+  /** Novas, já estavam e mudaram de valor, contadas antes de gravar. */
+  comparacao?: ComparacaoImportacao | null;
+}
+/** O que um arquivo faz com o que já está na base do cliente. */
+export interface ComparacaoImportacao {
+  novas: number;
+  iguais: number;
+  mudaram: number;
+  /** Já gravadas nos meses do arquivo e que não estão mais nele: saem ao gravar. */
+  saem: number;
+  lista: { data: string; descricao: string; antes: number; depois: number }[];
+}
+/** O que sai se a importação de um arquivo for desfeita. */
+export interface PreviaDesfazer {
+  arquivo_id: number;
+  arquivo: string;
+  lancamentos: number;
+  entradas: number;
+  saidas: number;
+  resultado: number;
+  ficam: number;
+  meses: { competencia: string; lancamentos: number; entradas: number; saidas: number; aprovado: boolean }[];
+  aprovados: string[];
+  editados: { id: number; data: string; descricao: string; valor: number; tipo: string; motivo: string }[];
+  conciliacoes: number;
+  duplicidades: number;
+  categorias: string[];
+  removidos_pelo_envio: number;
+}
+export interface Desfeito {
+  previa: PreviaDesfazer;
+  apagados: number;
+  editados_mantidos: number;
+  categorias_apagadas: number;
+  classes_esquecidas: number;
+  fontes_apagadas: number;
 }
 export interface LeituraMemorizada {
   id: number;
@@ -231,6 +267,12 @@ export interface EmpresaPrevia {
   sugestao: { nome: string; atividade?: string | null; anexo_simples?: string | null; regime?: string | null } | null;
   /** Cliente existente sugerido; null = cliente novo. */
   destino: { cliente_id: number; nome: string } | null;
+  /** O título ou o nome do arquivo traz outro cliente do escritório, não o aberto. */
+  outro_cliente?: { cliente_id: number; nome: string; aberto: string; onde: string; pelo: string } | null;
+  /** Comparação com o que o destino já tem. */
+  comparacao?: ComparacaoImportacao | null;
+  /** Meses do arquivo que o destino já tem aprovados. */
+  meses_aprovados?: string[];
 }
 export interface ContaPrevia {
   chave: string;
@@ -2134,6 +2176,9 @@ export const api = {
   esquecerLeitura: (id: number) => req<void>(`/api/leituras/${id}`, { method: "DELETE" }),
   arquivosDoCliente: (id: number) => req<ArquivoEnviado[]>(`/api/clientes/${id}/arquivos`),
   reler: (arquivoId: number) => req<Importacao>(`/api/arquivos-enviados/${arquivoId}/reler`, { method: "POST" }),
+  previaDesfazer: (clienteId: number, arquivoId: number) => req<PreviaDesfazer>(`/api/clientes/${clienteId}/arquivos/${arquivoId}/desfazer`),
+  desfazerImportacao: (clienteId: number, arquivoId: number, c: { lancamentos: number; apagar_editados: boolean; ciente_aprovados: boolean }) =>
+    req<Desfeito>(`/api/clientes/${clienteId}/arquivos/${arquivoId}/desfazer`, json("POST", c)),
   duplicidades: (id: number) => req<Duplicidades>(`/api/clientes/${id}/duplicidades`),
   ignorarDuplicado: (id: number, ignorar: number, manter: number) => req<void>(`/api/clientes/${id}/duplicidades`, json("POST", { ignorar, manter })),
   naoEDuplicado: (id: number, a: number, b: number) => req<void>(`/api/clientes/${id}/duplicidades`, json("POST", { manter_ambos: [a, b] })),

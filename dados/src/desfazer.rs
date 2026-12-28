@@ -81,6 +81,8 @@ pub struct Desfeito {
     pub editados_mantidos: i64,
     pub categorias_apagadas: i64,
     pub classes_esquecidas: i64,
+    /// Fontes que só esse arquivo alimentava e saíram da lista.
+    pub fontes_apagadas: i64,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -103,6 +105,7 @@ struct Levantamento {
     /// Ficam, com a versão bruta de outro arquivo: (lançamento, bruto).
     fica: Vec<(i64, i64)>,
     categorias: Vec<i64>,
+    fontes: HashSet<i64>,
     escritorio_id: i64,
 }
 
@@ -140,6 +143,7 @@ async fn levantar(pool: &SqlitePool, cliente_id: i64, arquivo_id: i64) -> Result
     let (mut entradas, mut saidas) = (0i64, 0i64);
     let mut cats: HashSet<i64> = HashSet::new();
     let mut meses_editados: std::collections::BTreeSet<String> = Default::default();
+    let mut fontes = HashSet::new();
     for (id, fonte, ext, data, tipo, descricao, valor, status, cat_manual, conta_manual, categoria) in linhas {
         // o mesmo lançamento também veio de outro arquivo: fica, com a versão desse outro
         let outro: Option<i64> = sqlx::query_scalar(
@@ -150,6 +154,7 @@ async fn levantar(pool: &SqlitePool, cliente_id: i64, arquivo_id: i64) -> Result
         .bind(arquivo_id)
         .fetch_one(pool)
         .await?;
+        fontes.insert(fonte);
         if let Some(b) = outro {
             fica.push((id, b));
             continue;
@@ -249,6 +254,7 @@ async fn levantar(pool: &SqlitePool, cliente_id: i64, arquivo_id: i64) -> Result
         sai,
         fica,
         categorias: categorias.into_iter().map(|c| c.0).collect(),
+        fontes,
         escritorio_id,
     })
 }
@@ -334,6 +340,18 @@ pub async fn desfazer(pool: &SqlitePool, cliente_id: i64, arquivo_id: i64, c: &C
     .bind(cliente_id)
     .execute(&mut *tx)
     .await?;
+    // a fonte que só esse arquivo alimentava sai da lista de fontes do cliente (o registro fica na auditoria)
+    let mut fontes_apagadas = 0;
+    for f in &lev.fontes {
+        fontes_apagadas += sqlx::query(
+            "DELETE FROM fontes WHERE id = ?1 AND tipo = 'planilha_lida'
+               AND NOT EXISTS (SELECT 1 FROM registros_brutos WHERE fonte_id = ?1) AND NOT EXISTS (SELECT 1 FROM lancamentos WHERE fonte_id = ?1)",
+        )
+        .bind(f)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected() as i64;
+    }
     let mut classes_esquecidas = 0;
     if mantidos == 0 {
         sqlx::query("DELETE FROM arquivo_clientes WHERE arquivo_id = ? AND cliente_id = ?").bind(arquivo_id).bind(cliente_id).execute(&mut *tx).await?;
@@ -358,5 +376,5 @@ pub async fn desfazer(pool: &SqlitePool, cliente_id: i64, arquivo_id: i64, c: &C
     if let Err(e) = crate::conferencia::rodar(pool, cliente_id).await {
         tracing::warn!(cliente_id, erro = %e, "conferência depois de desfazer a importação");
     }
-    Ok(Desfeito { previa: lev.previa, apagados, editados_mantidos: mantidos, categorias_apagadas, classes_esquecidas })
+    Ok(Desfeito { previa: lev.previa, apagados, editados_mantidos: mantidos, categorias_apagadas, classes_esquecidas, fontes_apagadas })
 }

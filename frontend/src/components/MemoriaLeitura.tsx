@@ -3,9 +3,10 @@
 // cliente (dá para reler com a leitura atual).
 
 import { useState } from "react";
-import { api, textoErro } from "../api";
+import { Link } from "react-router-dom";
+import { api, textoErro, type PreviaDesfazer } from "../api";
 import { useAssincrono } from "../hooks";
-import { dataHora, inteiro, qtd } from "../format";
+import { competencia, data, dataHora, inteiro, moeda, qtd } from "../format";
 import { Badge, CaixaErro, Cartao } from "./ui";
 
 const ORIGEM: Record<string, string> = { ia: "lida pela IA", regras: "lida por regras", contador: "ajustada pelo contador" };
@@ -48,12 +49,126 @@ export function LeiturasLembradas() {
   );
 }
 
+/** O que sai ao desfazer a importação de um arquivo, com a confirmação. Nada muda antes de "Desfazer". */
+function Desfazer({ clienteId, previa: p, aoDesfazer, aoCancelar }: { clienteId: number; previa: PreviaDesfazer; aoDesfazer: (msg: string) => void; aoCancelar: () => void }) {
+  const [editados, setEditados] = useState(false);
+  const [ciente, setCiente] = useState(false);
+  const [indo, setIndo] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const total = p.lancamentos + p.editados.length;
+  const nada = p.lancamentos === 0 && p.editados.length === 0;
+  const podeIr = !nada && (p.aprovados.length === 0 || ciente) && (p.lancamentos > 0 || editados);
+  async function ir() {
+    setIndo(true);
+    setErro(null);
+    try {
+      const r = await api.desfazerImportacao(clienteId, p.arquivo_id, { lancamentos: total, apagar_editados: editados, ciente_aprovados: ciente });
+      aoDesfazer(
+        `Importação de ${p.arquivo} desfeita: ${qtd(r.apagados, "lançamento saiu", "lançamentos saíram")}` +
+          (r.editados_mantidos > 0 ? `; ${qtd(r.editados_mantidos, "editado à mão ficou", "editados à mão ficaram")}` : "") +
+          (r.previa.aprovados.length ? `. ${r.previa.aprovados.map(competencia).join(", ")} segue aprovado com o número antigo: reabra em Fechamento.` : "."),
+      );
+    } catch (e) {
+      setErro(textoErro(e));
+    } finally {
+      setIndo(false);
+    }
+  }
+  return (
+    <div className="desfazer" role="region" aria-label={`Desfazer a importação de ${p.arquivo}`}>
+      {nada ? (
+        <p>Nenhum lançamento deste cliente veio só de {p.arquivo}{p.ficam > 0 && ` (${qtd(p.ficam, "lançamento também está", "lançamentos também estão")} em outro arquivo e fica)`}.</p>
+      ) : (
+        <>
+          <p>
+            <strong>Sai {qtd(p.lancamentos, "lançamento", "lançamentos")} que {p.lancamentos === 1 ? "veio" : "vieram"} de {p.arquivo}</strong>: entradas{" "}
+            <span className="num">{moeda(p.entradas)}</span>, saídas <span className="num">{moeda(p.saidas)}</span>. O resultado muda em{" "}
+            <span className="num">{moeda(-p.resultado)}</span>.
+          </p>
+          {p.meses.length > 0 && (
+            <ul>
+              {p.meses.map((m) => (
+                <li key={m.competencia}>
+                  {competencia(m.competencia)}: {qtd(m.lancamentos, "lançamento", "lançamentos")}, entradas {moeda(m.entradas)}, saídas {moeda(m.saidas)}
+                  {m.aprovado && " · mês aprovado"}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="suave">
+            Saem junto: {qtd(p.conciliacoes, "conciliação com o extrato", "conciliações com o extrato")}, {qtd(p.duplicidades, "decisão de duplicidade", "decisões de duplicidade")}
+            {p.categorias.length > 0 && ` e ${qtd(p.categorias.length, "conta do plano usada só aqui", "contas do plano usadas só aqui")} (${p.categorias.join(", ")})`}. Os totais do mês
+            são refeitos.{p.ficam > 0 && ` ${qtd(p.ficam, "lançamento também está", "lançamentos também estão")} em outro arquivo e fica.`}
+          </p>
+          {p.removidos_pelo_envio > 0 && (
+            <p className="suave">
+              Este envio tirou {qtd(p.removidos_pelo_envio, "lançamento", "lançamentos")} de envios anteriores. Desfazer não os traz de volta: se precisar, envie de novo o arquivo certo.
+            </p>
+          )}
+          {p.editados.length > 0 && (
+            <div className="imp-aviso" role="status">
+              <p>
+                <strong>{qtd(p.editados.length, "lançamento deste arquivo foi editado", "lançamentos deste arquivo foram editados")} à mão.</strong> Sem marcar abaixo, {p.editados.length === 1 ? "ele fica" : "eles ficam"}.
+              </p>
+              <ul>
+                {p.editados.slice(0, 8).map((x) => (
+                  <li key={x.id}>
+                    {data(x.data)} · {x.descricao} · {moeda(x.tipo === "receita" ? x.valor : -x.valor)} · {x.motivo}
+                  </li>
+                ))}
+              </ul>
+              <label>
+                <input type="checkbox" checked={editados} onChange={(e) => setEditados(e.target.checked)} /> Apagar também {p.editados.length === 1 ? "o editado" : `os ${p.editados.length} editados`}
+              </label>
+            </div>
+          )}
+          {p.aprovados.length > 0 && (
+            <div className="imp-aviso imp-aviso-forte" role="alert">
+              <p>
+                <strong>{p.aprovados.map(competencia).join(", ")} já {p.aprovados.length === 1 ? "está aprovado" : "estão aprovados"}.</strong> O número aprovado, que o cliente vê, não muda
+                ao desfazer. Para corrigir, reabra o mês em <Link to="/fechamento">Fechamento</Link>, gere de novo e aprove outra vez.
+              </p>
+              <label>
+                <input type="checkbox" checked={ciente} onChange={(e) => setCiente(e.target.checked)} /> Vi que o mês aprovado precisa ser reaberto
+              </label>
+            </div>
+          )}
+          <p className="suave">Fica registrado na auditoria, com quem desfez e quanto saiu.</p>
+        </>
+      )}
+      {erro && <CaixaErro mensagem={erro} />}
+      <div className="acoes-linha">
+        {!nada && (
+          <button type="button" className="btn btn-perigo btn-sm" disabled={!podeIr || indo} onClick={() => void ir()}>
+            {indo ? "Desfazendo…" : `Desfazer: tirar ${qtd(p.lancamentos + (editados ? p.editados.length : 0), "lançamento", "lançamentos")}`}
+          </button>
+        )}
+        <button type="button" className="btn btn-sec btn-sm" disabled={indo} onClick={aoCancelar}>{nada ? "Fechar" : "Cancelar"}</button>
+      </div>
+    </div>
+  );
+}
+
 export function ArquivosDoCliente({ clienteId, aoReler }: { clienteId: number; aoReler?: () => void }) {
   const a = useAssincrono(() => api.arquivosDoCliente(clienteId), [clienteId]);
+  const [desfazendo, setDesfazendo] = useState<PreviaDesfazer | null>(null);
+  const [vendo, setVendo] = useState<number | null>(null);
   const [relendo, setRelendo] = useState<number | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  if (!a.dados || a.dados.length === 0) return null;
+  if (!a.dados || (a.dados.length === 0 && !msg)) return null;
+  async function verDesfazer(id: number) {
+    setVendo(id);
+    setErro(null);
+    setMsg(null);
+    try {
+      setDesfazendo(await api.previaDesfazer(clienteId, id));
+    } catch (err) {
+      setErro(textoErro(err));
+    } finally {
+      setVendo(null);
+    }
+  }
   async function reler(id: number) {
     setRelendo(id);
     setErro(null);
@@ -72,21 +187,42 @@ export function ArquivosDoCliente({ clienteId, aoReler }: { clienteId: number; a
   }
   return (
     <Cartao titulo="Arquivos originais">
-      <p className="suave">Guardamos o arquivo exatamente como chegou. Releia depois de esquecer uma leitura ou corrigir o plano de contas.</p>
+      <p className="suave">
+        Guardamos o arquivo exatamente como chegou. Releia depois de esquecer uma leitura ou corrigir o plano de contas. Arquivo gravado no cliente errado: desfaça a
+        importação (antes de tirar, mostramos quantos lançamentos e quanto sai).
+      </p>
       {erro && <CaixaErro mensagem={erro} />}
       {msg && <p>{msg}</p>}
       <ul className="fontes-lista">
         {a.dados.map((x) => (
-          <li key={x.id}>
+          <li key={x.id} className="com-desfazer">
             <div>
               <strong>{x.nome}</strong>
               <small className="suave bloco">
                 {inteiro(Math.ceil(x.tamanho / 1024))} KB · {x.enviado_por ?? "—"} · {dataHora(x.enviado_em)}
               </small>
             </div>
-            <button type="button" className="btn btn-sec btn-sm" disabled={relendo !== null} onClick={() => reler(x.id)}>
-              {relendo === x.id ? "Relendo…" : "Reler"}
-            </button>
+            <span className="arquivo-acoes">
+              <button type="button" className="btn btn-sec btn-sm" disabled={relendo !== null || desfazendo !== null} onClick={() => reler(x.id)}>
+                {relendo === x.id ? "Relendo…" : "Reler"}
+              </button>
+              <button type="button" className="btn btn-perigo-contorno btn-sm" disabled={relendo !== null || desfazendo !== null || vendo !== null} onClick={() => void verDesfazer(x.id)}>
+                {vendo === x.id ? "Conferindo…" : "Desfazer esta importação"}
+              </button>
+            </span>
+            {desfazendo?.arquivo_id === x.id && (
+              <Desfazer
+                clienteId={clienteId}
+                previa={desfazendo}
+                aoCancelar={() => setDesfazendo(null)}
+                aoDesfazer={(m) => {
+                  setDesfazendo(null);
+                  setMsg(m);
+                  a.recarregar();
+                  aoReler?.();
+                }}
+              />
+            )}
           </li>
         ))}
       </ul>

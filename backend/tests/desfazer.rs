@@ -222,6 +222,8 @@ async fn planilha_de_outro_cliente_avisada_lida_inteira_comparada_e_desfeita() {
     // com a confirmação explícita, sai também; o arquivo deixa a lista da padaria
     let (s, v) = pedir(&app, "POST", &url, Some(json!({"lancamentos": 1, "ciente_aprovados": true, "apagar_editados": true}))).await;
     assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["fontes_apagadas"], 1, "a fonte que só essa planilha alimentava sai: {v}");
+    assert_eq!(get(&app, &format!("/api/clientes/{padaria}/fontes")).await.as_array().unwrap().len(), 1);
     assert_eq!(resumo(&app, padaria).await, antes);
     let arquivos = get(&app, &format!("/api/clientes/{padaria}/arquivos")).await;
     assert!(!arquivos.as_array().unwrap().iter().any(|a| a["id"] == arquivo), "{arquivos}");

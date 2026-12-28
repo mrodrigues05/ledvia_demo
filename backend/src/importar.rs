@@ -499,7 +499,7 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
                 outro_cliente = achar_outro_cliente(&[("nome do arquivo", nome.to_string()), ("título da planilha", format!("{titulo} {}", m.empresa))], &existentes, c);
                 match &outro_cliente {
                     Some(o) => {
-                        prog.etapa("conferir o cliente", "aviso", format!("o {} traz o {} de {}, não de {}: a sugestão é gravar em {}", o.onde, o.pelo, o.nome, o.aberto, o.nome)).await;
+                        prog.etapa("conferir o cliente", "aviso", format!("o {} traz o {} de {}, não de {}: o destino sugerido é {}", o.onde, o.pelo, o.nome, o.aberto, o.nome)).await;
                         Some(Destino { cliente_id: o.cliente_id, nome: o.nome.clone() })
                     }
                     None => cliente_do_escritorio(&e.pool, escritorio_id, c).await?.map(|nome| Destino { cliente_id: c, nome }),
