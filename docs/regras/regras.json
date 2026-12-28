@@ -278,6 +278,8 @@
    "titulo": "DAS estimado e fator R",
    "tipo": "lei",
    "onde": [
+    "motor/src/comparar.rs",
+    "motor/src/reforma.rs",
     "motor/src/simples.rs"
    ],
    "fontes": [
@@ -350,14 +352,49 @@
      "nome": "Resolução CGSN 196/2026 (LegisWeb): tabelas de 2027 e 2028",
      "url": "https://www.legisweb.com.br/legislacao/?id=504837",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Resolução CGSN 199/2026 (cópia do DOU no STJ): Anexo V novo de 2027",
+     "url": "https://www.stj.jus.br/internet_docs/biblioteca/clippinglegislacao/Res_199_2026_CGSN.pdf",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Grupo Fisco Plan: Resolução CGSN 196, tabelas de 2027",
+     "url": "https://www.grupofiscoplan.com.br/resolucao-cgsn-196-simples-nacional-ibs-cbs/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Coutinho: tabelas do Simples 2027 com CBS e IBS",
+     "url": "https://coutinho.com.br/conteudos/tabelas-simples-nacional-2027/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Meu Contador Online: repartição do DAS em 2027",
+     "url": "https://www.meucontadoronline.com.br/blog/reparticao-do-das-2027/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Conta Ágil: Anexo III em 2027 (6ª faixa 32,90%)",
+     "url": "https://www.contaagil.com/contabilidade-digital/anexo-3-do-simples-nacional-atualizado/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Contaja: 6ª faixa do Anexo I em 2027 (18,90%)",
+     "url": "https://contaja.com.br/blog/tabela-simples-nacional/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Empresas do Brasil: Anexo V 6ª faixa 30,50% (contraria)",
+     "url": "https://www.empresasdobrasil.com.br/artigo/tabela-do-simples-nacional-2027-anexos-aliquotas-e-como-calcular-com-ibs-e-cbs",
+     "tipo": "resumo_de_busca"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": "2026-12-31",
-   "gatilho": "Sair o texto oficial da nova regra dos 12 meses, tabelas de 2027 ou novo sublimite.",
+   "gatilho": "Abrir o texto oficial das Resoluções CGSN 196 e 199/2026 (tabelas de 2027 e 2028), nova regra dos 12 meses ou novo sublimite.",
    "pesquisada_em": "2026-12-28",
-   "observacao": "De 01/2027 em diante a conta já usa os 12 meses anteriores ao mês anterior e a 1ª faixa no 1º e no 2º mês de atividade (Resolução CGSN 190/2026, só por resumo de busca). Ainda não aplicadas: a indústria no Anexo I, a 6ª faixa e as tabelas de 2027 e 2028 (Resolução CGSN 196/2026). A Resolução CGSN 199/2026 traz tabela nova do Anexo I, mas só para 2029. O fator R é cortado em duas casas (manual do PGDAS-D). Confirmar: textos oficiais e fator sem folha nem receita."
+   "observacao": "De 01/2027 em diante a conta já usa os 12 meses anteriores ao mês anterior e a 1ª faixa no 1º e no 2º mês de atividade (Resolução CGSN 190/2026, só por resumo de busca). O DAS de 2027 usa a tabela de 2026, e a tela avisa. Pelas fontes secundárias (nenhuma abriu), a Resolução CGSN 196/2026 mantém nominais e parcelas das faixas 1 a 5 e só troca PIS e Cofins por CBS e um pouco de IBS na divisão; na 6ª faixa, 2027 e 2028 têm 0,1 ponto a menos (Anexo V: 30,40% ou 30,50%, fontes discordam), o que só aparece como aviso. Indústria no Anexo I: fontes discordam, não aplicado. A Resolução CGSN 199/2026 troca o Anexo V de 2027 e o Anexo I de 2029. O fator R é cortado em duas casas (manual do PGDAS-D). Confirmar: textos oficiais e fator sem folha nem receita."
   },
   {
    "numero": 20,

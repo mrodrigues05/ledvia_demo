@@ -52,7 +52,7 @@ O número entre parênteses diz onde a regra está no código, para quem for cor
 
 | # | Regra de hoje | Confere? Como fazemos aqui |
 |---|---|---|
-| 19 | **DAS estimado:** tabelas da LC 123/2006 com a LC 155/2016; alíquota efetiva = (RBT12 × nominal − parcela a deduzir) ÷ RBT12, sem arredondar no meio: só o DAS final vai ao centavo, meio centavo para cima. **Fator R** ≥ 28% leva as atividades do Anexo V para o III; ele é cortado em duas casas, sem arredondar (27,99% é 27%: Anexo V). No primeiro mês usa folha e receita do próprio mês; folha sem receita = 0,28; receita sem folha (ou nenhuma das duas) = 0,01. Folha = categorias com salário, ordenado, folha, pró-labore, INSS, FGTS, férias, 13º e encargos **sociais**, trabalhistas ou de pessoal (ou só "Encargos"); nome com juros ou multa e encargos financeiros não são folha. **RBT12:** soma dos 12 meses anteriores. Com mês sem receita, é a soma se a base mostra venda no começo desses 12 meses ou antes; sem essa prova, média dos meses com receita × 12, e o resultado avisa. **De 01/2027 em diante** (Res. CGSN 190/2026), RBT12 e folha usam os 12 meses anteriores ao **mês anterior**: janeiro de 2027 vai de dezembro de 2025 a novembro de 2026; empresa nova fica na 1ª faixa e com fator R de 0,28 no 1º e no 2º mês, usa a média do 3º ao 13º e a soma do 14º em diante. **Acima de R$ 4,8 milhões** de RBT12 não há estimativa: a tela diz o limite e manda conferir no PGDAS-D. **Devolução de venda** (categoria de dedução com "devolução", "venda cancelada" ou "cancelamento de vendas", sem "compra") abate a receita do mês em que acontece e o RBT12 (Res. CGSN 140/2018, art. 17, a conferir). Toda a receita num anexo só; a conta com as receitas separadas é o item 32. **Não trata** o sublimite estadual de R$ 3,6 milhões nem as tabelas novas de 2027. O valor oficial é o do PGDAS-D. (`motor/src/simples.rs`) | |
+| 19 | **DAS estimado:** tabelas da LC 123/2006 com a LC 155/2016; alíquota efetiva = (RBT12 × nominal − parcela a deduzir) ÷ RBT12, sem arredondar no meio: só o DAS final vai ao centavo, meio centavo para cima. **Fator R** ≥ 28% leva as atividades do Anexo V para o III; ele é cortado em duas casas, sem arredondar (27,99% é 27%: Anexo V). No primeiro mês usa folha e receita do próprio mês; folha sem receita = 0,28; receita sem folha (ou nenhuma das duas) = 0,01. Folha = categorias com salário, ordenado, folha, pró-labore, INSS, FGTS, férias, 13º e encargos **sociais**, trabalhistas ou de pessoal (ou só "Encargos"); nome com juros ou multa e encargos financeiros não são folha. **RBT12:** soma dos 12 meses anteriores. Com mês sem receita, é a soma se a base mostra venda no começo desses 12 meses ou antes; sem essa prova, média dos meses com receita × 12, e o resultado avisa. **De 01/2027 em diante** (Res. CGSN 190/2026), RBT12 e folha usam os 12 meses anteriores ao **mês anterior**: janeiro de 2027 vai de dezembro de 2025 a novembro de 2026; empresa nova fica na 1ª faixa e com fator R de 0,28 no 1º e no 2º mês, usa a média do 3º ao 13º e a soma do 14º em diante. **Acima de R$ 4,8 milhões** de RBT12 não há estimativa: a tela diz o limite e manda conferir no PGDAS-D. **Devolução de venda** (categoria de dedução com "devolução", "venda cancelada" ou "cancelamento de vendas", sem "compra") abate a receita do mês em que acontece e o RBT12 (Res. CGSN 140/2018, art. 17, a conferir). Toda a receita num anexo só; a conta com as receitas separadas é o item 32. **Não trata** o sublimite estadual de R$ 3,6 milhões nem as tabelas novas de 2027: **o DAS de 2027 usa a tabela de 2026**, e a tela diz isso; na 6ª faixa, em 2027 e 2028, a tela avisa quanto o DAS cairia se a alíquota nominal tiver mesmo 0,1 ponto a menos (só fontes secundárias). O valor oficial é o do PGDAS-D. (`motor/src/simples.rs`) | |
 | 20 | **Oportunidade de fator R:** quanto o DAS cai no Anexo III menos o INSS de **11%** do pró-labore extra (sem teto, conservador) e **sem** o IRPF do sócio, o que aparece junto do valor em toda tela ("antes do imposto de renda do sócio"). A folha que falta é arredondada para cima, para o fator chegar mesmo a 28% depois do corte em duas casas (item 19). Folga abaixo de 30% vira risco. Só aparece acima de **R$ 1.000 por ano**. (`motor/src/oportunidades.rs`) | |
 | 21 | **Despesa acima do padrão:** alta de **20% ou mais** em 2 ou 3 dos últimos 3 meses contra a mediana dos 9 anteriores, com a média dos 3 meses também 20% acima e excesso anual de pelo menos **R$ 2.000**. Só despesas operacionais, financeiras (juros inclusive) e outras, sem folha, com gasto em pelo menos 6 dos 9 meses. Gasto pontual: um mês só, a partir de **R$ 1.000**. Recebíveis vencidos: a partir de **R$ 500**. | |
 | 22 | **Reforma (Simples):** a fatia de CBS + IBS dentro do DAS é a fatia de Cofins + PIS/Pasep da partilha atual; em 2027, CBS de 10,4% e IBS de 0,1% por fora, com crédito ao cliente empresa limitado ao pago no DAS quando fica dentro. (`motor/src/reforma.rs`) | |
@@ -99,6 +99,47 @@ Nenhum texto oficial abriu daqui: tudo abaixo foi lido só pelo resumo da busca 
 diante, já que uma das fontes pergunta se o adiamento do IBS e da CBS a atinge; o fator quando não há folha nem receita
 (usamos 0,01); a data de abertura, que o sistema não guarda: um mês vazio depois da abertura entra na média da lei e não
 na nossa; e as tabelas de 2027 e 2028 ([Res. CGSN 196/2026](https://www.legisweb.com.br/legislacao/?id=504837)), que ainda **não** estão na conta.
+
+### Tabelas de 2027 (Res. CGSN 196/2026, alterada pela 199/2026): por que não entraram na conta
+
+Pesquisado em 28/12/2026. Nenhuma página abriu daqui (LegisWeb, DOU, normas da Receita, Senado, cópia do DOU
+e blogs: todos bloqueados pela rede). Tudo abaixo é **resumo de busca**, a fonte mais fraca.
+
+- **Faixas 1 a 5, total do DAS:** alíquotas nominais e parcelas a deduzir iguais às de 2026 em todos os anexos;
+  muda só a divisão: CBS e um pouco de IBS no lugar de PIS e Cofins. Anexo I: CBS 15,33% + IBS 0,17% = 15,50%,
+  o que PIS e Cofins somam hoje ([Coutinho](https://coutinho.com.br/conteudos/tabelas-simples-nacional-2027/),
+  [Grupo Fisco Plan](https://www.grupofiscoplan.com.br/resolucao-cgsn-196-simples-nacional-ibs-cbs/),
+  [Company Hero](https://www.companyhero.com/blog/tabela-simples-nacional-2027),
+  [Rota Jurídica](https://www.rotajuridica.com.br/artigos/simples-nacional-na-reforma-tributaria-o-que-muda-com-a-resolucao-cgsn-no-196-2026/)).
+  Anexo III, 2ª faixa: CBS 16,91% + IBS 0,19% = 17,10%, também o que PIS e Cofins somam hoje
+  ([Meu Contador Online](https://www.meucontadoronline.com.br/blog/reparticao-do-das-2027/)). Se isso se confirmar, o
+  DAS total de 2027 nessas faixas já sai certo com a tabela de 2026.
+- **6ª faixa (2027 e 2028):** 0,1 ponto a menos na nominal, com a mesma parcela: Anexo II 29,90%, III 32,90% e IV 32,90%
+  ([Grupo Fisco Plan](https://www.grupofiscoplan.com.br/resolucao-cgsn-196-simples-nacional-ibs-cbs/),
+  [Conta Ágil](https://www.contaagil.com/contabilidade-digital/anexo-3-do-simples-nacional-atualizado/));
+  Anexo I 18,90% ([Contaja](https://contaja.com.br/blog/tabela-simples-nacional/)); Anexo V 30,40%
+  ([Conexes](https://conexescontabilidade.com.br/br/seo/tabela-simples-nacional-2027-anexos-e-a-cbs-no-das/),
+  [Unicontabil](https://unicontabil.com.br/tabelas-simples-nacional-2027/)), mas outra fonte dá 30,50%
+  ([Empresas do Brasil](https://www.empresasdobrasil.com.br/artigo/tabela-do-simples-nacional-2027-anexos-aliquotas-e-como-calcular-com-ibs-e-cbs)),
+  e a repartição da 6ª faixa do Anexo I não fecha 100% numa das fontes. Fica fora da conta; a tela mostra a diferença
+  possível (0,1% da receita do mês).
+- **Indústria no Anexo I:** fontes discordam. Uma cópia do DOU citada na busca mantém o Anexo II (indústria) para 2027 e
+  2028 (1ª faixa 4,50%, 6ª 29,90% e R$ 720.000); blogs dizem que a indústria vai para o Anexo I e o II fica só para a
+  Zona Franca. O Fisco Plan diz que parte da imprensa pôs no Anexo I números do Anexo II. **Nada muda na conta.**
+- **Anexo V:** a [Res. CGSN 199/2026](https://www.stj.jus.br/internet_docs/biblioteca/clippinglegislacao/Res_199_2026_CGSN.pdf)
+  revogou o Anexo V da 196 e pôs outro, de 2027 em diante ([Comunidade Contábil](https://www.comunidadecontabilbrasil.com/noticias/post/simples-nacional-ganha-novas-regras-de-transicao-para-ibs-e-cbs-ajusta-ZlAOQkNvjh175zj),
+  [Atlas Público](https://atlaspublico.com.br/noticias/comite-gestor-do-simples-nacional-define-ajustes-de-ibs-e-114214)).
+  A 199 também troca a tabela do Anexo I de 2029 (6ª faixa volta a 19%).
+- **CBS e IBS dentro do DAS:** só a divisão muda; a conta separada (item 32) e a simulação da reforma seguem com a
+  fatia de PIS + Cofins de hoje, que bate com os números acima. A separação do monofásico em 2027 (se sai a CBS, o IBS
+  ou os dois) **não** foi achada.
+
+**Falta, e onde conferir:** abrir o texto da Res. CGSN 196/2026 e da 199/2026 no
+[DOU](https://www.in.gov.br) ou nas [normas da Receita](http://normas.receita.fazenda.gov.br) (ato 155314 é a 199) e
+conferir, para cada anexo de 2027: (1) as nominais e parcelas das faixas 1 a 5; (2) a nominal e a parcela da 6ª faixa;
+(3) a repartição de CBS e IBS; (4) se a indústria continua no Anexo II; (5) o Anexo V da 199 (30,40% ou 30,50% na 6ª
+faixa). Para abrir daqui, a rede precisa liberar `www.in.gov.br`, `normas.receita.fazenda.gov.br` ou `www.legisweb.com.br`.
+Conferido, a mudança é só trocar a tabela da 6ª faixa por ano em `motor/src/simples.rs` (e a repartição, se ela não bater).
 
 ### De onde vieram as regras 40 a 42 e 47 a 50
 
