@@ -17,6 +17,6 @@ describe("o que se pode dizer de uma mensagem", () => {
     expect(situacaoConvite("pendente", false).rotulo).toBe("Convite na fila, sem enviador de e-mail");
     expect(situacaoConvite("enviado", true).rotulo).toBe("Convite enviado");
     expect(avisoConvite(false)).toMatch(/não há enviador/);
-    expect(avisoConvite(false)).not.toMatch(/a caminho|enviado/);
+    expect(avisoConvite(false)).not.toMatch(/a caminho|\benviado\b/);
   });
 });
