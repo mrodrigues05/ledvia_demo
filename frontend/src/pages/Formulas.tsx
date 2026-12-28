@@ -1,6 +1,7 @@
 import { api, type Formula } from "../api";
 import { useAssincrono } from "../hooks";
 import { CaixaErro, Cartao, Skeleton } from "../components/ui";
+import { AvisosDaConta } from "../components/AvisoRegra";
 
 /** Catálogo público das fórmulas: o que o motor calcula. */
 export function Formulas() {
@@ -39,6 +40,7 @@ export function Formulas() {
                 <dd>
                   <code className="formula-conta">{f.formula}</code>
                   <p>{f.detalhes}</p>
+                  <AvisosDaConta formulas={[f.id]} />
                 </dd>
               </div>
             ))}

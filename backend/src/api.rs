@@ -176,6 +176,12 @@ async fn formulas() -> Json<&'static [dados::formulas::Formula]> {
     Json(dados::formulas::FORMULAS)
 }
 
+/// Fonte e validade das regras, com o dia de hoje do servidor: a tela avisa ao lado do valor
+/// quando a regra usada venceu, vence em 30 dias ou está a confirmar.
+async fn regras() -> Json<motor::regras::Pacote> {
+    Json(motor::regras::pacote(&Local::now().date_naive().to_string()))
+}
+
 // ---------- rotas ----------
 
 static INICIO: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
@@ -185,6 +191,7 @@ pub fn rotas(estado: AppEstado) -> Router {
     let api = Router::new()
         .route("/api/saude", get(saude))
         .route("/api/formulas", get(formulas))
+        .route("/api/regras", get(regras))
         .route("/api/clientes", get(listar_clientes).post(criar_cliente))
         .route("/api/demo", post(demo))
         .route("/api/clientes/{id}/resumo", get(resumo))

@@ -9,6 +9,7 @@ import { AvisoPrevia, useMesAprovado } from "../components/MesAprovado";
 import { DasSeparado } from "../components/DasSeparado";
 import { CompararRegimes } from "../components/CompararRegimes";
 import { Presumido } from "../components/Presumido";
+import { AvisosDaConta, SeloRegra } from "../components/AvisoRegra";
 import { ANEXOS } from "../components/anexos";
 import { Icone } from "../components/Icone";
 import { PrecisaCliente } from "../components/PrecisaCliente";
@@ -70,6 +71,7 @@ function Simples({ id, comp, aoSalvar }: { id: number; comp: string; aoSalvar: (
   const e = useAssincrono(() => api.simples(id, comp, folhaNum != null && !Number.isNaN(folhaNum) ? folhaNum : null), [id, comp, folhaNum]);
   const semAnexo = e.erro && e.erro.toLowerCase().includes("anexo");
   const [editando, setEditando] = useState(false);
+  const regras = e.dados?.fator_r ? ["simples_das", "fator_r"] : ["simples_das"];
 
   return (
     <Cartao
@@ -88,6 +90,7 @@ function Simples({ id, comp, aoSalvar }: { id: number; comp: string; aoSalvar: (
             <div className="das-destaque">
               <span className="suave">DAS estimado de {competencia(e.dados.competencia)}</span>
               <strong>{moeda(e.dados.das_estimado)}</strong>
+              <SeloRegra formulas={regras} cliente={ehCliente} />
             </div>
             <dl className="lista-def">
               <div><dt>Receita bruta do mês</dt><dd>{moeda(e.dados.receita_mes)}</dd></div>
@@ -125,6 +128,7 @@ function Simples({ id, comp, aoSalvar }: { id: number; comp: string; aoSalvar: (
               {e.dados.avisos.map((a, i) => <li key={i}><Icone nome="info" tamanho={13} /> {a}</li>)}
             </ul>
           )}
+          <AvisosDaConta formulas={regras} cliente={ehCliente} />
         </div>
       )}
     </Cartao>
@@ -235,7 +239,7 @@ function Reforma({ id, comp }: { id: number; comp: string }) {
                 <small className="suave">crédito dos clientes, com {parte}%: {moeda(s.por_fora.credito_clientes)}</small>
               </div>
             </div>
-            <p className="reforma-indicacao"><Badge tom={ind.tom}>{ind.rotulo}</Badge> {s.resumo}</p>
+            <p className="reforma-indicacao"><Badge tom={ind.tom}>{ind.rotulo}</Badge> <SeloRegra formulas={["reforma_das_ou_por_fora"]} /> {s.resumo}</p>
             <div className="acoes-linha">
               <button type="button" className="link" onClick={() => setAberto(aberto === "conta" ? null : "conta")}>{aberto === "conta" ? "Fechar a conta" : "Ver a conta"}</button>
               <button type="button" className="link" onClick={() => setAberto(aberto === "lei" ? null : "lei")}>{aberto === "lei" ? "Fechar a legislação" : `Legislação citada (${s.legislacao.length})`}</button>
@@ -244,6 +248,7 @@ function Reforma({ id, comp }: { id: number; comp: string }) {
               <div className="oport-conta">
                 <ol>{s.passos.map((x, i) => <li key={i}>{x}</li>)}</ol>
                 <ul>{s.premissas.map((x, i) => <li key={i}>{x}</li>)}</ul>
+                <AvisosDaConta formulas={["reforma_das_ou_por_fora"]} />
               </div>
             )}
             {aberto === "lei" && (
