@@ -4,7 +4,7 @@ import { useAssincrono } from "../hooks";
 import { data, moeda, qtd } from "../format";
 import { Badge, Skeleton } from "./ui";
 
-const ORIGEM: Record<string, string> = { titulo: "título lançado", mensal: "conta mensal", frequente: "média semanal" };
+const ORIGEM: Record<string, string> = { titulo: "título lançado", mensal: "conta mensal", frequente: "média semanal", espalhada: "espalhada pelos dias" };
 
 /** dd/mm */
 function dm(iso: string): string {
@@ -112,6 +112,14 @@ export function Caixa13({ cliente }: { cliente: number }) {
           {p.tem_saldo ? `Saldo de partida: ${moeda(p.saldo_atual)} no extrato em ${data(p.data_base)}.` : `Último pagamento lançado: ${data(p.data_base)}.`}
         </span>
       </div>
+      {(p.hipoteses ?? []).length > 0 && (
+        <div className="caixa-hipotese">
+          <strong>Hipótese desta previsão</strong>
+          <ul>
+            {(p.hipoteses ?? []).map((h, i) => <li key={i}>{h}</li>)}
+          </ul>
+        </div>
+      )}
       {p.alavancas.length > 0 && (
         <ul className="caixa-alavancas">
           {p.alavancas.map((a, i) => <li key={i}>{a}</li>)}
