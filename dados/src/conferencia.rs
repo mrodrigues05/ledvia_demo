@@ -604,6 +604,19 @@ mod testes {
     }
 
     #[test]
+    fn linha_fora_da_leitura_fica_visivel_com_o_valor() {
+        assert_eq!(valor_da_celula("273.85"), Some(27_385));
+        assert_eq!(valor_da_celula("R$ 1.180,00"), Some(118_000));
+        assert_eq!(valor_da_celula("31/02/2026"), None);
+        assert_eq!(valor_da_celula("Caixas para panetone"), None);
+        let fora = vec![("Aba Caixa · linha 40".to_string(), "sem data reconhecível".to_string(), "31/02/2026 | Caixas para panetone | 273.85".to_string(), 27_385)];
+        let a = linhas_fora_puro("livro.xlsx", &fora).unwrap();
+        assert_eq!((a.regra.as_str(), a.centavos), ("linhas_fora_da_leitura", 27_385));
+        assert!(a.mensagem.contains("Caixas para panetone") && a.titulo.starts_with("1 linha"));
+        assert!(linhas_fora_puro("livro.xlsx", &[]).is_none());
+    }
+
+    #[test]
     fn fora_do_padrao_exige_mediana_e_maior() {
         assert!(fora_do_padrao_puro(1_500_000, 100_000, 300_000)); // R$ 15 mil numa conta de R$ 1 mil, maior R$ 3 mil
         assert!(!fora_do_padrao_puro(1_500_000, 100_000, 1_200_000)); // já houve R$ 12 mil: venda grande, não erro
