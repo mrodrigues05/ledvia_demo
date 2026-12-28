@@ -770,7 +770,7 @@
    "vale_ate": "2027-01-31",
    "gatilho": "Referendo do acordo no Plenário do STF, ato da Receita sobre a retenção de janeiro e fevereiro ou nova IN.",
    "pesquisada_em": "2026-12-28",
-   "observacao": "Ronda de 28/12/2026: a data de 1º/03/2027 para a CBS e o PIS/Cofins até 28/02/2027 batem em todas as fontes (Contábeis aberta; IOB, Sovos e outras no resumo de busca). O Plenário ainda não marcou o referendo. Retenção: segue sem resposta oficial. A IN RFB 2.356/2026 (vigência 1º/01/2027) deixa só 1% de CSLL; as duas páginas abertas que dizem isso são anteriores ao acordo de 21/12. Depois do acordo, o Grupo Studio lê que os 4,65% seguem até fevereiro, porque vale o regime de 31/12/2026; a Barbieri diz que a Receita não se manifestou. Registramos as duas leituras; a tela continua sem mandar reduzir. Rever na primeira quinzena de janeiro: os pagamentos de 02/01 já caem na dúvida. CBS de referência 10,5% (Res. Senado 61/2026) e 10,4% cobrados em 2027 (menos 0,1 ponto): só resumo de busca."
+   "observacao": "Ronda de 28/12/2026: a data de 1º/03/2027 para a CBS e o PIS/Cofins até 28/02/2027 batem em todas as fontes (Contábeis aberta; IOB, Sovos e outras no resumo de busca). O Plenário ainda não marcou o referendo. Retenção: segue sem resposta oficial. A IN RFB 2.356/2026 (vigência 1º/01/2027) deixa só 1% de CSLL; as duas páginas abertas que dizem isso são anteriores ao acordo de 21/12. Depois do acordo, o Grupo Studio lê que os 4,65% seguem até fevereiro, porque vale o regime de 31/12/2026; a Barbieri diz que a Receita não se manifestou. Registramos as duas leituras; a tela continua sem mandar reduzir. Rever na primeira quinzena de janeiro: os pagamentos de 02/01 já caem na dúvida. CBS de referência 10,5% (Res. Senado 61/2026) e 10,4% cobrados em 2027 (menos 0,1 ponto): só resumo de busca. Virada de 2027 (28/12/2026): mantida em 31/01/2027, de propósito. As datas da CBS (1º/03) e do último PIS/Cofins (fevereiro) já estão no código e valem em 2027. O que não está: a retenção de janeiro e fevereiro, que a tela não calcula e manda confirmar; e o referendo do Plenário, sem data. Para renovar até 28/02/2027 (fim do PIS/Cofins): ver se a Receita publicou algo sobre a retenção e se o Plenário julgou; se a data da CBS mudar, muda ULTIMA_COMPETENCIA em motor/src/transicao.rs (demanda). O PIS/Cofins de janeiro, 3,65% ou 9,25%, não depende da retenção."
   },
   {
    "numero": 28,
@@ -1356,10 +1356,10 @@
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
-   "vale_ate": "2027-01-31",
+   "vale_ate": "2027-12-28",
    "gatilho": "Lei mudar os 20%, o RAT, os terceiros ou a desoneração da folha.",
    "pesquisada_em": "2026-12-28",
-   "observacao": "Não achamos anúncio de mudança nos 20% para 2027, nem texto oficial aberto. As fontes divergem sobre terceiros no Anexo IV. O salário ou o pró-labore informado troca só a própria conta; o resto da folha lançada continua no fator R. Ronda de 28/12/2026: desoneração da folha em 2027 (Lei 14.973/2024, 3 fontes que concordam, no resumo de busca): quem está nos setores da CPRB paga 15% sobre a folha mais 40% da alíquota antiga sobre a receita (4,5% vira 1,8%; 1% vira 0,4%), sem CPP sobre o 13º, com termo de manter 75% dos empregados; em 2028 volta 20% e a CPRB acaba. A conta não trata: virou demanda. Teto e faixas do INSS de 2027 não saíram: a portaria vem em janeiro, depois do INPC de dezembro (projeções de R$ 8.893 a R$ 8.933). Esta regra não usa o teto."
+   "observacao": "Não achamos anúncio de mudança nos 20% para 2027, nem texto oficial aberto. As fontes divergem sobre terceiros no Anexo IV. O salário ou o pró-labore informado troca só a própria conta; o resto da folha lançada continua no fator R. Ronda de 28/12/2026: desoneração da folha em 2027 (Lei 14.973/2024, 3 fontes que concordam, no resumo de busca): quem está nos setores da CPRB paga 15% sobre a folha mais 40% da alíquota antiga sobre a receita (4,5% vira 1,8%; 1% vira 0,4%), sem CPP sobre o 13º, com termo de manter 75% dos empregados; em 2028 volta 20% e a CPRB acaba. A conta não trata: virou demanda. Teto e faixas do INSS de 2027 não saíram: a portaria vem em janeiro, depois do INPC de dezembro (projeções de R$ 8.893 a R$ 8.933). Esta regra não usa o teto. Virada de 2027 (28/12/2026): estendida até 28/12/2027 (12 meses). Os 20%, o RAT e os terceiros não têm mudança marcada para 2027, e a portaria do INSS de janeiro só traz teto e faixas, que esta conta não usa. O próximo marco conhecido é 01/01/2028 (fim da CPRB e volta dos 20% para todos). Ressalva: em 2027 a conta erra para quem está nos setores da desoneração (15% sobre a folha mais CPRB); isso é a demanda já aberta, e o aviso de regra vencida não ajudaria esses clientes, porque apareceria para todos."
   },
   {
    "numero": 49,
@@ -1431,14 +1431,19 @@
      "nome": "IstoÉ: prazo para cancelar opções do Simples terminou em 20/12/2026",
      "url": "https://istoe.com.br/simples-nacional-prazo-cancelar-opcoes-20-dezembro-2026",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "e-Simples Auditoria: opção pelo Simei de 4 a 29/01/2027",
+     "url": "https://www.esimplesauditoria.com/opcao-simei-2027",
+     "tipo": "resumo_de_busca"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
-   "vale_ate": "2027-01-29",
-   "gatilho": "Virada do ano, roteiro da Receita, novo calendário do CGSN ou aviso sobre a opção de janeiro de 2027.",
+   "vale_ate": "2027-08-31",
+   "gatilho": "Calendário do CGSN para a opção de 2028 (antes de setembro de 2027), roteiro da Receita ou texto oficial da LC 227/2026.",
    "pesquisada_em": "2026-12-28",
-   "observacao": "Último dia para comunicar a saída do Simples com efeito em 2027: 31/12/2026 (quinta-feira, faltam 3 dias). Fonte nova (sobre o MEI) confirma a leitura da LC 227/2026; o texto oficial não foi aberto. Ronda de 28/12/2026: divergência nova. Um resumo de busca (e-Simples Auditoria) diz que \"a opção de 4 a 29/01\" de 2027 foi mantida depois do adiamento; as fontes do item 50 põem a opção pelo Simples para 2027 em setembro e outubro de 2026 (Res. CGSN 186 e 194/2026). Não sabemos se essa janela de janeiro é de empresa em início de atividade, de quem foi excluído ou outra coisa. O cancelamento da opção (Simples ou IBS/CBS por fora) foi de 03/11 a 20/12/2026. Conferir no roteiro da Receita."
+   "observacao": "Último dia para comunicar a saída do Simples com efeito em 2027: 31/12/2026 (quinta-feira, faltam 3 dias). Fonte nova (sobre o MEI) confirma a leitura da LC 227/2026; o texto oficial não foi aberto. Ronda de 28/12/2026: divergência nova. Um resumo de busca (e-Simples Auditoria) diz que \"a opção de 4 a 29/01\" de 2027 foi mantida depois do adiamento; as fontes do item 50 põem a opção pelo Simples para 2027 em setembro e outubro de 2026 (Res. CGSN 186 e 194/2026). Não sabemos se essa janela de janeiro é de empresa em início de atividade, de quem foi excluído ou outra coisa. O cancelamento da opção (Simples ou IBS/CBS por fora) foi de 03/11 a 20/12/2026. Conferir no roteiro da Receita. Virada de 2027 (28/12/2026): a dúvida da \"opção de 4 a 29/01\" se resolve pelo resumo de busca (e-Simples e roteiro da Receita): é a opção pelo Simei, do MEI, que o código não trata. O código já trata 2027 (motor/src/comparar.rs, proxima_opcao): saída comunicada em 2027 vale em 2028; entrada em setembro de 2027 vale em 2028. De fevereiro em diante a leitura antiga e a nova dão o mesmo resultado; só em janeiro de 2027 a página antiga do gov.br diz que a exclusão vale no mesmo ano, e a regra continua \"a confirmar\" na tela. Estendida até 31/08/2027, véspera da janela de setembro: conferir se o CGSN mudou as datas, como fez em 2026 (15/10)."
   },
   {
    "numero": 51,
