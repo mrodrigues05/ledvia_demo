@@ -355,6 +355,50 @@ pub struct PedidoDetalhe {
     pub link: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub whatsapp_url: Option<String>,
+    /// O que de fato saiu pela caixa de saída (e-mail, WhatsApp pela API).
+    pub entrega: Entrega,
+    /// O que o escritório escreveu além do texto padrão (uma pergunta a mais, um recado).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recado: Option<String>,
+}
+
+/// Mensagens do pedido na caixa de saída. "Enviado" só com `enviadas > 0`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Entrega {
+    pub enviadas: i64,
+    pub pendentes: i64,
+    pub falhas: i64,
+    /// Quando a primeira mensagem saiu de fato.
+    pub primeira_em: Option<String>,
+}
+
+/// O cliente respondeu o pedido inteiro num texto só, pelo portal.
+pub fn tem_resposta_geral(p: &Pedido) -> bool {
+    p.resposta.as_deref().is_some_and(|r| !r.trim().is_empty())
+}
+
+/// Linhas do texto do pedido que não estão no texto padrão: o que o escritório
+/// acrescentou (por exemplo, uma pergunta sobre a conta de luz).
+pub fn recado(corpo: &str, padrao: &str) -> Option<String> {
+    let base: HashSet<&str> = padrao.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let extra: Vec<&str> = corpo.lines().map(str::trim).filter(|l| !l.is_empty() && !base.contains(l)).collect();
+    (!extra.is_empty()).then(|| extra.join("\n"))
+}
+
+/// Mensagens que saíram (ou não) para este pedido: mesmo cliente e assunto, criadas no envio.
+pub async fn entrega(pool: &SqlitePool, p: &Pedido) -> Result<Entrega, sqlx::Error> {
+    let Some(desde) = p.enviado_em.as_deref() else { return Ok(Entrega::default()) };
+    let (enviadas, pendentes, falhas, primeira_em): (i64, i64, i64, Option<String>) = sqlx::query_as(
+        "SELECT COALESCE(SUM(status = 'enviado'), 0), COALESCE(SUM(status = 'pendente'), 0), COALESCE(SUM(status NOT IN ('enviado', 'pendente')), 0),
+                MIN(CASE WHEN status = 'enviado' THEN enviado_em END)
+         FROM avisos WHERE cliente_id = ? AND assunto = ? AND criado_em >= ?",
+    )
+    .bind(p.cliente_id)
+    .bind(&p.assunto)
+    .bind(desde)
+    .fetch_one(pool)
+    .await?;
+    Ok(Entrega { enviadas, pendentes, falhas, primeira_em })
 }
 
 fn centavos(v: f64) -> i64 {
@@ -364,8 +408,15 @@ fn centavos(v: f64) -> i64 {
 /// Soma dos itens (em módulo: o que importa é quanto dinheiro está sem explicação)
 /// e quanto já foi respondido. Um item conta como respondido com texto ou anexo.
 pub fn valor(itens: &[ItemPedido], respostas: &[RespostaItem]) -> ValorPedido {
+    valor_com_geral(itens, respostas, false)
+}
+
+/// Como [`valor`]; `resposta_geral`: o cliente respondeu o pedido inteiro num texto só, pelo
+/// portal. Aí todo item conta como respondido (o escritório lê o texto), como pelo link.
+pub fn valor_com_geral(itens: &[ItemPedido], respostas: &[RespostaItem], resposta_geral: bool) -> ValorPedido {
     let respondido = |i: &ItemPedido| {
-        respostas.iter().any(|r| r.tipo.as_deref() == Some(i.tipo.as_str()) && r.ref_id == Some(i.ref_id) && (!r.texto.trim().is_empty() || r.anexo_nome.is_some()))
+        resposta_geral
+            || respostas.iter().any(|r| r.tipo.as_deref() == Some(i.tipo.as_str()) && r.ref_id == Some(i.ref_id) && (!r.texto.trim().is_empty() || r.anexo_nome.is_some()))
     };
     let (mut total, mut resp, mut n_resp) = (0i64, 0i64, 0usize);
     for i in itens {
@@ -507,18 +558,24 @@ pub async fn detalhar(
     let mut saida = Vec::with_capacity(pedidos.len());
     for p in pedidos {
         let respostas = respostas(pool, p.id).await?;
-        let valor = valor(&p.itens, &respostas);
+        let valor = valor_com_geral(&p.itens, &respostas, tem_resposta_geral(&p));
+        let recado = recado(&p.corpo, &texto(&cliente, &escritorio, &p.itens).1);
         let (mut link, mut whatsapp_url) = (None, None);
         if com_link && matches!(p.status.as_str(), "enviado" | "respondido") {
             let cifrado: Option<String> = sqlx::query_scalar("SELECT link_cifrado FROM pedidos_pendencia WHERE id = ?").bind(p.id).fetch_one(pool).await?;
             if let Some(t) = token_do_link(cofre, cifrado.as_deref()) {
                 let l = link_publico(app_url, &t);
                 let lembrete = valor.itens_respondidos > 0 || p.lembretes > 0;
-                whatsapp_url = Some(url_whatsapp(whatsapp.as_deref(), &mensagem_whatsapp(&escritorio, &cliente, &valor, &l, lembrete)));
+                let mut msg = mensagem_whatsapp(&escritorio, &cliente, &valor, &l, lembrete);
+                if let Some(r) = &recado {
+                    msg.push_str(&format!("\n\n{r}"));
+                }
+                whatsapp_url = Some(url_whatsapp(whatsapp.as_deref(), &msg));
                 link = Some(l);
             }
         }
-        saida.push(PedidoDetalhe { pedido: p, valor, respostas, link, whatsapp_url });
+        let entrega = entrega(pool, &p).await?;
+        saida.push(PedidoDetalhe { pedido: p, valor, respostas, link, whatsapp_url, entrega, recado });
     }
     Ok(saida)
 }
@@ -534,6 +591,8 @@ pub struct PedidoPublico {
     pub respostas: Vec<RespostaItem>,
     pub valor: ValorPedido,
     pub validade: String,
+    /// O que o escritório escreveu além do texto padrão.
+    pub recado: Option<String>,
     #[serde(skip)]
     pub id: i64,
     #[serde(skip)]
@@ -541,19 +600,20 @@ pub struct PedidoPublico {
 }
 
 pub async fn por_link(pool: &SqlitePool, token: &str) -> Result<Option<PedidoPublico>, sqlx::Error> {
-    let linha: Option<(i64, i64, String, String, String, String)> = sqlx::query_as(
-        "SELECT id, cliente_id, status, assunto, itens, link_expira FROM pedidos_pendencia
+    let linha: Option<(i64, i64, String, String, String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT id, cliente_id, status, assunto, itens, link_expira, corpo, resposta FROM pedidos_pendencia
          WHERE link_hash = ? AND status IN ('enviado', 'respondido') AND link_expira > datetime('now')",
     )
     .bind(crate::util::sha256_hex(token.as_bytes()))
     .fetch_optional(pool)
     .await?;
-    let Some((id, cliente_id, status, assunto, itens, validade)) = linha else { return Ok(None) };
+    let Some((id, cliente_id, status, assunto, itens, validade, corpo, geral)) = linha else { return Ok(None) };
     let itens: Vec<ItemPedido> = serde_json::from_str(&itens).unwrap_or_default();
     let (cliente, escritorio, _) = nomes(pool, cliente_id).await?;
     let respostas = respostas(pool, id).await?;
-    let valor = valor(&itens, &respostas);
-    Ok(Some(PedidoPublico { cliente, escritorio, assunto, status, itens, respostas, valor, validade, id, cliente_id }))
+    let valor = valor_com_geral(&itens, &respostas, geral.as_deref().is_some_and(|r| !r.trim().is_empty()));
+    let recado = recado(&corpo, &texto(&cliente, &escritorio, &itens).1);
+    Ok(Some(PedidoPublico { cliente, escritorio, assunto, status, itens, respostas, valor, validade, recado, id, cliente_id }))
 }
 
 /// Anexo de uma resposta (foto ou PDF do comprovante).
@@ -689,7 +749,7 @@ pub async fn lembrar(pool: &SqlitePool, cofre: &crate::cofre::Cofre, cliente_id:
     let cifrado: Option<String> = sqlx::query_scalar("SELECT link_cifrado FROM pedidos_pendencia WHERE id = ?").bind(id).fetch_one(pool).await?;
     let token = token_do_link(cofre, cifrado.as_deref()).ok_or_else(|| ErroPedido::Invalido("pedido sem link de resposta".into()))?;
     let (cliente, escritorio, whatsapp) = nomes(pool, cliente_id).await?;
-    let v = valor(&p.itens, &respostas(pool, id).await?);
+    let v = valor_com_geral(&p.itens, &respostas(pool, id).await?, tem_resposta_geral(&p));
     if v.itens_faltando == 0 {
         return Err(ErroPedido::Invalido("todos os itens já foram respondidos".into()));
     }
