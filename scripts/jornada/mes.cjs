@@ -266,7 +266,7 @@ async function etapa(nome, acao) {
       await s.escrever("E-mail", CELIA.email);
       await s.clicar(s.p.getByLabel(/^Enviar convite/));
       await s.clicar(s.p.getByLabel(/^Cliente/));
-      corrigido("o acesso de cliente vem marcado com outra empresa, não a aberta", plano(await s.p.getByLabel("Empresa", { exact: true }).locator("option:checked").innerText()) !== EMPRESA);
+      corrigido("o acesso de cliente vem marcado com outra empresa, não a aberta", plano(await s.p.getByRole("dialog").locator("select").evaluate((x) => x.selectedOptions[0]?.text ?? "")) !== EMPRESA);
       await s.escrever(/^Senha inicial/, CELIA.senha);
       await s.botao("Criar acesso");
       await s.p.getByRole("cell", { name: CELIA.nome, exact: true }).waitFor();
