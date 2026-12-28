@@ -93,9 +93,12 @@ def rbt12(linhas, pa, leitura="regra", abertura=None):
 
 def fator_r(linhas, pa):
     """Folha ÷ receita da mesma janela de 12 meses, sem projetar nenhum dos dois lados.
-    No primeiro mês, folha e receita do próprio mês. Zeros: Res. CGSN 140, art. 26, §§ 6º e 7º."""
+    No primeiro mês, folha e receita do próprio mês. Zeros: Res. CGSN 140, art. 26, §§ 6º e 7º.
+    O manual do PGDAS-D corta em duas casas, sem arredondar (0,2774 vira 0,27): a comparação com
+    28% dá o mesmo resultado que a fração exata.
+    Corrigido depois de comparar (caso 136): mês só com folha também conta como mês de atividade."""
     meses = [somar_meses(pa, -i) for i in range(1, 13)]
-    if not any(soma(linhas, m, "venda") for m in meses):
+    if not any(soma(linhas, m, "venda") or soma(linhas, m, "folha") for m in meses):
         meses = [pa]
     folha = sum(soma(linhas, m, "folha") for m in meses)
     rec = sum(receita(linhas, m) for m in meses)
@@ -164,7 +167,11 @@ TIPOS = {
     "producao": ("II", ()),
     "exportacao_revenda": ("I", ("PIS", "Cofins", "IPI", "ICMS")),
     "exportacao_producao": ("II", ("PIS", "Cofins", "IPI", "ICMS")),
+    "revenda_cst60": ("I", ("ICMS",)),
+    "revenda_cst05": ("I", ("PIS", "Cofins")),
+    "fim_exportacao": ("I", ("PIS", "Cofins", "IPI", "ICMS")),
     "servico": (None, ()),
+    "servico_iss_retido_abrasf": (None, ("ISS",)),
     "servico_iss_retido": (None, ("ISS",)),
 }
 
@@ -186,6 +193,11 @@ def das_separado(caso, leitura="regra", por_tributo=False):
             fora = tuple(t for t in fora if t not in ("PIS", "Cofins"))
         chave = (anexo, fora)
         classes[chave] = classes.get(chave, 0) + sinal * valor
+    # Receita lançada além das notas segue no anexo da empresa, sem tirar nada. Notas iguais ou acima do
+    # lançado: a base é a das notas, e a devolução sem nota não abate (item 32).
+    resto = receita(linhas, pa) - sum(classes.values())
+    if resto > 0:
+        classes[(empresa, ())] = classes.get((empresa, ()), 0) + resto
     cheio = saiu = 0
     por = {}
     for (anexo, fora), base in classes.items():

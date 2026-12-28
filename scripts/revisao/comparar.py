@@ -72,6 +72,9 @@ NFE = {
     "producao": ("5101", "101", "49", "39241000", 55),
     "exportacao_revenda": ("7102", "300", "49", "39241000", 55),
     "exportacao_producao": ("7101", "300", "49", "39241000", 55),
+    "revenda_cst60": ("5405", "60", "49", "39241000", 55),
+    "revenda_cst05": ("5102", "102", "05", "33051000", 55),
+    "fim_exportacao": ("5502", "300", "49", "39241000", 55),
 }
 OUTRO = "44555666000199"  # dígito errado de propósito
 
@@ -81,9 +84,11 @@ def xml_nfe(cnpj, chave, mes, tipo, valor):
     cfop, csosn, cst, ncm, mod = NFE[tipo.split(":")[-1]]
     if devolve:
         cfop = {"5102": "1202", "5405": "1411"}[cfop]
-    g_icms = {"101": "ICMSSN101", "102": "ICMSSN102", "300": "ICMSSN102", "500": "ICMSSN500"}[csosn]
+    g_icms = {"101": "ICMSSN101", "102": "ICMSSN102", "300": "ICMSSN102", "500": "ICMSSN500", "60": "ICMS60"}[csosn]
+    campo = "CST" if csosn == "60" else "CSOSN"
+
     def contrib(t):
-        g = {"49": "Outr", "04": "NT", "06": "NT"}[cst]
+        g = {"49": "Outr", "04": "NT", "05": "Outr", "06": "NT"}[cst]
         extra = f"<vBC>0.00</vBC><p{t}>0.00</p{t}><v{t}>0.00</v{t}>" if g == "Outr" else ""
         return f"<{t}><{t}{g}><CST>{cst}</CST>{extra}</{t}{g}></{t}>"
     dest = f"<dest><CNPJ>{OUTRO}</CNPJ><xNome>Mercado Beta Ltda</xNome></dest>" if mod == 55 else ""
@@ -93,7 +98,7 @@ def xml_nfe(cnpj, chave, mes, tipo, valor):
         f"<ide><cUF>35</cUF><mod>{mod}</mod><serie>1</serie><nNF>{int(chave[-9:])}</nNF><dhEmi>{mes}-10T10:00:00-03:00</dhEmi><tpNF>{0 if devolve else 1}</tpNF>"
         f"<tpAmb>1</tpAmb><finNFe>{4 if devolve else 1}</finNFe></ide><emit><CNPJ>{cnpj}</CNPJ><xNome>Empresa de Teste</xNome></emit>{dest}"
         f'<det nItem="1"><prod><cProd>1</cProd><xProd>Produto de teste</xProd><NCM>{ncm}</NCM><CFOP>{cfop}</CFOP><vProd>{v}</vProd><indTot>1</indTot></prod>'
-        f"<imposto><ICMS><{g_icms}><orig>0</orig><CSOSN>{csosn}</CSOSN></{g_icms}></ICMS>{contrib('PIS')}{contrib('COFINS')}</imposto></det>"
+        f"<imposto><ICMS><{g_icms}><orig>0</orig><{campo}>{csosn}</{campo}></{g_icms}></ICMS>{contrib('PIS')}{contrib('COFINS')}</imposto></det>"
         f"<total><ICMSTot><vProd>{v}</vProd><vNF>{v}</vNF></ICMSTot></total></infNFe></NFe>"
         f'<protNFe versao="4.00"><infProt><chNFe>{chave}</chNFe><cStat>100</cStat></infProt></protNFe></nfeProc>').encode()
 
@@ -109,11 +114,23 @@ def xml_nfse(cnpj, chave, mes, valor, retido):
         "</infDPS></DPS></infNFSe></NFSe>").encode()
 
 
+def xml_abrasf(cnpj, numero, mes, valor):
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?><ConsultarNfseResposta xmlns="http://www.abrasf.org.br/nfse.xsd"><ListaNfse><CompNfse>'
+        f'<Nfse versao="2.04"><InfNfse Id="n{numero}"><Numero>{numero}</Numero><DataEmissao>{mes}-10T15:00:00</DataEmissao>'
+        f"<PrestadorServico><IdentificacaoPrestador><CpfCnpj><Cnpj>{cnpj}</Cnpj></CpfCnpj></IdentificacaoPrestador><RazaoSocial>Empresa de Teste</RazaoSocial></PrestadorServico>"
+        f"<DeclaracaoPrestacaoServico><InfDeclaracaoPrestacaoServico><Competencia>{mes}-10</Competencia><Servico><Valores><ValorServicos>{reais(valor)}</ValorServicos></Valores>"
+        f"<IssRetido>1</IssRetido></Servico><Prestador><CpfCnpj><Cnpj>{cnpj}</Cnpj></CpfCnpj></Prestador><TomadorServico><RazaoSocial>Mercado Beta Ltda</RazaoSocial></TomadorServico>"
+        "</InfDeclaracaoPrestacaoServico></DeclaracaoPrestacaoServico></InfNfse></Nfse></CompNfse></ListaNfse></ConsultarNfseResposta>").encode()
+
+
 def notas(c, cnpj):
     out = []
     for i, (mes, tipo, valor) in enumerate(c["notas"], 1):
         n = int(c["id"]) * 100 + i
-        if tipo.startswith("servico"):
+        if tipo.endswith("abrasf"):
+            x = xml_abrasf(cnpj, n, mes, valor)
+        elif tipo.startswith("servico"):
             x = xml_nfse(cnpj, f"35503082{n:042d}", mes, valor, tipo == "servico_iss_retido")
         else:
             x = xml_nfe(cnpj, f"3526{n:040d}", mes, tipo, valor)

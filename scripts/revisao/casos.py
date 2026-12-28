@@ -184,6 +184,30 @@ for pa in ("2026-12", "2027-01", "2027-02", "2027-03"):
     separado(f"monofásico e ST em {pa}", "I", [nota("revenda", pa), nota("revenda_monofasica", pa), nota("revenda_st", pa)], 90_000_000, pa=pa,
              obs="PIS e Cofins só saem até fevereiro de 2027 (item 33).")
 
+# 10. Acrescentados depois da primeira comparação, antes de abrir o código do motor
+for anexo, folha in (("V", 27_994_000), ("V", 27_995_000), ("V", 27_999_900)):
+    linhas = historico(100_000_000)
+    linhas += [[l[0], "folha", "Salários", v] for l, v in zip(list(linhas), dividir(folha, 12))]
+    caso("fator R", f"folha de {folha / 1_000_000:.4f}% da receita", anexo, linhas + [venda(3_000_000)], fator_r=True,
+         obs="O manual do PGDAS-D corta o fator em duas casas: 0,2799 vira 0,27.")
+for cat in ("Venda cancelada", "Cancelamento de vendas", "Devoluções"):
+    caso("devolução", f"categoria '{cat}'", "I", h + [venda(4_000_000), [PA, "devolucao", cat, 512_345]],
+         obs="O item 19 cita só 'devolução' e 'venda cancelada'." if cat.startswith("Cancel") else None)
+
+
+def misto(nome, notas, lancado, devolucao=0, obs=None):
+    extra = [[PA, "devolucao", "Devolução de vendas", devolucao]] if devolucao else []
+    caso("notas e lançamentos diferentes", nome, "I", historico(90_000_000) + [venda(lancado)] + extra, notas=notas, obs=obs)
+
+
+misto("receita lançada maior que as notas", [[PA, "revenda_st", 3_000_000]], 5_000_000)
+misto("notas maiores que a receita lançada", [[PA, "revenda_st", 3_000_000], [PA, "revenda", 2_000_000]], 3_500_000)
+misto("lançado maior que as notas, com devolução só no lançamento", [[PA, "revenda_st", 3_000_000]], 5_000_000, 500_000)
+misto("notas iguais ao lançado, com devolução só no lançamento", [[PA, "revenda_st", 3_000_000], [PA, "revenda", 2_000_000]], 5_000_000, 500_000,
+      obs="O item 32 dá para ler de duas formas: abate (base = lançado) ou não abate (base = notas). Aqui, não abate.")
+misto("CST de ICMS 60, CST 05 e fim específico de exportação", [[PA, "revenda_cst60", 1_000_000], [PA, "revenda_cst05", 1_500_000], [PA, "fim_exportacao", 2_000_000]], 4_500_000)
+misto("ISS retido em nota no padrão ABRASF", [[PA, "servico_iss_retido_abrasf", 2_500_000], [PA, "revenda", 1_000_000]], 3_500_000)
+
 
 def escrever(caminho):
     def linha(c):

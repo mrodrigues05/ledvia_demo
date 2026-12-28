@@ -1376,8 +1376,8 @@
   "abertura": "2026-10",
   "obs": "Folha sem receita na janela: Res. CGSN 140, art. 26, dá r = 0,28. O item 19 não fala.",
   "lancamentos": [["2026-10", "folha", "Salários", 600000], ["2026-11", "venda", "Vendas", 2000000]],
-  "esperado": {"simples": {"rbt12_centavos": 24000000, "meses_base": 0, "anexo_aplicado": "V", "faixa": 2, "receita_centavos": 2000000, "das_centavos": 322500, "fator_r": "0.010000"}},
-  "esperado_lei": {"simples": {"rbt12_centavos": 0, "meses_base": 1, "anexo_aplicado": "V", "faixa": 1, "receita_centavos": 2000000, "das_centavos": 310000, "fator_r": "0.010000"}}
+  "esperado": {"simples": {"rbt12_centavos": 24000000, "meses_base": 0, "anexo_aplicado": "III", "faixa": 2, "receita_centavos": 2000000, "das_centavos": 146000, "fator_r": "0.280000"}},
+  "esperado_lei": {"simples": {"rbt12_centavos": 0, "meses_base": 1, "anexo_aplicado": "III", "faixa": 1, "receita_centavos": 2000000, "das_centavos": 120000, "fator_r": "0.280000"}}
  },
  {
   "id": "137",
@@ -3569,5 +3569,136 @@
   "notas": [["2027-03", "revenda", 856727], ["2027-03", "revenda_monofasica", 1244380], ["2027-03", "revenda_st", 517293]],
   "esperado": {"simples": {"rbt12_centavos": 90000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 2618400, "das_centavos": 214709}, "separado": {"cheio_centavos": 214709, "fora_centavos": 14210, "separado_centavos": 200499, "por_tributo": {"ICMS": 14210}}},
   "esperado_lei": {"simples": {"rbt12_centavos": 83832827, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 2618400, "das_centavos": 209893}, "separado": {"cheio_centavos": 209894, "fora_centavos": 13891, "separado_centavos": 196003, "por_tributo": {"ICMS": 13891}}}
+ },
+ {
+  "id": "339",
+  "grupo": "fator R",
+  "nome": "folha de 27.9940% da receita",
+  "anexo": "V",
+  "fator_r": true,
+  "competencia": "2026-11",
+  "obs": "O manual do PGDAS-D corta o fator em duas casas: 0,2799 vira 0,27.",
+  "lancamentos": [["2025-11", "venda", "Vendas", 8795900], ["2025-12", "venda", "Vendas", 7856532], ["2026-01", "venda", "Vendas", 9991460], ["2026-02", "venda", "Vendas", 11614005], ["2026-03", "venda", "Vendas", 8112724], ["2026-04", "venda", "Vendas", 7514944], ["2026-05", "venda", "Vendas", 6404782], ["2026-06", "venda", "Vendas", 9906063], ["2026-07", "venda", "Vendas", 6575576], ["2026-08", "venda", "Vendas", 10418445], ["2026-09", "venda", "Vendas", 5465414], ["2026-10", "venda", "Vendas", 7344155], ["2025-11", "folha", "Salários", 1490936], ["2025-12", "folha", "Salários", 3115389], ["2026-01", "folha", "Salários", 2937367], ["2026-02", "folha", "Salários", 1869233], ["2026-03", "folha", "Salários", 2203025], ["2026-04", "folha", "Salários", 1780222], ["2026-05", "folha", "Salários", 2314289], ["2026-06", "folha", "Salários", 2358794], ["2026-07", "folha", "Salários", 2047255], ["2026-08", "folha", "Salários", 2069508], ["2026-09", "folha", "Salários", 2915114], ["2026-10", "folha", "Salários", 2892868], ["2026-11", "venda", "Vendas", 3000000]],
+  "esperado": {"simples": {"rbt12_centavos": 100000000, "meses_base": 12, "anexo_aplicado": "V", "faixa": 4, "receita_centavos": 3000000, "das_centavos": 563700, "fator_r": "0.279940"}}
+ },
+ {
+  "id": "340",
+  "grupo": "fator R",
+  "nome": "folha de 27.9950% da receita",
+  "anexo": "V",
+  "fator_r": true,
+  "competencia": "2026-11",
+  "obs": "O manual do PGDAS-D corta o fator em duas casas: 0,2799 vira 0,27.",
+  "lancamentos": [["2025-11", "venda", "Vendas", 10093299], ["2025-12", "venda", "Vendas", 8905852], ["2026-01", "venda", "Vendas", 5428329], ["2026-02", "venda", "Vendas", 8821034], ["2026-03", "venda", "Vendas", 6785411], ["2026-04", "venda", "Vendas", 6361323], ["2026-05", "venda", "Vendas", 7803223], ["2026-06", "venda", "Vendas", 6276505], ["2026-07", "venda", "Vendas", 10771840], ["2026-08", "venda", "Vendas", 7972858], ["2026-09", "venda", "Vendas", 9329940], ["2026-10", "venda", "Vendas", 11450386], ["2025-11", "folha", "Salários", 2315375], ["2025-12", "folha", "Salários", 1473421], ["2026-01", "folha", "Salários", 2993617], ["2026-02", "folha", "Salários", 2455701], ["2026-03", "folha", "Salários", 2572639], ["2026-04", "folha", "Salários", 2104887], ["2026-05", "folha", "Salários", 2853291], ["2026-06", "folha", "Salários", 1496808], ["2026-07", "folha", "Salários", 3274269], ["2026-08", "folha", "Salários", 1543583], ["2026-09", "folha", "Salários", 3017005], ["2026-10", "folha", "Salários", 1894404], ["2026-11", "venda", "Vendas", 3000000]],
+  "esperado": {"simples": {"rbt12_centavos": 100000000, "meses_base": 12, "anexo_aplicado": "V", "faixa": 4, "receita_centavos": 3000000, "das_centavos": 563700, "fator_r": "0.279950"}}
+ },
+ {
+  "id": "341",
+  "grupo": "fator R",
+  "nome": "folha de 27.9999% da receita",
+  "anexo": "V",
+  "fator_r": true,
+  "competencia": "2026-11",
+  "obs": "O manual do PGDAS-D corta o fator em duas casas: 0,2799 vira 0,27.",
+  "lancamentos": [["2025-11", "venda", "Vendas", 5716878], ["2025-12", "venda", "Vendas", 8620689], ["2026-01", "venda", "Vendas", 6261343], ["2026-02", "venda", "Vendas", 5444646], ["2026-03", "venda", "Vendas", 11978221], ["2026-04", "venda", "Vendas", 6533575], ["2026-05", "venda", "Vendas", 7078039], ["2026-06", "venda", "Vendas", 10707803], ["2026-07", "venda", "Vendas", 6624319], ["2026-08", "venda", "Vendas", 9709618], ["2026-09", "venda", "Vendas", 12068965], ["2026-10", "venda", "Vendas", 9255904], ["2025-11", "folha", "Salários", 2787972], ["2025-12", "folha", "Salários", 3052349], ["2026-01", "folha", "Salários", 1994842], ["2026-02", "folha", "Salários", 1586260], ["2026-03", "folha", "Salários", 2836041], ["2026-04", "folha", "Salários", 2259219], ["2026-05", "folha", "Salários", 1610294], ["2026-06", "folha", "Salários", 2547630], ["2026-07", "folha", "Salários", 2235185], ["2026-08", "folha", "Salários", 2932178], ["2026-09", "folha", "Salários", 1538191], ["2026-10", "folha", "Salários", 2619739], ["2026-11", "venda", "Vendas", 3000000]],
+  "esperado": {"simples": {"rbt12_centavos": 100000000, "meses_base": 12, "anexo_aplicado": "V", "faixa": 4, "receita_centavos": 3000000, "das_centavos": 563700, "fator_r": "0.279999"}}
+ },
+ {
+  "id": "342",
+  "grupo": "devolução",
+  "nome": "categoria 'Venda cancelada'",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2026-11",
+  "lancamentos": [["2025-11", "venda", "Vendas", 2966895], ["2025-12", "venda", "Vendas", 3576168], ["2026-01", "venda", "Vendas", 2807954], ["2026-02", "venda", "Vendas", 3655639], ["2026-03", "venda", "Vendas", 3629149], ["2026-04", "venda", "Vendas", 1880799], ["2026-05", "venda", "Vendas", 3125836], ["2026-06", "venda", "Vendas", 2807954], ["2026-07", "venda", "Vendas", 3629149], ["2026-08", "venda", "Vendas", 3390737], ["2026-09", "venda", "Vendas", 2304642], ["2026-10", "venda", "Vendas", 2225178], ["2026-11", "venda", "Vendas", 4000000], ["2026-11", "devolucao", "Venda cancelada", 512345]],
+  "esperado": {"simples": {"rbt12_centavos": 36000100, "meses_base": 12, "anexo_aplicado": "I", "faixa": 3, "receita_centavos": 3487655, "das_centavos": 197053}}
+ },
+ {
+  "id": "343",
+  "grupo": "devolução",
+  "nome": "categoria 'Cancelamento de vendas'",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2026-11",
+  "obs": "O item 19 cita só 'devolução' e 'venda cancelada'.",
+  "lancamentos": [["2025-11", "venda", "Vendas", 2966895], ["2025-12", "venda", "Vendas", 3576168], ["2026-01", "venda", "Vendas", 2807954], ["2026-02", "venda", "Vendas", 3655639], ["2026-03", "venda", "Vendas", 3629149], ["2026-04", "venda", "Vendas", 1880799], ["2026-05", "venda", "Vendas", 3125836], ["2026-06", "venda", "Vendas", 2807954], ["2026-07", "venda", "Vendas", 3629149], ["2026-08", "venda", "Vendas", 3390737], ["2026-09", "venda", "Vendas", 2304642], ["2026-10", "venda", "Vendas", 2225178], ["2026-11", "venda", "Vendas", 4000000], ["2026-11", "devolucao", "Cancelamento de vendas", 512345]],
+  "esperado": {"simples": {"rbt12_centavos": 36000100, "meses_base": 12, "anexo_aplicado": "I", "faixa": 3, "receita_centavos": 3487655, "das_centavos": 197053}}
+ },
+ {
+  "id": "344",
+  "grupo": "devolução",
+  "nome": "categoria 'Devoluções'",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2026-11",
+  "lancamentos": [["2025-11", "venda", "Vendas", 2966895], ["2025-12", "venda", "Vendas", 3576168], ["2026-01", "venda", "Vendas", 2807954], ["2026-02", "venda", "Vendas", 3655639], ["2026-03", "venda", "Vendas", 3629149], ["2026-04", "venda", "Vendas", 1880799], ["2026-05", "venda", "Vendas", 3125836], ["2026-06", "venda", "Vendas", 2807954], ["2026-07", "venda", "Vendas", 3629149], ["2026-08", "venda", "Vendas", 3390737], ["2026-09", "venda", "Vendas", 2304642], ["2026-10", "venda", "Vendas", 2225178], ["2026-11", "venda", "Vendas", 4000000], ["2026-11", "devolucao", "Devoluções", 512345]],
+  "esperado": {"simples": {"rbt12_centavos": 36000100, "meses_base": 12, "anexo_aplicado": "I", "faixa": 3, "receita_centavos": 3487655, "das_centavos": 197053}}
+ },
+ {
+  "id": "345",
+  "grupo": "notas e lançamentos diferentes",
+  "nome": "receita lançada maior que as notas",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2026-11",
+  "lancamentos": [["2025-11", "venda", "Vendas", 6723372], ["2025-12", "venda", "Vendas", 9186390], ["2026-01", "venda", "Vendas", 8054733], ["2026-02", "venda", "Vendas", 9186390], ["2026-03", "venda", "Vendas", 8254437], ["2026-04", "venda", "Vendas", 6323964], ["2026-05", "venda", "Vendas", 4726331], ["2026-06", "venda", "Vendas", 8853550], ["2026-07", "venda", "Vendas", 9053254], ["2026-08", "venda", "Vendas", 5724852], ["2026-09", "venda", "Vendas", 7721893], ["2026-10", "venda", "Vendas", 6190834], ["2026-11", "venda", "Vendas", 5000000]],
+  "notas": [["2026-11", "revenda_st", 3000000]],
+  "esperado": {"simples": {"rbt12_centavos": 90000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 5000000, "das_centavos": 410000}, "separado": {"cheio_centavos": 410000, "fora_centavos": 82410, "separado_centavos": 327590, "por_tributo": {"ICMS": 82410}}}
+ },
+ {
+  "id": "346",
+  "grupo": "notas e lançamentos diferentes",
+  "nome": "notas maiores que a receita lançada",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2026-11",
+  "lancamentos": [["2025-11", "venda", "Vendas", 5254378], ["2025-12", "venda", "Vendas", 8256880], ["2026-01", "venda", "Vendas", 5254378], ["2026-02", "venda", "Vendas", 9532944], ["2026-03", "venda", "Vendas", 8407005], ["2026-04", "venda", "Vendas", 10283569], ["2026-05", "venda", "Vendas", 4804003], ["2026-06", "venda", "Vendas", 5479566], ["2026-07", "venda", "Vendas", 10358632], ["2026-08", "venda", "Vendas", 7956630], ["2026-09", "venda", "Vendas", 7656380], ["2026-10", "venda", "Vendas", 6755635], ["2026-11", "venda", "Vendas", 3500000]],
+  "notas": [["2026-11", "revenda_st", 3000000], ["2026-11", "revenda", 2000000]],
+  "esperado": {"simples": {"rbt12_centavos": 90000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 3500000, "das_centavos": 287000}, "separado": {"cheio_centavos": 410000, "fora_centavos": 82410, "separado_centavos": 327590, "por_tributo": {"ICMS": 82410}}}
+ },
+ {
+  "id": "347",
+  "grupo": "notas e lançamentos diferentes",
+  "nome": "lançado maior que as notas, com devolução só no lançamento",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2026-11",
+  "lancamentos": [["2025-11", "venda", "Vendas", 6710526], ["2025-12", "venda", "Vendas", 7973684], ["2026-01", "venda", "Vendas", 5368421], ["2026-02", "venda", "Vendas", 7263157], ["2026-03", "venda", "Vendas", 7342105], ["2026-04", "venda", "Vendas", 7105263], ["2026-05", "venda", "Vendas", 9315789], ["2026-06", "venda", "Vendas", 5605263], ["2026-07", "venda", "Vendas", 8052631], ["2026-08", "venda", "Vendas", 9947368], ["2026-09", "venda", "Vendas", 7105263], ["2026-10", "venda", "Vendas", 8210530], ["2026-11", "venda", "Vendas", 5000000], ["2026-11", "devolucao", "Devolução de vendas", 500000]],
+  "notas": [["2026-11", "revenda_st", 3000000]],
+  "esperado": {"simples": {"rbt12_centavos": 90000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 4500000, "das_centavos": 369000}, "separado": {"cheio_centavos": 369000, "fora_centavos": 82410, "separado_centavos": 286590, "por_tributo": {"ICMS": 82410}}}
+ },
+ {
+  "id": "348",
+  "grupo": "notas e lançamentos diferentes",
+  "nome": "notas iguais ao lançado, com devolução só no lançamento",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2026-11",
+  "obs": "O item 32 dá para ler de duas formas: abate (base = lançado) ou não abate (base = notas). Aqui, não abate.",
+  "lancamentos": [["2025-11", "venda", "Vendas", 9527798], ["2025-12", "venda", "Vendas", 8293983], ["2026-01", "venda", "Vendas", 4866717], ["2026-02", "venda", "Vendas", 4866717], ["2026-03", "venda", "Vendas", 9253617], ["2026-04", "venda", "Vendas", 8842345], ["2026-05", "venda", "Vendas", 7265803], ["2026-06", "venda", "Vendas", 9253617], ["2026-07", "venda", "Vendas", 9253617], ["2026-08", "venda", "Vendas", 6169078], ["2026-09", "venda", "Vendas", 5072353], ["2026-10", "venda", "Vendas", 7334355], ["2026-11", "venda", "Vendas", 5000000], ["2026-11", "devolucao", "Devolução de vendas", 500000]],
+  "notas": [["2026-11", "revenda_st", 3000000], ["2026-11", "revenda", 2000000]],
+  "esperado": {"simples": {"rbt12_centavos": 90000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 4500000, "das_centavos": 369000}, "separado": {"cheio_centavos": 410000, "fora_centavos": 82410, "separado_centavos": 327590, "por_tributo": {"ICMS": 82410}}}
+ },
+ {
+  "id": "349",
+  "grupo": "notas e lançamentos diferentes",
+  "nome": "CST de ICMS 60, CST 05 e fim específico de exportação",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2026-11",
+  "lancamentos": [["2025-11", "venda", "Vendas", 7681034], ["2025-12", "venda", "Vendas", 8689655], ["2026-01", "venda", "Vendas", 5275862], ["2026-02", "venda", "Vendas", 8689655], ["2026-03", "venda", "Vendas", 4810344], ["2026-04", "venda", "Vendas", 10474137], ["2026-05", "venda", "Vendas", 5818965], ["2026-06", "venda", "Vendas", 5663793], ["2026-07", "venda", "Vendas", 7137931], ["2026-08", "venda", "Vendas", 9698275], ["2026-09", "venda", "Vendas", 9310344], ["2026-10", "venda", "Vendas", 6750005], ["2026-11", "venda", "Vendas", 4500000]],
+  "notas": [["2026-11", "revenda_cst60", 1000000], ["2026-11", "revenda_cst05", 1500000], ["2026-11", "fim_exportacao", 2000000]],
+  "esperado": {"simples": {"rbt12_centavos": 90000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 4500000, "das_centavos": 369000}, "separado": {"cheio_centavos": 369000, "fora_centavos": 126895, "separado_centavos": 242105, "por_tributo": {"Cofins": 36564, "ICMS": 82410, "PIS": 7921}}}
+ },
+ {
+  "id": "350",
+  "grupo": "notas e lançamentos diferentes",
+  "nome": "ISS retido em nota no padrão ABRASF",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2026-11",
+  "lancamentos": [["2025-11", "venda", "Vendas", 6288209], ["2025-12", "venda", "Vendas", 9117903], ["2026-01", "venda", "Vendas", 5659388], ["2026-02", "venda", "Vendas", 8489082], ["2026-03", "venda", "Vendas", 6052401], ["2026-04", "venda", "Vendas", 6917030], ["2026-05", "venda", "Vendas", 10218340], ["2026-06", "venda", "Vendas", 8646288], ["2026-07", "venda", "Vendas", 5973799], ["2026-08", "venda", "Vendas", 10454148], ["2026-09", "venda", "Vendas", 7467248], ["2026-10", "venda", "Vendas", 4716164], ["2026-11", "venda", "Vendas", 3500000]],
+  "notas": [["2026-11", "servico_iss_retido_abrasf", 2500000], ["2026-11", "revenda", 1000000]],
+  "esperado": {"simples": {"rbt12_centavos": 90000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 3500000, "das_centavos": 287000}, "separado": {"cheio_centavos": 383000, "fora_centavos": 97825, "separado_centavos": 285175, "por_tributo": {"ISS": 97825}}}
  }
 ]
