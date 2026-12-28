@@ -38,7 +38,26 @@ export interface MembroEquipe {
   ativo: boolean;
   criado_em: string;
   convite_pendente?: boolean;
+  /** E-mail do último convite na caixa de saída: só "enviado" quando saiu de fato. */
+  convite_envio?: "pendente" | "enviado" | "falhou" | null;
   segundo_fator?: boolean;
+}
+
+/** Mensagem que ainda não saiu da caixa de saída. */
+export interface NaFila {
+  tipo: string;
+  canal: string;
+  destino: string;
+  assunto: string;
+  status: "pendente" | "falhou";
+  criado_em: string;
+  erro: string | null;
+}
+
+export interface Envios {
+  email_ligado: boolean;
+  whatsapp_ligado: boolean;
+  fila: NaFila[];
 }
 
 export interface RegistroAuditoria {
@@ -184,7 +203,7 @@ export interface LadoDuplicidade {
   status: string;
 }
 export interface Duplicidades {
-  pares: { tipo: string; a: LadoDuplicidade; b: LadoDuplicidade; sugerido_ignorar: number }[];
+  pares: { tipo: string; a: LadoDuplicidade; b: LadoDuplicidade; sugerido_ignorar: number; /** Repetido dentro da mesma fonte. */ mesma_fonte?: boolean }[];
   decisoes: { id: number; decisao: "ignorar" | "manter"; lancamento_id: number; outro_id: number; descricao: string | null; valor: number; decidido_por: string | null; decidido_em: string }[];
   dias_de_tolerancia: number;
 }
@@ -1932,6 +1951,10 @@ export interface PedidoPendencia {
   /** Só para o escritório: link de resposta sem login e atalho do WhatsApp com a mensagem pronta. */
   link?: string;
   whatsapp_url?: string;
+  /** O que de fato saiu pela caixa de saída. */
+  entrega?: import("./envio").Entrega;
+  /** O que o escritório escreveu além do texto padrão. */
+  recado?: string;
 }
 
 export interface ValorPedido {
@@ -1964,6 +1987,8 @@ export interface PedidoPublico {
   respostas: RespostaItem[];
   valor: ValorPedido;
   validade: string;
+  /** O que o escritório escreveu além do texto padrão (uma pergunta a mais). */
+  recado?: string | null;
 }
 
 export interface WhatsappCliente {
@@ -2159,7 +2184,7 @@ export const api = {
   pendenciasMes: (id: number, competencia: string) => req<PendenciasMes>(`/api/clientes/${id}/fechamentos/${competencia}/pendencias`),
   /** Com item por resolver, só aprova com `confirmar` (409 traz a lista em `pendencias`). */
   revisarFechamento: (id: number, competencia: string, nota?: string, minutos?: number | null, confirmar = false, versao?: string) =>
-    req<Fechamento & { avisos_enfileirados: number }>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, json("POST", { nota: nota ?? null, minutos: minutos ?? null, confirmar_pendencias: confirmar, versao: versao ?? null })),
+    req<Fechamento & { avisos_enfileirados: number; email_ligado?: boolean }>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, json("POST", { nota: nota ?? null, minutos: minutos ?? null, confirmar_pendencias: confirmar, versao: versao ?? null })),
   reabrirFechamento: (id: number, competencia: string) =>
     req<Fechamento>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, { method: "DELETE" }),
 
@@ -2273,6 +2298,7 @@ export const api = {
   responderPedido: (id: number, pedido: number, resposta: string) =>
     req<PedidoPendencia>(`/api/clientes/${id}/pedidos/${pedido}/resposta`, json("POST", { resposta })),
   operacao: () => req<Operacao>("/api/operacao"),
+  envios: () => req<Envios>("/api/envios"),
   piloto: (de?: string, ate?: string) => req<PainelPiloto>(`/api/piloto${consulta({ de, ate })}`),
   oportunidades: () => req<ListaOportunidades>("/api/oportunidades"),
   diagnosticos: () => req<CarteiraDiagnostico>("/api/diagnosticos"),

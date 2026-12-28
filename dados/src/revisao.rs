@@ -40,10 +40,13 @@ fn linha(partes: Vec<Parte>, detalhe: String, vazia: &str) -> Linha {
 
 /// (lançamentos do mês, os que estão em conta com o grupo dado pelo nome). A conta de planilha
 /// importada fica de fora: alguém da equipe conferiu antes de gravar.
-async fn classificados(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<(i64, i64), sqlx::Error> {
+/// (lançamentos do mês, classificados pelo nome da conta, classificados na leitura da planilha).
+/// Na leitura, o grupo vem das palavras-chave, da memória ou da IA, e o contador o vê antes de gravar.
+async fn classificados(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<(i64, i64, i64), sqlx::Error> {
     sqlx::query_as(
         "SELECT COALESCE(SUM(a.qtd), 0),
-                COALESCE(SUM(CASE WHEN c.grupo_dre_manual = 0 AND c.grupo_dre <> 'nao_classificado' AND f.tipo <> 'planilha_lida' THEN a.qtd END), 0)
+                COALESCE(SUM(CASE WHEN c.grupo_dre_manual = 0 AND c.grupo_dre <> 'nao_classificado' AND f.tipo <> 'planilha_lida' THEN a.qtd END), 0),
+                COALESCE(SUM(CASE WHEN c.grupo_dre_manual = 0 AND c.grupo_dre <> 'nao_classificado' AND f.tipo = 'planilha_lida' THEN a.qtd END), 0)
          FROM agregado_mensal a LEFT JOIN categorias c ON c.id = a.categoria_id LEFT JOIN fontes f ON f.id = c.fonte_id
          WHERE a.cliente_id = ? AND a.competencia = ? AND a.qtd > 0",
     )
@@ -136,7 +139,7 @@ fn olhe(p: &Pendencias, notas: Option<Parte>) -> Linha {
 /// As três linhas do rascunho do mês.
 pub async fn resumo(pool: &SqlitePool, cliente_id: i64, competencia: &str, agora: NaiveDateTime) -> Result<Resumo, ErroChecklist> {
     let (ini, fim) = intervalo_mes(competencia).unwrap_or_default();
-    let (total, pelo_nome) = classificados(pool, cliente_id, competencia).await?;
+    let (total, pelo_nome, na_leitura) = classificados(pool, cliente_id, competencia).await?;
     let (movimentos, ligados) = conciliados(pool, cliente_id, &ini, &fim).await?;
     // as duas leituras demoradas, juntas
     let (notas, pendencias) = tokio::try_join!(
@@ -152,6 +155,7 @@ pub async fn resumo(pool: &SqlitePool, cliente_id: i64, competencia: &str, agora
         }
     };
     parte(pelo_nome, format!("{} de {} classificados pelo nome", n(pelo_nome), qtd(total, "lançamento", "lançamentos")), "/plano-contas");
+    parte(na_leitura, format!("{} de {} classificados na leitura da planilha (grupos vistos antes de gravar)", n(na_leitura), qtd(total, "lançamento", "lançamentos")), "/plano-contas");
     parte(ligados, format!("{} de {} do extrato conciliados", n(ligados), qtd(movimentos, "movimento", "movimentos")), "/fontes");
     if let Some(c) = &notas {
         parte(c.casadas as i64, format!("{} de {} com receita", n(c.casadas as i64), qtd(c.notas, "nota", "notas")), "/notas");
@@ -213,6 +217,21 @@ mod testes {
         assert_eq!((l.partes[0].texto.as_str(), l.partes[0].centavos, l.detalhe.as_str()), ("folha", 0, "sem valor calculado e mais 1 item"));
         let l = olhe(&p(vec![]), None);
         assert_eq!((l.partes.len(), l.detalhe.as_str()), (0, "Nada por resolver neste mês."));
+    }
+
+    #[tokio::test]
+    async fn conta_classificada_na_leitura_da_planilha_aparece() {
+        let (pool, _d) = crate::pipeline::testes::banco().await;
+        let cofre = crate::cofre::Cofre::com_chave(&[3; 32]);
+        let clientes = crate::demo::carregar_demo(&pool, &cofre).await.unwrap();
+        let c = clientes[0].id;
+        // tudo veio de uma planilha lida: nada "pelo nome", mas também não "nada por regra"
+        sqlx::query("UPDATE fontes SET tipo = 'planilha_lida' WHERE cliente_id = ?").bind(c).execute(&pool).await.unwrap();
+        let agora = chrono::NaiveDate::from_ymd_opt(2026, 12, 20).unwrap().and_hms_opt(10, 0, 0).unwrap();
+        let r = resumo(&pool, c, "2026-11", agora).await.unwrap();
+        let textos: Vec<&str> = r.decidi.partes.iter().map(|p| p.texto.as_str()).collect();
+        assert!(textos.iter().any(|t| t.contains("classificados na leitura da planilha")), "{textos:?}");
+        assert!(!textos.iter().any(|t| t.contains("pelo nome")), "{textos:?}");
     }
 
     #[tokio::test]

@@ -1,17 +1,46 @@
 import { useState, type FormEvent } from "react";
 import { Navigate } from "react-router-dom";
-import { api, textoErro, type AntesDeExcluir, type Papel } from "../api";
+import { api, textoErro, type AntesDeExcluir, type Envios, type Papel } from "../api";
 import { useEstado } from "../estado";
 import { useAcesso } from "../components/Acesso";
 import { useAssincrono } from "../hooks";
 import { dataHora } from "../format";
 import { Badge, CaixaErro, Cartao, Modal, Skeleton, Spinner } from "../components/ui";
+import { avisoConvite, situacaoConvite } from "../envio";
 
 const PAPEIS: { valor: Papel; rotulo: string; descricao: string }[] = [
   { valor: "analista", rotulo: "Analista", descricao: "Tudo no escritório, menos equipe, auditoria e exclusão de dados" },
   { valor: "socio", rotulo: "Sócio", descricao: "Tudo, inclusive equipe, auditoria e LGPD" },
   { valor: "cliente", rotulo: "Cliente", descricao: "Só a própria empresa: o mês, planejamento, estimativa de imposto, pedidos, perguntas e envio de arquivos" },
 ];
+
+const TIPO_FILA: Record<string, string> = { convite: "Convite", redefinir_senha: "Nova senha", alerta_operacao: "Alerta", aviso: "Aviso ao cliente" };
+
+/** O que está na caixa de saída sem ter saído. Sem enviador ligado, nada sai sozinho. */
+function FilaDeEnvio({ envios }: { envios: Envios | null }) {
+  if (!envios) return null;
+  const desligados = [!envios.email_ligado && "e-mail", !envios.whatsapp_ligado && "WhatsApp"].filter(Boolean).join(" e ");
+  return (
+    <Cartao titulo={`Fila de envio${envios.fila.length ? ` (${envios.fila.length})` : ""}`}>
+      <p className="suave">
+        {envios.email_ligado ? "Enviador de e-mail ligado: a fila sai a cada minuto." : "Não há enviador de e-mail ligado: convites e avisos ficam aqui até um ser configurado."}
+        {desligados && envios.email_ligado ? ` Sem envio automático por ${desligados}: mande o link pelo atalho do WhatsApp.` : ""}
+      </p>
+      {envios.fila.length === 0 ? (
+        <p className="suave">Nada parado na fila.</p>
+      ) : (
+        <ul className="lista">
+          {envios.fila.map((m, i) => (
+            <li key={i}>
+              <Badge tom={m.status === "falhou" ? "critico" : "atencao"}>{m.status === "falhou" ? "Não saiu" : "Na fila"}</Badge>{" "}
+              <strong>{TIPO_FILA[m.tipo] ?? m.tipo}</strong> · {m.assunto} · {m.destino} <small className="suave">· {m.canal === "whatsapp" ? "WhatsApp" : "e-mail"} · desde {dataHora(m.criado_em.replace(" ", "T") + "Z")}{m.erro ? ` · ${m.erro}` : ""}</small>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Cartao>
+  );
+}
 
 /** Equipe, acessos dos clientes, auditoria e LGPD (só sócio). */
 export function Equipe() {
@@ -25,6 +54,7 @@ function EquipeSocio() {
   const { clientes, recarregarClientes } = useEstado();
   const equipe = useAssincrono(() => api.equipe(), []);
   const auditoria = useAssincrono(() => api.auditoria(), []);
+  const envios = useAssincrono(() => api.envios(), []);
   const [novo, setNovo] = useState(false);
   const [excluindo, setExcluindo] = useState<{ id: number; nome: string } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -61,7 +91,9 @@ function EquipeSocio() {
     setErro(null);
     try {
       await api.reenviarConvite(id);
-      setAviso("Convite reenviado. O link anterior deixou de valer.");
+      setAviso(`Convite novo na fila${envios.dados?.email_ligado === false ? ", mas não há enviador de e-mail ligado" : ""}. O link anterior deixou de valer.`);
+      equipe.recarregar();
+      envios.recarregar();
     } catch (e) {
       setErro(textoErro(e));
     }
@@ -108,7 +140,7 @@ function EquipeSocio() {
                   <td>{PAPEIS.find((p) => p.valor === m.papel)?.rotulo}</td>
                   <td>{m.cliente_id ? nomeCliente.get(m.cliente_id) ?? `#${m.cliente_id}` : "Escritório"}</td>
                   <td>
-                    {!m.ativo ? <Badge tom="neutro">Desativado</Badge> : m.convite_pendente ? <Badge tom="atencao">Convite enviado</Badge> : <Badge tom="bom">Ativo</Badge>}
+                    {!m.ativo ? <Badge tom="neutro">Desativado</Badge> : m.convite_pendente ? <Badge tom={situacaoConvite(m.convite_envio, envios.dados?.email_ligado).tom}>{situacaoConvite(m.convite_envio, envios.dados?.email_ligado).rotulo}</Badge> : <Badge tom="bom">Ativo</Badge>}
                     {m.segundo_fator && <> <Badge tom="neutro">2FA</Badge></>}
                   </td>
                   <td className="num">
@@ -138,6 +170,8 @@ function EquipeSocio() {
           </table>
         )}
       </Cartao>
+
+      <FilaDeEnvio envios={envios.dados} />
 
       <Cartao titulo="Dados dos clientes (LGPD)">
         <p className="suave">Exporte os dados e os arquivos de uma empresa (pedido do titular) num .zip, sem senhas nem chaves, ou exclua tudo de forma definitiva. As duas ações ficam na auditoria.</p>
@@ -177,7 +211,7 @@ function EquipeSocio() {
         )}
       </Cartao>
 
-      {novo && <NovoAcesso aoFechar={() => setNovo(false)} aoCriar={(convite) => { setNovo(false); setAviso(convite ? "Convite a caminho: em cerca de um minuto a pessoa recebe por e-mail um link para definir a senha. Se não chegar, peça para olhar o spam ou use Reenviar convite." : null); equipe.recarregar(); auditoria.recarregar(); }} />}
+      {novo && <NovoAcesso aoFechar={() => setNovo(false)} aoCriar={(convite) => { setNovo(false); setAviso(convite ? avisoConvite(envios.dados?.email_ligado) : null); equipe.recarregar(); auditoria.recarregar(); envios.recarregar(); }} />}
       {excluindo && (
         <ConfirmarExclusao
           cliente={excluindo}
@@ -194,9 +228,15 @@ function EquipeSocio() {
   );
 }
 
+/** Empresa que já vem escolhida no acesso de cliente: a aberta, se for da lista; senão nenhuma. */
+export function empresaInicial(clientes: { id: number }[], aberta: number | undefined | null): number | null {
+  return aberta != null && clientes.some((c) => c.id === aberta) ? aberta : null;
+}
+
 function NovoAcesso({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: (convite: boolean) => void }) {
-  const { clientes } = useEstado();
-  const [d, setD] = useState({ nome: "", email: "", senha: "", papel: "analista" as Papel, cliente_id: clientes[0]?.id ?? null });
+  const { clientes, cliente } = useEstado();
+  // a empresa aberta, ou nenhuma: nunca a primeira da lista (a dona de uma veria o mês da outra)
+  const [d, setD] = useState({ nome: "", email: "", senha: "", papel: "analista" as Papel, cliente_id: empresaInicial(clientes, cliente?.id) });
   const [convite, setConvite] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -237,13 +277,14 @@ function NovoAcesso({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: (con
         {d.papel === "cliente" && (
           clientes.length === 0 ? <p className="suave">Cadastre a empresa antes, em Carteira. Depois volte aqui para dar o acesso a ela.</p> :
           <label className="campo"><span>Empresa</span>
-            <select value={d.cliente_id ?? ""} onChange={(e) => setD({ ...d, cliente_id: Number(e.target.value) })}>
+            <select required value={d.cliente_id ?? ""} onChange={(e) => setD({ ...d, cliente_id: e.target.value ? Number(e.target.value) : null })}>
+              <option value="" disabled>Escolha a empresa</option>
               {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
             </select>
           </label>
         )}
         {erro && <p className="erro-acesso" role="alert">{erro}</p>}
-        <button className="btn btn-pri" type="submit" disabled={enviando || (d.papel === "cliente" && clientes.length === 0)}>{enviando ? <Spinner rotulo="Criando…" /> : convite ? "Enviar convite" : "Criar acesso"}</button>
+        <button className="btn btn-pri" type="submit" disabled={enviando || (d.papel === "cliente" && (clientes.length === 0 || d.cliente_id === null))}>{enviando ? <Spinner rotulo="Criando…" /> : convite ? "Enviar convite" : "Criar acesso"}</button>
       </form>
     </Modal>
   );

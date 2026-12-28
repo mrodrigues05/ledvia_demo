@@ -1106,6 +1106,8 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .resp-cab h1 { margin: 2px 0 0; font-size: var(--letra-5); line-height: 1.25; }
 .resp-cab p { margin: 0; }
 .resp-resumo { background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); padding: 16px; display: grid; gap: 8px; }
+.resp-recado { background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); padding: 12px 16px; display: grid; gap: 4px; }
+.resp-recado p { margin: 0; }
 .resp-resumo p { margin: 0; }
 .resp-falta { font-size: var(--letra-4); }
 .resp-falta strong { font-size: var(--letra-5); }

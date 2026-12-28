@@ -45,6 +45,12 @@ export function ResponderPedido({ token }: { token: string }) {
         <p className="suave">{p.escritorio} pede, para fechar o mês da</p>
         <h1>{p.cliente}</h1>
       </header>
+      {p.recado && (
+        <section className="resp-recado">
+          <p className="suave">Recado do escritório</p>
+          {p.recado.split("\n").map((l, i) => <p key={i}>{l}</p>)}
+        </section>
+      )}
 
       <section className="resp-resumo" aria-live="polite">
         {v.itens_faltando === 0 ? (

@@ -807,6 +807,22 @@ pub fn diagnosticar(m: &Mapeamento, l: &Leitura) -> Vec<Suspeita> {
             });
         }
     }
+    // valor pelo sinal e nenhum negativo: se a planilha separa entradas e saídas, a saída virou entrada
+    for t in m.tabelas.iter().filter(|t| t.formato != "matriz_mensal" && t.sinal == "sinal") {
+        let da_aba: Vec<&LinhaLida> = l.linhas.iter().filter(|x| uma || aba_do_local(&x.local) == t.aba).collect();
+        if da_aba.len() >= 10 && da_aba.iter().all(|x| x.tipo.as_deref() == Some("receita")) {
+            saida.push(Suspeita {
+                aba: t.aba.clone(),
+                tipo: "tudo_entrada".into(),
+                mensagem: format!(
+                    "todas as {} linhas viraram entrada (nenhum valor negativo): se a planilha tem uma coluna de saídas, ela não foi lida como saída",
+                    da_aba.len()
+                ),
+                linhas: da_aba.len(),
+                exemplos: vec![],
+            });
+        }
+    }
     // descartes por aba e motivo
     let mut por_aba: BTreeMap<String, (Vec<&Descarte>, Vec<&Descarte>, usize)> = BTreeMap::new();
     for d in &l.descartes {
@@ -1151,7 +1167,7 @@ pub fn sugerir(a: &Arquivo) -> Mapeamento {
         }
         // cabeçalho: linha (até a 30ª) com mais palavras conhecidas
         let conhecidas = [
-            "data", "dt", "vencimento", "historico", "descricao", "valor", "entrada", "saida", "credito", "debito", "categoria", "conta", "cliente", "fornecedor",
+            "data", "dt", "vencimento", "historico", "descricao", "valor", "entrada", "saida", "entrou", "saiu", "credito", "debito", "categoria", "conta", "cliente", "fornecedor",
             "situacao", "status", "tipo", "c d", "d c", "favorecido", "pagamento", "lancamento", "natureza", "dia",
         ];
         let pontua = |l: &Vec<String>| l.iter().filter(|c| tem_palavra(&normalizar_texto(c), &conhecidas)).count();
@@ -1180,8 +1196,9 @@ pub fn sugerir(a: &Arquivo) -> Mapeamento {
         );
         t.coluna_tipo = marca(achar(&["c d", "d c", "tipo", "natureza", "operacao"], &usadas), &mut usadas);
         t.coluna_status = marca(achar(&["situacao", "status"], &usadas), &mut usadas);
-        t.coluna_entrada = marca(achar(&["entrada", "entradas", "credito", "creditos", "recebimento"], &usadas), &mut usadas);
-        t.coluna_saida = marca(achar(&["saida", "saidas", "debito", "debitos"], &usadas), &mut usadas);
+        // "Entrou" e "Saiu" valem como entrada e saída (muita gente escreve assim no livro caixa)
+        t.coluna_entrada = marca(achar(&["entrada", "entradas", "entrou", "credito", "creditos", "recebimento"], &usadas), &mut usadas);
+        t.coluna_saida = marca(achar(&["saida", "saidas", "saiu", "debito", "debitos"], &usadas), &mut usadas);
         t.coluna_categoria = marca(achar(&["categoria", "plano", "classificacao", "conta"], &usadas), &mut usadas);
         t.coluna_contraparte = marca(achar(&["cliente", "fornecedor", "favorecido", "contraparte", "pagador"], &usadas), &mut usadas);
         t.coluna_descricao = marca(achar(&["historico", "descricao", "descr", "memo", "lancamento", "observacao"], &usadas), &mut usadas);
@@ -1394,5 +1411,38 @@ mod testes_sugerir {
         assert_eq!(t.coluna_categoria.as_deref(), Some("C"));
         let l = aplicar(&a, &m).unwrap();
         assert_eq!((l.linhas.len(), l.descartes.len()), (2, 1));
+    }
+
+    fn aba(linhas: Vec<Vec<&str>>) -> Arquivo {
+        Arquivo { nome: "Caixa.xlsx".into(), abas: vec![Aba { nome: "Caixa".into(), linhas: linhas.iter().map(|l| l.iter().map(|c| c.to_string()).collect()).collect() }] }
+    }
+
+    #[test]
+    fn entrou_e_saiu_sao_entrada_e_saida() {
+        let a = aba(vec![
+            vec!["Data", "Histórico", "Conta", "Entrou", "Saiu"],
+            vec!["01/11/2026", "Vendas", "Vendas", "100", ""],
+            vec!["02/11/2026", "Luz", "Luz", "", "40"],
+        ]);
+        let m = sugerir(&a);
+        let t = &m.tabelas[0];
+        assert_eq!((t.sinal.as_str(), t.coluna_entrada.as_deref(), t.coluna_saida.as_deref()), ("entrada_saida", Some("D"), Some("E")));
+        let l = aplicar(&a, &m).unwrap();
+        assert_eq!(l.linhas.iter().map(|x| x.tipo.as_deref()).collect::<Vec<_>>(), vec![Some("receita"), Some("despesa")]);
+    }
+
+    #[test]
+    fn tudo_virou_entrada_e_suspeito() {
+        let mut linhas = vec![vec!["Data", "Histórico", "Valor"]];
+        let datas: Vec<String> = (1..=12).map(|d| format!("{d:02}/11/2026")).collect();
+        for d in &datas {
+            linhas.push(vec![d.as_str(), "Compra", "10"]);
+        }
+        let a = aba(linhas);
+        let m = sugerir(&a);
+        let l = aplicar(&a, &m).unwrap();
+        let s = diagnosticar(&m, &l);
+        assert!(s.iter().any(|x| x.tipo == "tudo_entrada"), "{s:?}");
+        assert!(gravidade(&s) > 0);
     }
 }

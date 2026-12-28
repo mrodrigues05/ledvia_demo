@@ -6,6 +6,7 @@ import { useAssincrono } from "../hooks";
 import { agrupar, data, dataHora, moeda, pct, qtd } from "../format";
 import { PrecisaCliente } from "../components/PrecisaCliente";
 import { Badge, CaixaErro, Cartao, Skeleton, Spinner } from "../components/ui";
+import { situacaoPedido } from "../envio";
 
 /** Pendências de dados: categorias e conciliação sugeridas pelo histórico, aplicadas só com aceite. */
 export function Pendencias() {
@@ -294,7 +295,7 @@ function ItemPedidoView({
       <button type="button" className="pedido-cab" onClick={() => setAberto(!aberto)} aria-expanded={aberto}>
         <Badge tom={st.tom}>{st.rotulo}</Badge>
         <strong>{titulo}</strong>
-        <small className="suave">{p.enviado_em ? `enviado ${dataHora(p.enviado_em)}` : `criado ${dataHora(p.criado_em)}`}</small>
+        <small className="suave">{ehCliente ? (p.enviado_em ? `pedido de ${dataHora(p.enviado_em)}` : "") : situacaoPedido(p)}</small>
       </button>
       {aberto && (
         <div className="pedido-corpo">
@@ -326,7 +327,7 @@ function ItemPedidoView({
             <div className="acoes-linha">
               {p.status === "rascunho" && (
                 <>
-                  <button type="button" className="btn btn-pri btn-sm" disabled={ocupado} onClick={() => executar(() => api.acaoPedido(id, p.id, "enviar"), (r) => aoAviso(r.avisos > 0 ? `Aprovado: ${qtd(r.avisos, "mensagem", "mensagens")} na caixa de saída. O link de resposta também está abaixo.` : "Aprovado. Agora mande o link pelo WhatsApp (botão abaixo)."))}>
+                  <button type="button" className="btn btn-pri btn-sm" disabled={ocupado} onClick={() => executar(() => api.acaoPedido(id, p.id, "enviar"), (r) => aoAviso(r.avisos > 0 ? `Aprovado: ${qtd(r.avisos, "mensagem", "mensagens")} na fila de envio; só sai com enviador ligado (veja Equipe e acesso). O link de resposta também está abaixo.` : "Aprovado, mas nada saiu pelo sistema: mande o link pelo WhatsApp (botão abaixo)."))}>
                     Aprovar e enviar
                   </button>
                   <button type="button" className="btn btn-sec btn-sm" disabled={ocupado} onClick={() => executar(() => api.acaoPedido(id, p.id, "descartar"))}>
@@ -437,6 +438,7 @@ function ProgressoPedido({ p, id }: { p: PedidoPendencia; id: number }) {
   const respostas = p.respostas ?? [];
   const doItem = (tipo: string, ref: number) => respostas.filter((r) => r.tipo === tipo && r.ref_id === ref);
   const gerais = respostas.filter((r) => r.tipo === null);
+  const geral = !!p.resposta?.trim();
   const pct = v.total > 0 ? Math.round((v.respondido / v.total) * 100) : 100;
   return (
     <div className="zap-progresso">
@@ -445,6 +447,7 @@ function ProgressoPedido({ p, id }: { p: PedidoPendencia; id: number }) {
         <span className="suave"> · {v.itens_respondidos} de {qtd(v.itens, "item respondido", "itens respondidos")}</span>
       </p>
       <div className="resp-barra" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Valor já explicado"><span style={{ width: `${pct}%` }} /></div>
+      {p.recado && <p className="suave">Recado que vai no link e no WhatsApp: {p.recado}</p>}
       <ul className="zap-itens">
         {agrupar(p.itens).map((g) => {
           const i = g[0];
@@ -456,7 +459,7 @@ function ProgressoPedido({ p, id }: { p: PedidoPendencia; id: number }) {
                 <span>{g.length > 1 ? `${g.length}× ${moeda(i.valor)} · de ${data(i.data)} a ${data(g[g.length - 1].data)}` : data(i.data)} · {i.descricao || "sem descrição"}</span>
                 <span className="num">{moeda(total)}</span>
               </div>
-              {rs.length === 0 ? <span className="suave">sem resposta</span> : rs.map((r) => <Resposta key={r.id} r={r} id={id} pedido={p.id} />)}
+              {rs.length > 0 ? rs.map((r) => <Resposta key={r.id} r={r} id={id} pedido={p.id} />) : geral ? <span className="suave">respondido no texto geral pelo portal (abaixo)</span> : <span className="suave">sem resposta</span>}
             </li>
           );
         })}

@@ -30,6 +30,10 @@ function numero(onde, oQue, esperado, veio) {
   conferidos.push([onde, oQue, esperado, veio, igual]);
   if (!igual) throw new Error(`${onde}: ${oQue} deveria ser ${esperado} e veio ${veio ?? "nada"}`);
 }
+/** Conferência de um defeito já corrigido: se voltar, a jornada para. */
+function corrigido(nome, voltou) {
+  if (voltou) throw new Error(`voltou o defeito: ${nome}`);
+}
 /** Defeito já relatado: não interrompe a jornada, mas aparece no fim (ESTRITO=1 faz a jornada falhar). */
 async function defeito(nome, acontece, pagina) {
   defeitos.push([nome, acontece]);
@@ -140,7 +144,7 @@ async function etapa(nome, acao) {
       await s.enviar("livro-caixa-entrou-saiu.xlsx", gerarXlsx(veio, ["Entrou", "Saiu"]));
       await s.ver("Empresa encontrada");
       const lida = await s.ler();
-      await defeito('colunas "Entrou" e "Saiu": as saídas são lidas como entradas, com o selo "soma confere ao centavo"', /saídas R\$ 0,00/.test(lida) && lida.includes("soma confere ao centavo"), s.p);
+      corrigido('colunas "Entrou" e "Saiu": as saídas são lidas como entradas, com o selo "soma confere ao centavo"', /saídas R\$ 0,00/.test(lida) || /entradas (R\$ [\d.,]+)/.exec(lida)?.[1] !== real(tudo(veio, "receita")) || /saídas (R\$ [\d.,]+)/.exec(lida)?.[1] !== real(tudo(veio, "saidas")));
       await s.botao("Descartar");
 
       await s.enviar("livro-caixa.xlsx", gerarXlsx(veio));
@@ -157,7 +161,11 @@ async function etapa(nome, acao) {
       await s.p.getByRole("button", { name: "Abrir painel" }).or(s.p.getByRole("link", { name: "Abrir painel" })).waitFor();
       await s.assentar();
       const g = await s.ler();
-      await defeito('conferência diz "Tudo confere" com linha descartada por data que não existe, repetido e luz quatro vezes maior', g.includes("Tudo confere") && !g.includes(DATA_ERRADA[2]), s.p);
+      // a conferência só aparece depois que a tela termina de carregar a lista de achados
+      await s.ver(/linha da planilha ficou de fora|Tudo confere/);
+      const g2 = await s.ler();
+      await foto(s.p, "02b-conferencia");
+      corrigido('conferência diz "Tudo confere" com linha descartada por data que não existe e repetido', g2.includes("Tudo confere") || !g2.includes(DATA_ERRADA[2]) || !/possíve(l|is) duplicados? sem decisão/.test(g2));
     });
 
     await etapa("painel e fechamento batem com a planilha", async () => {
@@ -172,7 +180,7 @@ async function etapa(nome, acao) {
       const f = await s.ler();
       numero("fechamento, rascunho", "sem grupo da DRE", real(V["sem grupo"] + V["sem conta"]), await s.linha("Despesas não classificadas"));
       await foto(s.p, "04-rascunho");
-      await defeito('"Nada foi classificado por regra" com 18 contas classificadas por palavra-chave', f.includes("Nada foi classificado nem conciliado por regra"));
+      corrigido('"Nada foi classificado por regra" com contas classificadas por palavra-chave na leitura', f.includes("Nada foi classificado nem conciliado por regra") || !f.includes("classificados na leitura da planilha"));
       if (!f.includes("Aumento em Luz")) throw new Error("o fechamento não avisou que a luz ficou quatro vezes maior");
     });
 
@@ -191,8 +199,9 @@ async function etapa(nome, acao) {
       await s.menu("Fechamento");
       await s.link("Possíveis duplicados");
       await s.assentar();
-      const naTela = await s.p.getByRole("button", { name: /duplicado/i }).count();
-      await defeito('"Possíveis duplicados" leva a uma tela onde o repetido não aparece nem pode ser decidido', naTela === 0, s.p);
+      const naTela = await s.p.getByRole("button", { name: /É duplicado/ }).count();
+      await foto(s.p, "05b-duplicados");
+      corrigido('"Possíveis duplicados" leva a uma tela onde o repetido não aparece nem pode ser decidido', naTela === 0 || !(await s.ler()).includes(REPETIDO[2]));
       // o caminho que resta: corrigir a planilha (repetido e data) e enviar de novo
       await s.enviar("livro-caixa-corrigido.xlsx", gerarXlsx(certa));
       await s.ver("Empresa encontrada");
@@ -206,7 +215,7 @@ async function etapa(nome, acao) {
       numero("painel, planilha corrigida", "resultado", real(C.resultado), /Resultado (-?R\$ [\d.,]+)/.exec(r)?.[1]);
     });
 
-    let link;
+    let link, zap;
     await etapa("enviar o extrato e pedir ao cliente o que falta", async () => {
       await s.menu("Fechamento", "Pendências");
       await s.botao("Montar pedido");
@@ -227,8 +236,8 @@ async function etapa(nome, acao) {
       await s.botao("Aprovar e enviar");
       await s.ver("Aguardando o cliente");
       const t = await s.ler();
-      await defeito('o pedido aparece como "enviado" com data e hora sem nada ter saído do sistema', /Aguardando o cliente .*?enviado \d\d\/\d\d/.test(t), s.p);
-      const zap = new URL(await s.p.getByRole("link", { name: "Enviar pelo WhatsApp" }).getAttribute("href")).searchParams.get("text");
+      corrigido('o pedido aparece como "enviado" com data e hora sem nada ter saído do sistema', /Aguardando o cliente .*?enviado \d\d\/\d\d/.test(t) || !/pronto para enviar pelo WhatsApp/.test(t));
+      zap = new URL(await s.p.getByRole("link", { name: "Enviar pelo WhatsApp" }).getAttribute("href")).searchParams.get("text");
       link = /https?:\S+\/r\/\w+/.exec(zap)?.[0];
       if (!link) throw new Error("a mensagem do WhatsApp não trouxe o link de resposta");
       await foto(s.p, "06-pedido");
@@ -250,12 +259,14 @@ async function etapa(nome, acao) {
       await s.botao("Enviar convite");
       await s.p.getByRole("cell", { name: "Rui Teste", exact: true }).waitFor();
       await s.assentar();
-      await defeito('"Convite a caminho" e "Convite enviado" sem nenhum enviador de e-mail ligado', /Convite enviado/.test(await s.ler()), s.p);
+      const eq = await s.ler();
+      corrigido('"Convite a caminho" e "Convite enviado" sem nenhum enviador de e-mail ligado', /Convite enviado|a caminho/.test(eq) || !/Convite na fila, sem enviador de e-mail/.test(eq) || !/Fila de envio/.test(eq));
       await s.botao("Novo acesso");
       await s.escrever(/^Nome/, CELIA.nome);
       await s.escrever("E-mail", CELIA.email);
       await s.clicar(s.p.getByLabel(/^Enviar convite/));
       await s.clicar(s.p.getByLabel(/^Cliente/));
+      corrigido("o acesso de cliente vem marcado com outra empresa, não a aberta", plano(await s.p.getByRole("dialog").locator("select").evaluate((x) => x.selectedOptions[0]?.text ?? "")) !== EMPRESA);
       await s.escrever(/^Senha inicial/, CELIA.senha);
       await s.botao("Criar acesso");
       await s.p.getByRole("cell", { name: CELIA.nome, exact: true }).waitFor();
@@ -281,7 +292,9 @@ async function etapa(nome, acao) {
       await s.clicar(s.p.getByRole("cell", { name: EMPRESA }).getByText(EMPRESA));
       await s.assentar();
       await s.menu("Fechamento");
-      if (await s.p.getByRole("button", { name: "Gerar de novo" }).count()) await s.botao("Gerar de novo");
+      // o extrato chegou depois do rascunho: o fechamento tem de pedir para gerar de novo
+      const pediuDeNovo = (await s.p.getByRole("button", { name: "Gerar de novo" }).count()) > 0;
+      if (pediuDeNovo) await s.botao("Gerar de novo");
       await s.p.getByRole("button", { name: "Gerar de novo" }).waitFor({ state: "detached" });
       await s.assentar();
       await s.botao("Editar texto");
@@ -292,7 +305,7 @@ async function etapa(nome, acao) {
       const dre = { "Receita bruta": C.receita, "Deduções da receita": C.deducao, "Custos (CMV/CSP)": C.custo, "Despesas operacionais": C.operacional, "Despesas financeiras": C.financeiro, Resultado: C.resultado };
       for (const [linha, valor] of Object.entries(dre)) numero("fechamento", linha, real(valor), await s.linha(linha));
       await foto(s.p, "08-fechamento");
-      await defeito('extrato enviado depois do rascunho: não pede para gerar de novo e o mês sai com "extrato sem conciliar: sem problema", com R$ 890,00 sem lançamento', /Sem problema:[^.]*extrato sem conciliar/.test(await s.ler()), s.p);
+      corrigido('extrato enviado depois do rascunho: não pede para gerar de novo e o mês sai com "extrato sem conciliar: sem problema", com R$ 890,00 sem lançamento', !pediuDeNovo || /Sem problema:[^.]*extrato sem conciliar/.test(await s.ler()));
       await s.clicar(s.p.locator("summary", { hasText: "Copiar ou baixar a prévia" }));
       if (!JSON.stringify(await baixar("previa.xlsx")).includes("Prévia")) throw new Error("o Excel do mês não aprovado saiu sem a marca de prévia");
       const antes = await pdf("previa.pdf");
@@ -301,7 +314,8 @@ async function etapa(nome, acao) {
       await s.ver(/^Falta resolver/);
       await foto(s.p, "09-aprovar");
       await s.clicar(s.p.getByLabel(/^Vi o que falta/));
-      await s.escrever(/^Nota da revisão/, "Nota interna de teste");
+      corrigido("a nota da revisão não avisa que o cliente vê", (await s.p.getByLabel(/^Nota da revisão/).count()) === 0 || !(await s.p.getByText("Nota da revisão (opcional, o cliente vê)").count()));
+      await s.escrever(/^Nota da revisão/, "Nota que o cliente vê");
       await s.botao("Aprovar com pendências");
       await s.ver(/^Revisado por/);
       await s.assentar();
@@ -309,7 +323,7 @@ async function etapa(nome, acao) {
       const t = await s.ler();
       if (!/aviso por e-mail entrou na fila/.test(t)) throw new Error("a aprovação não disse o que ficou para o aviso ao cliente");
       if (/(e-mail|aviso)s? (foi |já foi )?enviado/i.test(t)) throw new Error("a tela diz que o aviso foi enviado, mas não há enviador ligado");
-      await defeito("a aprovação põe o aviso na fila e não diz que não há enviador de e-mail ligado", !/enviador|não (está|foi) (ligado|configurado)/i.test(t));
+      corrigido("a aprovação põe o aviso na fila e não diz que não há enviador de e-mail ligado", !/Não há enviador de e-mail ligado/.test(t));
     });
 
     await etapa("baixar o Excel e o PDF oficiais", async () => {
@@ -347,8 +361,7 @@ async function etapa(nome, acao) {
       const d = await c.ler();
       numero("visão do cliente, detalhe", "lucro", real(C.resultado), await c.linha("Lucro"));
       await foto(c.p, "12-cliente-detalhe-celular");
-      await defeito("a nota da revisão, escrita pelo contador sem aviso de que é pública, aparece para o cliente", d.includes("Nota interna de teste"));
-      await defeito('o cliente vê o botão "Copiar explicação para o cliente" e a lista "Perguntas para o cliente"', d.includes("Copiar explicação para o cliente") && d.includes("Perguntas para o cliente"));
+      corrigido('o cliente vê o botão "Copiar explicação para o cliente", a lista "Perguntas para o cliente" ou as pendências internas', /Copiar explicação para o cliente|Perguntas para o cliente|Pendências Nenhuma pendência/.test(d));
     });
 
     await etapa("o cliente responde o pedido", async () => {
@@ -361,12 +374,12 @@ async function etapa(nome, acao) {
       await s.menu("Pendências");
       await s.clicar(s.p.getByRole("button", { name: /Cliente respondeu/ }));
       await s.ver("Foi o conserto da vitrine");
-      await defeito('o cliente respondeu e o item continua "sem resposta", com "0 de 1 item respondido"', /0 de 1 item respondido/.test(await s.ler()), s.p);
+      corrigido('o cliente respondeu e o item continua "sem resposta", com "0 de 1 item respondido"', !/1 de 1 item respondido/.test(await s.ler()));
       // o mesmo pedido pelo link que iria no WhatsApp, sem senha
       atual = c.p;
       await c.p.goto(link);
       await c.ver(SO_NO_BANCO[0]);
-      await defeito("a pergunta que o contador escreveu no texto do pedido não aparece no link do WhatsApp", !(await c.ler("body")).includes(real(luz)), c.p);
+      corrigido("a pergunta que o contador escreveu no texto do pedido não aparece no link do WhatsApp", !(await c.ler("body")).includes(real(luz)) || !zap.includes(real(luz)));
       await foto(c.p, "14-link-celular");
       await c.botao("Responder");
       await c.assentar();

@@ -149,7 +149,7 @@ export const PREVIA_COPIADA = "Prévia, ainda não revisada pelo contador. Os n�
 
 /** Por que o resultado mudou: as causas em reais (cascata), a conta de cada uma e
  * a memória do escritório (anotações; resultado sem o que não se repete). */
-export function PorQueMudou({ cliente, comp, aprovado, linhasMudaram = false, aberto = false, aoCarregar }: { cliente: number; comp: string; /** Resultado aprovado; `null` = mês aberto. */ aprovado: number | null; /** Alguma linha da DRE aprovada já não é a da base. */ linhasMudaram?: boolean; /** As causas começam abertas. */ aberto?: boolean; aoCarregar?: (d: TPorQue) => void }) {
+export function PorQueMudou({ cliente, comp, aprovado, linhasMudaram = false, aberto = false, paraCliente = false, aoCarregar }: { cliente: number; comp: string; /** Resultado aprovado; `null` = mês aberto. */ aprovado: number | null; /** Alguma linha da DRE aprovada já não é a da base. */ linhasMudaram?: boolean; /** As causas começam abertas. */ aberto?: boolean; /** Quem lê é o cliente: sem o botão de copiar para ele. */ paraCliente?: boolean; aoCarregar?: (d: TPorQue) => void }) {
   const r = useAssincrono(() => api.porQueMudou(cliente, comp), [cliente, comp]);
   useEffect(() => {
     if (r.dados) aoCarregar?.(r.dados);
@@ -240,12 +240,12 @@ export function PorQueMudou({ cliente, comp, aprovado, linhasMudaram = false, ab
           </button>
         ) : null}
       </details>
-      <div className="acoes-linha nao-imprimir">
+      {!paraCliente && <div className="acoes-linha nao-imprimir">
         <button type="button" className="btn btn-sec btn-sm" onClick={copiar} disabled={mudou}>
           <Icone nome={copiado ? "ok" : "copiar"} tamanho={14} /> {copiado ? "Copiado" : "Copiar explicação para o cliente"}
         </button>
         {mudou && <span className="suave">Os lançamentos mudaram depois da aprovação: esta explicação não bate mais com os números aprovados.</span>}
-      </div>
+      </div>}
     </div>
   );
 }

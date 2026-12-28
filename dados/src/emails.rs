@@ -110,6 +110,39 @@ pub async fn despachar<E: Enviador>(pool: &SqlitePool, enviador: &E, limite: i64
     Ok((ok, falhas))
 }
 
+/// Uma mensagem que ainda não saiu (ou falhou), para o escritório ver a fila.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct NaFila {
+    /// convite | redefinir_senha | alerta_operacao | aviso (ao cliente: pedido, mês revisado)
+    pub tipo: String,
+    pub canal: String,
+    pub destino: String,
+    pub assunto: String,
+    /// pendente | falhou
+    pub status: String,
+    pub criado_em: String,
+    pub erro: Option<String>,
+}
+
+/// O que está na caixa de saída sem ter saído: e-mails do escritório e avisos aos
+/// clientes de `clientes` (ids). Sem o corpo: convites levam link de uso único.
+pub async fn fila(pool: &SqlitePool, escritorio_id: i64, clientes: &[i64], limite: i64) -> Result<Vec<NaFila>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT * FROM (
+            SELECT tipo, 'email' AS canal, destino, assunto, status, criado_em, erro FROM emails_sistema
+             WHERE escritorio_id = ?1 AND status IN ('pendente', 'falhou')
+            UNION ALL
+            SELECT 'aviso', canal, destino, assunto, status, criado_em, erro FROM avisos
+             WHERE status NOT IN ('enviado', 'cancelado') AND cliente_id IN (SELECT value FROM json_each(?2))
+         ) ORDER BY criado_em DESC LIMIT ?3",
+    )
+    .bind(escritorio_id)
+    .bind(serde_json::to_string(clientes).unwrap_or_else(|_| "[]".into()))
+    .bind(limite)
+    .fetch_all(pool)
+    .await
+}
+
 /// Contagem por status (tela de operação).
 pub async fn contagem(pool: &SqlitePool) -> Result<Vec<(String, i64)>, sqlx::Error> {
     sqlx::query_as("SELECT status, COUNT(*) FROM emails_sistema GROUP BY status ORDER BY status").fetch_all(pool).await

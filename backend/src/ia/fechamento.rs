@@ -67,6 +67,16 @@ async fn numeros_mudaram(pool: &SqlitePool, cliente_id: i64, competencia: &str, 
     if gravadas["notas_vs_receita"]["notas_saida"].as_f64().is_some_and(|v| centavos(v) != centavos(agora.notas_saida)) {
         return Ok(true);
     }
+    // o extrato chegou (ou uma pendência foi resolvida) depois do rascunho: as conferências do texto ficaram velhas
+    let q = dados::metricas::qualidade(pool, cliente_id, competencia).await?;
+    let gravada = &gravadas["qualidade"];
+    let inteiro = |c: &str| gravada[c].as_i64().unwrap_or(0);
+    if gravada.is_object()
+        && (inteiro("movimentos_nao_conciliados"), inteiro("sem_categoria"), inteiro("duplicidades_suspeitas"))
+            != (q.movimentos_nao_conciliados, q.sem_categoria, q.duplicidades_suspeitas)
+    {
+        return Ok(true);
+    }
     let mut nova: Vec<(String, i64)> = agora.dre.into_iter().map(|(g, v)| (g, centavos(v))).filter(|(_, v)| *v != 0).collect();
     nova.sort();
     Ok((valor(&gravadas["resultado"]), valor(&gravadas["caixa"]["entradas"]), valor(&gravadas["caixa"]["saidas"]), velha)

@@ -50,10 +50,11 @@ export function Duplicidades({ clienteId, aoMudar }: { clienteId: number; aoMuda
   if (!d.dados || (pares.length === 0 && decisoes.length === 0)) return null;
 
   return (
-    <Cartao titulo={`Possíveis duplicidades entre fontes${pares.length ? ` (${pares.length})` : ""}`}>
+    <Cartao titulo={`Possíveis duplicidades${pares.length ? ` (${pares.length})` : ""}`}>
       <p className="suave">
-        Mesmo tipo, mesmo valor ao centavo e datas a até {d.dados.dias_de_tolerancia} dias, vindos de fontes diferentes. Se for o mesmo dinheiro,
-        ignore um dos lados: ele sai da DRE e a decisão vale nas próximas sincronizações.
+        A mesma linha repetida numa fonte (mesma data, valor, histórico e contraparte), ou mesmo tipo, mesmo valor ao centavo e datas a até{" "}
+        {d.dados.dias_de_tolerancia} dias vindos de fontes diferentes. Se for o mesmo dinheiro, ignore um dos lados: ele sai da DRE e a decisão
+        vale nas próximas sincronizações.
       </p>
       {erro && <CaixaErro mensagem={erro} />}
       {d.erro && <CaixaErro mensagem={d.erro} aoTentar={d.recarregar} />}
@@ -63,17 +64,20 @@ export function Duplicidades({ clienteId, aoMudar }: { clienteId: number; aoMuda
           const ignorar = p.sugerido_ignorar;
           const manter = ignorar === p.a.id ? p.b.id : p.a.id;
           const nomeIgnorar = ignorar === p.a.id ? p.a.fonte : p.b.fonte;
+          const rotulo = p.mesma_fonte ? "É duplicado: ignorar a cópia" : `É o mesmo: ignorar o de ${nomeIgnorar}`;
           return (
             <li key={`${p.a.id}-${p.b.id}`} className="dup-par">
               <Lado l={p.a} sugerido={ignorar === p.a.id} />
               <Lado l={p.b} sugerido={ignorar === p.b.id} />
               <div className="acoes-linha">
                 <button type="button" className="btn btn-pri btn-sm" disabled={ocupado} onClick={() => agir(() => api.ignorarDuplicado(clienteId, ignorar, manter))}>
-                  É o mesmo: ignorar o de {nomeIgnorar}
+                  {rotulo}
                 </button>
-                <button type="button" className="btn btn-sec btn-sm" disabled={ocupado} onClick={() => agir(() => api.ignorarDuplicado(clienteId, manter, ignorar))}>
-                  Ignorar o outro
-                </button>
+                {!p.mesma_fonte && (
+                  <button type="button" className="btn btn-sec btn-sm" disabled={ocupado} onClick={() => agir(() => api.ignorarDuplicado(clienteId, manter, ignorar))}>
+                    Ignorar o outro
+                  </button>
+                )}
                 <button type="button" className="btn btn-sec btn-sm" disabled={ocupado} onClick={() => agir(() => api.naoEDuplicado(clienteId, p.a.id, p.b.id))}>
                   Não é duplicado
                 </button>

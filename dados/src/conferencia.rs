@@ -12,6 +12,9 @@
 //! - `nota_sem_receita`, `receita_de_nota_cancelada`: as notas fiscais contra a receita
 //!   lançada nos últimos três meses.
 //! - `totais_divergentes`: o total mensal guardado não bate com a soma dos lançamentos.
+//! - `linhas_fora_da_leitura`: linhas da última planilha gravada que tinham valor e ficaram
+//!   de fora (data que não existe, valor ilegível). Não entraram na base: só a conferência lembra.
+//! - `lancamentos_repetidos`: pares de possíveis duplicados ainda sem decisão.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -426,6 +429,98 @@ async fn notas(pool: &SqlitePool, cliente_id: i64, comp: &str) -> Result<Vec<Ach
     Ok(v)
 }
 
+/// Valor de uma célula de linha descartada, em centavos (ignora datas e texto).
+fn valor_da_celula(c: &str) -> Option<i64> {
+    let c = c.trim();
+    if c.contains('/') || !c.chars().any(|x| x.is_ascii_digit()) || c.chars().any(|x| x.is_alphabetic() && !"RS$rs".contains(x)) {
+        return None;
+    }
+    motor::util::parse_valor(c).map(|v| (v.abs() * 100.0).round() as i64).filter(|v| *v > 0)
+}
+
+/// Linhas com valor que a última planilha gravada para o cliente deixou de fora.
+async fn linhas_fora(pool: &SqlitePool, cliente_id: i64) -> Result<Vec<Achado>, sqlx::Error> {
+    let r: Option<(String, String)> = sqlx::query_as(
+        "SELECT nome, resultado FROM importacoes i
+         WHERE resultado IS NOT NULL AND estado IN ('gravando', 'concluida')
+           AND EXISTS (SELECT 1 FROM json_each(i.resultado, '$.empresas') e WHERE json_extract(e.value, '$.cliente_id') = ?)
+         ORDER BY i.id DESC LIMIT 1",
+    )
+    .bind(cliente_id)
+    .fetch_optional(pool)
+    .await?;
+    let Some((arquivo, resultado)) = r else { return Ok(vec![]) };
+    let v: Value = serde_json::from_str(&resultado).unwrap_or(Value::Null);
+    let fora: Vec<(String, String, String, i64)> = v["descartes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|d| {
+            let motivo = d["motivo"].as_str()?;
+            if motivo.contains("total") || motivo.contains("separador") {
+                return None;
+            }
+            let conteudo = d["conteudo"].as_str()?.to_string();
+            let c = conteudo.split(" | ").filter_map(valor_da_celula).max()?;
+            Some((d["local"].as_str().unwrap_or_default().to_string(), motivo.to_string(), conteudo, c))
+        })
+        .collect();
+    Ok(linhas_fora_puro(&arquivo, &fora).into_iter().collect())
+}
+
+/// Achado das linhas que ficaram de fora (puro): (local, motivo, conteúdo, centavos).
+pub fn linhas_fora_puro(arquivo: &str, fora: &[(String, String, String, i64)]) -> Option<Achado> {
+    if fora.is_empty() {
+        return None;
+    }
+    let total: i64 = fora.iter().map(|x| x.3).sum();
+    let mut conta: Vec<String> = fora.iter().take(10).map(|(local, motivo, conteudo, c)| format!("{local}: {conteudo} ({motivo}) · {}", brl(*c))).collect();
+    if fora.len() > 10 {
+        conta.push(format!("e mais {}", crate::util::qtd(fora.len() - 10, "linha", "linhas")));
+    }
+    conta.push(format!("Total fora da base: {}", brl(total)));
+    Some(Achado {
+        regra: "linhas_fora_da_leitura".into(),
+        gravidade: "media".into(),
+        titulo: format!("{} da planilha {} de fora", crate::util::qtd(fora.len(), "linha", "linhas"), if fora.len() == 1 { "ficou" } else { "ficaram" }),
+        mensagem: format!(
+            "{arquivo}: {} com valor não {} na base ({}). Corrija na planilha e envie de novo, ou lance à mão. Exemplo: {}.",
+            crate::util::qtd(fora.len(), "linha", "linhas"),
+            if fora.len() == 1 { "entrou" } else { "entraram" },
+            brl(total),
+            fora[0].2
+        ),
+        centavos: total,
+        conta,
+        acao: None,
+        meses: vec![],
+    })
+}
+
+/// Possíveis duplicados sem decisão (na mesma fonte ou entre fontes).
+async fn repetidos(pool: &SqlitePool, cliente_id: i64) -> Result<Vec<Achado>, sqlx::Error> {
+    let pares = crate::duplicidades::listar(pool, cliente_id, 50).await?;
+    if pares.is_empty() {
+        return Ok(vec![]);
+    }
+    let total: i64 = pares.iter().map(|p| (p.a.valor.abs() * 100.0).round() as i64).sum();
+    let conta = pares
+        .iter()
+        .take(10)
+        .map(|p| format!("{} · {} · {}{}", dmy(&p.a.data), p.a.descricao.clone().unwrap_or_else(|| "sem histórico".into()), brl((p.a.valor.abs() * 100.0).round() as i64), if p.mesma_fonte { " (duas vezes na mesma fonte)" } else { " (em duas fontes)" }))
+        .collect();
+    Ok(vec![Achado {
+        regra: "lancamentos_repetidos".into(),
+        gravidade: "media".into(),
+        titulo: format!("{} sem decisão", crate::util::qtd(pares.len(), "possível duplicado", "possíveis duplicados")),
+        mensagem: format!("Somam {} que podem estar contados duas vezes. Decida cada par em Possíveis duplicidades, logo abaixo.", brl(total)),
+        centavos: total,
+        conta,
+        acao: None,
+        meses: vec![],
+    }])
+}
+
 /// Roda todas as regras e grava o resultado (substitui o anterior do cliente).
 pub async fn rodar(pool: &SqlitePool, cliente_id: i64) -> Result<Vec<Achado>, sqlx::Error> {
     let comp = crate::metricas::competencia_padrao(pool, cliente_id).await?;
@@ -436,6 +531,8 @@ pub async fn rodar(pool: &SqlitePool, cliente_id: i64) -> Result<Vec<Achado>, sq
     achados.extend(meses_incompletos(pool, cliente_id, &comp).await?);
     achados.extend(fora_do_padrao(pool, cliente_id, &comp).await?);
     achados.extend(notas(pool, cliente_id, &comp).await?);
+    achados.extend(linhas_fora(pool, cliente_id).await?);
+    achados.extend(repetidos(pool, cliente_id).await?);
     let peso = |g: &str| match g {
         "alta" => 0,
         "media" => 1,
@@ -504,6 +601,19 @@ mod testes {
         assert!(conferir_extrato("B", 1_500_000, "2026-11-30", Some(1_100_000), 400_000, 7).is_none());
         let a = conferir_extrato("B", 1_500_000, "2026-11-30", Some(1_100_000), 380_000, 7).unwrap();
         assert_eq!((a.gravidade.as_str(), a.centavos), ("alta", 20_000));
+    }
+
+    #[test]
+    fn linha_fora_da_leitura_fica_visivel_com_o_valor() {
+        assert_eq!(valor_da_celula("273.85"), Some(27_385));
+        assert_eq!(valor_da_celula("R$ 1.180,00"), Some(118_000));
+        assert_eq!(valor_da_celula("31/02/2026"), None);
+        assert_eq!(valor_da_celula("Caixas para panetone"), None);
+        let fora = vec![("Aba Caixa · linha 40".to_string(), "sem data reconhecível".to_string(), "31/02/2026 | Caixas para panetone | 273.85".to_string(), 27_385)];
+        let a = linhas_fora_puro("livro.xlsx", &fora).unwrap();
+        assert_eq!((a.regra.as_str(), a.centavos), ("linhas_fora_da_leitura", 27_385));
+        assert!(a.mensagem.contains("Caixas para panetone") && a.titulo.starts_with("1 linha"));
+        assert!(linhas_fora_puro("livro.xlsx", &[]).is_none());
     }
 
     #[test]
