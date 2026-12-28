@@ -496,9 +496,10 @@
    "id": "T1",
    "titulo": "Um mês inteiro, do arquivo ao aviso",
    "area": "contador",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Mostra onde o contador travaria antes de ele travar",
-   "pronto": "Mês fechado só pela tela, com a lista de travadas e os números conferidos"
+   "pronto": "Mês fechado só pela tela, com a lista de travadas e os números conferidos",
+   "entrega": "Um mês inteiro pela tela em 28 s: 30 números iguais à planilha, mas 16 defeitos no caminho. O robô repete a jornada e avisa quando cada defeito some"
   },
   {
    "id": "T2",
@@ -561,6 +562,47 @@
    "estado": "fazendo",
    "valor": "Um fator R de 27,996% virava 28% e o imposto saía pela metade",
    "pronto": "Os 350 casos do Revisor iguais ao centavo e a janela nova de 2027 na conta"
+  },
+  {
+   "id": "D6",
+   "titulo": "Não dizer \"enviado\" quando nada saiu",
+   "area": "backend",
+   "estado": "fazendo",
+   "valor": "O contador acha que o cliente recebeu e não recebeu",
+   "pronto": "Convite, pedido e aviso dizem \"pronto para enviar\" sem enviador ligado, e mostram a fila"
+  },
+  {
+   "id": "D7",
+   "titulo": "Conferências que dizem \"tudo certo\" sem estar",
+   "area": "backend",
+   "estado": "fazendo",
+   "valor": "Um selo verde errado derruba a confiança no resto",
+   "pronto": "Coluna \"Entrou/Saiu\" lida certa; repetido decidível; extrato novo pede gerar de novo; linha descartada aparece"
+  },
+  {
+   "id": "D8",
+   "titulo": "O cliente vê só o que é dele",
+   "area": "frontend",
+   "estado": "fazendo",
+   "valor": "Nota interna e botões do escritório não podem aparecer para o cliente",
+   "pronto": "Nota da revisão avisa que é pública; cliente sem botões internos; resposta pelo portal conta como respondida; pergunta vai no link do WhatsApp"
+  },
+  {
+   "id": "D9",
+   "titulo": "Números do cliente que enganam",
+   "area": "motor",
+   "estado": "proximo",
+   "valor": "Previsão de falta de caixa e \"valor por venda\" errados vão para o cliente",
+   "pronto": "Vendas por quinzena não viram uma venda cada; caixa não põe o mês numa semana; data 2062 aparece no painel",
+   "depende": "Correção do DAS terminar (mesmos arquivos)"
+  },
+  {
+   "id": "D10",
+   "titulo": "Atritos da jornada",
+   "area": "design",
+   "estado": "proximo",
+   "valor": "O contador acha o caminho sem perguntar",
+   "pronto": "Os 5 atritos do Contador de teste resolvidos ou com motivo para ficar"
   }
  ]
 }
