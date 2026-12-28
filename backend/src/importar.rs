@@ -496,7 +496,7 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
         let mut outro_cliente = None;
         let destino = match cliente_pedido.filter(|_| uma_so) {
             Some(c) => {
-                outro_cliente = achar_outro_cliente(&[("título da planilha", format!("{titulo} {}", m.empresa)), ("nome do arquivo", nome.to_string())], &existentes, c);
+                outro_cliente = achar_outro_cliente(&[("nome do arquivo", nome.to_string()), ("título da planilha", format!("{titulo} {}", m.empresa))], &existentes, c);
                 match &outro_cliente {
                     Some(o) => {
                         prog.etapa("conferir o cliente", "aviso", format!("o {} traz o {} de {}, não de {}: a sugestão é gravar em {}", o.onde, o.pelo, o.nome, o.aberto, o.nome)).await;
