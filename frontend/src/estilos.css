@@ -745,6 +745,14 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font-siz
 .das-passos { margin: 0; padding-left: 20px; font-size: var(--letra-2); display: flex; flex-direction: column; gap: 4px; }
 .das-avisos { list-style: none; padding: 0; margin: 12px 0 0; font-size: var(--letra-1); color: var(--texto-3); display: flex; flex-direction: column; gap: 4px; }
 .das-avisos li { display: flex; gap: 6px; align-items: flex-start; }
+/* validade das regras (docs/regras): linha curta na conta e selo no valor */
+.regra-avisos { list-style: none; padding: 0; margin: 10px 0 0; font-size: var(--letra-1); color: var(--texto-3); display: flex; flex-direction: column; gap: 4px; }
+.regra-avisos li { display: flex; gap: 6px; align-items: flex-start; }
+.regra-avisos li > svg { flex: none; margin-top: 2px; }
+.regra-avisos .regra-vencida { color: var(--atencao); }
+.regra-avisos a { color: var(--ligacao); }
+.regra-selo { display: inline-flex; vertical-align: middle; }
+.regra-revisao { display: block; font-size: var(--letra-1); color: var(--atencao); font-weight: 500; }
 .das h4 .badge { margin-left: 6px; }
 .das .das-numeros .lista-def .suave { font-weight: 400; }
 .das-conta { margin-top: 10px; }
