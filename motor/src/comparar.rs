@@ -577,7 +577,7 @@ fn desonerar(cprb: i64, meses: &[String], folha: &Folha, inf: &Informado, liquid
         d.vale = true;
         let sem_13 = if treze > 0 { format!(" (sem os {} do 13º)", r(treze)) } else { String::new() };
         d.passos.push(format!(
-            "{ano}, na desoneração: folha {}{sem_13} × {} = {}; receita {} × {} ({fracao}% da CPRB de {}) = {}. Soma {}; nos 20% sobre a folha seriam {}.",
+            "{ano}, na desoneração: folha {}{sem_13} × {} = {}; receita {} × {} ({fracao}% da CPRB de {}) = {}. Soma {}; nos 20% sobre a folha seriam {} (conta mês a mês).",
             r(base),
             p(pontos),
             r(na_folha),
@@ -1462,7 +1462,7 @@ mod testes {
         assert!(k.linhas.iter().any(|l| l.tributo == "INSS da empresa e CPRB"));
         let passos = &k.blocos.iter().find(|b| b.titulo.contains("INSS")).unwrap().passos;
         assert!(
-            passos.iter().any(|x| x == "2027, na desoneração: folha R$ 600.000,00 × 15% = R$ 90.000,00; receita R$ 4.800.000,00 × 0,4% (40% da CPRB de 1%) = R$ 19.200,00. Soma R$ 109.200,00; nos 20% sobre a folha seriam R$ 120.000,00."),
+            passos.iter().any(|x| x == "2027, na desoneração: folha R$ 600.000,00 × 15% = R$ 90.000,00; receita R$ 4.800.000,00 × 0,4% (40% da CPRB de 1%) = R$ 19.200,00. Soma R$ 109.200,00; nos 20% sobre a folha seriam R$ 120.000,00 (conta mês a mês)."),
             "{passos:?}"
         );
         assert!(!k.avisos.iter().any(|a| a.contains("ficar nos 20%")), "{:?}", k.avisos);
