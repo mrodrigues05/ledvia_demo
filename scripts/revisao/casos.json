@@ -3541,8 +3541,7 @@
   "obs": "PIS e Cofins só saem até fevereiro de 2027 (item 33).",
   "lancamentos": [["2026-01", "venda", "Vendas", 5105215], ["2026-02", "venda", "Vendas", 5022872], ["2026-03", "venda", "Vendas", 5187557], ["2026-04", "venda", "Vendas", 7822506], ["2026-05", "venda", "Vendas", 11033851], ["2026-06", "venda", "Vendas", 6587374], ["2026-07", "venda", "Vendas", 4940530], ["2026-08", "venda", "Vendas", 10210430], ["2026-09", "venda", "Vendas", 5105215], ["2026-10", "venda", "Vendas", 9881061], ["2026-11", "venda", "Vendas", 8151875], ["2026-12", "venda", "Vendas", 10951514], ["2027-01", "venda", "Vendas", 6593537]],
   "notas": [["2027-01", "revenda", 3201464], ["2027-01", "revenda_monofasica", 2134249], ["2027-01", "revenda_st", 1257824]],
-  "esperado": {"simples": {"rbt12_centavos": 90000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 6593537, "das_centavos": 540670}, "separado": {"cheio_centavos": 540670, "fora_centavos": 61678, "separado_centavos": 478992, "por_tributo": {"Cofins": 22296, "ICMS": 34552, "PIS": 4830}}},
-  "esperado_lei": {"simples": {"rbt12_centavos": 79048486, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 6593537, "das_centavos": 517833}, "separado": {"cheio_centavos": 517833, "fora_centavos": 59073, "separado_centavos": 458760, "por_tributo": {"Cofins": 21354, "ICMS": 33093, "PIS": 4626}}}
+  "esperado": {"simples": {"rbt12_centavos": 90000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 6593537, "das_centavos": 540670}, "separado": {"cheio_centavos": 540670, "fora_centavos": 61678, "separado_centavos": 478992, "por_tributo": {"Cofins": 22296, "ICMS": 34552, "PIS": 4830}}}
  },
  {
   "id": "337",
@@ -3554,8 +3553,7 @@
   "obs": "PIS e Cofins só saem até fevereiro de 2027 (item 33).",
   "lancamentos": [["2026-02", "venda", "Vendas", 8006354], ["2026-03", "venda", "Vendas", 8363780], ["2026-04", "venda", "Vendas", 6791104], ["2026-05", "venda", "Vendas", 7863383], ["2026-06", "venda", "Vendas", 10007942], ["2026-07", "venda", "Vendas", 5861795], ["2026-08", "venda", "Vendas", 5933280], ["2026-09", "venda", "Vendas", 7791898], ["2026-10", "venda", "Vendas", 7148530], ["2026-11", "venda", "Vendas", 9579030], ["2026-12", "venda", "Vendas", 7720413], ["2027-01", "venda", "Vendas", 4932491], ["2027-02", "venda", "Vendas", 12038103]],
   "notas": [["2027-02", "revenda", 3213641], ["2027-02", "revenda_monofasica", 4708074], ["2027-02", "revenda_st", 4116388]],
-  "esperado": {"simples": {"rbt12_centavos": 90000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 12038103, "das_centavos": 987124}, "separado": {"cheio_centavos": 987125, "fora_centavos": 172916, "separado_centavos": 814209, "por_tributo": {"Cofins": 49184, "ICMS": 113077, "PIS": 10655}}},
-  "esperado_lei": {"simples": {"rbt12_centavos": 85067509, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 12038103, "das_centavos": 969674}, "separado": {"cheio_centavos": 969674, "fora_centavos": 169860, "separado_centavos": 799814, "por_tributo": {"Cofins": 48315, "ICMS": 111078, "PIS": 10467}}}
+  "esperado": {"simples": {"rbt12_centavos": 90000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 12038103, "das_centavos": 987124}, "separado": {"cheio_centavos": 987125, "fora_centavos": 172916, "separado_centavos": 814209, "por_tributo": {"Cofins": 49184, "ICMS": 113077, "PIS": 10655}}}
  },
  {
   "id": "338",
@@ -3567,8 +3565,7 @@
   "obs": "PIS e Cofins só saem até fevereiro de 2027 (item 33).",
   "lancamentos": [["2026-03", "venda", "Vendas", 4743975], ["2026-04", "venda", "Vendas", 8064759], ["2026-05", "venda", "Vendas", 8403614], ["2026-06", "venda", "Vendas", 6573795], ["2026-07", "venda", "Vendas", 8471385], ["2026-08", "venda", "Vendas", 7996987], ["2026-09", "venda", "Vendas", 9149096], ["2026-10", "venda", "Vendas", 8132530], ["2026-11", "venda", "Vendas", 5828313], ["2026-12", "venda", "Vendas", 7387048], ["2027-01", "venda", "Vendas", 9081325], ["2027-02", "venda", "Vendas", 6167173], ["2027-03", "venda", "Vendas", 2618400]],
   "notas": [["2027-03", "revenda", 856727], ["2027-03", "revenda_monofasica", 1244380], ["2027-03", "revenda_st", 517293]],
-  "esperado": {"simples": {"rbt12_centavos": 90000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 2618400, "das_centavos": 214709}, "separado": {"cheio_centavos": 214709, "fora_centavos": 14210, "separado_centavos": 200499, "por_tributo": {"ICMS": 14210}}},
-  "esperado_lei": {"simples": {"rbt12_centavos": 83832827, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 2618400, "das_centavos": 209893}, "separado": {"cheio_centavos": 209894, "fora_centavos": 13891, "separado_centavos": 196003, "por_tributo": {"ICMS": 13891}}}
+  "esperado": {"simples": {"rbt12_centavos": 90000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 2618400, "das_centavos": 214709}, "separado": {"cheio_centavos": 214709, "fora_centavos": 14210, "separado_centavos": 200499, "por_tributo": {"ICMS": 14210}}}
  },
  {
   "id": "339",

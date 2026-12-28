@@ -40,7 +40,8 @@ def caso(grupo, nome, anexo, lancamentos, pa=PA, fator_r=False, notas=None, obs=
     if notas:
         c["notas"] = notas
     c["esperado"] = calcular(c)
-    lei = calcular(c, "lei")
+    # sem a data de abertura não dá para saber se um mês vazio é falta de venda: não arriscamos
+    lei = calcular(c, "lei") if abertura else c["esperado"]
     if lei != c["esperado"]:
         c["esperado_lei"] = lei
     casos.append(c)
