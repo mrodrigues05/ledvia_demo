@@ -888,14 +888,14 @@ pub fn painel(i: &Insumos) -> Result<Painel, String> {
 
     // ── desoneração: só o que o escritório informa; o CNAE só faz perguntar ──
     let ainda_ha = ini.as_str() < "2028-01";
-    let setor = i.cnae.map(setor_desonerado);
+    // CNAE vazio ou curto conta como sem CNAE
+    let cnae = i.cnae.filter(|c| c.chars().filter(char::is_ascii_digit).count() >= 4);
+    let setor = cnae.map(setor_desonerado);
     if inf.cprb_pontos.is_some() || (ainda_ha && !matches!(setor, Some(None))) {
         campos.push("desoneracao");
     }
-    if inf.cprb_pontos.is_none() && ainda_ha {
-        if let (Some(Some(nome)), Some(cnae)) = (setor, i.cnae) {
-            avisos.push(format!("O CNAE {cnae} é de um setor que costuma estar na desoneração da folha ({nome}). A conta usou 20% sobre a folha no Presumido: se a empresa recolhe a CPRB, informe a alíquota."));
-        }
+    if let (true, Some(Some(nome)), Some(cnae)) = (inf.cprb_pontos.is_none() && ainda_ha, setor, cnae) {
+        avisos.push(format!("O CNAE {cnae} é de um setor que costuma estar na desoneração da folha ({nome}). A conta usou 20% sobre a folha no Presumido: se a empresa recolhe a CPRB, informe a alíquota."));
     }
     if let Some(x) = deso.as_ref().filter(|x| !x.vale) {
         avisos.push(format!("A desoneração da folha acabou em 2028: nesses meses vale 20% sobre a folha ({}).", r(x.folha)));
@@ -1452,12 +1452,12 @@ mod testes {
     fn desoneracao_ano_a_ano() {
         let c = desonerada(Some(100));
         // 2025: 5% de 50.000 = 2.500 + 0,8% de 400.000 = 3.200 → 5.700 por mês
-        assert_eq!(ano(&c, 2025, None).0, 5_700_00 * 12 + RAT_E_TERCEIROS);
+        assert_eq!(ano(&c, 2025, None).0, 570_000 * 12 + RAT_E_TERCEIROS);
         // 2026: 10% = 5.000 + 0,6% = 2.400 → 7.400 por mês
-        assert_eq!(ano(&c, 2026, None).0, 7_400_00 * 12 + RAT_E_TERCEIROS);
+        assert_eq!(ano(&c, 2026, None).0, 740_000 * 12 + RAT_E_TERCEIROS);
         // 2027 (o exemplo da ronda): 15% = 7.500 + 0,4% = 1.600 → 9.100 por mês, contra 10.000 com 20%
         let (inss, v) = ano(&c, 2027, None);
-        assert_eq!(inss, 9_100_00 * 12 + RAT_E_TERCEIROS);
+        assert_eq!(inss, 910_000 * 12 + RAT_E_TERCEIROS);
         let k = &v.comparacao;
         assert!(k.linhas.iter().any(|l| l.tributo == "INSS da empresa e CPRB"));
         let passos = &k.blocos.iter().find(|b| b.titulo.contains("INSS")).unwrap().passos;
@@ -1470,7 +1470,7 @@ mod testes {
         assert!(v.campos.contains(&"desoneracao"));
         // 2028: acabou, 20% sem CPRB
         let (inss, v) = ano(&c, 2028, None);
-        assert_eq!(inss, 10_000_00 * 12 + RAT_E_TERCEIROS);
+        assert_eq!(inss, 1_000_000 * 12 + RAT_E_TERCEIROS);
         assert!(v.comparacao.avisos.iter().any(|a| a.contains("acabou em 2028")), "{:?}", v.comparacao.avisos);
         assert_eq!(v.comparacao.linhas.iter().filter(|l| l.tributo == "INSS da empresa").count(), 1);
     }
@@ -1479,7 +1479,7 @@ mod testes {
     fn cprb_alta_avisa_que_os_20_por_cento_saem_mais_baratos() {
         // 2027 com a CPRB antiga de 4,5%: 7.500 + 1,8% de 400.000 = 7.200 → 14.700 por mês, 4.700 acima dos 20%
         let (inss, v) = ano(&desonerada(Some(450)), 2027, None);
-        assert_eq!(inss, 14_700_00 * 12 + RAT_E_TERCEIROS);
+        assert_eq!(inss, 1_470_000 * 12 + RAT_E_TERCEIROS);
         assert!(v.comparacao.avisos.iter().any(|a| a.starts_with("Em 2027, ficar nos 20% sobre a folha teria custado R$ 56.400,00 a menos")), "{:?}", v.comparacao.avisos);
     }
 
@@ -1487,15 +1487,15 @@ mod testes {
     fn sem_informar_a_desoneracao_a_conta_usa_20_por_cento() {
         let c = desonerada(None);
         for a in [2025, 2026, 2027] {
-            assert_eq!(ano(&c, a, None).0, 10_000_00 * 12 + RAT_E_TERCEIROS, "{a}");
+            assert_eq!(ano(&c, a, None).0, 1_000_000 * 12 + RAT_E_TERCEIROS, "{a}");
         }
         // não está na desoneração (0) = a mesma conta, e a tela não pergunta de novo
         let (inss, v) = ano(&desonerada(Some(0)), 2027, Some("6201501"));
-        assert_eq!(inss, 10_000_00 * 12 + RAT_E_TERCEIROS);
+        assert_eq!(inss, 1_000_000 * 12 + RAT_E_TERCEIROS);
         assert!(!v.comparacao.avisos.iter().any(|a| a.contains("desoneração")), "{:?}", v.comparacao.avisos);
         // setor típico: pergunta, sem mudar o resultado
         let (inss, ti) = ano(&c, 2027, Some("6201-5/01"));
-        assert_eq!(inss, 10_000_00 * 12 + RAT_E_TERCEIROS);
+        assert_eq!(inss, 1_000_000 * 12 + RAT_E_TERCEIROS);
         assert!(ti.campos.contains(&"desoneracao"));
         assert!(ti.comparacao.avisos.iter().any(|a| a.contains("tecnologia da informação") && a.contains("20%")), "{:?}", ti.comparacao.avisos);
         let (_, sem_cnae) = ano(&c, 2027, None);
@@ -1504,6 +1504,7 @@ mod testes {
         assert!(sem_cnae.campos.contains(&"desoneracao") && !sem_cnae.comparacao.avisos.iter().any(|a| a.contains("desoneração")));
         let (_, loja) = ano(&c, 2027, Some("4711302"));
         assert!(!loja.campos.contains(&"desoneracao"));
+        assert!(ano(&c, 2027, Some("")).1.campos.contains(&"desoneracao"));
         // de 2028 em diante não há o que perguntar
         assert!(!ano(&c, 2028, Some("6201501")).1.campos.contains(&"desoneracao"));
     }
@@ -1513,9 +1514,9 @@ mod testes {
         let mut c = desonerada(Some(100));
         c.linhas.push(l("2027-12", "despesa", "despesas_operacionais", "13º salário", 4_000_000));
         // o 13º paga RAT e terceiros (6,8% de 40.000 = 2.720), mas não os 15%
-        assert_eq!(ano(&c, 2027, None).0, 9_100_00 * 12 + RAT_E_TERCEIROS + 272_000);
+        assert_eq!(ano(&c, 2027, None).0, 910_000 * 12 + RAT_E_TERCEIROS + 272_000);
         c.informado.cprb_pontos = None;
-        assert_eq!(ano(&c, 2027, None).0, 10_000_00 * 12 + 800_000 + RAT_E_TERCEIROS + 272_000);
+        assert_eq!(ano(&c, 2027, None).0, 1_000_000 * 12 + 800_000 + RAT_E_TERCEIROS + 272_000);
         assert!(e_13("Décimo terceiro salário") && e_13("13o salário") && !e_13("Salários"));
     }
 
