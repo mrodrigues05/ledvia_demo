@@ -243,7 +243,7 @@ for campo in ("anexo", "iss_pontos", "rat_pontos", "terceiros_pontos", "salarios
         comp("comparar: falta um dado", f"serviço sem {campo}, {'fora do' if fora else 'no'} Simples", "servicos", 5_000_000, INFO | {campo: None}, no_simples=not fora)
 for campo in ("icms_pontos", "rat_pontos", "terceiros_pontos"):
     comp("comparar: falta um dado", f"comércio sem {campo}", "comercio_industria", 5_000_000, COM | {campo: None})
-for k in ("transporte_cargas", "transporte_passageiros"):
+for k in ("transporte_carga", "transporte_passageiros"):
     comp("comparar: falta um dado", f"{k} sem ICMS", k, 5_000_000, INFO | {"iss_pontos": None})
 comp("comparar: falta um dado", "indústria sem IPI", "comercio_industria", 5_000_000, COM | {"anexo": "II"})
 comp("comparar: falta um dado", "sem atividade", [], 5_000_000, INFO | {"icms_pontos": 350})
@@ -284,11 +284,11 @@ comp("comparar: a confirmar", "duas atividades", [["servicos", 4000], ["comercio
 comp("comparar: a confirmar", "valor marcado como suposição", "comercio_industria", 1_500_000, COM | {"suposicao": True})
 comp("comparar: a confirmar", "comércio no Anexo III", "comercio_industria", 1_500_000, COM | {"anexo": "III"})
 comp("comparar: a confirmar", "serviço no Anexo I", "servicos", 1_500_000, INFO | {"anexo": "I"})
-comp("comparar: a confirmar", "transporte de cargas no Anexo III", "transporte_cargas", 5_000_000, INFO | {"icms_pontos": 350})
-comp("comparar: a confirmar", "transporte de cargas no Anexo I", "transporte_cargas", 5_000_000, COM, obs="O item 49 não diz com que anexo cargas combina; a lei põe no III, sem o ISS e com o ICMS.")
+comp("comparar: a confirmar", "transporte de cargas no Anexo III", "transporte_carga", 5_000_000, INFO | {"icms_pontos": 350})
+comp("comparar: a confirmar", "transporte de cargas no Anexo I", "transporte_carga", 5_000_000, COM, obs="O item 49 não diz com que anexo cargas combina; a lei põe no III, sem o ISS e com o ICMS.")
 comp("comparar: a confirmar", "transporte de passageiros no Anexo III", "transporte_passageiros", 5_000_000, INFO | {"icms_pontos": 350}, obs="O item 49 não lista todas as combinações.")
 comp("comparar: a confirmar", "revenda de combustíveis", "combustiveis", 10_000_000, COM)
-for t in range(400, 2_000, 200):
+for t in range(400, 1_001, 100):
     comp("comparar: a confirmar", f"perto dos 10%, terceiros {t}", "servicos", 0, INFO | {"terceiros_pontos": t}, linhas=fixo(9_000_000))
 
 # CBS ao lado
@@ -305,6 +305,17 @@ comp("comparar: monofásico", "ISS retido não sai", "servicos", 0, INFO, linhas
 for i in range(12):
     k, info = r.choice([("comercio_industria", COM), ("servicos", INFO), ("servicos", INFO | {"anexo": "IV"}), ("servicos", INFO | {"anexo": "V"}), ("obra_com_material", INFO | {"anexo": "IV"})])
     comp("comparar: sorteado", f"sorteio {i + 1}", k, r.randint(800_000, 28_000_000), info | {"rat_pontos": r.randint(50, 600), "terceiros_pontos": r.randint(0, 580), "salarios_mes_centavos": r.randint(0, 9_000_000)})
+
+# janelas de 2027: com o relógio de hoje a tela só olha até novembro de 2026; com HOJE=2028-01-15, valem inteiras
+def ate(fim, v, n=24, **pico):
+    return [V(m, pico.get("m" + m[5:], v) if m[:4] == fim[:4] else v) for m in (somar_meses(fim, -i) for i in range(n - 1, -1, -1))]
+
+
+for fim in ("2026-12", "2027-02", "2027-03", "2027-08", "2027-12"):
+    custos = [L(somar_meses(fim, -i), "compra", "Compra de mercadorias", 3_000_000 + i * 12_345) for i in range(12)]
+    comp("comparar: 2027", f"comércio até {fim}", "comercio_industria", 0, COM, competencia=fim, linhas=ate(fim, 8_000_000), extra=custos)
+    comp("comparar: 2027", f"serviço até {fim}", "servicos", 0, INFO, competencia=fim, linhas=ate(fim, 9_000_000), extra=custos)
+    comp("comparar: 2027", f"serviço com acerto do ano, até {fim}", "servicos", 0, INFO, competencia=fim, linhas=ate(fim, 18_000_000, m02=70_000_000, m03=70_000_000))
 
 if __name__ == "__main__":
     grupos = {}

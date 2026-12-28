@@ -4,7 +4,7 @@ Fontes: itens 40 a 43 e 47 a 50 de docs/piloto/regras-para-validar.md. O DAS vem
 Centavos inteiros e Fraction; nada de float. Escrito sem abrir o motor. "Leitura" marca escolha nossa
 onde o texto não decide. O arredondamento (só no imposto pronto, centavo mais próximo) também é escolha.
 
-Um caso: `competencia`, `atividades` = [[chave, pontos]], `linhas` = [[mês, natureza, categoria, centavos]].
+Um caso: `ultimo` = último mês terminado, `competencia`, `atividades` = [[chave, pontos]], `linhas` = [[mês, natureza, categoria, centavos]].
 Naturezas: venda, devolucao, outras, compra (custo ou despesa com crédito), salario, prolabore, encargo,
 iss, icms, nada (não entra em conta nenhuma).
 """
@@ -21,7 +21,7 @@ FIM_PIS_COFINS = "2027-02"
 CBS = pct("10.4")
 PRESUNCAO = {  # chave: (IRPJ, CSLL, imposto próprio)
     "comercio_industria": ("8", "12", "icms"),
-    "transporte_cargas": ("8", "12", "icms"),
+    "transporte_carga": ("8", "12", "icms"),
     "transporte_passageiros": ("16", "12", "icms"),
     "combustiveis": ("1.6", "12", "icms"),
     "hospitalar": ("8", "12", "iss"),
@@ -83,7 +83,8 @@ def tributo_do_tri(c, tributo, ate):
     exc, acerto = F(excedente(c, meses)), F(0)
     ano, m = ate.split("-")
     todos = [f"{ano}-{k:02d}" for k in range(1, 13)]
-    if m == "12" and ano >= "2026" and all(tem_lancamento(c, x) for x in todos):
+    # "só entra com dezembro e o ano inteiro na base": com dezembro em curso, o ano ainda não está inteiro
+    if m == "12" and ano >= "2026" and ate <= c["ultimo"] and all(tem_lancamento(c, x) for x in todos):
         curto = tributo == "csll" and ano == "2026"
         contam = todos[3:] if curto else todos
         do_ano = max(0, sum(receita(c, x) for x in contam) - (LIMITE_CSLL_2026 if curto else LIMITE_ANO))
@@ -150,7 +151,7 @@ COMBINA = {"I": ("comercio_industria",), "II": ("comercio_industria",), "III": (
 
 
 def comparar(c):
-    """`informado` como na API; `no_simples` = regime do cadastro; `ultimo` = último mês terminado."""
+    """`informado` como na API; `no_simples` = regime do cadastro."""
     i = {k: None for k in ("anexo", "iss_pontos", "icms_pontos", "ipi_pontos", "rat_pontos", "terceiros_pontos", "salarios_mes_centavos",
                            "pro_labore_mes_centavos")} | {"fator_r": False, "suposicao": False} | c.get("informado", {})
     ate = min(c["competencia"], c["ultimo"])
@@ -181,7 +182,7 @@ def comparar(c):
         falta.add("atividade")
     if anexo is None:
         falta.add("anexo")
-    falta |= {k for k, v in (("rat", i["rat_pontos"]), ("terceiros", i["terceiros_pontos"]), ("salarios", salarios), ("pro_labore", pro_labore)) if v is None}
+    falta |= {k for k, v in (("rat", i["rat_pontos"]), ("terceiros", i["terceiros_pontos"]), ("folha", salarios), ("folha", pro_labore)) if v is None}
     if parte["iss"] and iss is None:
         falta.add("iss")
     if parte["icms"] and icms is None:
