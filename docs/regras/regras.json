@@ -1,0 +1,1160 @@
+{
+ "regras": [
+  {
+   "numero": 1,
+   "titulo": "Partidas de receita, despesa, recebimento e pagamento",
+   "tipo": "contabil",
+   "onde": [
+    "motor/src/contabil.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "O contador pedir contas separadas para salários, impostos e fornecedores.",
+   "motivo_sem_validade": "Prática contábil: não encontramos data de mudança."
+  },
+  {
+   "numero": 2,
+   "titulo": "Diferença entre o título e o valor pago",
+   "tipo": "contabil",
+   "onde": [
+    "motor/src/contabil.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "Fórum Contábeis: contabilização de imposto retido",
+     "url": "https://www.contabeis.com.br/forum/contabilidade/177984/contabilizacao-de-tributos-retidos/",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "O contador pedir que o imposto retido na nota saia do desconto concedido.",
+   "motivo_sem_validade": "Prática contábil: não encontramos data de mudança.",
+   "pesquisada_em": "2026-12-26",
+   "observacao": "A revisão de 26/12/2026 aponta que imposto retido vira despesa; a única fonte é um fórum."
+  },
+  {
+   "numero": 3,
+   "titulo": "Lançamento sem categoria trava o balancete",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/contabil.rs",
+    "dados/src/checklist.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "O escritório querer outro tratamento para o que falta classificar.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 4,
+   "titulo": "Conta fora da DRE vai para transitória do passivo",
+   "tipo": "contabil",
+   "onde": [
+    "motor/src/contabil.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "O contador pedir transitória também no ativo, para aplicação e resgate.",
+   "motivo_sem_validade": "Prática contábil: não encontramos data de mudança."
+  },
+  {
+   "numero": 5,
+   "titulo": "Saldo inicial contra Saldos de abertura",
+   "tipo": "contabil",
+   "onde": [
+    "motor/src/contabil.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "O contador usar outra conta de abertura.",
+   "motivo_sem_validade": "Prática contábil: não encontramos data de mudança."
+  },
+  {
+   "numero": 6,
+   "titulo": "Exercício igual ao ano civil",
+   "tipo": "contabil",
+   "onde": [
+    "motor/src/contabil.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "Cliente com exercício social diferente do ano civil.",
+   "motivo_sem_validade": "Prática contábil: não encontramos data de mudança."
+  },
+  {
+   "numero": 7,
+   "titulo": "Grupo da DRE pelo nome da categoria",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/classificar.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "Migalhas: receita bruta no Simples",
+     "url": "https://www.migalhas.com.br/depeso/464163/novo-calculo-da-receita-bruta-apurada-no-simples-nacional",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Resolução CGSN 190/2026 (Normas Legais)",
+     "url": "https://www.normaslegais.com.br/legislacao/Resolucao-cgsn-190-2026.htm",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2026-12-31",
+   "gatilho": "Mudar a definição de receita bruta do Simples ou o plano de contas do escritório.",
+   "pesquisada_em": "2026-12-28",
+   "observacao": "A lista de palavras é escolha nossa; o efeito no Simples (venda de imobilizado fora da receita bruta) é lei. A Resolução CGSN 190/2026 mexe no conceito de receita bruta a partir de 1º/01/2027."
+  },
+  {
+   "numero": 8,
+   "titulo": "Pontos da sugestão extrato × lançamento",
+   "tipo": "metodo",
+   "onde": [
+    "dados/src/higiene.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "Muitas sugestões recusadas pela equipe.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 9,
+   "titulo": "Transferência entre contas da empresa",
+   "tipo": "metodo",
+   "onde": [
+    "dados/src/ajustes.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "Par errado aparecer no uso real.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 10,
+   "titulo": "Palavras do extrato para categoria",
+   "tipo": "metodo",
+   "onde": [
+    "dados/src/ajustes.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "Banco mudar a descrição do extrato.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 11,
+   "titulo": "Duplicidade entre fontes",
+   "tipo": "metodo",
+   "onde": [
+    "dados/src/duplicidades.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "Pares falsos ou duplicidades perdidas no uso real.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 12,
+   "titulo": "Conta do OFX ligada à conta do ERP",
+   "tipo": "metodo",
+   "onde": [
+    "dados/src/contabil.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "Conta ligada errada no uso real.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 13,
+   "titulo": "Provisão pela mediana de 3 meses",
+   "tipo": "metodo",
+   "onde": [
+    "dados/src/ajustes.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "O contador preferir provisão por contrato ou outro período.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 14,
+   "titulo": "Movimento do extrato vira lançamento quitado",
+   "tipo": "metodo",
+   "onde": [
+    "dados/src/ajustes.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "O escritório querer outro fluxo para tarifa, IOF e rendimento.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 15,
+   "titulo": "Ajuste só entra com aprovação",
+   "tipo": "metodo",
+   "onde": [
+    "dados/src/ajustes.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "Mudança nas regras de aprovação do produto.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 16,
+   "titulo": "Dia útil e feriados nacionais",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/calendario.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "Lei federal criar, tirar ou mudar feriado nacional.",
+   "motivo_sem_validade": "Não há mudança com data conhecida; feriado nacional só muda por lei federal."
+  },
+  {
+   "numero": 17,
+   "titulo": "Prazos das conferências do fechamento",
+   "tipo": "metodo",
+   "onde": [
+    "dados/src/checklist.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "O escritório mudar os prazos dele.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 18,
+   "titulo": "Papel de trabalho e revisão por outra pessoa",
+   "tipo": "metodo",
+   "onde": [
+    "dados/src/papeis.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "O escritório adotar outra norma interna de revisão.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 19,
+   "titulo": "DAS estimado e fator R",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/simples.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "LC 123/2006, texto oficial (não aberto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Resolução CGSN 190/2026 (Normas Legais)",
+     "url": "https://www.normaslegais.com.br/legislacao/Resolucao-cgsn-190-2026.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Resolução CGSN 199/2026 (cópia do Diário Oficial no STJ)",
+     "url": "https://www.stj.jus.br/internet_docs/biblioteca/clippinglegislacao/Res_199_2026_CGSN.pdf",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Receita Federal: CGSN atualiza o Simples (Resolução 190/2026)",
+     "url": "https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/agosto/cgsn-atualiza-regras-do-simples-nacional-para-adequacao-a-reforma-tributaria-do-consumo",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Mentor Fiscal: tabelas do Simples 2027 e 2028",
+     "url": "https://mentorfiscal.com.br/tabelas-simples-nacional-2027-2028/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Solução de Consulta Cosit 207/2026 (Normas Legais): o que é folha",
+     "url": "https://www.normaslegais.com.br/legislacao/solucao-de-consulta-cosit-207-2026.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Sefaz-SP, Resposta à Consulta 17889/2018: devolução",
+     "url": "https://legislacao.fazenda.sp.gov.br/Paginas/RC17889_2018.aspx",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Receita-RS: sublimite do Simples",
+     "url": "https://atendimento.receita.rs.gov.br/st-sublimite-do-simples-nacional-enquadramento-ou-desenquadramento",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2026-12-31",
+   "gatilho": "Entrar em vigor a nova regra dos 12 meses, novas tabelas ou novo sublimite.",
+   "pesquisada_em": "2026-12-28",
+   "observacao": "Para 2027 há três diferenças conhecidas e ainda não aplicadas: os 12 meses deixam de incluir o mês anterior, a indústria passa ao Anexo I e a 6ª faixa muda. A Resolução CGSN 199/2026 traz tabela nova do Anexo I, mas só para 2029."
+  },
+  {
+   "numero": 20,
+   "titulo": "Oportunidade de fator R com pró-labore",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/oportunidades.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "LC 123/2006, texto oficial (não aberto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Lei 8.212/1991, texto oficial (não aberto)",
+     "url": "https://planalto.gov.br/ccivil_03/leis/L8212compilado.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Solução de Consulta Cosit 207/2026 (Normas Legais): o que é folha",
+     "url": "https://www.normaslegais.com.br/legislacao/solucao-de-consulta-cosit-207-2026.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Contabilizei: tabela do imposto de renda 2026",
+     "url": "https://www.contabilizei.com.br/contabilizei-responde/aliquota-do-imposto-de-renda-tabela-atualizada-2026/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Previdenciarista: contribuição ao INSS em 2027 (projeção)",
+     "url": "https://previdenciarista.com/blog/quanto-vai-custar-contribuir-para-o-inss-em-2027/?cat=117",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2026-12-31",
+   "gatilho": "Mudar o fator R, os 11% do sócio, o teto do INSS ou a tabela do imposto de renda.",
+   "pesquisada_em": "2026-12-28",
+   "observacao": "O teto do INSS de 2027 ainda é projeção. A conta usa 11% sem teto, então o teto novo não muda o número de hoje. Não achamos anúncio de mudança nos 11%."
+  },
+  {
+   "numero": 21,
+   "titulo": "Despesa acima do padrão",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/oportunidades.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "Avisos demais ou de menos no uso real.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 22,
+   "titulo": "Fatia de CBS e IBS no Simples",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/reforma.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "LC 214/2025, texto oficial (não aberto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "LC 123/2006, texto oficial (não aberto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Resolução do Senado 61/2026 (alíquota de referência)",
+     "url": "https://www2.camara.leg.br/legin/fed/ressen/2026/resolucao-61-10-dezembro-2026-800467-publicacaooriginal-182479-pl.html",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Mentor Fiscal: tabelas do Simples 2027 e 2028",
+     "url": "https://mentorfiscal.com.br/tabelas-simples-nacional-2027-2028/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "LC 214/2025, art. 517 (Modelo Inicial): indústria no Anexo I",
+     "url": "https://modeloinicial.com.br/lei/LCP-214-2025/lei-complementar-214/art-517",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Jettax: ICMS na base do IBS e da CBS",
+     "url": "https://www.jettax.com.br/blog/reforma-tributaria-o-icms-vai-compor-a-base-de-calculo-do-ibs-e-da-cbs/",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2027-02-28",
+   "gatilho": "Julgamento do STF, nova alíquota de referência ou nova partilha do Simples.",
+   "pesquisada_em": "2026-12-26",
+   "observacao": "Falta conferir a partilha de 2027 (6ª faixa e indústria) e as reduções de 30% e 60% por atividade."
+  },
+  {
+   "numero": 23,
+   "titulo": "Decisão de março de 2027: ficar no DAS ou por fora",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/reforma.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "LC 214/2025, texto oficial (não aberto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Receita Federal: CGSN atualiza o Simples (Resolução 190/2026)",
+     "url": "https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/agosto/cgsn-atualiza-regras-do-simples-nacional-para-adequacao-a-reforma-tributaria-do-consumo",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Receita Federal: prazos do Simples 2027",
+     "url": "https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/setembro/simples-nacional-2027-entenda-os-novos-prazos-e-faca-sua-escolha-com-consciencia-e-tranquilidade",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Receita Federal: prazos de opção (Resolução CGSN 186/2026)",
+     "url": "https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/abril/cgsn-define-prazos-de-opcao-pelo-simples-nacional-e-pelo-regime-regular-do-ibs-e-da-cbs-para-2027",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Taxcel: opção semestral e prazos",
+     "url": "https://taxcel.com.br/simples-nacional-regime-regular-ibs-cbs-opcao-semestral",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Fenacon: Simples e IBS/CBS, efeito para fornecedor e cliente",
+     "url": "https://fenacon.org.br/reforma-tributaria/simples-nacional-e-ibs-cbs-impactos-para-fornecedor-e-cliente/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Resolução do Senado 61/2026 (alíquota de referência)",
+     "url": "https://www2.camara.leg.br/legin/fed/ressen/2026/resolucao-61-10-dezembro-2026-800467-publicacaooriginal-182479-pl.html",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Agência Brasil: adiamento da reforma vai ao plenário físico do STF",
+     "url": "https://agenciabrasil.ebc.com.br/justica/noticia/2026-12/dino-pede-destaque-e-stf-levara-reforma-tributaria-ao-plenario-fisico",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2027-02-28",
+   "gatilho": "Mudar a janela de março, o crédito do comprador ou o julgamento do STF.",
+   "pesquisada_em": "2026-12-28",
+   "observacao": "A janela abre em 01/03/2027: rever antes. Nenhuma fonte achada diz se o adiamento da CBS mexe na janela."
+  },
+  {
+   "numero": 24,
+   "titulo": "Leitura das notas: o que é venda e compra",
+   "tipo": "arquivo",
+   "onde": [
+    "site/decisao-de-marco/notas.js"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2027-02-28",
+   "gatilho": "Mudar a tabela de CFOP ou o leiaute da nota com os campos de IBS e CBS.",
+   "observacao": "A tabela oficial de CFOP não foi aberta."
+  },
+  {
+   "numero": 25,
+   "titulo": "Totais da calculadora pública e anexo sugerido",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/reforma.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "LC 214/2025, art. 517 (Modelo Inicial): indústria no Anexo I",
+     "url": "https://modeloinicial.com.br/lei/LCP-214-2025/lei-complementar-214/art-517",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Resolução CGSN 190/2026 (Normas Legais)",
+     "url": "https://www.normaslegais.com.br/legislacao/Resolucao-cgsn-190-2026.htm",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2026-12-31",
+   "gatilho": "Nova regra dos 12 meses e a ida da indústria para o Anexo I.",
+   "pesquisada_em": "2026-12-26",
+   "observacao": "A calculadora ainda sugere o Anexo II para a indústria. A média × 12 em menos meses é escolha nossa, inspirada no início de atividade."
+  },
+  {
+   "numero": 26,
+   "titulo": "Textos do diagnóstico e ordem do plano de ação",
+   "tipo": "metodo",
+   "onde": [
+    "backend/src/diagnostico.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": "2027-02-28",
+   "gatilho": "Mudar a janela de março (regra 23)."
+  },
+  {
+   "numero": 27,
+   "titulo": "Transição: último PIS/Cofins e primeira CBS",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/transicao.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "Receita Federal e CGIBS: comunicado conjunto de 23/12/2026",
+     "url": "https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/dezembro/comunicado-conjunto-receita-federal-do-brasil-2013-rfb-e-comite-gestor-do-ibs-2013-cgibs",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Agência Brasil: adiamento da reforma vai ao plenário físico do STF",
+     "url": "https://agenciabrasil.ebc.com.br/justica/noticia/2026-12/dino-pede-destaque-e-stf-levara-reforma-tributaria-ao-plenario-fisico",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "LC 214/2025, texto oficial (não aberto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Trivium: retenção na fonte em 2027",
+     "url": "https://triviumcontabil.com.br/retencao-na-fonte-2027/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "TaxUp: retenção de PIS, Cofins e CSLL em 2027",
+     "url": "https://taxup.com.br/retencao-pis-cofins-csll-2027/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Fiscoplan: IN RFB 2.356/2026",
+     "url": "https://www.grupofiscoplan.com.br/in-rfb-2356-retencao-ir-csll-2027/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Econet: crédito presumido de CBS sobre estoque",
+     "url": "https://blog.econeteditora.com.br/credito-presumido-cbs-estoques-2027/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Resolução do Senado 61/2026 (alíquota de referência)",
+     "url": "https://www2.camara.leg.br/legin/fed/ressen/2026/resolucao-61-10-dezembro-2026-800467-publicacaooriginal-182479-pl.html",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2026-12-31",
+   "gatilho": "Julgamento do acordo no Plenário do STF ou ato da Receita sobre a retenção.",
+   "pesquisada_em": "2026-12-28",
+   "observacao": "O julgamento no plenário físico não tem data marcada. A retenção de janeiro e fevereiro segue em aberto: a IN RFB 2.356/2026 deixa só 1% de CSLL desde 1º/01/2027, e há quem defenda manter os 4,65% até fevereiro."
+  },
+  {
+   "numero": 28,
+   "titulo": "Arquivo para o Domínio",
+   "tipo": "arquivo",
+   "onde": [
+    "motor/src/dominio.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "O Domínio mudar o leiaute ou recusar a primeira importação.",
+   "motivo_sem_validade": "Leiaute de fornecedor, sem calendário público que tenhamos achado.",
+   "observacao": "Leiaute tirado de implementações abertas, sem o link guardado no repositório."
+  },
+  {
+   "numero": 29,
+   "titulo": "Leitura da NFS-e de cada leiaute",
+   "tipo": "arquivo",
+   "onde": [
+    "site/decisao-de-marco/notas.js"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2027-02-28",
+   "gatilho": "Prefeitura mudar de leiaute ou o padrão nacional ganhar versão nova.",
+   "observacao": "Testada com 1.054 XML públicos (scripts/site/acervo-xml/LEIA-ME.md). O teste mostra que a leitura funciona, mas não troca a documentação oficial."
+  },
+  {
+   "numero": 30,
+   "titulo": "CNPJ com letras",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/util.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "Receita Federal: perguntas e respostas do CNPJ alfanumérico",
+     "url": "https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/perguntas-e-respostas/cnpj/cnpj-alfanumerico.pdf",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Tecnoblog: Receita já emite CNPJ com letras",
+     "url": "https://tecnoblog.net/noticias/e-oficial-receita-federal-ja-emite-cnpj-com-letras-e-numeros/",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "A Receita mudar o formato ou a conta do dígito.",
+   "motivo_sem_validade": "Já em vigor e sem mudança com data conhecida.",
+   "pesquisada_em": "2026-12-28",
+   "observacao": "As fontes confirmam o começo em 31/07/2026 e o módulo 11. A subtração de 48 não apareceu no resumo da busca."
+  },
+  {
+   "numero": 31,
+   "titulo": "Notas fiscais comparadas com a receita",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/fiscal.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "Muitas pendências falsas no uso real.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 32,
+   "titulo": "DAS com as receitas separadas",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/segregacao.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "LC 123/2006, texto oficial (não aberto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Resolução CGSN 190/2026 (Normas Legais)",
+     "url": "https://www.normaslegais.com.br/legislacao/Resolucao-cgsn-190-2026.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Resolução CGSN 199/2026 (cópia do Diário Oficial no STJ)",
+     "url": "https://www.stj.jus.br/internet_docs/biblioteca/clippinglegislacao/Res_199_2026_CGSN.pdf",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Solução de Consulta SRRF07 7.010/2018 (Normas Brasil): bebida fria",
+     "url": "https://www.normasbrasil.com.br/norma/solucao-de-consulta-7-regiao-fiscal-7010-2018_366658.html",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "e-Auditoria: exportação de serviços no Simples",
+     "url": "https://www.e-auditoria.com.br/blog/exportacao-de-servicos-tributacao/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "LC 214/2025, art. 517 (Modelo Inicial): indústria no Anexo I",
+     "url": "https://modeloinicial.com.br/lei/LCP-214-2025/lei-complementar-214/art-517",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2026-12-31",
+   "gatilho": "Novas tabelas de partilha, fim do PIS/Cofins ou nova lista do monofásico.",
+   "pesquisada_em": "2026-12-28",
+   "observacao": "Mesmas diferenças de 2027 da regra 19."
+  },
+  {
+   "numero": 33,
+   "titulo": "DAS possivelmente pago a mais",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/segregacao.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "Receita Federal: manual de restituição do Simples",
+     "url": "https://www8.receita.fazenda.gov.br/SimplesNacional/Arquivos/manual/MANUAL_RESTITUICAO.pdf",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Resolução CGSN 190/2026 (Normas Legais)",
+     "url": "https://www.normaslegais.com.br/legislacao/Resolucao-cgsn-190-2026.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Receita Federal e CGIBS: comunicado conjunto de 23/12/2026",
+     "url": "https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/dezembro/comunicado-conjunto-receita-federal-do-brasil-2013-rfb-e-comite-gestor-do-ibs-2013-cgibs",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2027-02-28",
+   "gatilho": "Fim do PIS/Cofins ou mudança no pedido de restituição.",
+   "pesquisada_em": "2026-12-26",
+   "observacao": "Segundo o resumo do manual, a Receita não aceita pedido sobre os 4 últimos meses de apuração, e os 5 anos contam do pagamento."
+  },
+  {
+   "numero": 34,
+   "titulo": "Resultado por dia",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/diario.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "O contador preferir outra divisão entre fixo e variável.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 35,
+   "titulo": "Custo fixo previsto",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/diario.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "Previsão distante do real no uso.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 36,
+   "titulo": "Projeção do mês",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/diario.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "Erro da projeção maior que a faixa mostrada.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 37,
+   "titulo": "Até onde vai o dado",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/diario.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "Aviso falso de dado que falta.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 38,
+   "titulo": "Aviso de conta que faltou",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/avisos.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "Avisos falsos no uso real.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 39,
+   "titulo": "Avisos de gasto e de nota no mês",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/avisos.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "Avisos falsos no uso real.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 40,
+   "titulo": "Lucro Presumido: IRPJ e CSLL do trimestre",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/presumido.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "Paggo: Lucro Presumido",
+     "url": "https://www.paggo.com.br/blog/lucro-presumido",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Contabilidade Clara: IRPJ e CSLL do trimestre",
+     "url": "https://contabilidadeclara.com.br/irpj-csll-terceiro-trimestre-lucro-presumido-2026/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Contábeis: construção civil no Lucro Presumido",
+     "url": "https://www.contabeis.com.br/artigos/61031/construcao-civil-percentual-do-lucro-presumido/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "LC 239/2026, íntegra (Reforma Tributária)",
+     "url": "https://www.reformatributaria.com/governo/leia-a-integra-da-lc-239-de-2026-que-aumenta-o-custo-do-lucro-presumido/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Cepeda: LC 239/2026 eleva o acréscimo para 20%",
+     "url": "https://cepeda.law/lc-239-2026-publicada-a-lei-do-ajuste-fiscal-que-eleva-para-20-o-acrescimo-aos-percentuais-de-presuncao-do-lucro-presumido-a-partir-de-2027/",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2026-12-31",
+   "gatilho": "Lei mudar a presunção, as alíquotas ou o limite do adicional.",
+   "pesquisada_em": "2026-12-28",
+   "observacao": "As presunções básicas não mudaram nas fontes achadas. O que muda em 2027 é o acréscimo da regra 41."
+  },
+  {
+   "numero": 41,
+   "titulo": "Presunção maior acima do limite de receita",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/presumido.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "IN RFB 2.305/2025 (LegisWeb)",
+     "url": "https://www.legisweb.com.br/legislacao/?id=488988",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "IN RFB 2.306/2026 (LegisWeb)",
+     "url": "https://www.legisweb.com.br/legislacao/?id=489801",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Receita Federal: perguntas e respostas da redução de benefícios, versão 5",
+     "url": "https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/perguntas-e-respostas/beneficios-fiscais/perguntas-e-respostas-reducao-dos-incentivos-e-beneficios-tributarios-v5-final.pdf",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "LC 239/2026, íntegra (Reforma Tributária)",
+     "url": "https://www.reformatributaria.com/governo/leia-a-integra-da-lc-239-de-2026-que-aumenta-o-custo-do-lucro-presumido/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Cepeda: LC 239/2026 eleva o acréscimo para 20%",
+     "url": "https://cepeda.law/lc-239-2026-publicada-a-lei-do-ajuste-fiscal-que-eleva-para-20-o-acrescimo-aos-percentuais-de-presuncao-do-lucro-presumido-a-partir-de-2027/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Barbieri: LC 239/2026 no Lucro Presumido",
+     "url": "https://www.barbieriadvogados.com/lc-239-2026-lucro-presumido/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "TRF-3 mantém o acréscimo (Rota da Jurisprudência)",
+     "url": "https://rotadajurisprudencia.com.br/2026/08/trf3-mantem-adicional-de-10-nos-percentuais-do-lucro-presumido-previsto-pela-lc-224-2025/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "TRF-4 suspende o acréscimo (Rota da Jurisprudência)",
+     "url": "https://rotadajurisprudencia.com.br/2026/08/trf-4-suspende-aumento-de-10-nos-percentuais-do-lucro-presumido-previsto-na-lc-224-2025/",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2026-12-31",
+   "gatilho": "LC 239/2026 entrar em vigor, IN nova da Receita ou julgamento no STF.",
+   "pesquisada_em": "2026-12-28",
+   "observacao": "CONTRARIA A REGRA A PARTIR DE 2027: a LC 239/2026 eleva o acréscimo de 10% para 20% (32% vira 38,4%). As fontes achadas dizem IRPJ desde 1º/01/2027 e CSLL desde 1º/03/2027. O código segue com 10%."
+  },
+  {
+   "numero": 42,
+   "titulo": "Lucro Presumido: PIS/Cofins e CBS do mês",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/presumido.rs",
+    "motor/src/transicao.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "Receita Federal e CGIBS: comunicado conjunto de 23/12/2026",
+     "url": "https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/dezembro/comunicado-conjunto-receita-federal-do-brasil-2013-rfb-e-comite-gestor-do-ibs-2013-cgibs",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Agência Brasil: adiamento da reforma vai ao plenário físico do STF",
+     "url": "https://agenciabrasil.ebc.com.br/justica/noticia/2026-12/dino-pede-destaque-e-stf-levara-reforma-tributaria-ao-plenario-fisico",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Resolução do Senado 61/2026 (alíquota de referência)",
+     "url": "https://www2.camara.leg.br/legin/fed/ressen/2026/resolucao-61-10-dezembro-2026-800467-publicacaooriginal-182479-pl.html",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Canella e Santos: PIS e Cofins em postos",
+     "url": "https://canellaesantos.com/pis-e-cofins-para-postos-de-combustiveis-evite-a-bitributacao/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Leles Magalhães: IBS e CBS fora da base do IRPJ e da CSLL",
+     "url": "https://lelesmagalhaes.com/ibs-cbs-base-irpj-csll-lucro-presumido/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Ozai: ressalva sobre CBS e IBS na base",
+     "url": "https://www.ozai.com.br/cbs-ibs-lucro-presumido-irrf-csrf/",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2027-02-28",
+   "gatilho": "Julgamento do STF ou nova alíquota da CBS.",
+   "pesquisada_em": "2026-12-28"
+  },
+  {
+   "numero": 43,
+   "titulo": "Imposto lançado ao lado da estimativa",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/presumido.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "Conta de imposto com nome que a busca não pega.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 44,
+   "titulo": "Devolução lançada em Vendas abate o DAS?",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/simples.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "Sefaz-SP, Resposta à Consulta 17889/2018: devolução",
+     "url": "https://legislacao.fazenda.sp.gov.br/Paginas/RC17889_2018.aspx",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Resolução CGSN 190/2026 (Normas Legais)",
+     "url": "https://www.normaslegais.com.br/legislacao/Resolucao-cgsn-190-2026.htm",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2026-12-31",
+   "gatilho": "Resposta do contador ou nova regra de receita bruta do Simples.",
+   "pesquisada_em": "2026-12-26",
+   "observacao": "É uma pergunta em aberto. A fonte trata da devolução em geral, não da conta em que ela foi lançada."
+  },
+  {
+   "numero": 45,
+   "titulo": "Caixa sem a transferência entre contas",
+   "tipo": "metodo",
+   "onde": [
+    "dados/src/metricas.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "Transferência com nome que a busca não pega.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 46,
+   "titulo": "Devolução separada das vendas",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/causas.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "O contador preferir outra leitura.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 47,
+   "titulo": "Simples ou Lucro Presumido: o que se compara",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/comparar.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": "2026-12-31",
+   "gatilho": "Mudarem as regras 19, 32, 40, 41, 42 ou 48.",
+   "observacao": "O método é nosso, mas a conta usa a regra 41, que muda em 1º/01/2027."
+  },
+  {
+   "numero": 48,
+   "titulo": "INSS da empresa sobre a folha",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/comparar.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "Lei 8.212/1991, texto oficial (não aberto)",
+     "url": "https://planalto.gov.br/ccivil_03/leis/L8212compilado.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "LC 123/2006, texto oficial (não aberto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Gupy: INSS patronal",
+     "url": "https://www.gupy.io/blog/inss-patronal",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Conta Azul: INSS patronal",
+     "url": "https://contaazul.com/blog/inss-patronal/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Contábeis: INSS patronal",
+     "url": "https://www.contabeis.com.br/noticias/45435/inss-patronal-entenda-o-que-e-a-contribuicao-previdenciaria/",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2027-01-31",
+   "gatilho": "Lei mudar os 20%, o RAT, os terceiros ou a desoneração da folha.",
+   "pesquisada_em": "2026-12-28",
+   "observacao": "Não achamos anúncio de mudança nos 20% para 2027, nem texto oficial aberto. As fontes divergem sobre terceiros no Anexo IV. Rever depois da portaria de janeiro do INSS."
+  },
+  {
+   "numero": 49,
+   "titulo": "Quando a tela não aponta o regime mais barato",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/comparar.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": "2027-02-28",
+   "gatilho": "Começo da CBS ou mudança nos limites de 10% e 6 meses."
+  },
+  {
+   "numero": 50,
+   "titulo": "Quando dá para trocar de regime",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/comparar.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "CRC-SP: prazos do Simples",
+     "url": "https://online.crcsp.org.br/portal/noticias/noticia.asp?c=11360",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Agência Gov: prazos do Simples 2027",
+     "url": "https://agenciagov.ebc.com.br/noticias/202609/simples-nacional-2027-entenda-os-novos-prazos-e-faca-sua-escolha-com-consciencia-e-tranquilidade",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Receita Federal: prazos do Simples 2027",
+     "url": "https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/setembro/simples-nacional-2027-entenda-os-novos-prazos-e-faca-sua-escolha-com-consciencia-e-tranquilidade",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Resolução CGSN 190/2026 (Normas Legais)",
+     "url": "https://www.normaslegais.com.br/legislacao/Resolucao-cgsn-190-2026.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "e-Simples Auditoria: LC 227/2026 e o prazo de 31/12 (trata do MEI)",
+     "url": "https://blog.esimplesauditoria.com.br/desenquadramento-mei-2027/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Meu Contador Online: sair do Simples em 2027",
+     "url": "https://www.meucontadoronline.com.br/blog/sair-do-simples-nacional-2027/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Receita Federal: perguntas e respostas de 2020, Lucro Presumido",
+     "url": "https://www.gov.br/receitafederal/pt-br/assuntos/orientacao-tributaria/declaracoes-e-demonstrativos/ecf/perguntas-e-respostas-pessoa-juridica-2020-arquivos/capitulo-xiii-irpj-lucro-presumido-2020.pdf",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2026-12-31",
+   "gatilho": "Virada do ano, novo calendário do CGSN ou aviso da Receita.",
+   "pesquisada_em": "2026-12-28",
+   "observacao": "Último dia para comunicar a saída do Simples com efeito em 2027: 31/12/2026. Fonte nova (sobre o MEI) confirma a leitura da LC 227/2026; o texto oficial não foi aberto."
+  }
+ ]
+}
