@@ -1,0 +1,501 @@
+// O mês quando dá errado, pela tela: arquivo trocado, reenvio corrigido, nota cancelada, mês reaberto,
+// extrato com o que a planilha não tem e cliente que responde errado.
+//   BACKEND=caminho FRONTEND_DIST=pasta node scripts/jornada/erros.cjs
+// Ver README.md desta pasta.
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { DIST, SOCIA, subir, chamar, abrirNavegador } = require("../telas/servidor.cjs");
+const { montar, gerarXlsx, gerarOfx, brl, SO_NO_BANCO } = require("./planilha.cjs");
+const { outroCliente, soDoMes, trocarValor, trocarHistorico, tirar } = require("./arquivos-errados.cjs");
+const { nfeVenda, cancelamento } = require("./notas.cjs");
+
+const FOTOS = path.resolve(process.env.FOTOS ?? fs.mkdtempSync(path.join(os.tmpdir(), "ledvia-erros-")));
+const OLHAR = !!process.env.OLHAR;
+const EMPRESA = "Padaria Trigo Dourado Ltda";
+const CNPJ = "11222333000181";
+const CELIA = { nome: "Célia Prado", email: "celia@trigodourado.example", senha: "senha-da-celia-1" };
+const GRUPOS = { "Encomendas festa": "Receita bruta", "bebidas p/ revenda": "Custos (CMV/CSP)", maquininha: "Despesas operacionais", contador: "Despesas operacionais", "gasolina entrega": "Despesas operacionais" };
+const VENDA_NF = "Bolos e salgados por encomenda";
+const NUMERO_NF = 1207;
+
+const real = (c) => `${c < 0 ? "-" : ""}R$ ${brl(Math.abs(c))}`;
+const plano = (t) => t.replace(/[\u00a0\u202f]/g, " ").replace(/−/g, "-").replace(/\s+/g, " ").trim();
+const conferidos = [];
+const defeitos = [];
+const situacoes = [];
+let passo = "subir o sistema";
+let atual = null;
+let cliques = 0, campos = 0;
+
+function numero(onde, oQue, esperado, veio) {
+  const igual = veio === esperado;
+  conferidos.push([onde, oQue, esperado, veio, igual]);
+  if (!igual) throw new Error(`${onde}: ${oQue} deveria ser ${esperado} e veio ${veio ?? "nada"}`);
+}
+/** Defeito achado nesta jornada: não interrompe, aparece no fim com a imagem (ESTRITO=1 faz falhar). */
+async function defeito(nome, acontece, pagina) {
+  const foto_ = acontece && pagina ? `defeito-${defeitos.length + 1}` : null;
+  defeitos.push([nome, acontece, foto_]);
+  if (foto_) await foto(pagina, foto_);
+}
+async function foto(pagina, nome) {
+  await pagina.evaluate(() => scrollTo(0, 0));
+  await pagina.screenshot({ path: path.join(FOTOS, `${nome}.png`), fullPage: true });
+}
+
+function pessoa(p) {
+  let abertas = 0, ultima = Date.now();
+  const deDados = (r) => new URL(r.url()).pathname.startsWith("/api/");
+  const fim = (r) => { if (deDados(r)) { abertas--; ultima = Date.now(); } };
+  p.on("request", (r) => { if (deDados(r)) { abertas++; ultima = Date.now(); } }).on("requestfinished", fim).on("requestfailed", fim);
+  const m = {
+    p,
+    clicar: async (alvo) => { await alvo.click(); cliques++; await m.assentar(); },
+    botao: (nome, op) => m.clicar(p.getByRole("button", { name: nome, ...op }).first()),
+    link: (nome, op) => m.clicar(p.getByRole("link", { name: nome, ...op }).first()),
+    menu: async (...nomes) => { for (const n of nomes) await m.clicar(p.getByRole("navigation").getByRole("link", { name: n, exact: true }).first()); },
+    escrever: async (rotulo, texto) => { await p.getByLabel(rotulo).first().fill(texto); campos++; },
+    escolher: async (rotulo, opcao) => { await p.getByLabel(rotulo, { exact: true }).selectOption({ label: opcao }); campos++; },
+    enviar: async (nome, dados) => { await p.locator("input[type=file]").first().setInputFiles({ name: nome, mimeType: "application/octet-stream", buffer: dados }); cliques++; await m.assentar(); },
+    /** F5: a tela não se atualiza sozinha quando o cliente responde. */
+    recarregar: async () => { await p.reload(); cliques++; await m.assentar(); },
+    ver: (texto) => p.getByText(texto).first().waitFor(),
+    tem: async (texto) => (await p.getByText(texto).count()) > 0,
+    ler: async (onde = "main") => plano(await p.locator(onde).innerText()),
+    olhar: async (nome) => { if (!OLHAR) return; console.log(`\n----- ${nome} (${p.url()})\n${(await p.locator("main").innerText()).replace(/\n{2,}/g, "\n")}\n-----`); await foto(p, `olhar-${nome}`); },
+    assentar: async () => {
+      await p.waitForTimeout(150);
+      for (const prazo = Date.now() + 20_000; abertas > 0 || Date.now() - ultima < 250; ) {
+        if (Date.now() > prazo) throw new Error("a tela não terminou de carregar em 20 segundos");
+        await p.waitForTimeout(50);
+      }
+      await p.waitForFunction(() => !document.querySelector("main .skeleton, main .spinner, main [aria-busy=true]"));
+    },
+    entrar: async (base, quem) => {
+      await p.goto(base);
+      await m.escrever("E-mail", quem.email);
+      await p.locator("input[type=password]").fill(quem.senha); campos++;
+      await p.keyboard.press("Enter");
+      await p.locator("header").getByText(quem.nome ?? "Sofia Martins").waitFor();
+      await m.assentar();
+    },
+    linha: async (nome) => plano(await p.locator("main tr").filter({ has: p.getByRole("cell", { name: nome, exact: true }).or(p.getByRole("rowheader", { name: nome, exact: true })) }).first().locator("td, th").nth(1).innerText()),
+  };
+  return m;
+}
+
+/** Um passo: se travar, diz qual e guarda a tela. Conta os cliques de cada situação. */
+async function etapa(nome, acao) {
+  passo = nome;
+  const inicio = Date.now(), antes = cliques, antesC = campos;
+  const r = await acao();
+  const s = ((Date.now() - inicio) / 1000).toFixed(1);
+  console.log(`ok  ${nome} (${s} s, ${cliques - antes} cliques, ${campos - antesC} campos)`);
+  return r;
+}
+/** Uma situação do que dá errado: resolveu só pela tela? Com quantos cliques? Os números ficaram certos? */
+function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
+  situacoes.push({ nome, resolveu, cliques: cliquesGastos, numerosCertos, nota });
+}
+
+(async () => {
+  const inicio = Date.now();
+  fs.mkdirSync(FOTOS, { recursive: true });
+  const base0 = montar({ corrigida: true });
+  const [, , mes] = base0.competencias;
+  // a venda por encomenda cita a nota, como o cliente costuma escrever
+  const certa = trocarHistorico(base0, mes, VENDA_NF, `${VENDA_NF} NF ${NUMERO_NF}`);
+  const VENDA = `${VENDA_NF} NF ${NUMERO_NF}`;
+  const soma = (linhas) => {
+    const t = { receita: 0, saidas: 0 };
+    for (const l of linhas) t[l.grupo === "receita" ? "receita" : "saidas"] += l.centavos;
+    return { ...t, resultado: t.receita - t.saidas };
+  };
+  const doMes = (d) => soma(d.linhas.filter((l) => l.comp === mes));
+
+  const servidor = await subir(process.env.FRONTEND_DIST ?? DIST);
+  let navegador;
+  try {
+    await chamar(servidor.base, null, "POST", "/api/configuracao-inicial", { escritorio: "Contabilidade Horizonte", nome: "Sofia Martins", ...SOCIA });
+    navegador = await abrirNavegador();
+    const abrir = async (largura) => {
+      const c = await navegador.newContext({ viewport: { width: largura, height: largura < 600 ? 844 : 768 }, locale: "pt-BR", timezoneId: "America/Sao_Paulo", acceptDownloads: true });
+      await c.route((u) => u.origin !== servidor.base, (r) => r.abort());
+      const p = await c.newPage();
+      p.setDefaultTimeout(10_000);
+      p.on("pageerror", (e) => { throw new Error(`erro de script na tela: ${e.message}`); });
+      p.on("response", (r) => r.status() >= 500 && console.error(`    resposta ${r.status()} em ${new URL(r.url()).pathname}`));
+      return pessoa(p);
+    };
+    const s = await abrir(1366);
+    atual = s.p;
+    const painel = async () => {
+      await s.menu("Resumo");
+      const t = await s.ler();
+      return { receita: /Receita (R\$ [\d.,]+)/.exec(t)?.[1], despesa: /Despesa (R\$ [\d.,]+)/.exec(t)?.[1], resultado: /Resultado (-?R\$ [\d.,]+)/.exec(t)?.[1], texto: t };
+    };
+    const conferePainel = async (onde, d) => {
+      const v = doMes(d), t = await painel();
+      const certo = t.receita === real(v.receita) && t.despesa === real(v.saidas) && t.resultado === real(v.resultado);
+      conferidos.push([onde, "receita", real(v.receita), t.receita, t.receita === real(v.receita)]);
+      conferidos.push([onde, "despesa", real(v.saidas), t.despesa, t.despesa === real(v.saidas)]);
+      conferidos.push([onde, "resultado", real(v.resultado), t.resultado, t.resultado === real(v.resultado)]);
+      return certo;
+    };
+
+    await etapa("entrar, criar o cliente e gravar a planilha do trimestre", async () => {
+      await s.entrar(servidor.base, SOCIA);
+      await s.escrever("Nome / razão social", EMPRESA);
+      await s.escrever("CNPJ", "11.222.333/0001-81");
+      await s.escolher(/^Regime tributário/, "Simples Nacional");
+      await s.botao("Criar cliente e enviar os dados");
+      await s.p.waitForURL("**/fontes");
+      await s.enviar("livro-caixa.xlsx", gerarXlsx(certa));
+      await s.ver("Empresa encontrada");
+      for (const [conta, grupo] of Object.entries(GRUPOS)) await s.escolher(`Grupo de ${conta}`, grupo);
+      await s.botao(/^Gravar/);
+      await s.p.getByRole("button", { name: "Abrir painel" }).or(s.p.getByRole("link", { name: "Abrir painel" })).waitFor();
+      if (!(await conferePainel("painel, planilha certa", certa))) throw new Error("o painel não bate com a planilha certa já no começo");
+    });
+
+    const irPara = async (empresa) => {
+      await s.menu("Carteira");
+      await s.clicar(s.p.getByRole("main").getByText(empresa, { exact: true }).first());
+    };
+    const noMes = async (comp) => { await s.p.locator("main input[type=month]").first().fill(comp); campos++; await s.assentar(); };
+    const gravarEm = async () => s.p.locator("main select").filter({ has: s.p.locator("option", { hasText: "Não gravar esta empresa" }) }).first().evaluate((e) => e.selectedOptions[0]?.textContent);
+    const gravar = async () => {
+      await s.botao(/^Gravar/);
+      await s.p.getByRole("button", { name: "Abrir painel" }).or(s.p.getByRole("link", { name: "Abrir painel" })).first().waitFor();
+      await s.assentar();
+      return plano(await s.p.getByText(/linhas? nova/).first().innerText().catch(() => ""));
+    };
+    const cartaoEmpresa = async () => plano(await s.p.locator("main").getByText("Gravar em").first().locator("xpath=ancestor::*[contains(., 'lançamentos')][1]").innerText());
+    /** Receita, despesa e resultado do painel no mês escolhido, contra a conta por fora. */
+    const confereMes = async (onde, comp, esperado) => {
+      await s.menu("Resumo"); await noMes(comp);
+      const t = await s.ler();
+      const veio = { receita: /Receita (R\$ [\d.,]+)/.exec(t)?.[1], despesa: /Despesa (R\$ [\d.,]+)/.exec(t)?.[1] };
+      conferidos.push([onde, `receita ${comp}`, real(esperado.receita), veio.receita, veio.receita === real(esperado.receita)]);
+      conferidos.push([onde, `despesa ${comp}`, real(esperado.saidas), veio.despesa, veio.despesa === real(esperado.saidas)]);
+      return veio.receita === real(esperado.receita) && veio.despesa === real(esperado.saidas);
+    };
+
+    // ---------- a segunda empresa: a mercearia, com outubro já gravado ----------
+    const MERC = "Mercearia Boa Vista Ltda";
+    const outubro = base0.competencias[1];
+    await etapa("criar a segunda empresa e gravar o mês anterior dela", async () => {
+      await s.menu("Carteira");
+      await s.botao("Novo cliente");
+      await s.escrever("Nome / razão social", MERC);
+      await s.escolher(/^Regime tributário/, "Simples Nacional");
+      await s.botao("Criar cliente e enviar os dados");
+      await s.p.waitForURL("**/fontes");
+      await s.enviar(`caixa-${outubro}.csv`, outroCliente(outubro).buffer);
+      await s.ver("Empresa encontrada");
+      if (OLHAR) console.log("GRAVAR EM (setup)", await gravarEm());
+      await gravar();
+      if (OLHAR) { await s.menu("Carteira"); console.log(await s.ler()); }
+    });
+
+    // ---------- 2. a planilha de outro mês ----------
+    await etapa("2. planilha de outro mês: o cliente manda outubro de novo no lugar de novembro", async () => {
+      await irPara(MERC);
+      await s.menu("Documentos", "Fontes de dados");
+      const antes = cliques;
+      await s.enviar(`caixa-${mes}.csv`, outroCliente(outubro).buffer);
+      await s.ver("Empresa encontrada");
+      const cartao = await cartaoEmpresa();
+      if (OLHAR) console.log("GRAVAR EM (2)", await gravarEm());
+      await s.olhar("2a-previa-mes-trocado");
+      await foto(s.p, "2a-previa-mes-trocado");
+      const avisouAntes = /já (existe|estão|gravad|enviad)|repetid|mesm[oa]s? (linhas|lançamentos|arquivo)|nenhuma (linha )?nova|0 novas/i.test(cartao);
+      const r = await gravar();
+      await s.olhar("2b-gravado-mes-trocado");
+      const disse = /\b0 linhas novas/.test(r) || /6 já existiam/.test(r);
+      await defeito(`outubro mandado de novo como "caixa-${mes}.csv": a prévia não avisa que tudo já está gravado e a gravação diz "6 linhas novas na base, 0 já existiam" sem nada ter mudado`, !avisouAntes && !disse, s.p);
+      const outubroCerto = await confereMes("painel, mês trocado gravado", outubro, outroCliente(outubro).total);
+      // o arquivo certo chega com o mesmo nome
+      await s.menu("Documentos", "Fontes de dados");
+      await s.enviar(`caixa-${mes}.csv`, outroCliente(mes).buffer);
+      await s.ver("Empresa encontrada");
+      await gravar();
+      await s.olhar("2c-arquivo-certo");
+      const tirar_ = s.p.getByRole("button", { name: /Foram excluídos/ });
+      const pediuDecisao = await tirar_.count();
+      if (pediuDecisao) { await foto(s.p, "2c-exclusao-suspensa"); await s.clicar(tirar_.first()); await s.olhar("2d-excluidos"); }
+      const certoOut = await confereMes("painel, depois do arquivo certo", outubro, outroCliente(outubro).total);
+      const certoNov = await confereMes("painel, depois do arquivo certo", mes, outroCliente(mes).total);
+      situacao("planilha de outro mês", outubroCerto && certoOut && certoNov, cliques - antes, outubroCerto && certoOut && certoNov,
+        `${disse ? "a gravação disse que nada era novo" : "a gravação não disse que nada era novo"}${pediuDecisao ? "; pediu para decidir o que saiu" : ""}`);
+    });
+    // ---------- 3. a mesma planilha de novo, com uma correção ----------
+    const LUZ = "Conta de energia";
+    const corrigida = trocarValor(certa, mes, LUZ, 194090);
+    let dados = corrigida.dados;
+    await etapa("3. reenvio da mesma planilha com a luz corrigida", async () => {
+      await irPara(EMPRESA);
+      await s.menu("Documentos", "Fontes de dados");
+      const antes = cliques;
+      await s.enviar("livro-caixa.xlsx", gerarXlsx(dados));
+      await s.ver("Empresa encontrada");
+      const cartao = await cartaoEmpresa();
+      await s.olhar("3a-previa-reenvio");
+      const r = await gravar();
+      await s.olhar("3b-reenvio-gravado");
+      const suspensa = s.p.getByRole("button", { name: /Foram excluídos/ });
+      const pediu = await suspensa.count();
+      if (pediu) await s.clicar(suspensa.first());
+      const t = await s.ler();
+      await foto(s.p, "3b-reenvio-gravado");
+      const disseOQueMudou = /saiu das contas|saíram das contas|substitu|alterad|mudou/i.test(t) && t.includes(brl(764090));
+      await defeito(`reenvio com a luz de ${real(764090)} corrigida para ${real(194090)}: nem a prévia nem a gravação dizem que um valor mudou; a gravação diz "${/\d+ linhas novas na base, \d+ já existiam/.exec(r)?.[0] ?? r}"`, !disseOQueMudou && !/alterad|mudou|substitu/i.test(cartao), s.p);
+      const ok = await conferePainel("painel, depois do reenvio corrigido", dados);
+      await s.menu("Fechamento");
+      const f = await s.ler();
+      const resultado = await s.linha("Resultado");
+      conferidos.push(["fechamento, depois do reenvio", "resultado", real(doMes(dados).resultado), resultado, resultado === real(doMes(dados).resultado)]);
+      await s.olhar("3c-fechamento-reenvio");
+      situacao("reenvio da mesma planilha com correção", ok, cliques - antes, ok && resultado === real(doMes(dados).resultado), disseOQueMudou ? "a tela disse o que mudou" : "a tela não disse o que mudou");
+      if (f.includes(brl(764090)) && !OLHAR) console.log("    o fechamento ainda cita a luz antiga");
+    });
+
+    // ---------- 4. o extrato tem um PIX que a planilha não tem; 5. o cliente responde errado ----------
+    let link;
+    const despesaExtra = SO_NO_BANCO[2];
+    await etapa("4. extrato com um PIX que não está na planilha: perguntar ao cliente", async () => {
+      await s.menu("Documentos", "Fontes de dados");
+      await s.enviar("extrato.ofx", gerarOfx(dados));
+      const saldo = s.p.getByRole("button", { name: /^Usar saldo inicial de R\$/ });
+      if (await saldo.count()) await s.clicar(saldo.first());
+      await s.menu("Fechamento", "Pendências");
+      await s.botao("Montar pedido");
+      await s.ver(/item para o cliente|Nada para pedir/);
+      await s.olhar("4a-pedido");
+      await s.botao("Salvar rascunho");
+      await s.botao("Aprovar e enviar");
+      await s.ver("Aguardando o cliente");
+      const zap = new URL(await s.p.getByRole("link", { name: "Enviar pelo WhatsApp" }).first().getAttribute("href")).searchParams.get("text");
+      link = /https?:\S+\/r\/\w+/.exec(zap)?.[0];
+      if (!link) throw new Error("a mensagem do WhatsApp não trouxe o link de resposta");
+    });
+
+    const c = await abrir(390);
+    let perguntouDeNovo = false;
+    await etapa("5. o cliente responde errado e o escritório pede de novo", async () => {
+      atual = c.p;
+      await c.p.goto(link);
+      await c.ver(SO_NO_BANCO[0]);
+      await c.botao("Responder");
+      await c.escrever("O que foi?", "Foi venda no cartão");
+      await c.botao("Enviar resposta");
+      await foto(c.p, "5a-cliente-responde-errado-celular");
+      atual = s.p;
+      const antes = cliques;
+      await s.recarregar();
+      await s.clicar(s.p.getByRole("button", { name: /Cliente respondeu/ }).first());
+      await s.ver("Foi venda no cartão");
+      await s.olhar("5b-resposta-errada");
+      const botoes = (await s.p.locator("main button, main a").allInnerTexts()).map(plano);
+      const devolver = botoes.find((b) => /devolver|pedir de novo|perguntar de novo|reabrir|não (é|serve)|recusar/i.test(b));
+      if (devolver) {
+        await s.botao(devolver); perguntouDeNovo = true;
+      } else {
+        // o que resta na tela: montar outro pedido
+        await s.botao("Montar pedido");
+        await s.ver(/item para o cliente|Nada para pedir/);
+        await s.olhar("5c-montar-de-novo");
+        const tem = await s.tem(/1 item para o cliente/);
+        if (tem) { await s.botao("Salvar rascunho"); await s.botao("Aprovar e enviar"); perguntouDeNovo = true; }
+        await defeito('o cliente respondeu errado ("Foi venda no cartão" para um PIX enviado) e não há como devolver a pergunta: o pedido só tem "Marcar como resolvido", e montar outro pedido não traz o item de volta', !tem, s.p);
+      }
+      // o cliente, avisado por fora, volta ao mesmo link e acrescenta a resposta certa
+      atual = c.p;
+      await c.p.goto(link);
+      await c.ver(SO_NO_BANCO[0]);
+      await c.botao(/^(Acrescentar|Responder)$/);
+      await c.escrever("O que foi?", "Errei: foi o conserto da vitrine, pago ao M Souza");
+      await c.botao("Enviar resposta");
+      await foto(c.p, "5d-cliente-corrige-celular");
+      atual = s.p;
+      await s.recarregar();
+      const respondido = s.p.getByRole("button", { name: /Cliente respondeu/ });
+      if (await respondido.count()) await s.clicar(respondido.first());
+      await s.ver(/conserto da vitrine/);
+      situacao("cliente responde errado", true, cliques - antes, true, perguntouDeNovo ? "o escritório pediu de novo pela tela" : "só deu certo porque o cliente voltou ao link por conta própria");
+    });
+
+    await etapa("4. lançar o PIX do extrato com a resposta do cliente", async () => {
+      const antes = cliques;
+      await s.menu("Fechamento", "Ajustes");
+      await s.botao("Rodar o agente");
+      const cartao = s.p.locator("main li, main article, main .cartao, main section").filter({ hasText: SO_NO_BANCO[0] }).filter({ has: s.p.getByRole("button", { name: "Propor" }) }).last();
+      const texto = plano(await cartao.innerText());
+      await s.olhar("4b-ajustes");
+      await defeito("no ajuste do PIX do extrato, a resposta do cliente não aparece: o contador escolhe a categoria sem ver o que o cliente disse", !/conserto/i.test(texto), s.p);
+      await cartao.getByRole("combobox").first().selectOption({ label: "manutenção forno" }); campos++;
+      await s.clicar(cartao.getByRole("button", { name: "Propor" }));
+      await s.botao(/^Aprovar/);
+      await s.olhar("4c-ajuste-aprovado");
+      const extra = { linhas: [...dados.linhas, { comp: mes, grupo: "despesa", centavos: despesaExtra }] };
+      const ok = await conferePainel("painel, com o PIX do extrato lançado", extra);
+      dados = extra.linhas === dados.linhas ? dados : { ...dados, linhas: extra.linhas };
+      situacao("extrato com lançamento fora da planilha", ok, cliques - antes, ok);
+    });
+
+    // ---------- aprovar o mês e o cliente ver ----------
+    const lucroCliente = async () => {
+      atual = c.p;
+      // a cliente abre o sistema de novo (a tela não se atualiza sozinha)
+      await c.p.goto(servidor.base);
+      await c.assentar();
+      const t = await c.ler();
+      atual = s.p;
+      return { lucro: /Lucro de (R\$ [\d.,]+)/.exec(t)?.[1], vendas: /Vendas e outras receitas .*?(R\$ [\d.,]+)/.exec(t)?.[1], texto: t };
+    };
+    const aprovar = async () => {
+      await s.menu("Fechamento", "DRE e revisão");
+      if (await s.p.getByRole("button", { name: "Gerar de novo" }).count()) await s.botao("Gerar de novo");
+      await s.botao("Aprovar o mês");
+      if (await s.p.getByLabel(/^Vi o que falta/).count()) {
+        await s.clicar(s.p.getByLabel(/^Vi o que falta/));
+        await s.botao("Aprovar com pendências");
+      }
+      await s.ver(/^Revisado por/);
+    };
+    await etapa("aprovar novembro e o cliente ver no celular", async () => {
+      await s.menu("Escritório");
+      await s.botao("Novo acesso");
+      await s.escrever(/^Nome/, CELIA.nome);
+      await s.escrever("E-mail", CELIA.email);
+      await s.clicar(s.p.getByLabel(/^Enviar convite/));
+      await s.clicar(s.p.getByLabel(/^Cliente/));
+      await s.escrever(/^Senha inicial/, CELIA.senha);
+      const empresa = s.p.locator("label.campo").filter({ has: s.p.locator("span", { hasText: /^Empresa$/ }) }).locator("select");
+      const proposta = await empresa.evaluate((e) => e.selectedOptions[0]?.textContent);
+      await defeito(`"Novo acesso" de cliente aberto com ${EMPRESA} na tela já vem com a empresa "${proposta}": sem trocar, a dona da padaria veria o mês da outra empresa`, proposta !== EMPRESA, s.p);
+      if (proposta !== EMPRESA) { await empresa.selectOption({ label: EMPRESA }); campos++; }
+      await s.botao("Criar acesso");
+      await s.p.getByRole("cell", { name: CELIA.nome, exact: true }).waitFor();
+      await irPara(EMPRESA);
+      await aprovar();
+      await s.olhar("6a-aprovado");
+      await foto(s.p, "6a-aprovado");
+      atual = c.p;
+      await c.entrar(servidor.base, CELIA);
+      const v = await lucroCliente();
+      await c.olhar("6b-cliente");
+      numero("cliente, mês aprovado", "lucro", real(doMes(dados).resultado), v.lucro);
+      await foto(c.p, "6b-cliente-aprovado-celular");
+    });
+
+    // ---------- 6. a nota fiscal cancelada depois de lançada ----------
+    await etapa("6. NF-e lançada e cancelada depois, com o mês já aprovado", async () => {
+      const antes = cliques;
+      const venda = dados.linhas.find((l) => l.comp === mes && l.historico === VENDA);
+      const nf = nfeVenda({ cnpj: CNPJ, nome: EMPRESA.toUpperCase(), destCnpj: "45997418000153", destNome: "BUFFET ALEGRIA LTDA", competencia: mes, dia: venda.dia, numero: NUMERO_NF, centavos: venda.centavos, produto: "Bolos e salgados para festa" });
+      await s.menu("Documentos", "Fontes de dados");
+      await s.enviar(`nfe-${NUMERO_NF}.xml`, nf.xml);
+      await s.enviar(`cancelamento-nfe-${NUMERO_NF}.xml`, cancelamento({ chave: nf.chave, cnpj: CNPJ, competencia: mes, dia: venda.dia + 3 }));
+      const fontes = await s.ler();
+      await s.olhar("7a-fontes-cancelamento");
+      await s.menu("Notas fiscais");
+      const n = await s.ler();
+      await s.olhar("7b-notas");
+      await foto(s.p, "7b-notas");
+      const apontou = new RegExp(`Receita de nota cancelada R\\$ ${brl(venda.centavos).replace(/\./g, "\\.")}`).test(n);
+      await defeito(`NF-e ${NUMERO_NF} cancelada com a venda "${VENDA}" na receita: a tela de notas não mostra "Receita de nota cancelada"`, !apontou, s.p);
+      await s.menu("Fechamento", "DRE e revisão");
+      const f = await s.ler();
+      await s.olhar("7c-fechamento-aprovado-com-cancelada");
+      await defeito("mês aprovado recebe o cancelamento de uma nota com a venda na receita e o fechamento aprovado não avisa nada", !/cancelad/i.test(f), s.p);
+      const cl = await lucroCliente();
+      if (cl.lucro !== real(doMes(dados).resultado)) throw new Error(`o XML mudou o lucro do mês aprovado que o cliente vê: ${cl.lucro}`);
+      situacao.notaAntes = cliques - antes;
+      situacao.apontou = apontou || /cancelad/i.test(fontes);
+    });
+
+    // ---------- 7. reabrir o mês, tirar a venda cancelada e aprovar de novo ----------
+    await etapa("7. reabrir novembro, tirar a venda cancelada e aprovar de novo", async () => {
+      const antes = cliques;
+      const semVenda = tirar(dados, mes, VENDA);
+      // primeiro, sem reabrir: a planilha sem a venda
+      await s.menu("Documentos", "Fontes de dados");
+      await s.enviar("livro-caixa.xlsx", gerarXlsx({ linhas: semVenda.dados.linhas.filter((l) => l.historico) }));
+      await s.ver("Empresa encontrada");
+      const cartao = await cartaoEmpresa();
+      await s.olhar("8a-previa-mes-aprovado");
+      const avisouAprovado = /aprovad|revisad|reabr/i.test(cartao);
+      await foto(s.p, "8a-previa-mes-aprovado");
+      await gravar();
+      const depois = await lucroCliente();
+      const mudouSemReabrir = depois.lucro !== real(doMes(dados).resultado);
+      await defeito("planilha nova num mês aprovado entra sem pedir para reabrir, e o lucro que o cliente vê muda sem o contador aprovar de novo", mudouSemReabrir, c.p);
+      if (!mudouSemReabrir && !avisouAprovado) await defeito("a prévia de uma planilha para um mês já aprovado não avisa que o mês está aprovado", true, s.p);
+      await s.menu("Fechamento", "DRE e revisão");
+      await s.olhar("8b-fechamento-depois-da-planilha");
+      await s.botao("Reabrir");
+      await s.olhar("8c-reaberto");
+      const reaberto = await s.ler();
+      await aprovar();
+      await foto(s.p, "8d-aprovado-de-novo");
+      const t = await s.ler();
+      dados = semVenda.dados;
+      const esperado = doMes(dados);
+      const resultado = await s.linha("Resultado");
+      conferidos.push(["fechamento, aprovado de novo", "resultado", real(esperado.resultado), resultado, resultado === real(esperado.resultado)]);
+      await defeito("o fechamento aprovado de novo não mostra que foi reaberto nem o que mudou desde a primeira aprovação", !/reabert|versão anterior|antes era|mudou/i.test(t), s.p);
+      const cl = await lucroCliente();
+      atual = c.p;
+      await foto(c.p, "8e-cliente-depois-de-reaprovar-celular");
+      atual = s.p;
+      numero("cliente, mês aprovado de novo", "lucro", real(esperado.resultado), cl.lucro);
+      numero("cliente, mês aprovado de novo", "vendas", real(esperado.receita), cl.vendas);
+      await defeito("o cliente vê o lucro novo sem nenhum aviso de que o mês aprovado foi corrigido", !/corrigid|atualizad|reabert|mudou|nova versão/i.test(cl.texto), c.p);
+      const ok = (await conferePainel("painel, aprovado de novo", dados)) && resultado === real(esperado.resultado);
+      situacao("nota fiscal cancelada depois de lançada", true, (situacao.notaAntes ?? 0), ok, situacao.apontou ? "o sistema apontou a nota cancelada" : "o sistema não ligou o cancelamento à venda lançada; tirar a venda foi pela planilha");
+      situacao("mês aprovado reaberto e aprovado de novo", true, cliques - antes, ok, mudouSemReabrir ? "a planilha mudou o mês aprovado antes de reabrir" : reaberto.includes("Aprovar") ? "" : "");
+    });
+
+    // ---------- 1. a planilha de outro cliente, no fim, porque não sai mais ----------
+    await etapa("1. planilha de outro cliente gravada por engano: desfazer", async () => {
+      await s.menu("Documentos", "Fontes de dados");
+      const antes = cliques;
+      const outra = outroCliente(mes, { semNome: true });
+      await s.enviar(`caixa-${mes}-mercearia.csv`, outra.buffer);
+      await s.ver("Empresa encontrada");
+      const destino = await gravarEm();
+      await s.olhar("1a-previa-outro-cliente");
+      await foto(s.p, "1a-previa-outro-cliente");
+      await gravar();
+      await s.olhar("1b-gravada-outro-cliente");
+      const desfazer = (await s.p.locator("main button, main a").allInnerTexts()).map(plano).filter((b) => /desfazer|excluir|remover|apagar|tirar|descartar/i.test(b));
+      await foto(s.p, "1b-gravada-outro-cliente");
+      await defeito(`planilha de outro cliente gravada por engano em ${EMPRESA}: não há como desfazer a leitura nem tirar o arquivo (só "Reler" e "Esquecer")`, desfazer.length === 0, s.p);
+      const ok = await conferePainel("painel, com a planilha de outro cliente", dados);
+      situacao("planilha de outro cliente", desfazer.length > 0 && ok, cliques - antes, ok, `a prévia propôs gravar em "${destino}"; ${desfazer.length ? `há ${desfazer.join(", ")}` : "nada desfaz a gravação"}`);
+    });
+    atual = null;
+  } catch (e) {
+    process.exitCode = 1;
+    console.error(`\nTRAVOU em "${passo}": ${plano(e.message.split("\n").slice(0, 3).join(" "))}`);
+    if (atual) {
+      await atual.screenshot({ path: path.join(FOTOS, "travou.png"), fullPage: true }).catch(() => {});
+      console.error(`tela: ${atual.url()}\nimagem: ${path.join(FOTOS, "travou.png")}`);
+    }
+  } finally {
+    await navegador?.close();
+    servidor.parar();
+  }
+
+  console.log("\nSituações:");
+  for (const x of situacoes) console.log(`  ${x.resolveu ? "resolveu" : "NÃO resolveu"} · ${x.nome} · ${x.cliques} cliques · números ${x.numerosCertos ? "certos" : "ERRADOS"}${x.nota ? ` · ${x.nota}` : ""}`);
+  console.log(`\nNúmeros conferidos: ${conferidos.filter((x) => x[4]).length} de ${conferidos.length}`);
+  for (const [onde, oQue, esperado, tela, igual] of conferidos) console.log(`${igual ? "  =" : "  ≠"} ${onde} · ${oQue}: conta por fora ${esperado}, tela ${tela}`);
+  const vivos = defeitos.filter((d) => d[1]);
+  console.log(`\nDefeitos: ${vivos.length} de ${defeitos.length} acontecem`);
+  defeitos.forEach(([nome, vivo, f], i) => console.log(`  ${vivo ? "ainda" : "SUMIU"}  ${i + 1}. ${nome}${f ? ` (${path.join(FOTOS, f + ".png")})` : ""}`));
+  if (process.env.ESTRITO && vivos.length) process.exitCode = 1;
+  console.log(`\n${process.exitCode ? "FALHOU" : "Jornada completa"} em ${((Date.now() - inicio) / 1000).toFixed(0)} s · ${cliques} cliques, ${campos} campos · imagens em ${FOTOS}`);
+})().catch((e) => { console.error(e); process.exit(1); });
