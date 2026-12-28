@@ -292,6 +292,7 @@ async function etapa(nome, acao) {
       const dre = { "Receita bruta": C.receita, "Deduções da receita": C.deducao, "Custos (CMV/CSP)": C.custo, "Despesas operacionais": C.operacional, "Despesas financeiras": C.financeiro, Resultado: C.resultado };
       for (const [linha, valor] of Object.entries(dre)) numero("fechamento", linha, real(valor), await s.linha(linha));
       await foto(s.p, "08-fechamento");
+      await defeito('extrato enviado depois do rascunho: não pede para gerar de novo e o mês sai com "extrato sem conciliar: sem problema", com R$ 890,00 sem lançamento', /Sem problema:[^.]*extrato sem conciliar/.test(await s.ler()), s.p);
       await s.clicar(s.p.locator("summary", { hasText: "Copiar ou baixar a prévia" }));
       if (!JSON.stringify(await baixar("previa.xlsx")).includes("Prévia")) throw new Error("o Excel do mês não aprovado saiu sem a marca de prévia");
       const antes = await pdf("previa.pdf");
@@ -370,6 +371,14 @@ async function etapa(nome, acao) {
       await c.botao("Responder");
       await c.assentar();
       await foto(c.p, "15-link-responder-celular");
+      await c.escrever("O que foi?", "Conserto da vitrine");
+      await c.botao("Enviar resposta");
+      await c.assentar();
+      atual = s.p;
+      await s.menu("DRE e revisão", "Pendências");
+      await s.clicar(s.p.getByRole("button", { name: /Cliente respondeu/ }));
+      await s.ver(/1 de 1 item respondido/);
+      await foto(s.p, "16-resposta-no-escritorio");
     });
     atual = null;
   } catch (e) {
