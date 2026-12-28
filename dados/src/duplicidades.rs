@@ -33,6 +33,8 @@ pub struct Par {
     /// Qual lado a regra sugere ignorar: o que veio da planilha, se o outro
     /// veio de uma fonte estruturada (ERP, NF-e); senão, o mais recente.
     pub sugerido_ignorar: i64,
+    /// Repetido dentro da mesma fonte (a mesma linha duas vezes na planilha).
+    pub mesma_fonte: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -78,7 +80,34 @@ pub async fn listar(pool: &SqlitePool, cliente_id: i64, limite: i64) -> Result<V
 
 /// Como [`listar`]; com `competencia`, só os pares com ao menos um lado no mês.
 pub async fn listar_do_mes(pool: &SqlitePool, cliente_id: i64, competencia: Option<&str>, limite: i64) -> Result<Vec<Par>, sqlx::Error> {
-    // duplicidade é entre fontes: com uma fonte só, nem cruza os lançamentos (200 mil: 0,5 s → ms)
+    // repetido na mesma fonte: mesma data, tipo, valor, descrição e contraparte (a conta da
+    // qualidade do mês usa o mesmo critério). Cada cópia forma par com a primeira.
+    let repetidos: Vec<(i64, i64, String)> = sqlx::query_as(
+        "WITH g AS (
+            SELECT id, tipo, FIRST_VALUE(id) OVER w AS primeiro, ROW_NUMBER() OVER w AS n FROM lancamentos
+             WHERE cliente_id = ?1 AND status <> 'cancelado' AND (?2 IS NULL OR (data_competencia >= ?2 || '-01' AND data_competencia < date(?2 || '-01', '+1 month')))
+             WINDOW w AS (PARTITION BY fonte_id, tipo, CAST(ROUND(valor * 100) AS INTEGER), data_competencia, COALESCE(contraparte_id, -1), COALESCE(descricao, '') ORDER BY id))
+         SELECT g.primeiro, g.id, g.tipo FROM g
+         WHERE g.n > 1 AND NOT EXISTS (SELECT 1 FROM duplicidades d
+                           WHERE (d.lancamento_id = g.primeiro AND d.outro_id = g.id) OR (d.lancamento_id = g.id AND d.outro_id = g.primeiro))
+         ORDER BY g.id DESC LIMIT ?3",
+    )
+    .bind(cliente_id)
+    .bind(competencia)
+    .bind(limite)
+    .fetch_all(pool)
+    .await?;
+    let mut saida = Vec::with_capacity(repetidos.len());
+    for (ia, ib, tipo) in repetidos {
+        let (a, b) = (lado(pool, ia).await?, lado(pool, ib).await?);
+        let sugerido_ignorar = b.id;
+        saida.push(Par { tipo, a, b, sugerido_ignorar, mesma_fonte: true });
+    }
+    let limite = limite - saida.len() as i64;
+    if limite <= 0 {
+        return Ok(saida);
+    }
+    // duplicidade entre fontes: com uma fonte só, nem cruza os lançamentos (200 mil: 0,5 s → ms)
     let duas_fontes: Option<i64> = sqlx::query_scalar(
         "SELECT 1 FROM lancamentos WHERE cliente_id = ?1 AND status <> 'cancelado'
            AND fonte_id <> (SELECT fonte_id FROM lancamentos WHERE cliente_id = ?1 AND status <> 'cancelado' LIMIT 1) LIMIT 1",
@@ -87,7 +116,7 @@ pub async fn listar_do_mes(pool: &SqlitePool, cliente_id: i64, competencia: Opti
     .fetch_optional(pool)
     .await?;
     if duas_fontes.is_none() {
-        return Ok(Vec::new());
+        return Ok(saida);
     }
     // Parte das fontes menores: cada par tem ao menos um lado fora da maior fonte, então
     // não precisa varrer os 200 mil lançamentos da planilha principal (0,9 s → 30 ms).
@@ -113,7 +142,6 @@ pub async fn listar_do_mes(pool: &SqlitePool, cliente_id: i64, competencia: Opti
     .bind(competencia)
     .fetch_all(pool)
     .await?;
-    let mut saida = Vec::with_capacity(pares.len());
     for (ia, ib, tipo) in pares {
         let (a, b) = (lado(pool, ia).await?, lado(pool, ib).await?);
         let sugerido_ignorar = match (de_planilha(&a.fonte_tipo), de_planilha(&b.fonte_tipo)) {
@@ -121,7 +149,7 @@ pub async fn listar_do_mes(pool: &SqlitePool, cliente_id: i64, competencia: Opti
             (false, true) => b.id,
             _ => b.id,
         };
-        saida.push(Par { tipo, a, b, sugerido_ignorar });
+        saida.push(Par { tipo, a, b, sugerido_ignorar, mesma_fonte: false });
     }
     Ok(saida)
 }

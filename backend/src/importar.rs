@@ -775,7 +775,15 @@ pub async fn executar_gravacao(e: &AppEstado, id: i64, escritorio_id: i64, previ
     let mut prog = Progresso { pool: e.pool.clone(), id, etapas };
     match gravar(e, escritorio_id, previa, decisao, restrito, &mut prog).await {
         Ok(r) => {
-            marcar(&e.pool, id, "concluida", Some(("resultado", serde_json::to_string(&r).unwrap_or_default()))).await?;
+            let json = serde_json::to_string(&r).unwrap_or_default();
+            // a conferência lembra as linhas que ficaram de fora: lê o resultado já gravado
+            sqlx::query("UPDATE importacoes SET resultado = ? WHERE id = ?").bind(&json).bind(id).execute(&e.pool).await?;
+            for emp in &r.empresas {
+                if let Err(err) = dados::conferencia::rodar(&e.pool, emp.cliente_id).await {
+                    tracing::warn!(cliente_id = emp.cliente_id, "conferência depois da planilha: {err}");
+                }
+            }
+            marcar(&e.pool, id, "concluida", Some(("resultado", json))).await?;
             Ok(r)
         }
         Err(err) => {

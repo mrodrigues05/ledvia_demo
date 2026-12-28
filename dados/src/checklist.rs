@@ -20,7 +20,7 @@ use motor::calendario::prazo_dia_util;
 /// Conferências automáticas: (chave, título, descrição, dia útil do prazo).
 pub const AUTOMATICAS: [(&str, &str, &str, i64); 11] = [
     ("fontes", "Dados das fontes em dia", "Todas as fontes sincronizadas, sem erro e sem atraso.", 1),
-    ("duplicidades", "Duplicidades entre fontes resolvidas", "Pares de lançamentos iguais vindos de fontes diferentes, decididos um a um.", 2),
+    ("duplicidades", "Duplicidades resolvidas", "Lançamentos repetidos na mesma fonte ou iguais vindos de fontes diferentes, decididos um a um.", 2),
     ("categorias", "Lançamentos do mês com categoria", "Nenhum lançamento da competência sem categoria.", 2),
     ("plano_contas", "Categorias classificadas na DRE", "Toda categoria usada no mês tem a sua linha da DRE.", 3),
     ("conciliacao", "Extrato bancário conciliado", "Cada movimento do extrato do mês ligado a um lançamento.", 3),
@@ -637,7 +637,7 @@ pub async fn medir(pool: &SqlitePool, cliente_id: i64, competencia: &str, agora:
         .max_by(|x, y| x.a.valor.total_cmp(&y.a.valor))
         .map(|p| (p.a.descricao.clone().or_else(|| p.b.descricao.clone()).unwrap_or_else(|| p.tipo.clone()), (p.a.valor * 100.0).round() as i64));
     // o mesmo lançamento em três fontes dá três pares: cada valor a mais conta uma vez
-    let a_mais: std::collections::HashMap<i64, i64> = dups.iter().map(|p| (p.a.id, (p.a.valor * 100.0).round() as i64)).collect();
+    let a_mais: std::collections::HashMap<i64, i64> = dups.iter().map(|p| (if p.mesma_fonte { p.b.id } else { p.a.id }, (p.a.valor * 100.0).round() as i64)).collect();
     m.duplicidades = (dups.len() as i64, a_mais.values().sum());
     m.sem_categoria = sqlx::query_as(
         "SELECT COUNT(*), COALESCE(SUM(CAST(ROUND(valor * 100) AS INTEGER)), 0) FROM lancamentos

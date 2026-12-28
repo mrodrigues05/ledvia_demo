@@ -354,10 +354,15 @@ pub async fn fechamento(pool: &SqlitePool, cliente_id: i64, competencia: &str) -
         maiores_despesas,
         concentracao_receita,
         notas_vs_receita: NotasVsReceita { notas_saida: notas, receita_lancada: receita_bruta, diferenca: arred2(notas - receita_bruta) },
-        qualidade: Qualidade {
-            sem_categoria: sem_categoria(pool, cliente_id, competencia).await?,
-            movimentos_nao_conciliados: nao_conciliados(pool, cliente_id, competencia).await?,
-            duplicidades_suspeitas: duplicidades(pool, cliente_id, competencia).await?,
-        },
+        qualidade: qualidade(pool, cliente_id, competencia).await?,
+    })
+}
+
+/// Qualidade do mês agora: sem categoria, extrato sem conciliar e possíveis duplicados.
+pub async fn qualidade(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<Qualidade, sqlx::Error> {
+    Ok(Qualidade {
+        sem_categoria: sem_categoria(pool, cliente_id, competencia).await?,
+        movimentos_nao_conciliados: nao_conciliados(pool, cliente_id, competencia).await?,
+        duplicidades_suspeitas: duplicidades(pool, cliente_id, competencia).await?,
     })
 }
