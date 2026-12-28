@@ -13,7 +13,7 @@ pub async fn simular(pool: &SqlitePool, cliente_id: i64, competencia: &str, cena
     }
     // contribuição de cada grupo ao resultado (receita +, despesa −), em centavos
     let contrib = crate::recibo::contribuicoes(pool, cliente_id, competencia).await.map_err(|e| e.to_string())?;
-    let das = crate::simples::estimar(pool, cliente_id, competencia, None).await.ok().map(|e| (e.das_estimado, e.aliquota_efetiva));
+    let das = crate::simples::estimar(pool, cliente_id, competencia, None).await.ok().map(|e| (e.das_estimado, e.aliquota_cheia()));
     motor::simulacao::simular(competencia, &contrib, cenario, das)
 }
 

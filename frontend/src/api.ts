@@ -1753,7 +1753,8 @@ export interface EstimativaDas {
   receita_mes: number;
   devolucoes_mes?: number;
   das_estimado: number;
-  fator_r: { folha_12m: number; razao: number; categorias_folha: string[]; informada: boolean } | null;
+  /** `razao` com quatro casas, para mostrar; `centesimos` é o fator cortado em duas casas, o que decide o anexo (27,99% = 27). */
+  fator_r: { folha_12m: number; razao: number; centesimos: number; categorias_folha: string[]; informada: boolean } | null;
   passos: string[];
   avisos: string[];
 }

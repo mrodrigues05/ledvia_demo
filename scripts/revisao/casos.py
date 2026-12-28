@@ -65,7 +65,7 @@ for anexo in "I II III IV V".split():
         ini = lim
     for rbt in (550_000_000, 600_000_001):
         caso("acima do teto", f"Anexo {anexo}, RBT12 de {rbt} centavos", anexo, historico(rbt) + [venda(qualquer())],
-             obs="A regra não diz como calcular acima de R$ 4,8 milhões; seguimos a 6ª faixa.")
+             obs="Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.")
 
 # 2. Fator R em volta de 28%
 for anexo in ("V", "III"):
@@ -92,7 +92,7 @@ for n in (1, 5, 11):
     caso("fator R", f"empresa nova, {n} mes(es), folha de 25%", "V", linhas + base + [venda(4_321_098)], fator_r=True, abertura=linhas[0][0])
 caso("fator R", "primeiro mês, folha de 30% do próprio mês", "V", [venda(2_000_000), [PA, "folha", "Salários", 600_000]], fator_r=True, abertura=PA)
 caso("fator R", "só folha antes da primeira receita", "V", [["2026-10", "folha", "Salários", 600_000], venda(2_000_000)], fator_r=True, abertura="2026-10",
-     obs="Folha sem receita na janela: Res. CGSN 140, art. 26, dá r = 0,28. O item 19 não fala.")
+     obs="Folha sem receita na janela: Res. CGSN 140, art. 26, dá r = 0,28.")
 
 # 3. Empresa nova e meses vazios
 for n in range(1, 12):
@@ -208,6 +208,24 @@ misto("notas iguais ao lançado, com devolução só no lançamento", [[PA, "rev
       obs="O item 32 dá para ler de duas formas: abate (base = lançado) ou não abate (base = notas). Aqui, não abate.")
 misto("CST de ICMS 60, CST 05 e fim específico de exportação", [[PA, "revenda_cst60", 1_000_000], [PA, "revenda_cst05", 1_500_000], [PA, "fim_exportacao", 2_000_000]], 4_500_000)
 misto("ISS retido em nota no padrão ABRASF", [[PA, "servico_iss_retido_abrasf", 2_500_000], [PA, "revenda", 1_000_000]], 3_500_000)
+
+# 11. Janela de 2027 (Res. CGSN 190/2026) e mês vazio em empresa antiga, acrescentados com a correção do motor (M1)
+vendas = [2_000_000, 10_000_000, 3_000_000, 4_111_111, 0, 5_000_000, 6_000_000, 7_000_000, 8_000_000, 9_000_000, 1_234_567, 2_000_000, 3_333_333, 4_000_000]
+for anexo, sujeito in (("I", False), ("V", True)):
+    for n in (1, 2, 3, 4, 5, 13, 14):
+        pa = somar_meses("2026-12", n)
+        linhas = [venda(v, somar_meses("2027-01", i)) for i, v in enumerate(vendas[:n]) if v]
+        linhas += [[somar_meses("2027-01", i), "folha", "Salários", 1_111_111] for i in range(n)] if sujeito else []
+        caso("2027, empresa nova", f"Anexo {anexo}, aberta em janeiro de 2027, {n}º mês", anexo, linhas, pa=pa, fator_r=sujeito, abertura="2027-01")
+for pa in ("2026-12", "2027-01", "2027-02"):
+    linhas = [venda(4_000_000 if i < 12 else 9_000_000, somar_meses("2025-12", i)) for i in range(13)]
+    linhas += [[l[0], "folha", "Salários", 1_120_000] for l in linhas]
+    caso("2027", f"dezembro de 2026 maior que os outros meses, fator R, competência {pa}", "V", [l for l in linhas if l[0] != pa] + [venda(5_000_000, pa)], pa=pa, fator_r=True)
+for pa in (PA, "2027-03"):
+    velha = [venda(1_000_000, "2024-05")]
+    caso("mês vazio", f"empresa antiga, 8 meses de R$ 100 mil e 4 vazios, competência {pa}", "I",
+         velha + [venda(10_000_000, somar_meses(pa, -i)) for i in range(1, 9)] + [venda(10_000_000, pa)], pa=pa)
+    caso("mês vazio", f"empresa antiga, 12 meses vazios, fator R sem folha, competência {pa}", "V", velha + [venda(2_000_000, pa)], pa=pa, fator_r=True)
 
 
 def escrever(caminho):

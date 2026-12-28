@@ -53,9 +53,8 @@ pub async fn do_cliente(
     if regime.as_deref() == Some("simples_nacional")
         && fator_r_sujeito == 1
         && let Ok(e) = crate::simples::estimar(pool, cliente_id, &competencia, None).await
-        && let Some(f) = &e.fator_r
         && e.meses_base >= 6
-        && let Some(mut o) = fator_r(&nome, &competencia, e.rbt12, f.folha_12m)
+        && let Some(mut o) = fator_r(&nome, &e)
     {
         if e.meses_base < 12 {
             o.premissas.insert(0, format!("Só {} meses com receita: receita e folha anualizadas (média × 12), como manda a regra de início de atividade.", e.meses_base));

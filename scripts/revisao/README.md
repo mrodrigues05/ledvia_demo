@@ -16,18 +16,24 @@ biblioteca padrão do Python. O servidor sobe em banco novo, sem IA, e é encerr
   `docs/piloto/regras-para-validar.md`; `esperado_lei` só aparece quando a lei, como a lemos, dá outro valor.
 - `comparar.py`: lança os casos pela API (planilha e notas em XML) e compara ao centavo.
 
-## Diferenças conhecidas em 28/12/2026 (140 casos)
+## Resultado em 28/12/2026, depois da correção do motor (M1)
 
-| Causa | Casos | Onde |
-|---|---|---|
-| Alíquota efetiva arredondada em 6 casas antes de multiplicar (até R$ 0,20), e centavo da repartição | 110 | `motor/src/simples.rs`, `aliquota_efetiva`; `motor/src/segregacao.rs`, `repartir` |
-| RBT12 acima de R$ 4,8 milhões: o sistema recusa a conta | 15 | `motor/src/simples.rs`, `calcular` |
-| Fator R arredondado em 4 casas: de 27,995% a 28% passa para o Anexo III | 9 | `motor/src/simples.rs`, `calcular` |
-| Fator R quando ainda não havia receita antes do mês | 2 | `motor/src/simples.rs`, `calcular` |
-| "Venda cancelada" não abate a receita | 3 | `motor/src/classificar.rs`, grupo das deduções |
-| Sem folha: razão 0,00 em vez de 0,01 (o DAS é igual) | 1 | `motor/src/simples.rs`, `calcular` |
+371 casos, 371 iguais em tudo. Antes da correção eram 350 casos com 140 diferenças: alíquota efetiva arredondada em 6
+casas (110), recusa acima de R$ 4,8 milhões (15), fator R arredondado em vez de cortado (9), primeiro mês do fator R (2),
+"Venda cancelada" (3) e receita sem folha (1). Todas foram corrigidas no motor, menos a recusa, que virou regra.
 
-Para virar teste de CI (demanda R5), decidir antes o arredondamento da alíquota: ele responde pela maior parte das diferenças.
+O que mudou aqui, só porque a **regra** mudou ou ficou clara (item 19), nunca para copiar o motor:
+
+- De 01/2027 em diante a janela termina um mês antes, e o 1º e o 2º mês de atividade ficam na 1ª faixa com fator R de 0,28.
+  A leitura "lei" já tinha a janela.
+- Empresa que já vendia no começo da janela usa a soma dos 12 meses, como a leitura "lei" já fazia.
+- Acima de R$ 4,8 milhões o esperado é a recusa que diz o limite (`"recusado": true`).
+- 21 casos novos (351 a 371): empresa nova em 2027, dezembro de 2026 alto e empresa antiga com meses vazios.
+
+O corte do fator R, o 0,28, o 0,01, a "venda cancelada" e o arredondamento só no fim já estavam na conta antes da correção.
+
+`esperado_lei` ainda difere em 4 casos (136, 150, 356 e 363): empresa nova com mês vazio depois da abertura. A lei divide
+por todos os meses desde a abertura; o sistema não guarda essa data, usa só os meses com receita e avisa.
 
 # Revisão do Lucro Presumido, do INSS e da comparação de regimes (demanda R2)
 
@@ -47,15 +53,13 @@ HOJE=2028-01-15 BACKEND=caminho/do/backend python3 scripts/revisao/comparar_pres
 
 ## Diferenças em 28/12/2026
 
-Relógio de hoje: 293 iguais ao centavo, 138 só com arredondamento, 11 diferentes. Com `HOJE=2028-01-15`: 281, 141 e 20.
+Relógio de hoje: 359 iguais ao centavo, 75 só com arredondamento, 8 diferentes. Com `HOJE=2028-01-15`: 347, 78 e 17.
+Antes da correção M1 eram 293, 138 e 11; e 281, 141 e 20. Corrigidos: alíquota do DAS com 6 casas, 184 ("Vendas
+canceladas"), 439 (o informado agora troca só a própria conta da folha) e 332 (pró-labore que falta não é zero).
 
 | Causa | Casos | Onde | Quem parece certo |
 |---|---|---|---|
-| Centavos: o sistema arredonda cada parte da base antes do imposto; a conta, só no fim (até 2 centavos no trimestre) | parte dos 138 e 141 | `motor/src/presumido.rs`, `vezes` e `repartir` | A regra não diz |
-| DAS dos 12 meses até R$ 1,44 diferente: alíquota efetiva com 6 casas (já visto na R1) | o resto deles | `motor/src/simples.rs`, `aliquota_efetiva` | A conta |
-| Informar só o pró-labore ou o salário troca a folha inteira do fator R e tira FGTS e INSS: o Anexo III virou V e o DAS subiu R$ 44.852,08 | 439 | `motor/src/comparar.rs`, `folha_informada` | A conta |
-| "Vendas canceladas" não abate a receita (já visto na R1) | 184 | `motor/src/classificar.rs`, grupo das deduções | A conta |
-| Só salários lançados: pró-labore vira zero, com aviso, e aponta o mais barato | 332 | `motor/src/comparar.rs`, `achou` | A conta (dado que falta não é zero) |
+| Centavos: o sistema arredonda cada parte da base antes do imposto; a conta, só no fim (até 2 centavos no trimestre) | 75 e 78 | `motor/src/presumido.rs`, `vezes` e `repartir` | A regra não diz |
 | Acerto do ano basta ter janeiro na base: um mês vazio no meio não impede | 442 | `motor/src/presumido.rs`, `tem_o_ano` | Duas leituras |
 | Sem janeiro, a CSLL de 2026 acerta assim mesmo, porque só olha abril a dezembro | 154 | `motor/src/presumido.rs`, `tem_o_ano` | O sistema |
 | Acerto maior que o imposto: `ajuste` mostra só o que coube; o total é igual (zero) | 124, 131 a 134, 158, 244 | `motor/src/presumido.rs` | Só forma de mostrar |

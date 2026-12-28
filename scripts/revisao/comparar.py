@@ -212,7 +212,9 @@ def main():
                 veio, bruto = rodar(c)
                 d = diferencas(c["esperado"], veio)
             except RuntimeError as e:
-                veio, bruto, d = {}, {}, [("erro", "", str(e))]
+                # acima de R$ 4,8 milhões o certo é recusar, dizendo o limite
+                recusa = "recusado" in c["esperado"]["simples"] and "passa do limite" in str(e)
+                veio, bruto, d = {}, {}, [] if recusa else [("erro", "", str(e))]
             iguais_das += not any(k in ("erro", "simples.das_centavos", "separado.separado_centavos") for k, _, _ in d)
             if d:
                 bate_lei = "esperado_lei" in c and veio and not diferencas(c["esperado_lei"], veio)

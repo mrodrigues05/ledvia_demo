@@ -35,20 +35,20 @@
 > **A empresa é fictícia:** um escritório de projetos do Simples, Anexo V, com receita de R$ 923.609,35 em 12 meses e R$ 165.452,56 em compras com crédito. Cerca de 84% das vendas vão para empresas, e o crédito delas depende do regime de cada uma: comprador do Simples não toma crédito cheio. Abaixo, o caso máximo, com todas tomando crédito.
 >
 > **Ficando no DAS, em 12 meses**
-> DAS: R$ 172.240,21
-> Desse valor, CBS e IBS são R$ 32.984,00
+> DAS: R$ 172.239,92
+> Desse valor, CBS e IBS são R$ 32.983,94
 >
 > **Recolhendo por fora, em 12 meses**
-> DAS sem CBS e IBS: R$ 139.256,21
+> DAS sem CBS e IBS: R$ 139.255,98
 > CBS e IBS sobre as vendas (10,5%): R$ 96.978,98
 > Menos o crédito das compras (10,5%): R$ 17.372,52
-> Total: 139.256,21 + 96.978,98 − 17.372,52 = R$ 218.862,67
+> Total: 139.255,98 + 96.978,98 − 17.372,52 = R$ 218.862,44
 >
 > **A diferença**
-> Por fora custa R$ 46.622,46 a mais no ano, ou R$ 23.311,23 no semestre.
-> Os clientes empresa ganham **no máximo** R$ 53.659,79 a mais de crédito no ano, ou R$ 26.829,90 no semestre. Se todos forem do Simples, o ganho é zero.
+> Por fora custa R$ 46.622,52 a mais no ano, ou R$ 23.311,26 no semestre.
+> Os clientes empresa ganham **no máximo** R$ 53.659,84 a mais de crédito no ano, ou R$ 26.829,92 no semestre. Se todos forem do Simples, o ganho é zero.
 >
-> **Como ler:** sozinha, a empresa perde. A opção só faz sentido se os clientes aceitarem um preço que cubra os R$ 23.311,23. Como o crédito a mais deles é maior, há espaço para conversar, mas é pouco: no máximo R$ 3.518,67 no semestre. O crédito só cobre o custo se mais de 72,9% das vendas forem a empresas que tomam crédito. O primeiro passo é confirmar o regime dos compradores.
+> **Como ler:** sozinha, a empresa perde. A opção só faz sentido se os clientes aceitarem um preço que cubra os R$ 23.311,26. Como o crédito a mais deles é maior, há espaço para conversar, mas é pouco: no máximo R$ 3.518,66 no semestre. O crédito só cobre o custo se mais de 72,9% das vendas forem a empresas que tomam crédito. O primeiro passo é confirmar o regime dos compradores.
 >
 > A resposta muda com o anexo, as compras e quem compra. Por isso a conta é cliente a cliente.
 >
@@ -57,8 +57,8 @@
 > Para ver a conta com os números do seu cliente: [link da calculadora]
 
 **De onde saem os números:** empresa "Traço Fino Projetos", do exemplo da própria calculadora, recalculada
-em 26/12/2026 com o motor. Os valores batem com `docs/piloto/proposta.md`. O semestre é metade do ano. O
-crédito dos clientes usa a proporção exata, 83,85%: no DAS, R$ 27.657,08; por fora, R$ 81.316,87.
+em 28/12/2026 com o motor. Os valores batem com `docs/piloto/proposta.md`. O semestre é metade do ano. O
+crédito dos clientes usa a proporção exata, 83,85%: no DAS, R$ 27.657,03; por fora, R$ 81.316,87.
 
 ## 3. Roteiro de vídeo de 45 segundos
 

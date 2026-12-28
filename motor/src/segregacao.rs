@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::fiscal::{Operacao, operacao, producao};
 use crate::oportunidades::{Barra, Comparacao, Oportunidade};
-use crate::simples::{COFINS, EstimativaDas, ICMS, IPI, ISS, PIS, TRIBUTOS, aliquota_efetiva, brl, mes_br, partilha, pct};
+use crate::simples::{COFINS, EstimativaDas, ICMS, IPI, ISS, PIS, TRIBUTOS, arred, brl, mes_br, partilha, pct};
 use crate::transicao::{INICIO_ORIGINAL_DA_CBS, ORIGEM_DA_DATA, ULTIMA_COMPETENCIA, mes_extenso};
 
 /// Prazo para pedir de volta: cinco anos.
@@ -253,10 +253,8 @@ pub fn separar(i: &Insumos) -> Separacao {
     let sem_itens = (lancada - com_itens).max(0);
     let receita = com_itens + sem_itens;
 
-    let taxa = |anexo: &str| -> (usize, f64, [f64; 8]) {
-        let (faixa, _, _, ef) = aliquota_efetiva(anexo, est.rbt12).unwrap_or((est.faixa, 0.0, 0.0, est.aliquota_efetiva));
-        (faixa, ef, partilha(anexo, faixa, ef).unwrap_or([0.0; 8]))
-    };
+    // o RBT12 da estimativa já passou pelo limite do Simples: a alíquota sempre existe
+    let taxa = |anexo: &str| est.aliquota(anexo).or_else(|| est.aliquota(principal));
     let mut passos = Vec::new();
     let abatido = if com_itens > lancada { devolvido_notas } else { devolvido_notas.max(devolvido_lancado) };
     if abatido > 0 {
@@ -278,21 +276,24 @@ pub fn separar(i: &Insumos) -> Separacao {
     let mut classes: Vec<Classe> = Vec::new();
     let mut anexos: Vec<&str> = Vec::new();
     for ((anexo, rotulo), (centavos, tributos)) in &grupos {
-        let (faixa, ef, fatias) = taxa(anexo);
+        let Some(aliquota) = taxa(anexo) else { continue };
+        // a alíquota e as fatias aqui são para mostrar; os centavos saem da fração exata
+        let (faixa, ef) = (aliquota.faixa, arred(aliquota.valor(), 6));
+        let fatias = partilha(anexo, faixa, aliquota.valor()).unwrap_or([0.0; 8]);
         if !anexos.contains(&anexo.as_str()) {
             anexos.push(anexo);
             passos.push(format!("Anexo {anexo}, faixa {faixa}, RBT12 de {}: alíquota efetiva {}.", brl(est.rbt12), pct(ef, 4)));
         }
-        let cheio = (*centavos as f64 * ef).round() as i64;
+        let cheio = aliquota.sobre(*centavos);
         // tributo sem fatia no anexo ou na faixa (ICMS acima do sublimite) não tira nada
         let saem: Vec<usize> = tributos.iter().copied().filter(|&t| fatias[t] > 0.0).collect();
-        let pesos: Vec<f64> = saem.iter().map(|&t| fatias[t]).collect();
-        let fora_c = (*centavos as f64 * ef * pesos.iter().sum::<f64>()).round() as i64;
-        let partes = repartir(fora_c, &pesos);
+        // cada tributo é arredondado sozinho; o que sai é a soma deles
+        let partes: Vec<i64> = saem.iter().map(|&t| aliquota.tributo_sobre(anexo, t, *centavos).unwrap_or(0)).collect();
+        let fora_c: i64 = partes.iter().sum();
         saem.iter().zip(&partes).for_each(|(&t, &c)| por_tributo[t] += c);
         if fora_c > 0 {
-            let soma: Vec<String> = saem.iter().map(|&t| format!("{} {}", TRIBUTOS[t], pct(fatias[t], 2))).collect();
-            passos.push(format!("{rotulo}: {} × {} × ({}) = {} já recolhidos antes.", brl(*centavos as f64 / 100.0), pct(ef, 4), soma.join(" + "), brl(fora_c as f64 / 100.0)));
+            let soma: Vec<String> = saem.iter().zip(&partes).map(|(&t, &c)| format!("{} {} = {}", TRIBUTOS[t], pct(fatias[t], 2), brl(c as f64 / 100.0))).collect();
+            passos.push(format!("{rotulo}: de {} × {}, saem {}. Soma: {} já recolhidos antes.", brl(*centavos as f64 / 100.0), pct(ef, 4), soma.join("; "), brl(fora_c as f64 / 100.0)));
         }
         classes.push(Classe {
             rotulo: rotulo.to_string(),
@@ -313,8 +314,7 @@ pub fn separar(i: &Insumos) -> Separacao {
 
     let mut a_conferir: BTreeMap<String, AConferir> = BTreeMap::new();
     for ((anexo, motivo, t), c) in conferir.into_iter().filter(|(_, c)| *c > 0) {
-        let (_, ef, fatias) = taxa(&anexo);
-        let valor = (c as f64 * ef * fatias[t]).round() as i64;
+        let valor = taxa(&anexo).and_then(|a| a.tributo_sobre(&anexo, t, c)).unwrap_or(0);
         let e = a_conferir.entry(motivo.clone()).or_insert(AConferir { motivo, receita_centavos: 0, centavos: 0 });
         e.receita_centavos = e.receita_centavos.max(c);
         e.centavos += valor;
@@ -566,7 +566,7 @@ mod testes {
     fn est(anexo: &str, comp: &str, receita_mes_c: i64) -> EstimativaDas {
         let (a, m) = crate::util::parse_competencia(comp).unwrap();
         let meses: Vec<(String, i64)> = (1..=12).map(|k| (crate::util::somar_meses(&format!("{a:04}-{m:02}"), -k).unwrap(), if k == 1 { 8_333_337 } else { 8_333_333 })).collect();
-        calcular(&InsumosDas { competencia: comp, anexo: Some(anexo), regime: Some("simples_nacional"), receitas_12m_c: &meses, receita_mes_c, devolucoes_12m_c: &[], devolucao_mes_c: 0, folha: None }).unwrap()
+        calcular(&InsumosDas { competencia: comp, anexo: Some(anexo), regime: Some("simples_nacional"), receitas_12m_c: &meses, receita_mes_c, devolucoes_12m_c: &[], devolucao_mes_c: 0, primeira_receita: None, folha: None }).unwrap()
     }
 
     fn v(cfop: &str, ncm: &str, icms: &str, pis: &str, reais: i64) -> VendaItem {
@@ -586,22 +586,23 @@ mod testes {
     #[test]
     fn revenda_com_st_e_monofasico() {
         // conferido à mão: Anexo I, faixa 4, efetiva 8,45%; ICMS 33,50 + Cofins 12,74 + PIS 2,76 = 49%
-        // 30.000 × 8,45% × 49% = 1.242,15; DAS cheio 8.450,00; separado 7.207,85
+        // 30.000 × 8,45% = 2.535,00; ICMS 849,225 → 849,23; Cofins 322,959 → 322,96; PIS 69,966 → 69,97. Soma 1.242,16
+        // DAS cheio 8.450,00; separado 7.207,84
         let e = est("I", "2026-11", 10_000_000);
         let itens = [v("5405", "22021000", "500", "04", 30_000), v("5102", "19059090", "102", "49", 70_000)];
         let s = sep(&e, &itens, Some(845_000));
-        assert_eq!((s.cheio_centavos, s.fora_centavos, s.separado_centavos), (845_000, 124_215, 720_785));
-        assert_eq!((s.situacao.as_str(), s.a_mais_centavos), ("pago_a_mais", 124_215));
+        assert_eq!((s.cheio_centavos, s.fora_centavos, s.separado_centavos), (845_000, 124_216, 720_784));
+        assert_eq!((s.situacao.as_str(), s.a_mais_centavos), ("pago_a_mais", 124_216));
         let f: Vec<(&str, i64, &str)> = s.fora.iter().map(|f| (f.tributo.as_str(), f.centavos, f.quem_devolve.as_str())).collect();
-        assert_eq!(f, [("Cofins", 32_296, "Receita Federal"), ("PIS/Pasep", 6_997, "Receita Federal"), ("ICMS", 84_922, "Estado")]);
-        assert!(s.passos.iter().any(|p| p.contains("= R$ 1.242,15 já recolhidos antes")), "{:?}", s.passos);
+        assert_eq!(f, [("Cofins", 32_296, "Receita Federal"), ("PIS/Pasep", 6_997, "Receita Federal"), ("ICMS", 84_923, "Estado")]);
+        assert!(s.passos.iter().any(|p| p.contains("Soma: R$ 1.242,16 já recolhidos antes")), "{:?}", s.passos);
         // já separado (com 1% de folga), sem DAS lançado, e DAS com juros: só conta o que saiu
         assert_eq!(sep(&e, &itens, Some(722_000)).situacao, "ja_separado");
         assert_eq!(sep(&e, &itens, None).situacao, "sem_das_lancado");
         let juros = sep(&e, &itens, Some(900_000));
-        assert_eq!(juros.a_mais_centavos, 124_215);
+        assert_eq!(juros.a_mais_centavos, 124_216);
         assert!(juros.passos.last().unwrap().contains("outra causa"));
-        assert_eq!(sep(&e, &itens, Some(760_000)).a_mais_centavos, 39_215);
+        assert_eq!(sep(&e, &itens, Some(760_000)).a_mais_centavos, 39_216);
         // guia em dobro ou receita faltando (mais de 10% acima da cheia): não vira valor
         assert_eq!(sep(&e, &itens, Some(929_500)).situacao, "pago_a_mais");
         let dobro = sep(&e, &itens, Some(1_441_570));
@@ -618,12 +619,12 @@ mod testes {
         // refrigerante com CST comum; 5405 com CSOSN comum; cesta básica (CST 06) segue no DAS
         let s = sep(&e, &[v("5102", "22021000", "102", "49", 10_000), v("5405", "19059090", "102", "49", 10_000), v("5102", "10063021", "102", "06", 20_000)], Some(845_000));
         assert_eq!((s.fora_centavos, s.situacao.as_str()), (0, "nada_a_separar"));
-        // 10.000 × 8,45% × 15,50% = 130,98 e 10.000 × 8,45% × 33,50% = 283,08
+        // 10.000 × 8,45% × 12,74% = 107,65; × 2,76% = 23,32 e 10.000 × 8,45% × 33,50% = 283,08
         assert_eq!(s.conferir_centavos, 10_765 + 2_332 + 28_308);
         assert!(s.conferir.iter().any(|c| c.motivo.contains("bebidas frias") && c.receita_centavos == 1_000_000));
         // bebida fria no varejo com alíquota zero (CST 06) é prova
         let s = sep(&e, &[v("5102", "22030000", "102", "06", 10_000)], None);
-        assert_eq!(s.fora_centavos, 13_098);
+        assert_eq!(s.fora_centavos, 13_097);
         assert_eq!(s.com_itens_centavos, 1_000_000);
         assert!(s.classes.iter().any(|c| c.rotulo == "Receita sem nota com itens" && c.receita_centavos == 9_000_000));
     }
@@ -663,7 +664,7 @@ mod testes {
         // janeiro e fevereiro de 2027: a CBS foi adiada, e o CST 04 ainda tira PIS e Cofins
         for mes in ["2027-01", "2027-02"] {
             let s = sep(&est("I", mes, 10_000_000), &[v("5405", "22021000", "500", "04", 30_000)], None);
-            assert_eq!(s.fora_centavos, 124_215, "{mes}");
+            assert_eq!(s.fora_centavos, 124_216, "{mes}");
             assert!(s.fora.iter().any(|f| f.tributo == "PIS/Pasep") && s.fora.iter().any(|f| f.tributo == "Cofins"), "{:?}", s.fora);
             assert!(s.avisos.iter().any(|a| a.contains("até fevereiro de 2027") && a.contains("ainda pode mudar")), "{:?}", s.avisos);
         }
@@ -701,7 +702,7 @@ mod testes {
         assert!(oportunidade("X", &historico(&[s])).is_none());
         // com a guia do mês identificada, a solta não soma nem atrapalha
         let s = com(Some(845_000), Some(864_942));
-        assert_eq!((s.situacao.as_str(), s.a_mais_centavos, s.lancado_centavos), ("pago_a_mais", 124_215, Some(845_000)));
+        assert_eq!((s.situacao.as_str(), s.a_mais_centavos, s.lancado_centavos), ("pago_a_mais", 124_216, Some(845_000)));
     }
 
     #[test]
@@ -713,17 +714,17 @@ mod testes {
             .map(|(c, das)| sep(&est("I", c, 10_000_000), &itens, das))
             .collect();
         let h = historico(&meses);
-        assert_eq!((h.a_mais_centavos, h.meses_a_mais, h.sem_das_centavos), (124_215 + 39_215, 2, 124_215));
+        assert_eq!((h.a_mais_centavos, h.meses_a_mais, h.sem_das_centavos), (124_216 + 39_216, 2, 124_216));
         assert_eq!(h.por_tributo.iter().map(|t| t.centavos).sum::<i64>(), h.a_mais_centavos);
         let o = oportunidade("Mercado X", &h).unwrap();
-        assert_eq!((o.valor_centavos, o.natureza.as_str()), (163_430, "imposto_a_recuperar"));
-        assert!(o.resumo.contains("R$ 1.634,30 em 2 meses, de 09/2026 a 11/2026"), "{}", o.resumo);
+        assert_eq!((o.valor_centavos, o.natureza.as_str()), (163_432, "imposto_a_recuperar"));
+        assert!(o.resumo.contains("R$ 1.634,32 em 2 meses, de 09/2026 a 11/2026"), "{}", o.resumo);
         assert_eq!(o.passos.len(), 3);
         // DAS acima da cheia (juros): a diferença que não vem das receitas separadas é explicada
         let com_juros = historico(&[sep(&est("I", "2026-11", 10_000_000), &itens, Some(900_000))]);
         let o = oportunidade("Mercado X", &com_juros).unwrap();
-        assert_eq!(o.valor_centavos, 124_215);
-        assert!(o.passos.iter().any(|p| p == "Diferença total: R$ 9.000,00 − R$ 7.207,85 = R$ 1.792,15. Ficam fora R$ 550,00, que não vêm das receitas separadas."), "{:?}", o.passos);
+        assert_eq!(o.valor_centavos, 124_216);
+        assert!(o.passos.iter().any(|p| p == "Diferença total: R$ 9.000,00 − R$ 7.207,84 = R$ 1.792,16. Ficam fora R$ 550,00, que não vêm das receitas separadas."), "{:?}", o.passos);
         assert!(oportunidade("Mercado X", &historico(&meses[1..2])).is_none());
     }
 }
