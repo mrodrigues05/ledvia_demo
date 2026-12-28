@@ -177,7 +177,7 @@
   "fator_r": false,
   "competencia": "2026-11",
   "lancamentos": [["2025-11", "venda", "Vendas", 29114754], ["2025-12", "venda", "Vendas", 40524590], ["2026-01", "venda", "Vendas", 55081967], ["2026-02", "venda", "Vendas", 26754098], ["2026-03", "venda", "Vendas", 38163934], ["2026-04", "venda", "Vendas", 42885245], ["2026-05", "venda", "Vendas", 42491803], ["2026-06", "venda", "Vendas", 48393442], ["2026-07", "venda", "Vendas", 48786885], ["2026-08", "venda", "Vendas", 31475409], ["2026-09", "venda", "Vendas", 52721311], ["2026-10", "venda", "Vendas", 23606563], ["2026-11", "venda", "Vendas", 10557046]],
-  "esperado": {"simples": {"rbt12_centavos": 480000001, "meses_base": 12, "anexo_aplicado": "I", "faixa": 6, "receita_centavos": 10557046, "das_centavos": 1174471}}
+  "esperado": {"simples": {"recusado": true}}
  },
  {
   "id": "019",
@@ -186,9 +186,9 @@
   "anexo": "I",
   "fator_r": false,
   "competencia": "2026-11",
-  "obs": "A regra não diz como calcular acima de R$ 4,8 milhões; seguimos a 6ª faixa.",
+  "obs": "Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.",
   "lancamentos": [["2025-11", "venda", "Vendas", 57148794], ["2025-12", "venda", "Vendas", 34289276], ["2026-01", "venda", "Vendas", 52119700], ["2026-02", "venda", "Vendas", 30631753], ["2026-03", "venda", "Vendas", 58977556], ["2026-04", "venda", "Vendas", 29717373], ["2026-05", "venda", "Vendas", 44347464], ["2026-06", "venda", "Vendas", 34289276], ["2026-07", "venda", "Vendas", 49376558], ["2026-08", "venda", "Vendas", 35203657], ["2026-09", "venda", "Vendas", 61263507], ["2026-10", "venda", "Vendas", 62635086], ["2026-11", "venda", "Vendas", 22728568]],
-  "esperado": {"simples": {"rbt12_centavos": 550000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 6, "receita_centavos": 22728568, "das_centavos": 2756355}}
+  "esperado": {"simples": {"recusado": true}}
  },
  {
   "id": "020",
@@ -197,9 +197,9 @@
   "anexo": "I",
   "fator_r": false,
   "competencia": "2026-11",
-  "obs": "A regra não diz como calcular acima de R$ 4,8 milhões; seguimos a 6ª faixa.",
+  "obs": "Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.",
   "lancamentos": [["2025-11", "venda", "Vendas", 61071428], ["2025-12", "venda", "Vendas", 42321428], ["2026-01", "venda", "Vendas", 51428571], ["2026-02", "venda", "Vendas", 39107142], ["2026-03", "venda", "Vendas", 35357142], ["2026-04", "venda", "Vendas", 53571428], ["2026-05", "venda", "Vendas", 40178571], ["2026-06", "venda", "Vendas", 69642857], ["2026-07", "venda", "Vendas", 68035714], ["2026-08", "venda", "Vendas", 47142857], ["2026-09", "venda", "Vendas", 41785714], ["2026-10", "venda", "Vendas", 50357149], ["2026-11", "venda", "Vendas", 25353543]],
-  "esperado": {"simples": {"rbt12_centavos": 600000001, "meses_base": 12, "anexo_aplicado": "I", "faixa": 6, "receita_centavos": 25353543, "das_centavos": 3219900}}
+  "esperado": {"simples": {"recusado": true}}
  },
  {
   "id": "021",
@@ -379,7 +379,7 @@
   "fator_r": false,
   "competencia": "2026-11",
   "lancamentos": [["2025-11", "venda", "Vendas", 30503089], ["2025-12", "venda", "Vendas", 55075022], ["2026-01", "venda", "Vendas", 34739629], ["2026-02", "venda", "Vendas", 44483671], ["2026-03", "venda", "Vendas", 41518093], ["2026-04", "venda", "Vendas", 38976169], ["2026-05", "venda", "Vendas", 41094439], ["2026-06", "venda", "Vendas", 55922330], ["2026-07", "venda", "Vendas", 36434245], ["2026-08", "venda", "Vendas", 28808473], ["2026-09", "venda", "Vendas", 40670785], ["2026-10", "venda", "Vendas", 31774056], ["2026-11", "venda", "Vendas", 39159716]],
-  "esperado": {"simples": {"rbt12_centavos": 480000001, "meses_base": 12, "anexo_aplicado": "II", "faixa": 6, "receita_centavos": 39159716, "das_centavos": 5873957}}
+  "esperado": {"simples": {"recusado": true}}
  },
  {
   "id": "039",
@@ -388,9 +388,9 @@
   "anexo": "II",
   "fator_r": false,
   "competencia": "2026-11",
-  "obs": "A regra não diz como calcular acima de R$ 4,8 milhões; seguimos a 6ª faixa.",
+  "obs": "Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.",
   "lancamentos": [["2025-11", "venda", "Vendas", 32982171], ["2025-12", "venda", "Vendas", 57495948], ["2026-01", "venda", "Vendas", 59724473], ["2026-02", "venda", "Vendas", 57050243], ["2026-03", "venda", "Vendas", 28970826], ["2026-04", "venda", "Vendas", 44124797], ["2026-05", "venda", "Vendas", 53484602], ["2026-06", "venda", "Vendas", 45016207], ["2026-07", "venda", "Vendas", 32982171], ["2026-08", "venda", "Vendas", 39667747], ["2026-09", "venda", "Vendas", 61061588], ["2026-10", "venda", "Vendas", 37439227], ["2026-11", "venda", "Vendas", 11719195]],
-  "esperado": {"simples": {"rbt12_centavos": 550000000, "meses_base": 12, "anexo_aplicado": "II", "faixa": 6, "receita_centavos": 11719195, "das_centavos": 1981609}}
+  "esperado": {"simples": {"recusado": true}}
  },
  {
   "id": "040",
@@ -399,9 +399,9 @@
   "anexo": "II",
   "fator_r": false,
   "competencia": "2026-11",
-  "obs": "A regra não diz como calcular acima de R$ 4,8 milhões; seguimos a 6ª faixa.",
+  "obs": "Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.",
   "lancamentos": [["2025-11", "venda", "Vendas", 62337662], ["2025-12", "venda", "Vendas", 36210848], ["2026-01", "venda", "Vendas", 31168831], ["2026-02", "venda", "Vendas", 55462184], ["2026-03", "venda", "Vendas", 43086325], ["2026-04", "venda", "Vendas", 48586707], ["2026-05", "venda", "Vendas", 33002291], ["2026-06", "venda", "Vendas", 57754010], ["2026-07", "venda", "Vendas", 60504201], ["2026-08", "venda", "Vendas", 48586707], ["2026-09", "venda", "Vendas", 62337662], ["2026-10", "venda", "Vendas", 60962573], ["2026-11", "venda", "Vendas", 5900322]],
-  "esperado": {"simples": {"rbt12_centavos": 600000001, "meses_base": 12, "anexo_aplicado": "II", "faixa": 6, "receita_centavos": 5900322, "das_centavos": 1062058}}
+  "esperado": {"simples": {"recusado": true}}
  },
  {
   "id": "041",
@@ -581,7 +581,7 @@
   "fator_r": false,
   "competencia": "2026-11",
   "lancamentos": [["2025-11", "venda", "Vendas", 30413223], ["2025-12", "venda", "Vendas", 36584022], ["2026-01", "venda", "Vendas", 47162534], ["2026-02", "venda", "Vendas", 27768595], ["2026-03", "venda", "Vendas", 43195592], ["2026-04", "venda", "Vendas", 47162534], ["2026-05", "venda", "Vendas", 33498622], ["2026-06", "venda", "Vendas", 32176308], ["2026-07", "venda", "Vendas", 46280991], ["2026-08", "venda", "Vendas", 39669421], ["2026-09", "venda", "Vendas", 46721763], ["2026-10", "venda", "Vendas", 49366396], ["2026-11", "venda", "Vendas", 376006]],
-  "esperado": {"simples": {"rbt12_centavos": 480000001, "meses_base": 12, "anexo_aplicado": "III", "faixa": 6, "receita_centavos": 376006, "das_centavos": 73321}}
+  "esperado": {"simples": {"recusado": true}}
  },
  {
   "id": "059",
@@ -590,9 +590,9 @@
   "anexo": "III",
   "fator_r": false,
   "competencia": "2026-11",
-  "obs": "A regra não diz como calcular acima de R$ 4,8 milhões; seguimos a 6ª faixa.",
+  "obs": "Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.",
   "lancamentos": [["2025-11", "venda", "Vendas", 28085106], ["2025-12", "venda", "Vendas", 65531914], ["2026-01", "venda", "Vendas", 52893617], ["2026-02", "venda", "Vendas", 33702127], ["2026-03", "venda", "Vendas", 41659574], ["2026-04", "venda", "Vendas", 48680851], ["2026-05", "venda", "Vendas", 37914893], ["2026-06", "venda", "Vendas", 55702127], ["2026-07", "venda", "Vendas", 36042553], ["2026-08", "venda", "Vendas", 57106382], ["2026-09", "venda", "Vendas", 57574468], ["2026-10", "venda", "Vendas", 35106388], ["2026-11", "venda", "Vendas", 39378150]],
-  "esperado": {"simples": {"rbt12_centavos": 550000000, "meses_base": 12, "anexo_aplicado": "III", "faixa": 6, "receita_centavos": 39378150, "das_centavos": 8355327}}
+  "esperado": {"simples": {"recusado": true}}
  },
  {
   "id": "060",
@@ -601,9 +601,9 @@
   "anexo": "III",
   "fator_r": false,
   "competencia": "2026-11",
-  "obs": "A regra não diz como calcular acima de R$ 4,8 milhões; seguimos a 6ª faixa.",
+  "obs": "Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.",
   "lancamentos": [["2025-11", "venda", "Vendas", 52445870], ["2025-12", "venda", "Vendas", 63031275], ["2026-01", "venda", "Vendas", 38011227], ["2026-02", "venda", "Vendas", 51002405], ["2026-03", "venda", "Vendas", 40417000], ["2026-04", "venda", "Vendas", 58219727], ["2026-05", "venda", "Vendas", 47634322], ["2026-06", "venda", "Vendas", 55813953], ["2026-07", "venda", "Vendas", 60625501], ["2026-08", "venda", "Vendas", 38011227], ["2026-09", "venda", "Vendas", 44747393], ["2026-10", "venda", "Vendas", 50040101], ["2026-11", "venda", "Vendas", 30795178]],
-  "esperado": {"simples": {"rbt12_centavos": 600000001, "meses_base": 12, "anexo_aplicado": "III", "faixa": 6, "receita_centavos": 30795178, "das_centavos": 6836530}}
+  "esperado": {"simples": {"recusado": true}}
  },
  {
   "id": "061",
@@ -783,7 +783,7 @@
   "fator_r": false,
   "competencia": "2026-11",
   "lancamentos": [["2025-11", "venda", "Vendas", 55277547], ["2025-12", "venda", "Vendas", 34995857], ["2026-01", "venda", "Vendas", 36984258], ["2026-02", "venda", "Vendas", 54482187], ["2026-03", "venda", "Vendas", 33802816], ["2026-04", "venda", "Vendas", 33802816], ["2026-05", "venda", "Vendas", 55675227], ["2026-06", "venda", "Vendas", 50107705], ["2026-07", "venda", "Vendas", 25849212], ["2026-08", "venda", "Vendas", 25451532], ["2026-09", "venda", "Vendas", 44540182], ["2026-10", "venda", "Vendas", 29030662], ["2026-11", "venda", "Vendas", 31285537]],
-  "esperado": {"simples": {"rbt12_centavos": 480000001, "meses_base": 12, "anexo_aplicado": "IV", "faixa": 6, "receita_centavos": 31285537, "das_centavos": 4927472}}
+  "esperado": {"simples": {"recusado": true}}
  },
  {
   "id": "079",
@@ -792,9 +792,9 @@
   "anexo": "IV",
   "fator_r": false,
   "competencia": "2026-11",
-  "obs": "A regra não diz como calcular acima de R$ 4,8 milhões; seguimos a 6ª faixa.",
+  "obs": "Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.",
   "lancamentos": [["2025-11", "venda", "Vendas", 61775362], ["2025-12", "venda", "Vendas", 32382246], ["2026-01", "venda", "Vendas", 52807971], ["2026-02", "venda", "Vendas", 46331521], ["2026-03", "venda", "Vendas", 45335144], ["2026-04", "venda", "Vendas", 33876811], ["2026-05", "venda", "Vendas", 49320652], ["2026-06", "venda", "Vendas", 62273550], ["2026-07", "venda", "Vendas", 54302536], ["2026-08", "venda", "Vendas", 35371376], ["2026-09", "venda", "Vendas", 32382246], ["2026-10", "venda", "Vendas", 43840585], ["2026-11", "venda", "Vendas", 14883569]],
-  "esperado": {"simples": {"rbt12_centavos": 550000000, "meses_base": 12, "anexo_aplicado": "IV", "faixa": 6, "receita_centavos": 14883569, "das_centavos": 2670924}}
+  "esperado": {"simples": {"recusado": true}}
  },
  {
   "id": "080",
@@ -803,9 +803,9 @@
   "anexo": "IV",
   "fator_r": false,
   "competencia": "2026-11",
-  "obs": "A regra não diz como calcular acima de R$ 4,8 milhões; seguimos a 6ª faixa.",
+  "obs": "Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.",
   "lancamentos": [["2025-11", "venda", "Vendas", 64089521], ["2025-12", "venda", "Vendas", 44557477], ["2026-01", "venda", "Vendas", 67141403], ["2026-02", "venda", "Vendas", 56154628], ["2026-03", "venda", "Vendas", 38453713], ["2026-04", "venda", "Vendas", 41505595], ["2026-05", "venda", "Vendas", 37843336], ["2026-06", "venda", "Vendas", 55544252], ["2026-07", "venda", "Vendas", 64089521], ["2026-08", "venda", "Vendas", 38453713], ["2026-09", "venda", "Vendas", 37232960], ["2026-10", "venda", "Vendas", 54933882], ["2026-11", "venda", "Vendas", 7170643]],
-  "esperado": {"simples": {"rbt12_centavos": 600000001, "meses_base": 12, "anexo_aplicado": "IV", "faixa": 6, "receita_centavos": 7170643, "das_centavos": 1376763}}
+  "esperado": {"simples": {"recusado": true}}
  },
  {
   "id": "081",
@@ -985,7 +985,7 @@
   "fator_r": false,
   "competencia": "2026-11",
   "lancamentos": [["2025-11", "venda", "Vendas", 53425366], ["2025-12", "venda", "Vendas", 34374460], ["2026-01", "venda", "Vendas", 43899913], ["2026-02", "venda", "Vendas", 33546160], ["2026-03", "venda", "Vendas", 42243313], ["2026-04", "venda", "Vendas", 25677308], ["2026-05", "venda", "Vendas", 51354616], ["2026-06", "venda", "Vendas", 31889560], ["2026-07", "venda", "Vendas", 53839516], ["2026-08", "venda", "Vendas", 26919758], ["2026-09", "venda", "Vendas", 32303710], ["2026-10", "venda", "Vendas", 50526321], ["2026-11", "venda", "Vendas", 30842822]],
-  "esperado": {"simples": {"rbt12_centavos": 480000001, "meses_base": 12, "anexo_aplicado": "V", "faixa": 6, "receita_centavos": 30842822, "das_centavos": 5937243}}
+  "esperado": {"simples": {"recusado": true}}
  },
  {
   "id": "099",
@@ -994,9 +994,9 @@
   "anexo": "V",
   "fator_r": false,
   "competencia": "2026-11",
-  "obs": "A regra não diz como calcular acima de R$ 4,8 milhões; seguimos a 6ª faixa.",
+  "obs": "Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.",
   "lancamentos": [["2025-11", "venda", "Vendas", 30874097], ["2025-12", "venda", "Vendas", 52927024], ["2026-01", "venda", "Vendas", 56896551], ["2026-02", "venda", "Vendas", 38372093], ["2026-03", "venda", "Vendas", 35725741], ["2026-04", "venda", "Vendas", 44546912], ["2026-05", "venda", "Vendas", 40136327], ["2026-06", "venda", "Vendas", 53809141], ["2026-07", "venda", "Vendas", 35284683], ["2026-08", "venda", "Vendas", 45870088], ["2026-09", "venda", "Vendas", 61307137], ["2026-10", "venda", "Vendas", 54250206], ["2026-11", "venda", "Vendas", 22301996]],
-  "esperado": {"simples": {"rbt12_centavos": 550000000, "meses_base": 12, "anexo_aplicado": "V", "faixa": 6, "receita_centavos": 22301996, "das_centavos": 4612458}}
+  "esperado": {"simples": {"recusado": true}}
  },
  {
   "id": "100",
@@ -1005,9 +1005,9 @@
   "anexo": "V",
   "fator_r": false,
   "competencia": "2026-11",
-  "obs": "A regra não diz como calcular acima de R$ 4,8 milhões; seguimos a 6ª faixa.",
+  "obs": "Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.",
   "lancamentos": [["2025-11", "venda", "Vendas", 64166001], ["2025-12", "venda", "Vendas", 35434956], ["2026-01", "venda", "Vendas", 43575419], ["2026-02", "venda", "Vendas", 61771747], ["2026-03", "venda", "Vendas", 47406225], ["2026-04", "venda", "Vendas", 31125299], ["2026-05", "venda", "Vendas", 55546688], ["2026-06", "venda", "Vendas", 33040702], ["2026-07", "venda", "Vendas", 57462091], ["2026-08", "venda", "Vendas", 63687150], ["2026-09", "venda", "Vendas", 58419792], ["2026-10", "venda", "Vendas", 48363931], ["2026-11", "venda", "Vendas", 39419496]],
-  "esperado": {"simples": {"rbt12_centavos": 600000001, "meses_base": 12, "anexo_aplicado": "V", "faixa": 6, "receita_centavos": 39419496, "das_centavos": 8475192}}
+  "esperado": {"simples": {"recusado": true}}
  },
  {
   "id": "101",
@@ -1374,7 +1374,7 @@
   "fator_r": true,
   "competencia": "2026-11",
   "abertura": "2026-10",
-  "obs": "Folha sem receita na janela: Res. CGSN 140, art. 26, dá r = 0,28. O item 19 não fala.",
+  "obs": "Folha sem receita na janela: Res. CGSN 140, art. 26, dá r = 0,28.",
   "lancamentos": [["2026-10", "folha", "Salários", 600000], ["2026-11", "venda", "Vendas", 2000000]],
   "esperado": {"simples": {"rbt12_centavos": 24000000, "meses_base": 0, "anexo_aplicado": "III", "faixa": 2, "receita_centavos": 2000000, "das_centavos": 146000, "fator_r": "0.280000"}},
   "esperado_lei": {"simples": {"rbt12_centavos": 0, "meses_base": 1, "anexo_aplicado": "III", "faixa": 1, "receita_centavos": 2000000, "das_centavos": 120000, "fator_r": "0.280000"}}
@@ -1545,8 +1545,7 @@
   "competencia": "2026-11",
   "abertura": "2025-06",
   "lancamentos": [["2025-06", "venda", "Vendas", 9000000], ["2025-11", "venda", "Vendas", 2263263], ["2025-12", "venda", "Vendas", 2059059], ["2026-01", "venda", "Vendas", 1361361], ["2026-03", "venda", "Vendas", 1565565], ["2026-04", "venda", "Vendas", 2263263], ["2026-05", "venda", "Vendas", 1276276], ["2026-06", "venda", "Vendas", 1021021], ["2026-07", "venda", "Vendas", 1412412], ["2026-08", "venda", "Vendas", 1038038], ["2026-09", "venda", "Vendas", 1446446], ["2026-10", "venda", "Vendas", 1293296], ["2026-11", "venda", "Vendas", 3000000]],
-  "esperado": {"simples": {"rbt12_centavos": 18545455, "meses_base": 11, "anexo_aplicado": "I", "faixa": 2, "receita_centavos": 3000000, "das_centavos": 122912}},
-  "esperado_lei": {"simples": {"rbt12_centavos": 17000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 1, "receita_centavos": 3000000, "das_centavos": 120000}}
+  "esperado": {"simples": {"rbt12_centavos": 17000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 1, "receita_centavos": 3000000, "das_centavos": 120000}}
  },
  {
   "id": "152",
@@ -1557,8 +1556,7 @@
   "competencia": "2026-11",
   "abertura": "2025-06",
   "lancamentos": [["2025-06", "venda", "Vendas", 9000000], ["2025-11", "venda", "Vendas", 1998940], ["2025-12", "venda", "Vendas", 1314618], ["2026-04", "venda", "Vendas", 2251059], ["2026-05", "venda", "Vendas", 1188559], ["2026-06", "venda", "Vendas", 2088983], ["2026-07", "venda", "Vendas", 2088983], ["2026-08", "venda", "Vendas", 2251059], ["2026-09", "venda", "Vendas", 1530720], ["2026-10", "venda", "Vendas", 2287079], ["2026-11", "venda", "Vendas", 3000000]],
-  "esperado": {"simples": {"rbt12_centavos": 22666667, "meses_base": 9, "anexo_aplicado": "I", "faixa": 2, "receita_centavos": 3000000, "das_centavos": 140382}},
-  "esperado_lei": {"simples": {"rbt12_centavos": 17000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 1, "receita_centavos": 3000000, "das_centavos": 120000}}
+  "esperado": {"simples": {"rbt12_centavos": 17000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 1, "receita_centavos": 3000000, "das_centavos": 120000}}
  },
  {
   "id": "153",
@@ -1569,8 +1567,7 @@
   "competencia": "2026-11",
   "abertura": "2025-06",
   "lancamentos": [["2025-06", "venda", "Vendas", 9000000], ["2026-10", "venda", "Vendas", 3000000], ["2026-11", "venda", "Vendas", 3000000]],
-  "esperado": {"simples": {"rbt12_centavos": 36000000, "meses_base": 1, "anexo_aplicado": "I", "faixa": 2, "receita_centavos": 3000000, "das_centavos": 169500}},
-  "esperado_lei": {"simples": {"rbt12_centavos": 3000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 1, "receita_centavos": 3000000, "das_centavos": 120000}}
+  "esperado": {"simples": {"rbt12_centavos": 3000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 1, "receita_centavos": 3000000, "das_centavos": 120000}}
  },
  {
   "id": "154",
@@ -1694,8 +1691,7 @@
   "competencia": "2027-01",
   "abertura": "2020-01",
   "lancamentos": [["2025-12", "venda", "Vendas", 1000000], ["2026-01", "venda", "Vendas", 1370000], ["2026-02", "venda", "Vendas", 1740000], ["2026-03", "venda", "Vendas", 2110000], ["2026-04", "venda", "Vendas", 2480000], ["2026-05", "venda", "Vendas", 2850000], ["2026-06", "venda", "Vendas", 3220000], ["2026-07", "venda", "Vendas", 3590000], ["2026-08", "venda", "Vendas", 3960000], ["2026-09", "venda", "Vendas", 4330000], ["2026-10", "venda", "Vendas", 4700000], ["2026-11", "venda", "Vendas", 5070000], ["2026-12", "venda", "Vendas", 5440000], ["2027-01", "venda", "Vendas", 6000000]],
-  "esperado": {"simples": {"rbt12_centavos": 40860000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 3, "receita_centavos": 6000000, "das_centavos": 366476}},
-  "esperado_lei": {"simples": {"rbt12_centavos": 36420000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 3, "receita_centavos": 6000000, "das_centavos": 341664}}
+  "esperado": {"simples": {"rbt12_centavos": 36420000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 3, "receita_centavos": 6000000, "das_centavos": 341664}}
  },
  {
   "id": "166",
@@ -1706,8 +1702,7 @@
   "competencia": "2027-02",
   "abertura": "2020-01",
   "lancamentos": [["2026-01", "venda", "Vendas", 1000000], ["2026-02", "venda", "Vendas", 1370000], ["2026-03", "venda", "Vendas", 1740000], ["2026-04", "venda", "Vendas", 2110000], ["2026-05", "venda", "Vendas", 2480000], ["2026-06", "venda", "Vendas", 2850000], ["2026-07", "venda", "Vendas", 3220000], ["2026-08", "venda", "Vendas", 3590000], ["2026-09", "venda", "Vendas", 3960000], ["2026-10", "venda", "Vendas", 4330000], ["2026-11", "venda", "Vendas", 4700000], ["2026-12", "venda", "Vendas", 5070000], ["2027-01", "venda", "Vendas", 5440000], ["2027-02", "venda", "Vendas", 6000000]],
-  "esperado": {"simples": {"rbt12_centavos": 40860000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 3, "receita_centavos": 6000000, "das_centavos": 366476}},
-  "esperado_lei": {"simples": {"rbt12_centavos": 36420000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 3, "receita_centavos": 6000000, "das_centavos": 341664}}
+  "esperado": {"simples": {"rbt12_centavos": 36420000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 3, "receita_centavos": 6000000, "das_centavos": 341664}}
  },
  {
   "id": "167",
@@ -1718,8 +1713,7 @@
   "competencia": "2027-03",
   "abertura": "2020-01",
   "lancamentos": [["2026-02", "venda", "Vendas", 1000000], ["2026-03", "venda", "Vendas", 1370000], ["2026-04", "venda", "Vendas", 1740000], ["2026-05", "venda", "Vendas", 2110000], ["2026-06", "venda", "Vendas", 2480000], ["2026-07", "venda", "Vendas", 2850000], ["2026-08", "venda", "Vendas", 3220000], ["2026-09", "venda", "Vendas", 3590000], ["2026-10", "venda", "Vendas", 3960000], ["2026-11", "venda", "Vendas", 4330000], ["2026-12", "venda", "Vendas", 4700000], ["2027-01", "venda", "Vendas", 5070000], ["2027-02", "venda", "Vendas", 5440000], ["2027-03", "venda", "Vendas", 6000000]],
-  "esperado": {"simples": {"rbt12_centavos": 40860000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 3, "receita_centavos": 6000000, "das_centavos": 366476}},
-  "esperado_lei": {"simples": {"rbt12_centavos": 36420000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 3, "receita_centavos": 6000000, "das_centavos": 341664}}
+  "esperado": {"simples": {"rbt12_centavos": 36420000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 3, "receita_centavos": 6000000, "das_centavos": 341664}}
  },
  {
   "id": "168",
@@ -3541,7 +3535,7 @@
   "obs": "PIS e Cofins só saem até fevereiro de 2027 (item 33).",
   "lancamentos": [["2026-01", "venda", "Vendas", 5105215], ["2026-02", "venda", "Vendas", 5022872], ["2026-03", "venda", "Vendas", 5187557], ["2026-04", "venda", "Vendas", 7822506], ["2026-05", "venda", "Vendas", 11033851], ["2026-06", "venda", "Vendas", 6587374], ["2026-07", "venda", "Vendas", 4940530], ["2026-08", "venda", "Vendas", 10210430], ["2026-09", "venda", "Vendas", 5105215], ["2026-10", "venda", "Vendas", 9881061], ["2026-11", "venda", "Vendas", 8151875], ["2026-12", "venda", "Vendas", 10951514], ["2027-01", "venda", "Vendas", 6593537]],
   "notas": [["2027-01", "revenda", 3201464], ["2027-01", "revenda_monofasica", 2134249], ["2027-01", "revenda_st", 1257824]],
-  "esperado": {"simples": {"rbt12_centavos": 90000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 6593537, "das_centavos": 540670}, "separado": {"cheio_centavos": 540670, "fora_centavos": 61678, "separado_centavos": 478992, "por_tributo": {"Cofins": 22296, "ICMS": 34552, "PIS": 4830}}}
+  "esperado": {"simples": {"rbt12_centavos": 86234712, "meses_base": 11, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 6593537, "das_centavos": 533473}, "separado": {"cheio_centavos": 533473, "fora_centavos": 60857, "separado_centavos": 472616, "por_tributo": {"Cofins": 21999, "ICMS": 34092, "PIS": 4766}}}
  },
  {
   "id": "337",
@@ -3553,7 +3547,7 @@
   "obs": "PIS e Cofins só saem até fevereiro de 2027 (item 33).",
   "lancamentos": [["2026-02", "venda", "Vendas", 8006354], ["2026-03", "venda", "Vendas", 8363780], ["2026-04", "venda", "Vendas", 6791104], ["2026-05", "venda", "Vendas", 7863383], ["2026-06", "venda", "Vendas", 10007942], ["2026-07", "venda", "Vendas", 5861795], ["2026-08", "venda", "Vendas", 5933280], ["2026-09", "venda", "Vendas", 7791898], ["2026-10", "venda", "Vendas", 7148530], ["2026-11", "venda", "Vendas", 9579030], ["2026-12", "venda", "Vendas", 7720413], ["2027-01", "venda", "Vendas", 4932491], ["2027-02", "venda", "Vendas", 12038103]],
   "notas": [["2027-02", "revenda", 3213641], ["2027-02", "revenda_monofasica", 4708074], ["2027-02", "revenda_st", 4116388]],
-  "esperado": {"simples": {"rbt12_centavos": 90000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 12038103, "das_centavos": 987124}, "separado": {"cheio_centavos": 987125, "fora_centavos": 172916, "separado_centavos": 814209, "por_tributo": {"Cofins": 49184, "ICMS": 113077, "PIS": 10655}}}
+  "esperado": {"simples": {"rbt12_centavos": 92800919, "meses_base": 11, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 12038103, "das_centavos": 996208}, "separado": {"cheio_centavos": 996208, "fora_centavos": 174508, "separado_centavos": 821700, "por_tributo": {"Cofins": 49637, "ICMS": 114118, "PIS": 10753}}}
  },
  {
   "id": "338",
@@ -3565,7 +3559,7 @@
   "obs": "PIS e Cofins só saem até fevereiro de 2027 (item 33).",
   "lancamentos": [["2026-03", "venda", "Vendas", 4743975], ["2026-04", "venda", "Vendas", 8064759], ["2026-05", "venda", "Vendas", 8403614], ["2026-06", "venda", "Vendas", 6573795], ["2026-07", "venda", "Vendas", 8471385], ["2026-08", "venda", "Vendas", 7996987], ["2026-09", "venda", "Vendas", 9149096], ["2026-10", "venda", "Vendas", 8132530], ["2026-11", "venda", "Vendas", 5828313], ["2026-12", "venda", "Vendas", 7387048], ["2027-01", "venda", "Vendas", 9081325], ["2027-02", "venda", "Vendas", 6167173], ["2027-03", "venda", "Vendas", 2618400]],
   "notas": [["2027-03", "revenda", 856727], ["2027-03", "revenda_monofasica", 1244380], ["2027-03", "revenda_st", 517293]],
-  "esperado": {"simples": {"rbt12_centavos": 90000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 2618400, "das_centavos": 214709}, "separado": {"cheio_centavos": 214709, "fora_centavos": 14210, "separado_centavos": 200499, "por_tributo": {"ICMS": 14210}}}
+  "esperado": {"simples": {"rbt12_centavos": 91453993, "meses_base": 11, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 2618400, "das_centavos": 215750}, "separado": {"cheio_centavos": 215750, "fora_centavos": 14279, "separado_centavos": 201471, "por_tributo": {"ICMS": 14279}}}
  },
  {
   "id": "339",
@@ -3697,5 +3691,231 @@
   "lancamentos": [["2025-11", "venda", "Vendas", 6288209], ["2025-12", "venda", "Vendas", 9117903], ["2026-01", "venda", "Vendas", 5659388], ["2026-02", "venda", "Vendas", 8489082], ["2026-03", "venda", "Vendas", 6052401], ["2026-04", "venda", "Vendas", 6917030], ["2026-05", "venda", "Vendas", 10218340], ["2026-06", "venda", "Vendas", 8646288], ["2026-07", "venda", "Vendas", 5973799], ["2026-08", "venda", "Vendas", 10454148], ["2026-09", "venda", "Vendas", 7467248], ["2026-10", "venda", "Vendas", 4716164], ["2026-11", "venda", "Vendas", 3500000]],
   "notas": [["2026-11", "servico_iss_retido_abrasf", 2500000], ["2026-11", "revenda", 1000000]],
   "esperado": {"simples": {"rbt12_centavos": 90000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 3500000, "das_centavos": 287000}, "separado": {"cheio_centavos": 383000, "fora_centavos": 97825, "separado_centavos": 285175, "por_tributo": {"ISS": 97825}}}
+ },
+ {
+  "id": "351",
+  "grupo": "2027, empresa nova",
+  "nome": "Anexo I, aberta em janeiro de 2027, 1º mês",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2027-01",
+  "abertura": "2027-01",
+  "lancamentos": [["2027-01", "venda", "Vendas", 2000000]],
+  "esperado": {"simples": {"rbt12_centavos": 0, "meses_base": 0, "anexo_aplicado": "I", "faixa": 1, "receita_centavos": 2000000, "das_centavos": 80000}}
+ },
+ {
+  "id": "352",
+  "grupo": "2027, empresa nova",
+  "nome": "Anexo I, aberta em janeiro de 2027, 2º mês",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2027-02",
+  "abertura": "2027-01",
+  "lancamentos": [["2027-01", "venda", "Vendas", 2000000], ["2027-02", "venda", "Vendas", 10000000]],
+  "esperado": {"simples": {"rbt12_centavos": 0, "meses_base": 0, "anexo_aplicado": "I", "faixa": 1, "receita_centavos": 10000000, "das_centavos": 400000}}
+ },
+ {
+  "id": "353",
+  "grupo": "2027, empresa nova",
+  "nome": "Anexo I, aberta em janeiro de 2027, 3º mês",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2027-03",
+  "abertura": "2027-01",
+  "lancamentos": [["2027-01", "venda", "Vendas", 2000000], ["2027-02", "venda", "Vendas", 10000000], ["2027-03", "venda", "Vendas", 3000000]],
+  "esperado": {"simples": {"rbt12_centavos": 24000000, "meses_base": 1, "anexo_aplicado": "I", "faixa": 2, "receita_centavos": 3000000, "das_centavos": 144750}}
+ },
+ {
+  "id": "354",
+  "grupo": "2027, empresa nova",
+  "nome": "Anexo I, aberta em janeiro de 2027, 4º mês",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2027-04",
+  "abertura": "2027-01",
+  "lancamentos": [["2027-01", "venda", "Vendas", 2000000], ["2027-02", "venda", "Vendas", 10000000], ["2027-03", "venda", "Vendas", 3000000], ["2027-04", "venda", "Vendas", 4111111]],
+  "esperado": {"simples": {"rbt12_centavos": 72000000, "meses_base": 2, "anexo_aplicado": "I", "faixa": 3, "receita_centavos": 4111111, "das_centavos": 311417}}
+ },
+ {
+  "id": "355",
+  "grupo": "2027, empresa nova",
+  "nome": "Anexo I, aberta em janeiro de 2027, 5º mês",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2027-05",
+  "abertura": "2027-01",
+  "lancamentos": [["2027-01", "venda", "Vendas", 2000000], ["2027-02", "venda", "Vendas", 10000000], ["2027-03", "venda", "Vendas", 3000000], ["2027-04", "venda", "Vendas", 4111111]],
+  "esperado": {"simples": {"rbt12_centavos": 60000000, "meses_base": 3, "anexo_aplicado": "I", "faixa": 3, "receita_centavos": 0, "das_centavos": 0}}
+ },
+ {
+  "id": "356",
+  "grupo": "2027, empresa nova",
+  "nome": "Anexo I, aberta em janeiro de 2027, 13º mês",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2028-01",
+  "abertura": "2027-01",
+  "lancamentos": [["2027-01", "venda", "Vendas", 2000000], ["2027-02", "venda", "Vendas", 10000000], ["2027-03", "venda", "Vendas", 3000000], ["2027-04", "venda", "Vendas", 4111111], ["2027-06", "venda", "Vendas", 5000000], ["2027-07", "venda", "Vendas", 6000000], ["2027-08", "venda", "Vendas", 7000000], ["2027-09", "venda", "Vendas", 8000000], ["2027-10", "venda", "Vendas", 9000000], ["2027-11", "venda", "Vendas", 1234567], ["2027-12", "venda", "Vendas", 2000000], ["2028-01", "venda", "Vendas", 3333333]],
+  "esperado": {"simples": {"rbt12_centavos": 66414814, "meses_base": 10, "anexo_aplicado": "I", "faixa": 3, "receita_centavos": 3333333, "das_centavos": 247104}},
+  "esperado_lei": {"simples": {"rbt12_centavos": 60377103, "meses_base": 11, "anexo_aplicado": "I", "faixa": 3, "receita_centavos": 3333333, "das_centavos": 240148}}
+ },
+ {
+  "id": "357",
+  "grupo": "2027, empresa nova",
+  "nome": "Anexo I, aberta em janeiro de 2027, 14º mês",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2028-02",
+  "abertura": "2027-01",
+  "lancamentos": [["2027-01", "venda", "Vendas", 2000000], ["2027-02", "venda", "Vendas", 10000000], ["2027-03", "venda", "Vendas", 3000000], ["2027-04", "venda", "Vendas", 4111111], ["2027-06", "venda", "Vendas", 5000000], ["2027-07", "venda", "Vendas", 6000000], ["2027-08", "venda", "Vendas", 7000000], ["2027-09", "venda", "Vendas", 8000000], ["2027-10", "venda", "Vendas", 9000000], ["2027-11", "venda", "Vendas", 1234567], ["2027-12", "venda", "Vendas", 2000000], ["2028-01", "venda", "Vendas", 3333333], ["2028-02", "venda", "Vendas", 4000000]],
+  "esperado": {"simples": {"rbt12_centavos": 57345678, "meses_base": 12, "anexo_aplicado": "I", "faixa": 3, "receita_centavos": 4000000, "das_centavos": 283323}}
+ },
+ {
+  "id": "358",
+  "grupo": "2027, empresa nova",
+  "nome": "Anexo V, aberta em janeiro de 2027, 1º mês",
+  "anexo": "V",
+  "fator_r": true,
+  "competencia": "2027-01",
+  "abertura": "2027-01",
+  "lancamentos": [["2027-01", "venda", "Vendas", 2000000], ["2027-01", "folha", "Salários", 1111111]],
+  "esperado": {"simples": {"rbt12_centavos": 0, "meses_base": 0, "anexo_aplicado": "III", "faixa": 1, "receita_centavos": 2000000, "das_centavos": 120000, "fator_r": "0.280000"}}
+ },
+ {
+  "id": "359",
+  "grupo": "2027, empresa nova",
+  "nome": "Anexo V, aberta em janeiro de 2027, 2º mês",
+  "anexo": "V",
+  "fator_r": true,
+  "competencia": "2027-02",
+  "abertura": "2027-01",
+  "lancamentos": [["2027-01", "venda", "Vendas", 2000000], ["2027-02", "venda", "Vendas", 10000000], ["2027-01", "folha", "Salários", 1111111], ["2027-02", "folha", "Salários", 1111111]],
+  "esperado": {"simples": {"rbt12_centavos": 0, "meses_base": 0, "anexo_aplicado": "III", "faixa": 1, "receita_centavos": 10000000, "das_centavos": 600000, "fator_r": "0.280000"}}
+ },
+ {
+  "id": "360",
+  "grupo": "2027, empresa nova",
+  "nome": "Anexo V, aberta em janeiro de 2027, 3º mês",
+  "anexo": "V",
+  "fator_r": true,
+  "competencia": "2027-03",
+  "abertura": "2027-01",
+  "lancamentos": [["2027-01", "venda", "Vendas", 2000000], ["2027-02", "venda", "Vendas", 10000000], ["2027-03", "venda", "Vendas", 3000000], ["2027-01", "folha", "Salários", 1111111], ["2027-02", "folha", "Salários", 1111111], ["2027-03", "folha", "Salários", 1111111]],
+  "esperado": {"simples": {"rbt12_centavos": 24000000, "meses_base": 1, "anexo_aplicado": "III", "faixa": 2, "receita_centavos": 3000000, "das_centavos": 219000, "fator_r": "0.555555"}}
+ },
+ {
+  "id": "361",
+  "grupo": "2027, empresa nova",
+  "nome": "Anexo V, aberta em janeiro de 2027, 4º mês",
+  "anexo": "V",
+  "fator_r": true,
+  "competencia": "2027-04",
+  "abertura": "2027-01",
+  "lancamentos": [["2027-01", "venda", "Vendas", 2000000], ["2027-02", "venda", "Vendas", 10000000], ["2027-03", "venda", "Vendas", 3000000], ["2027-04", "venda", "Vendas", 4111111], ["2027-01", "folha", "Salários", 1111111], ["2027-02", "folha", "Salários", 1111111], ["2027-03", "folha", "Salários", 1111111], ["2027-04", "folha", "Salários", 1111111]],
+  "esperado": {"simples": {"rbt12_centavos": 72000000, "meses_base": 2, "anexo_aplicado": "V", "faixa": 3, "receita_centavos": 4111111, "das_centavos": 745139, "fator_r": "0.185185"}}
+ },
+ {
+  "id": "362",
+  "grupo": "2027, empresa nova",
+  "nome": "Anexo V, aberta em janeiro de 2027, 5º mês",
+  "anexo": "V",
+  "fator_r": true,
+  "competencia": "2027-05",
+  "abertura": "2027-01",
+  "lancamentos": [["2027-01", "venda", "Vendas", 2000000], ["2027-02", "venda", "Vendas", 10000000], ["2027-03", "venda", "Vendas", 3000000], ["2027-04", "venda", "Vendas", 4111111], ["2027-01", "folha", "Salários", 1111111], ["2027-02", "folha", "Salários", 1111111], ["2027-03", "folha", "Salários", 1111111], ["2027-04", "folha", "Salários", 1111111], ["2027-05", "folha", "Salários", 1111111]],
+  "esperado": {"simples": {"rbt12_centavos": 60000000, "meses_base": 3, "anexo_aplicado": "V", "faixa": 3, "receita_centavos": 0, "das_centavos": 0, "fator_r": "0.222222"}}
+ },
+ {
+  "id": "363",
+  "grupo": "2027, empresa nova",
+  "nome": "Anexo V, aberta em janeiro de 2027, 13º mês",
+  "anexo": "V",
+  "fator_r": true,
+  "competencia": "2028-01",
+  "abertura": "2027-01",
+  "lancamentos": [["2027-01", "venda", "Vendas", 2000000], ["2027-02", "venda", "Vendas", 10000000], ["2027-03", "venda", "Vendas", 3000000], ["2027-04", "venda", "Vendas", 4111111], ["2027-06", "venda", "Vendas", 5000000], ["2027-07", "venda", "Vendas", 6000000], ["2027-08", "venda", "Vendas", 7000000], ["2027-09", "venda", "Vendas", 8000000], ["2027-10", "venda", "Vendas", 9000000], ["2027-11", "venda", "Vendas", 1234567], ["2027-12", "venda", "Vendas", 2000000], ["2028-01", "venda", "Vendas", 3333333], ["2027-01", "folha", "Salários", 1111111], ["2027-02", "folha", "Salários", 1111111], ["2027-03", "folha", "Salários", 1111111], ["2027-04", "folha", "Salários", 1111111], ["2027-05", "folha", "Salários", 1111111], ["2027-06", "folha", "Salários", 1111111], ["2027-07", "folha", "Salários", 1111111], ["2027-08", "folha", "Salários", 1111111], ["2027-09", "folha", "Salários", 1111111], ["2027-10", "folha", "Salários", 1111111], ["2027-11", "folha", "Salários", 1111111], ["2027-12", "folha", "Salários", 1111111], ["2028-01", "folha", "Salários", 1111111]],
+  "esperado": {"simples": {"rbt12_centavos": 66414814, "meses_base": 10, "anexo_aplicado": "V", "faixa": 3, "receita_centavos": 3333333, "das_centavos": 600312, "fator_r": "0.220834"}},
+  "esperado_lei": {"simples": {"rbt12_centavos": 60377103, "meses_base": 11, "anexo_aplicado": "V", "faixa": 3, "receita_centavos": 3333333, "das_centavos": 595343, "fator_r": "0.220834"}}
+ },
+ {
+  "id": "364",
+  "grupo": "2027, empresa nova",
+  "nome": "Anexo V, aberta em janeiro de 2027, 14º mês",
+  "anexo": "V",
+  "fator_r": true,
+  "competencia": "2028-02",
+  "abertura": "2027-01",
+  "lancamentos": [["2027-01", "venda", "Vendas", 2000000], ["2027-02", "venda", "Vendas", 10000000], ["2027-03", "venda", "Vendas", 3000000], ["2027-04", "venda", "Vendas", 4111111], ["2027-06", "venda", "Vendas", 5000000], ["2027-07", "venda", "Vendas", 6000000], ["2027-08", "venda", "Vendas", 7000000], ["2027-09", "venda", "Vendas", 8000000], ["2027-10", "venda", "Vendas", 9000000], ["2027-11", "venda", "Vendas", 1234567], ["2027-12", "venda", "Vendas", 2000000], ["2028-01", "venda", "Vendas", 3333333], ["2028-02", "venda", "Vendas", 4000000], ["2027-01", "folha", "Salários", 1111111], ["2027-02", "folha", "Salários", 1111111], ["2027-03", "folha", "Salários", 1111111], ["2027-04", "folha", "Salários", 1111111], ["2027-05", "folha", "Salários", 1111111], ["2027-06", "folha", "Salários", 1111111], ["2027-07", "folha", "Salários", 1111111], ["2027-08", "folha", "Salários", 1111111], ["2027-09", "folha", "Salários", 1111111], ["2027-10", "folha", "Salários", 1111111], ["2027-11", "folha", "Salários", 1111111], ["2027-12", "folha", "Salários", 1111111], ["2028-01", "folha", "Salários", 1111111], ["2028-02", "folha", "Salários", 1111111]],
+  "esperado": {"simples": {"rbt12_centavos": 57345678, "meses_base": 12, "anexo_aplicado": "V", "faixa": 3, "receita_centavos": 4000000, "das_centavos": 710945, "fator_r": "0.232508"}}
+ },
+ {
+  "id": "365",
+  "grupo": "2027",
+  "nome": "dezembro de 2026 maior que os outros meses, fator R, competência 2026-12",
+  "anexo": "V",
+  "fator_r": true,
+  "competencia": "2026-12",
+  "lancamentos": [["2025-12", "venda", "Vendas", 4000000], ["2026-01", "venda", "Vendas", 4000000], ["2026-02", "venda", "Vendas", 4000000], ["2026-03", "venda", "Vendas", 4000000], ["2026-04", "venda", "Vendas", 4000000], ["2026-05", "venda", "Vendas", 4000000], ["2026-06", "venda", "Vendas", 4000000], ["2026-07", "venda", "Vendas", 4000000], ["2026-08", "venda", "Vendas", 4000000], ["2026-09", "venda", "Vendas", 4000000], ["2026-10", "venda", "Vendas", 4000000], ["2026-11", "venda", "Vendas", 4000000], ["2025-12", "folha", "Salários", 1120000], ["2026-01", "folha", "Salários", 1120000], ["2026-02", "folha", "Salários", 1120000], ["2026-03", "folha", "Salários", 1120000], ["2026-04", "folha", "Salários", 1120000], ["2026-05", "folha", "Salários", 1120000], ["2026-06", "folha", "Salários", 1120000], ["2026-07", "folha", "Salários", 1120000], ["2026-08", "folha", "Salários", 1120000], ["2026-09", "folha", "Salários", 1120000], ["2026-10", "folha", "Salários", 1120000], ["2026-11", "folha", "Salários", 1120000], ["2026-12", "venda", "Vendas", 5000000]],
+  "esperado": {"simples": {"rbt12_centavos": 48000000, "meses_base": 12, "anexo_aplicado": "III", "faixa": 3, "receita_centavos": 5000000, "das_centavos": 491250, "fator_r": "0.280000"}}
+ },
+ {
+  "id": "366",
+  "grupo": "2027",
+  "nome": "dezembro de 2026 maior que os outros meses, fator R, competência 2027-01",
+  "anexo": "V",
+  "fator_r": true,
+  "competencia": "2027-01",
+  "lancamentos": [["2025-12", "venda", "Vendas", 4000000], ["2026-01", "venda", "Vendas", 4000000], ["2026-02", "venda", "Vendas", 4000000], ["2026-03", "venda", "Vendas", 4000000], ["2026-04", "venda", "Vendas", 4000000], ["2026-05", "venda", "Vendas", 4000000], ["2026-06", "venda", "Vendas", 4000000], ["2026-07", "venda", "Vendas", 4000000], ["2026-08", "venda", "Vendas", 4000000], ["2026-09", "venda", "Vendas", 4000000], ["2026-10", "venda", "Vendas", 4000000], ["2026-11", "venda", "Vendas", 4000000], ["2026-12", "venda", "Vendas", 9000000], ["2025-12", "folha", "Salários", 1120000], ["2026-01", "folha", "Salários", 1120000], ["2026-02", "folha", "Salários", 1120000], ["2026-03", "folha", "Salários", 1120000], ["2026-04", "folha", "Salários", 1120000], ["2026-05", "folha", "Salários", 1120000], ["2026-06", "folha", "Salários", 1120000], ["2026-07", "folha", "Salários", 1120000], ["2026-08", "folha", "Salários", 1120000], ["2026-09", "folha", "Salários", 1120000], ["2026-10", "folha", "Salários", 1120000], ["2026-11", "folha", "Salários", 1120000], ["2026-12", "folha", "Salários", 1120000], ["2027-01", "venda", "Vendas", 5000000]],
+  "esperado": {"simples": {"rbt12_centavos": 48000000, "meses_base": 12, "anexo_aplicado": "III", "faixa": 3, "receita_centavos": 5000000, "das_centavos": 491250, "fator_r": "0.280000"}}
+ },
+ {
+  "id": "367",
+  "grupo": "2027",
+  "nome": "dezembro de 2026 maior que os outros meses, fator R, competência 2027-02",
+  "anexo": "V",
+  "fator_r": true,
+  "competencia": "2027-02",
+  "lancamentos": [["2025-12", "venda", "Vendas", 4000000], ["2026-01", "venda", "Vendas", 4000000], ["2026-02", "venda", "Vendas", 4000000], ["2026-03", "venda", "Vendas", 4000000], ["2026-04", "venda", "Vendas", 4000000], ["2026-05", "venda", "Vendas", 4000000], ["2026-06", "venda", "Vendas", 4000000], ["2026-07", "venda", "Vendas", 4000000], ["2026-08", "venda", "Vendas", 4000000], ["2026-09", "venda", "Vendas", 4000000], ["2026-10", "venda", "Vendas", 4000000], ["2026-11", "venda", "Vendas", 4000000], ["2026-12", "venda", "Vendas", 9000000], ["2025-12", "folha", "Salários", 1120000], ["2026-01", "folha", "Salários", 1120000], ["2026-02", "folha", "Salários", 1120000], ["2026-03", "folha", "Salários", 1120000], ["2026-04", "folha", "Salários", 1120000], ["2026-05", "folha", "Salários", 1120000], ["2026-06", "folha", "Salários", 1120000], ["2026-07", "folha", "Salários", 1120000], ["2026-08", "folha", "Salários", 1120000], ["2026-09", "folha", "Salários", 1120000], ["2026-10", "folha", "Salários", 1120000], ["2026-11", "folha", "Salários", 1120000], ["2026-12", "folha", "Salários", 1120000], ["2027-02", "venda", "Vendas", 5000000]],
+  "esperado": {"simples": {"rbt12_centavos": 53000000, "meses_base": 12, "anexo_aplicado": "V", "faixa": 3, "receita_centavos": 5000000, "das_centavos": 881604, "fator_r": "0.253585"}}
+ },
+ {
+  "id": "368",
+  "grupo": "mês vazio",
+  "nome": "empresa antiga, 8 meses de R$ 100 mil e 4 vazios, competência 2026-11",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2026-11",
+  "lancamentos": [["2024-05", "venda", "Vendas", 1000000], ["2026-10", "venda", "Vendas", 10000000], ["2026-09", "venda", "Vendas", 10000000], ["2026-08", "venda", "Vendas", 10000000], ["2026-07", "venda", "Vendas", 10000000], ["2026-06", "venda", "Vendas", 10000000], ["2026-05", "venda", "Vendas", 10000000], ["2026-04", "venda", "Vendas", 10000000], ["2026-03", "venda", "Vendas", 10000000], ["2026-11", "venda", "Vendas", 10000000]],
+  "esperado": {"simples": {"rbt12_centavos": 80000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 10000000, "das_centavos": 788750}}
+ },
+ {
+  "id": "369",
+  "grupo": "mês vazio",
+  "nome": "empresa antiga, 12 meses vazios, fator R sem folha, competência 2026-11",
+  "anexo": "V",
+  "fator_r": true,
+  "competencia": "2026-11",
+  "lancamentos": [["2024-05", "venda", "Vendas", 1000000], ["2026-11", "venda", "Vendas", 2000000]],
+  "esperado": {"simples": {"rbt12_centavos": 0, "meses_base": 12, "anexo_aplicado": "V", "faixa": 1, "receita_centavos": 2000000, "das_centavos": 310000, "fator_r": "0.010000"}}
+ },
+ {
+  "id": "370",
+  "grupo": "mês vazio",
+  "nome": "empresa antiga, 8 meses de R$ 100 mil e 4 vazios, competência 2027-03",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2027-03",
+  "lancamentos": [["2024-05", "venda", "Vendas", 1000000], ["2027-02", "venda", "Vendas", 10000000], ["2027-01", "venda", "Vendas", 10000000], ["2026-12", "venda", "Vendas", 10000000], ["2026-11", "venda", "Vendas", 10000000], ["2026-10", "venda", "Vendas", 10000000], ["2026-09", "venda", "Vendas", 10000000], ["2026-08", "venda", "Vendas", 10000000], ["2026-07", "venda", "Vendas", 10000000], ["2027-03", "venda", "Vendas", 10000000]],
+  "esperado": {"simples": {"rbt12_centavos": 70000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 3, "receita_centavos": 10000000, "das_centavos": 752000}}
+ },
+ {
+  "id": "371",
+  "grupo": "mês vazio",
+  "nome": "empresa antiga, 12 meses vazios, fator R sem folha, competência 2027-03",
+  "anexo": "V",
+  "fator_r": true,
+  "competencia": "2027-03",
+  "lancamentos": [["2024-05", "venda", "Vendas", 1000000], ["2027-03", "venda", "Vendas", 2000000]],
+  "esperado": {"simples": {"rbt12_centavos": 0, "meses_base": 12, "anexo_aplicado": "V", "faixa": 1, "receita_centavos": 2000000, "das_centavos": 310000, "fator_r": "0.010000"}}
  }
 ]
