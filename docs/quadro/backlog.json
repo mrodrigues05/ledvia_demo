@@ -462,10 +462,11 @@
    "id": "R2",
    "titulo": "Refazer Lucro Presumido, INSS e a comparação",
    "area": "revisor",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Regras novas, ainda sem conferência de ninguém de fora",
    "pronto": "Mesma conferência, com viradas de trimestre e do limite de R$ 1,25 milhão",
-   "depende": "R1"
+   "depende": "R1",
+   "entrega": "442 casos: 10% e 20%, CSLL de março, adicional, acerto e INSS batem. Achou a comparação de regimes trocando a folha inteira pelo pró-labore, o que muda o vencedor"
   },
   {
    "id": "R3",
@@ -496,9 +497,10 @@
    "id": "T1",
    "titulo": "Um mês inteiro, do arquivo ao aviso",
    "area": "contador",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Mostra onde o contador travaria antes de ele travar",
-   "pronto": "Mês fechado só pela tela, com a lista de travadas e os números conferidos"
+   "pronto": "Mês fechado só pela tela, com a lista de travadas e os números conferidos",
+   "entrega": "Um mês inteiro pela tela em 28 s: 30 números iguais à planilha, mas 16 defeitos no caminho. O robô repete a jornada e avisa quando cada defeito some"
   },
   {
    "id": "T2",
@@ -560,7 +562,48 @@
    "area": "motor",
    "estado": "fazendo",
    "valor": "Um fator R de 27,996% virava 28% e o imposto saía pela metade",
-   "pronto": "Os 350 casos do Revisor iguais ao centavo e a janela nova de 2027 na conta"
+   "pronto": "Os 350 casos do Revisor iguais ao centavo e a janela nova de 2027 na conta; comparação de regimes com a folha certa (caso 439) e sem vencedor quando falta o pró-labore (332)"
+  },
+  {
+   "id": "D6",
+   "titulo": "Não dizer \"enviado\" quando nada saiu",
+   "area": "backend",
+   "estado": "fazendo",
+   "valor": "O contador acha que o cliente recebeu e não recebeu",
+   "pronto": "Convite, pedido e aviso dizem \"pronto para enviar\" sem enviador ligado, e mostram a fila"
+  },
+  {
+   "id": "D7",
+   "titulo": "Conferências que dizem \"tudo certo\" sem estar",
+   "area": "backend",
+   "estado": "fazendo",
+   "valor": "Um selo verde errado derruba a confiança no resto",
+   "pronto": "Coluna \"Entrou/Saiu\" lida certa; repetido decidível; extrato novo pede gerar de novo; linha descartada aparece"
+  },
+  {
+   "id": "D8",
+   "titulo": "O cliente vê só o que é dele",
+   "area": "frontend",
+   "estado": "fazendo",
+   "valor": "Nota interna e botões do escritório não podem aparecer para o cliente",
+   "pronto": "Nota da revisão avisa que é pública; cliente sem botões internos; resposta pelo portal conta como respondida; pergunta vai no link do WhatsApp"
+  },
+  {
+   "id": "D9",
+   "titulo": "Números do cliente que enganam",
+   "area": "motor",
+   "estado": "proximo",
+   "valor": "Previsão de falta de caixa e \"valor por venda\" errados vão para o cliente",
+   "pronto": "Vendas por quinzena não viram uma venda cada; caixa não põe o mês numa semana; data 2062 aparece no painel",
+   "depende": "Correção do DAS terminar (mesmos arquivos)"
+  },
+  {
+   "id": "D10",
+   "titulo": "Atritos da jornada",
+   "area": "design",
+   "estado": "proximo",
+   "valor": "O contador acha o caminho sem perguntar",
+   "pronto": "Os 5 atritos do Contador de teste resolvidos ou com motivo para ficar"
   }
  ]
 }
