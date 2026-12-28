@@ -30,6 +30,51 @@ const MINIMO_DE_MESES: usize = 6;
 const CPP: usize = 4;
 /// Faixa em que o ICMS e o ISS saem do DAS (receita acima de R$ 3,6 milhões).
 const FAIXA_SEM_ICMS_ISS: usize = 6;
+/// Alíquotas antigas da CPRB (Lei 12.546/2011, arts. 7º e 8º), em centésimos de ponto.
+pub const ALIQUOTAS_CPRB: [i64; 6] = [100, 150, 200, 250, 300, 450];
+
+/// Desoneração da folha no ano (Lei 14.973/2024, que mudou a Lei 12.546/2011): quanto se paga sobre
+/// a folha, em centésimos de ponto, e quanto fica da alíquota antiga da CPRB, em %. `None`: acabou
+/// (2028 em diante), volta aos 20% sem CPRB. Regra 48.
+pub fn desoneracao_no_ano(ano: i32) -> Option<(i64, i64)> {
+    match ano {
+        ..=2024 => Some((0, 100)),
+        2025 => Some((500, 80)),
+        2026 => Some((1_000, 60)),
+        2027 => Some((1_500, 40)),
+        _ => None,
+    }
+}
+
+/// Setores típicos da desoneração, pelo começo do CNAE. Só serve para perguntar: estar no setor
+/// não quer dizer que a empresa optou.
+const SETORES_DESONERADOS: [(&str, &str); 19] = [
+    ("62", "tecnologia da informação"),
+    ("631", "tecnologia da informação"),
+    ("8220", "call center"),
+    ("41", "construção civil"),
+    ("42", "obras de infraestrutura"),
+    ("43", "construção civil"),
+    ("4912", "transporte metroferroviário"),
+    ("4921", "transporte rodoviário de passageiros"),
+    ("4922", "transporte rodoviário de passageiros"),
+    ("4930", "transporte rodoviário de cargas"),
+    ("581", "comunicação"),
+    ("60", "comunicação"),
+    ("13", "têxtil"),
+    ("14", "confecção"),
+    ("15", "couro e calçados"),
+    ("28", "máquinas e equipamentos"),
+    ("29", "veículos e carroçarias"),
+    ("101", "proteína animal"),
+    ("26", "equipamentos eletrônicos"),
+];
+
+/// O setor típico da desoneração em que o CNAE cai, se cai em algum.
+pub fn setor_desonerado(cnae: &str) -> Option<&'static str> {
+    let d: String = cnae.chars().filter(char::is_ascii_digit).collect();
+    (d.len() >= 4).then(|| SETORES_DESONERADOS.iter().find(|(p, _)| d.starts_with(p)).map(|(_, s)| *s)).flatten()
+}
 
 /// O que o escritório informa para a comparação. `None` = não informado, que é diferente de zero.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,6 +94,10 @@ pub struct Informado {
     /// Média do mês; no lugar do que está nos lançamentos.
     pub salarios_mes_centavos: Option<i64>,
     pub pro_labore_mes_centavos: Option<i64>,
+    /// Desoneração da folha: alíquota antiga da CPRB da empresa, em centésimos de ponto (1% = 100).
+    /// `Some(0)` = a empresa não está na desoneração; `None` = não informado, e a conta usa 20%.
+    /// Nunca é deduzido do CNAE.
+    pub cprb_pontos: Option<i64>,
     /// Algum destes valores é suposição: a comparação fica a confirmar.
     pub suposicao: bool,
 }
@@ -68,6 +117,9 @@ impl Informado {
             if v.is_some_and(|v| !(0..=max).contains(&v)) {
                 return Err(format!("{nome} deve ficar entre 0% e {}", p(max)));
             }
+        }
+        if self.cprb_pontos.is_some_and(|v| v != 0 && !ALIQUOTAS_CPRB.contains(&v)) {
+            return Err("a alíquota da CPRB deve ser 1%, 1,5%, 2%, 2,5%, 3% ou 4,5% (0 = a empresa não está na desoneração)".into());
         }
         if [self.salarios_mes_centavos, self.pro_labore_mes_centavos].into_iter().flatten().any(|v| !(0..=10_000_000_000).contains(&v)) {
             return Err("a folha do mês deve ficar entre zero e R$ 100 milhões".into());
@@ -183,7 +235,7 @@ pub struct Painel {
     pub atividades: Vec<Parte>,
     pub informado: Informado,
     pub achados: Achados,
-    /// Campos que esta empresa precisa: iss, icms, ipi.
+    /// Campos que esta empresa precisa: iss, icms, ipi, desoneracao.
     pub campos: Vec<&'static str>,
     pub comparacao: Comparacao,
     pub opcao: Opcao,
@@ -237,6 +289,14 @@ struct Folha {
     /// (é pró-labore, conta)
     contas: BTreeSet<(bool, String)>,
     meses: BTreeSet<String>,
+    /// Por mês: [salários, pró-labore, 13º dos salários, 13º do pró-labore]. O 13º também está nos dois primeiros.
+    por_mes: BTreeMap<String, [i64; 4]>,
+}
+
+/// Conta de 13º salário: na transição da desoneração ele não paga a contribuição sobre a folha.
+fn e_13(categoria: &str) -> bool {
+    let n = normalizar_texto(categoria);
+    n.contains("decimo terceiro") || n.split(' ').any(|t| matches!(t, "13" | "13º" | "13o" | "13ª" | "13a"))
 }
 
 /// A conta é de pró-labore (`true`) ou de salários (`false`)? `None`: FGTS, INSS e encargos, que
@@ -251,6 +311,12 @@ fn folha_lancada(linhas: &[Linha], de: &str, ate: &str) -> Folha {
     for l in linhas.iter().filter(|l| l.tipo == "despesa" && l.mes.as_str() >= de && l.mes.as_str() <= ate) {
         let Some(pro) = e_pro_labore(&l.categoria) else { continue };
         if pro { f.pro_labore += l.centavos } else { f.salarios += l.centavos }
+        let k = usize::from(pro);
+        let v = f.por_mes.entry(l.mes.clone()).or_default();
+        v[k] += l.centavos;
+        if e_13(&l.categoria) {
+            v[k + 2] += l.centavos;
+        }
         f.contas.insert((pro, l.categoria.clone()));
         f.meses.insert(l.mes.clone());
     }
@@ -461,6 +527,78 @@ fn federais(i: &Insumos, meses: &[String]) -> Result<Federais, String> {
     Ok(f)
 }
 
+/// A desoneração da folha nos meses da janela, somada ano a ano.
+#[derive(Default)]
+struct Desoneracao {
+    /// Contribuição sobre a folha: a parte reduzida nos anos da desoneração, 20% depois.
+    folha: i64,
+    cprb: i64,
+    passos: Vec<String>,
+    avisos: Vec<String>,
+    /// Algum mês da janela ainda tem a desoneração.
+    vale: bool,
+}
+
+/// Mês a mês, pela regra do ano: a parte da folha (sem o 13º, na transição) e a fração da CPRB
+/// sobre a receita. RAT e terceiros não mudam e ficam fora daqui.
+fn desonerar(cprb: i64, meses: &[String], folha: &Folha, inf: &Informado, liquida: &dyn Fn(&String) -> i64) -> Desoneracao {
+    let mut d = Desoneracao::default();
+    // por ano: [base da folha sem o 13º, 13º, contribuição da folha, receita, CPRB, os 20% cheios]
+    let mut anos: BTreeMap<i32, [i64; 6]> = BTreeMap::new();
+    for m in meses {
+        let ano: i32 = m.get(..4).and_then(|a| a.parse().ok()).unwrap_or(0);
+        let l = folha.por_mes.get(m).copied().unwrap_or_default();
+        // o informado é a média do mês e entra inteiro: não dá para separar o 13º dele
+        let (sal, sal13) = inf.salarios_mes_centavos.map_or((l[0], l[2]), |v| (v, 0));
+        let (pro, pro13) = inf.pro_labore_mes_centavos.map_or((l[1], l[3]), |v| (v, 0));
+        let cheio = vezes(sal, PATRONAL) + vezes(pro, PATRONAL);
+        let a = anos.entry(ano).or_default();
+        a[5] += cheio;
+        match desoneracao_no_ano(ano) {
+            Some((na_folha, fracao)) => {
+                let base = sal + pro - sal13 - pro13;
+                let receita = liquida(m);
+                a[0] += base;
+                a[1] += sal13 + pro13;
+                a[2] += vezes(base, na_folha);
+                a[3] += receita;
+                a[4] += vezes(receita, cprb * fracao / 100);
+            }
+            None => a[2] += cheio,
+        }
+    }
+    for (ano, [base, treze, na_folha, receita, sobre_receita, cheio]) in anos {
+        d.folha += na_folha;
+        d.cprb += sobre_receita;
+        let Some((pontos, fracao)) = desoneracao_no_ano(ano) else {
+            d.passos.push(format!("{ano}: a desoneração acabou. 20% sobre a folha = {}.", r(na_folha)));
+            continue;
+        };
+        d.vale = true;
+        let sem_13 = if treze > 0 { format!(" (sem os {} do 13º)", r(treze)) } else { String::new() };
+        d.passos.push(format!(
+            "{ano}, na desoneração: folha {}{sem_13} × {} = {}; receita {} × {} ({fracao}% da CPRB de {}) = {}. Soma {}; nos 20% sobre a folha seriam {}.",
+            r(base),
+            p(pontos),
+            r(na_folha),
+            r(receita),
+            p(cprb * fracao / 100),
+            p(cprb),
+            r(sobre_receita),
+            r(na_folha + sobre_receita),
+            r(cheio)
+        ));
+        if cheio < na_folha + sobre_receita {
+            d.avisos.push(format!(
+                "Em {ano}, ficar nos 20% sobre a folha teria custado {} a menos que a desoneração com a CPRB de {}. A empresa escolhe a cada ano, no pagamento de janeiro, e a escolha vale o ano inteiro: conferir antes do próximo janeiro.",
+                r(na_folha + sobre_receita - cheio),
+                p(cprb)
+            ));
+        }
+    }
+    d
+}
+
 /// ISS, ICMS ou IPI fora do DAS: o valor de cada mês, a base e de onde veio.
 struct Local {
     por_mes: BTreeMap<String, i64>,
@@ -528,7 +666,11 @@ pub fn painel(i: &Insumos) -> Result<Painel, String> {
     }
     let (rat, terceiros) = (inf.rat_pontos.unwrap_or(0), inf.terceiros_pontos.unwrap_or(0));
     let patronal = vezes(sal, PATRONAL) + vezes(pro, PATRONAL);
-    let cpp_presumido = patronal + vezes(sal, rat) + vezes(sal, terceiros);
+    let cprb = inf.cprb_pontos.filter(|v| *v > 0);
+    let deso = cprb.map(|c| desonerar(c, &meses, &folha, inf, &|m: &String| liquida(m)));
+    // no Presumido, com a desoneração, a parte da folha (sem o 13º) e a CPRB entram no lugar dos 20%
+    let patronal_presumido = deso.as_ref().map_or(patronal, |x| x.folha + x.cprb);
+    let cpp_presumido = patronal_presumido + vezes(sal, rat) + vezes(sal, terceiros);
 
     // ── Simples ──
     let anexo = if esta_no_simples { i.anexo } else { inf.anexo.as_deref() };
@@ -656,10 +798,15 @@ pub fn painel(i: &Insumos) -> Result<Painel, String> {
             (i, "") => format!("{i} informados pelo escritório"),
             (i, c) => format!("{i} pelo valor informado; o resto, das contas {c}"),
         };
-        let mut passos = vec![
-            format!("Salários {nos_meses}: {}. Pró-labore: {}. De onde veio: {origem}.", r(sal), r(pro)),
-            format!("INSS da empresa: ({} + {}) × 20% = {}.", r(sal), r(pro), r(patronal)),
-        ];
+        let mut passos = vec![format!("Salários {nos_meses}: {}. Pró-labore: {}. De onde veio: {origem}.", r(sal), r(pro))];
+        match &deso {
+            Some(x) => {
+                passos.extend(x.passos.iter().cloned());
+                passos.push(format!("INSS da empresa com a desoneração: {} sobre a folha + {} de CPRB sobre a receita = {}.", r(x.folha), r(x.cprb), r(x.folha + x.cprb)));
+                avisos.extend(x.avisos.iter().cloned());
+            }
+            None => passos.push(format!("INSS da empresa: ({} + {}) × 20% = {}.", r(sal), r(pro), r(patronal))),
+        }
         if sal > 0 {
             for (campo, nome, v) in [("rat", "RAT", rat), ("terceiros", "Terceiros", terceiros)] {
                 passos.push(if falta(campo) { format!("{nome}: falta informar.") } else { format!("{nome}: {} × {} = {}. Só sobre salários.", r(sal), p(v), r(vezes(sal, v))) });
@@ -689,7 +836,7 @@ pub fn painel(i: &Insumos) -> Result<Painel, String> {
             presumido_centavos: do_presumido(consumo, consumo_estimado),
         },
         LinhaTributo {
-            tributo: "INSS da empresa".into(),
+            tributo: if deso.as_ref().is_some_and(|x| x.cprb > 0) { "INSS da empresa e CPRB" } else { "INSS da empresa" }.into(),
             simples_centavos: (tem && !(anexo_iv && (falta("folha") || falta("rat")))).then(|| s(CPP) + cpp_fora),
             presumido_centavos: (!falta_cpp).then_some(cpp_presumido),
         },
@@ -737,6 +884,24 @@ pub fn painel(i: &Insumos) -> Result<Painel, String> {
         com_cbs = Some((ComCbs { simples_centavos: a, presumido_centavos: b, diferenca_centavos: dif, frase }, sobra));
     } else if combustiveis && diferenca.is_some() {
         motivos.push(format!("A CBS dos combustíveis tem regra própria e não está na conta: de {} em diante o resultado pode mudar.", mes_extenso(&primeira_cbs())));
+    }
+
+    // ── desoneração: só o que o escritório informa; o CNAE só faz perguntar ──
+    let ainda_ha = ini.as_str() < "2028-01";
+    let setor = i.cnae.map(setor_desonerado);
+    if inf.cprb_pontos.is_some() || (ainda_ha && !matches!(setor, Some(None))) {
+        campos.push("desoneracao");
+    }
+    if inf.cprb_pontos.is_none() && ainda_ha {
+        if let (Some(Some(nome)), Some(cnae)) = (setor, i.cnae) {
+            avisos.push(format!("O CNAE {cnae} é de um setor que costuma estar na desoneração da folha ({nome}). A conta usou 20% sobre a folha no Presumido: se a empresa recolhe a CPRB, informe a alíquota."));
+        }
+    }
+    if let Some(x) = deso.as_ref().filter(|x| !x.vale) {
+        avisos.push(format!("A desoneração da folha acabou em 2028: nesses meses vale 20% sobre a folha ({}).", r(x.folha)));
+    }
+    if cprb.is_some() && anexo_iv {
+        avisos.push("No Anexo IV, o lado do Simples segue com 20% + RAT fora do DAS: a desoneração entrou só no Presumido. Conferir se a empresa também a usaria no Simples.".into());
     }
 
     // ── o que tira a certeza ──
@@ -844,6 +1009,9 @@ pub fn painel(i: &Insumos) -> Result<Painel, String> {
         "Os dois lados cobrem os mesmos tributos: IRPJ, CSLL, PIS, Cofins ou CBS, INSS da empresa, ISS, ICMS e IPI, conforme a atividade.".into(),
         "INSS da empresa: 20% sobre salários e pró-labore; RAT e terceiros só sobre salários. Usa o valor lançado: se a folha foi lançada líquida, informe o valor bruto. No Anexo IV, os 20% e o RAT são pagos fora do DAS, sem terceiros.".into(),
     ];
+    if deso.as_ref().is_some_and(|x| x.vale) {
+        premissas.push("Desoneração da folha (Lei 14.973/2024), como o escritório informou: em 2025, 5% sobre a folha + 80% da alíquota antiga da CPRB sobre a receita; em 2026, 10% + 60%; em 2027, 15% + 40%; de 2028 em diante, 20% e sem CPRB. Vale para salários e pró-labore; RAT e terceiros não mudam. Na transição, o 13º não paga a parte da folha: as contas de 13º lançadas saem dessa base, mas a média informada entra inteira. A CPRB usa a receita da conta, sem tirar exportação e as demais exclusões.".into());
+    }
     if folha_informada && fator_r {
         premissas.push("No fator R, o valor informado entra no lugar do lançado, igual em todos os meses, e o resto da folha lançada continua na conta. Se FGTS e INSS da empresa não estão nos lançamentos, o fator real pode ser um pouco maior.".into());
     }
@@ -854,7 +1022,7 @@ pub fn painel(i: &Insumos) -> Result<Painel, String> {
         "FGTS e o INSS descontado do empregado e do sócio: são iguais nos dois regimes.",
         "ICMS-ST, diferencial de alíquota e o ICMS embutido nas compras.",
         "Imposto de renda do sócio e a tributação dos lucros distribuídos.",
-        "Desoneração da folha, incentivos e benefícios fiscais, retenções na fonte e IBS.",
+        "Incentivos e benefícios fiscais, retenções na fonte e IBS. A desoneração da folha só entra quando o escritório informa.",
         "Honorários e obrigações acessórias, que costumam custar mais no Presumido.",
         "Opção do Simples por recolher a CBS por fora do DAS.",
         "Se a empresa pode estar no Simples: atividade, sócios e débitos.",
@@ -942,13 +1110,16 @@ mod testes {
     }
     impl Caso<'_> {
         fn em(&self, comp: &str) -> Result<Painel, String> {
+            self.em_dia(comp, HOJE, None)
+        }
+        fn em_dia(&self, comp: &str, hoje: &str, cnae: Option<&str>) -> Result<Painel, String> {
             painel(&Insumos {
                 competencia: comp,
-                hoje: HOJE,
+                hoje,
                 regime: Some(self.regime),
                 anexo: Some(self.anexo),
                 fator_r: self.fator_r,
-                cnae: None,
+                cnae,
                 atividades: &self.atividades,
                 informado: &self.informado,
                 linhas: &self.linhas,
@@ -1252,5 +1423,110 @@ mod testes {
             assert!(ruim.validar().is_err());
         }
         assert!(serde_json::from_str::<Informado>(r#"{"iss": 5}"#).is_err());
+    }
+
+    /// Empresa de TI no Presumido, com folha de R$ 50.000 (40.000 de salários e 10.000 de pró-labore)
+    /// e receita de R$ 400.000 por mês, de dezembro de 2024 a dezembro de 2028. Contas feitas à mão.
+    fn desonerada(cprb: Option<i64>) -> Caso<'static> {
+        Caso {
+            regime: "lucro_presumido",
+            anexo: "III",
+            fator_r: false,
+            atividades: so("servicos"),
+            informado: Informado { iss_pontos: Some(200), rat_pontos: Some(100), terceiros_pontos: Some(580), cprb_pontos: cprb, ..Default::default() },
+            linhas: base(49, |_| (40_000_000, 0, 4_000_000, 1_000_000)),
+            itens: BTreeMap::new(),
+        }
+    }
+    /// O ano inteiro, visto em janeiro do ano seguinte: (INSS da empresa no Presumido, comparação).
+    fn ano(c: &Caso, a: i32, cnae: Option<&str>) -> (i64, Painel) {
+        let v = c.em_dia(&format!("{a}-12"), &format!("{}-01-15", a + 1), cnae).unwrap();
+        assert_eq!(v.comparacao.meses.len(), 12);
+        let inss = v.comparacao.linhas.iter().find(|l| l.tributo.starts_with("INSS")).and_then(|l| l.presumido_centavos).unwrap();
+        (inss, v)
+    }
+    // RAT 1% + terceiros 5,8% sobre os salários: 40.000 × 6,8% = 2.720 por mês, 32.640 no ano, em todos os casos
+    const RAT_E_TERCEIROS: i64 = 3_264_000;
+
+    #[test]
+    fn desoneracao_ano_a_ano() {
+        let c = desonerada(Some(100));
+        // 2025: 5% de 50.000 = 2.500 + 0,8% de 400.000 = 3.200 → 5.700 por mês
+        assert_eq!(ano(&c, 2025, None).0, 5_700_00 * 12 + RAT_E_TERCEIROS);
+        // 2026: 10% = 5.000 + 0,6% = 2.400 → 7.400 por mês
+        assert_eq!(ano(&c, 2026, None).0, 7_400_00 * 12 + RAT_E_TERCEIROS);
+        // 2027 (o exemplo da ronda): 15% = 7.500 + 0,4% = 1.600 → 9.100 por mês, contra 10.000 com 20%
+        let (inss, v) = ano(&c, 2027, None);
+        assert_eq!(inss, 9_100_00 * 12 + RAT_E_TERCEIROS);
+        let k = &v.comparacao;
+        assert!(k.linhas.iter().any(|l| l.tributo == "INSS da empresa e CPRB"));
+        let passos = &k.blocos.iter().find(|b| b.titulo.contains("INSS")).unwrap().passos;
+        assert!(
+            passos.iter().any(|x| x == "2027, na desoneração: folha R$ 600.000,00 × 15% = R$ 90.000,00; receita R$ 4.800.000,00 × 0,4% (40% da CPRB de 1%) = R$ 19.200,00. Soma R$ 109.200,00; nos 20% sobre a folha seriam R$ 120.000,00."),
+            "{passos:?}"
+        );
+        assert!(!k.avisos.iter().any(|a| a.contains("ficar nos 20%")), "{:?}", k.avisos);
+        assert!(k.premissas.iter().any(|x| x.contains("Lei 14.973/2024")));
+        assert!(v.campos.contains(&"desoneracao"));
+        // 2028: acabou, 20% sem CPRB
+        let (inss, v) = ano(&c, 2028, None);
+        assert_eq!(inss, 10_000_00 * 12 + RAT_E_TERCEIROS);
+        assert!(v.comparacao.avisos.iter().any(|a| a.contains("acabou em 2028")), "{:?}", v.comparacao.avisos);
+        assert_eq!(v.comparacao.linhas.iter().filter(|l| l.tributo == "INSS da empresa").count(), 1);
+    }
+
+    #[test]
+    fn cprb_alta_avisa_que_os_20_por_cento_saem_mais_baratos() {
+        // 2027 com a CPRB antiga de 4,5%: 7.500 + 1,8% de 400.000 = 7.200 → 14.700 por mês, 4.700 acima dos 20%
+        let (inss, v) = ano(&desonerada(Some(450)), 2027, None);
+        assert_eq!(inss, 14_700_00 * 12 + RAT_E_TERCEIROS);
+        assert!(v.comparacao.avisos.iter().any(|a| a.starts_with("Em 2027, ficar nos 20% sobre a folha teria custado R$ 56.400,00 a menos")), "{:?}", v.comparacao.avisos);
+    }
+
+    #[test]
+    fn sem_informar_a_desoneracao_a_conta_usa_20_por_cento() {
+        let c = desonerada(None);
+        for a in [2025, 2026, 2027] {
+            assert_eq!(ano(&c, a, None).0, 10_000_00 * 12 + RAT_E_TERCEIROS, "{a}");
+        }
+        // não está na desoneração (0) = a mesma conta, e a tela não pergunta de novo
+        let (inss, v) = ano(&desonerada(Some(0)), 2027, Some("6201501"));
+        assert_eq!(inss, 10_000_00 * 12 + RAT_E_TERCEIROS);
+        assert!(!v.comparacao.avisos.iter().any(|a| a.contains("desoneração")), "{:?}", v.comparacao.avisos);
+        // setor típico: pergunta, sem mudar o resultado
+        let (inss, ti) = ano(&c, 2027, Some("6201-5/01"));
+        assert_eq!(inss, 10_000_00 * 12 + RAT_E_TERCEIROS);
+        assert!(ti.campos.contains(&"desoneracao"));
+        assert!(ti.comparacao.avisos.iter().any(|a| a.contains("tecnologia da informação") && a.contains("20%")), "{:?}", ti.comparacao.avisos);
+        let (_, sem_cnae) = ano(&c, 2027, None);
+        assert_eq!((ti.comparacao.situacao, ti.comparacao.presumido_centavos), (sem_cnae.comparacao.situacao, sem_cnae.comparacao.presumido_centavos));
+        // sem CNAE: o campo aparece, sem aviso; comércio: nem o campo
+        assert!(sem_cnae.campos.contains(&"desoneracao") && !sem_cnae.comparacao.avisos.iter().any(|a| a.contains("desoneração")));
+        let (_, loja) = ano(&c, 2027, Some("4711302"));
+        assert!(!loja.campos.contains(&"desoneracao"));
+        // de 2028 em diante não há o que perguntar
+        assert!(!ano(&c, 2028, Some("6201501")).1.campos.contains(&"desoneracao"));
+    }
+
+    #[test]
+    fn o_13o_nao_paga_a_parte_da_folha_na_transicao() {
+        let mut c = desonerada(Some(100));
+        c.linhas.push(l("2027-12", "despesa", "despesas_operacionais", "13º salário", 4_000_000));
+        // o 13º paga RAT e terceiros (6,8% de 40.000 = 2.720), mas não os 15%
+        assert_eq!(ano(&c, 2027, None).0, 9_100_00 * 12 + RAT_E_TERCEIROS + 272_000);
+        c.informado.cprb_pontos = None;
+        assert_eq!(ano(&c, 2027, None).0, 10_000_00 * 12 + 800_000 + RAT_E_TERCEIROS + 272_000);
+        assert!(e_13("Décimo terceiro salário") && e_13("13o salário") && !e_13("Salários"));
+    }
+
+    #[test]
+    fn so_aliquotas_da_cprb_da_lei() {
+        for (v, ok) in [(Some(0), true), (Some(100), true), (Some(450), true), (Some(400), false), (Some(-1), false), (None, true)] {
+            assert_eq!(Informado { cprb_pontos: v, ..Default::default() }.validar().is_ok(), ok, "{v:?}");
+        }
+        assert_eq!(desoneracao_no_ano(2027), Some((1_500, 40)));
+        assert_eq!(desoneracao_no_ano(2028), None);
+        assert_eq!(setor_desonerado("8220-2/00"), Some("call center"));
+        assert_eq!(setor_desonerado("47"), None);
     }
 }
