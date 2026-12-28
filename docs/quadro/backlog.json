@@ -462,10 +462,11 @@
    "id": "R2",
    "titulo": "Refazer Lucro Presumido, INSS e a comparação",
    "area": "revisor",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Regras novas, ainda sem conferência de ninguém de fora",
    "pronto": "Mesma conferência, com viradas de trimestre e do limite de R$ 1,25 milhão",
-   "depende": "R1"
+   "depende": "R1",
+   "entrega": "442 casos: 10% e 20%, CSLL de março, adicional, acerto e INSS batem. Achou a comparação de regimes trocando a folha inteira pelo pró-labore, o que muda o vencedor"
   },
   {
    "id": "R3",
@@ -561,7 +562,7 @@
    "area": "motor",
    "estado": "fazendo",
    "valor": "Um fator R de 27,996% virava 28% e o imposto saía pela metade",
-   "pronto": "Os 350 casos do Revisor iguais ao centavo e a janela nova de 2027 na conta"
+   "pronto": "Os 350 casos do Revisor iguais ao centavo e a janela nova de 2027 na conta; comparação de regimes com a folha certa (caso 439) e sem vencedor quando falta o pró-labore (332)"
   },
   {
    "id": "D6",
