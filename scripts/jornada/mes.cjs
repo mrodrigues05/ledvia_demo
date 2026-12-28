@@ -99,7 +99,8 @@ async function etapa(nome, acao) {
   const [ano, m] = mes.split("-").map(Number);
   const soma = (t) => {
     const saidas = t.deducao + t.custo + t.despesa + t.financeiro + t["sem grupo"] + t["sem conta"];
-    return { receita: t.receita, saidas, resultado: t.receita - saidas, operacional: t.despesa + t["sem grupo"] + t["sem conta"], ...t };
+    // "Zeca diversos" o contador classifica; o lançamento sem conta fica sem categoria, no pedido ao cliente
+    return { receita: t.receita, saidas, resultado: t.receita - saidas, operacional: t.despesa + t["sem grupo"], ...t };
   };
   const V = soma(veio.totais[mes]), C = soma(certa.totais[mes]), A = soma(certa.totais[anterior]);
   const tudo = (l, f) => Object.values(l.totais).reduce((s, t) => s + soma(t)[f], 0);
@@ -181,8 +182,7 @@ async function etapa(nome, acao) {
       await s.assentar();
       await s.escolher("Grupo da DRE de Zeca diversos", "Despesas operacionais");
       const inventada = await s.p.getByLabel(`Grupo da DRE de ${SEM_CONTA[2]}`, { exact: true }).count();
-      await defeito("lançamento sem conta na planilha vira uma conta com o nome do histórico, em vez de ficar sem categoria", inventada > 0, s.p);
-      if (inventada) await s.escolher(`Grupo da DRE de ${SEM_CONTA[2]}`, "Despesas operacionais");
+      if (inventada) throw new Error(`o lançamento sem conta virou a conta "${SEM_CONTA[2]}", em vez de ficar sem categoria`);
       await s.ver("Não classificadas (0)");
       await foto(s.p, "05-plano-de-contas");
     });
@@ -218,10 +218,11 @@ async function etapa(nome, acao) {
       await s.ver("Tudo confere");
       await s.menu("Fechamento", "Pendências");
       await s.botao("Montar pedido");
-      await s.ver("1 item para o cliente");
+      await s.ver("2 itens para o cliente");
       const texto = s.p.getByLabel("Texto");
       const pedido = await texto.inputValue();
       numero("pedido ao cliente", SO_NO_BANCO[0], real(SO_NO_BANCO[2]), /M SOUZA · (R\$ [\d.,]+)/.exec(plano(pedido))?.[1]);
+      numero("pedido ao cliente", SEM_CONTA[2], real(SEM_CONTA[4]), new RegExp(`${SEM_CONTA[2]} · (R\\$ [\\d.,]+)`).exec(plano(pedido))?.[1]);
       await s.escrever("Texto", `${pedido}\n\nA conta de luz veio ${real(luz)}. Está certo?`);
       await s.botao("Salvar rascunho");
       await s.botao("Aprovar e enviar");
@@ -289,7 +290,7 @@ async function etapa(nome, acao) {
       await s.escrever("Resumo executivo", `${resumo.trim()} ${frase}`);
       await s.botao("Salvar texto");
       await s.ver(frase);
-      const dre = { "Receita bruta": C.receita, "Deduções da receita": C.deducao, "Custos (CMV/CSP)": C.custo, "Despesas operacionais": C.operacional, "Despesas financeiras": C.financeiro, Resultado: C.resultado };
+      const dre = { "Receita bruta": C.receita, "Deduções da receita": C.deducao, "Custos (CMV/CSP)": C.custo, "Despesas operacionais": C.operacional, "Despesas financeiras": C.financeiro, "Despesas não classificadas": C["sem conta"], Resultado: C.resultado };
       for (const [linha, valor] of Object.entries(dre)) numero("fechamento", linha, real(valor), await s.linha(linha));
       await foto(s.p, "08-fechamento");
       await defeito('extrato enviado depois do rascunho: não pede para gerar de novo e o mês sai com "extrato sem conciliar: sem problema", com R$ 890,00 sem lançamento', /Sem problema:[^.]*extrato sem conciliar/.test(await s.ler()), s.p);
@@ -328,7 +329,7 @@ async function etapa(nome, acao) {
       numero("PDF", "lucro", real(C.resultado), /Lucro (R\$ [\d.,]+)/.exec(t)?.[1]);
       numero("PDF", "saídas de caixa", real(C.saidas), /Saídas (R\$ [\d.,]+)/.exec(t)?.[1]);
       if (!t.includes(frase)) throw new Error("o texto editado não saiu no PDF");
-      await defeito("receita lançada por quinzena vira \"valor médio por venda\" no PDF do cliente", /R\$ [\d.,]+ por venda/.test(t));
+      if (/R\$ [\d.,]+ por venda/.test(t)) throw new Error("receita lançada por quinzena virou \"valor médio por venda\" no PDF do cliente");
     });
 
     const c = await abrir(390);
@@ -361,14 +362,14 @@ async function etapa(nome, acao) {
       await s.menu("Pendências");
       await s.clicar(s.p.getByRole("button", { name: /Cliente respondeu/ }));
       await s.ver("Foi o conserto da vitrine");
-      await defeito('o cliente respondeu e o item continua "sem resposta", com "0 de 1 item respondido"', /0 de 1 item respondido/.test(await s.ler()), s.p);
+      await defeito('o cliente respondeu e o item continua "sem resposta", com "0 de 1 item respondido"', /0 de 2 itens respondidos/.test(await s.ler()), s.p);
       // o mesmo pedido pelo link que iria no WhatsApp, sem senha
       atual = c.p;
       await c.p.goto(link);
       await c.ver(SO_NO_BANCO[0]);
       await defeito("a pergunta que o contador escreveu no texto do pedido não aparece no link do WhatsApp", !(await c.ler("body")).includes(real(luz)), c.p);
       await foto(c.p, "14-link-celular");
-      await c.botao("Responder");
+      await c.clicar(c.p.getByRole("listitem").filter({ hasText: SO_NO_BANCO[0] }).getByRole("button", { name: "Responder" }));
       await c.assentar();
       await foto(c.p, "15-link-responder-celular");
       await c.escrever("O que foi?", "Conserto da vitrine");
@@ -377,7 +378,7 @@ async function etapa(nome, acao) {
       atual = s.p;
       await s.menu("DRE e revisão", "Pendências");
       await s.clicar(s.p.getByRole("button", { name: /Cliente respondeu/ }));
-      await s.ver(/1 de 1 item respondido/);
+      await s.ver(/1 de 2 itens respondidos/);
       await foto(s.p, "16-resposta-no-escritorio");
     });
     atual = null;
