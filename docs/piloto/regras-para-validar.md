@@ -207,7 +207,7 @@ pela rede. O resto é **resumo de busca**. Nada mudou na conta.
 
 ### Demanda M3 (28/12/2026): desoneração na comparação, DAS de janeiro e fevereiro e lucros acima de R$ 50 mil
 
-Quatro buscas; nenhuma página abriu (os sites do governo e da PwC estão fora da rede). Tudo é **resumo de busca**.
+Duas buscas; a página da PwC não abriu (fora da rede). Tudo é **resumo de busca**.
 
 - **Frações da desoneração (item 48).** 2025: 80% da CPRB e 25% dos 20% (5%); 2026: 60% e 50% (10%); 2027: 40% e 75% (15%);
   2028: 20% e fim da CPRB, sobre o art. 22, I e III (salários e pró-labore). Concordam a PwC (tabela, no resumo), o
