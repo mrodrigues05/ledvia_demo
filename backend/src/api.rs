@@ -234,6 +234,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/avisos-do-mes", get(avisos_da_carteira))
         .route("/api/clientes/{id}/avisos-do-mes", get(avisos_do_mes))
         .route("/api/operacao", get(operacao))
+        .route("/api/envios", get(envios))
         .route("/api/saude-dados", get(saude_dados))
         .route("/api/oportunidades", get(crate::oportunidades::rota_carteira))
         .route("/api/reforma/decisao", get(crate::oportunidades::rota_decisao_reforma))
@@ -1059,6 +1060,8 @@ struct FechamentoRevisado {
     fechamento: ia::fechamento::Fechamento,
     /// Avisos por e-mail enfileirados para os acessos de cliente da empresa.
     avisos_enfileirados: usize,
+    /// Há enviador de e-mail ligado? Sem ele, os avisos ficam na fila e não saem.
+    email_ligado: bool,
 }
 
 async fn revisar_fechamento(
@@ -1080,7 +1083,7 @@ async fn revisar_fechamento(
         .execute(&e.pool)
         .await?;
     let avisos_enfileirados = dados::avisos::fechamento_revisado(&e.pool, id, &competencia, &u.escritorio).await?;
-    Ok(Json(FechamentoRevisado { fechamento, avisos_enfileirados }))
+    Ok(Json(FechamentoRevisado { fechamento, avisos_enfileirados, email_ligado: envio_ligado().0 }))
 }
 
 #[derive(Deserialize)]
@@ -1570,6 +1573,23 @@ async fn desfazer_conciliacao(State(e): State<AppEstado>, Path((id, movimento)):
 async fn listar_avisos(State(e): State<AppEstado>, Path(id): Path<i64>) -> Resultado<Vec<dados::avisos::Aviso>> {
     exigir_cliente(&e.pool, id).await?;
     Ok(Json(dados::avisos::listar(&e.pool, id).await?))
+}
+
+/// Há enviador ligado? (e-mail, WhatsApp pela API). Sem ele, nada sai: fica na fila.
+pub fn envio_ligado() -> (bool, bool) {
+    (dados::emails::EnviadorConfigurado::do_ambiente().is_some(), dados::whatsapp::EnviadorWhatsapp::do_ambiente().is_some())
+}
+
+/// GET /api/envios: se há enviador ligado e (para o sócio) o que está na fila sem ter saído.
+async fn envios(State(e): State<AppEstado>, Extension(u): Extension<Usuario>) -> Resultado<Value> {
+    let (email, whatsapp) = envio_ligado();
+    let fila = if u.e_socio() {
+        let ids = acesso::clientes_visiveis(&e.pool, &u).await?;
+        dados::emails::fila(&e.pool, u.escritorio_id, &ids, 100).await?
+    } else {
+        Vec::new()
+    };
+    Ok(Json(json!({"email_ligado": email, "whatsapp_ligado": whatsapp, "fila": fila})))
 }
 
 #[derive(Deserialize)]

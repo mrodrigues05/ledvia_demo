@@ -132,13 +132,15 @@ function Revisao({ f, cliente, mudou, proximo, gerando, aoGerar, aoAtualizar }: 
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [avisos, setAvisos] = useState<number | null>(null);
+  const [emailLigado, setEmailLigado] = useState<boolean | null>(null);
 
-  async function executar(acao: () => Promise<TFechamento & { avisos_enfileirados?: number }>) {
+  async function executar(acao: () => Promise<TFechamento & { avisos_enfileirados?: number; email_ligado?: boolean }>) {
     setOcupado(true);
     setErro(null);
     try {
       const f = await acao();
       setAvisos(f.avisos_enfileirados ?? null);
+      setEmailLigado(f.email_ligado ?? null);
       aoAtualizar(f);
       setAbrindo(false);
       setNota("");
@@ -195,7 +197,7 @@ function Revisao({ f, cliente, mudou, proximo, gerando, aoGerar, aoAtualizar }: 
           {avisos !== null && !ehCliente && (
             <p className="nota-revisao">
               {avisos > 0
-                ? `${avisos} ${avisos === 1 ? "aviso por e-mail entrou" : "avisos por e-mail entraram"} na fila para o cliente.`
+                ? `${avisos} ${avisos === 1 ? "aviso por e-mail entrou" : "avisos por e-mail entraram"} na fila para o cliente.${emailLigado === false ? " Não há enviador de e-mail ligado: o aviso fica na fila (veja Equipe e acesso) até um ser configurado. Se quiser avisar já, mande pelo WhatsApp." : emailLigado ? " Sai em cerca de um minuto." : ""}`
                 : papel === "socio" && !LOCAL
                   ? <>Nenhum acesso de cliente cadastrado para esta empresa: crie um em <Link to="/equipe">Equipe e acesso</Link> para avisá-la.</>
                   : "Nenhum acesso de cliente cadastrado para esta empresa: o sócio cria um em Equipe e acesso para avisá-la."}
@@ -239,8 +241,9 @@ function Revisao({ f, cliente, mudou, proximo, gerando, aoGerar, aoAtualizar }: 
         {abrindo && faltando && <PendenciasAprovacao p={faltando} confirmado={confirmado} aoConfirmar={setConfirmado} />}
         {abrindo && <div className="nota-campos">
           <label className="campo nota-campo">
-            <span>Nota da revisão (opcional)</span>
-            <input value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Ex.: conferido com o extrato e as NF-e" maxLength={500} />
+            <span>Nota da revisão (opcional, o cliente vê)</span>
+            <input value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Ex.: conferido com o extrato e as NF-e" maxLength={500} aria-describedby="nota-publica" />
+            <small id="nota-publica" className="suave">Aparece para o cliente no portal. Não escreva nada interno aqui.</small>
           </label>
           <label className="campo nota-campo">
             <span>Minutos da revisão (opcional, mede o piloto)</span>
@@ -282,7 +285,8 @@ function Conferencias({ f }: { f: TFechamento }) {
   return (
     <section className="rel-secao">
       <h3>Conferências</h3>
-      {certas.length > 0 && <p className="suave conf-certas"><Icone nome="ok" tamanho={14} titulo="confere" /> Sem problema: {certas.map((i) => i.texto.toLowerCase()).join(", ")}.</p>}
+      {f.desatualizado && <p className="suave">Os dados mudaram depois deste rascunho (extrato novo, pendência resolvida): gere de novo para conferir.</p>}
+      {certas.length > 0 && !f.desatualizado && <p className="suave conf-certas"><Icone nome="ok" tamanho={14} titulo="confere" /> Sem problema: {certas.map((i) => i.texto.toLowerCase()).join(", ")}.</p>}
       <ul className="confs">
         {itens.filter((i) => !i.ok).map((i) => (
           <li key={i.texto} className="ver">
@@ -457,7 +461,7 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
             </section>
           )}
 
-          {!editando && e.pendencias.length > 0 && (
+          {!editando && !ehCliente && e.pendencias.length > 0 && (
             <section className="rel-secao">
               <h3>Pendências</h3>
               <ul className="lista">
@@ -468,7 +472,7 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
 
           <section className="rel-secao">
             <h3>Por que o resultado mudou</h3>
-            <PorQueMudou cliente={cliente.id} comp={f.competencia} aprovado={f.status === "revisado" ? f.metricas.resultado : null} linhasMudaram={f.mudou_depois?.dre} aberto={ehCliente} aoCarregar={setCausas} />
+            <PorQueMudou cliente={cliente.id} comp={f.competencia} aprovado={f.status === "revisado" ? f.metricas.resultado : null} linhasMudaram={f.mudou_depois?.dre} aberto={ehCliente} paraCliente={ehCliente} aoCarregar={setCausas} />
           </section>
         </div>
         <div className="fech-lado">
@@ -563,7 +567,7 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
             </ul>
           </details>
         )}
-        {!editando && e.perguntas_para_o_cliente.length > 0 && (
+        {!editando && !ehCliente && e.perguntas_para_o_cliente.length > 0 && (
           <details className="recolhe" open={ehCliente}>
             <summary><h3>Perguntas para o cliente</h3> <span className="suave">{e.perguntas_para_o_cliente.length}</span></summary>
             <ol className="lista">
