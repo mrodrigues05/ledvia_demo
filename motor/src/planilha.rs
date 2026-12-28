@@ -344,9 +344,14 @@ pub struct Leitura {
     pub percorridas: usize,
 }
 
-fn chave_de(descricao: Option<&str>, categoria: Option<&str>) -> String {
+/// Chave da linha sem conta numa planilha que tem coluna de conta: fica sem categoria e vai
+/// para o pedido ao cliente; não vira uma conta com o nome do histórico ("PIX enviado J Moreira").
+pub const SEM_CONTA: &str = "sem conta na planilha";
+
+fn chave_de(descricao: Option<&str>, categoria: Option<&str>, tem_coluna_conta: bool) -> String {
     match categoria.filter(|c| !c.trim().is_empty()) {
         Some(c) => c.trim().to_string(),
+        None if tem_coluna_conta => SEM_CONTA.into(),
         None => {
             // descrição sem números, datas e códigos: "Venda de pães 1253" → "venda de paes"
             let n = normalizar_texto(descricao.unwrap_or(""));
@@ -565,7 +570,7 @@ pub fn aplicar(a: &Arquivo, m: &Mapeamento) -> Result<Leitura, String> {
                 data,
                 centavos: (valor.abs() * 100.0).round() as i64,
                 tipo,
-                chave: chave_de(descricao.as_deref(), categoria.as_deref()),
+                chave: chave_de(descricao.as_deref(), categoria.as_deref(), t.coluna_categoria.is_some()),
                 descricao,
                 categoria,
                 contraparte: pega(l, col(&t.coluna_contraparte)),
@@ -577,7 +582,8 @@ pub fn aplicar(a: &Arquivo, m: &Mapeamento) -> Result<Leitura, String> {
     }
     // chaves para classificação
     let mut m_ch: BTreeMap<String, (Option<String>, Vec<String>, i64, i64)> = BTreeMap::new();
-    for l in &linhas {
+    // a linha sem conta não é uma conta a classificar: fica sem categoria
+    for l in linhas.iter().filter(|l| l.chave != SEM_CONTA) {
         let e = m_ch.entry(l.chave.clone()).or_insert((l.tipo.clone(), vec![], 0, 0));
         if e.0 != l.tipo {
             e.0 = Some("misto".into());
@@ -658,13 +664,14 @@ pub fn montar(leitura: &Leitura, classes: &HashMap<String, Classe>, primeiro_id:
         let mut livro = Livro { empresa: Empresa { nome: empresa.clone(), ..Default::default() }, ..Default::default() };
         let (mut lidas_c, mut rec_c, mut desp_c) = (0i64, 0i64, 0i64);
         for l in ls {
-            let classe = classes.get(&l.chave).filter(|c| grupo_valido(&c.grupo) && (c.tipo == "receita" || c.tipo == "despesa"));
+            let sem_conta = l.chave == SEM_CONTA || l.chave == "sem descricao";
+            let classe = classes.get(&l.chave).filter(|_| l.chave != SEM_CONTA).filter(|c| grupo_valido(&c.grupo) && (c.tipo == "receita" || c.tipo == "despesa"));
             let tipo = l.tipo.clone().filter(|t| t == "receita" || t == "despesa").or_else(|| classe.map(|c| c.tipo.clone())).unwrap_or_else(|| tipo_pela_regra(&l.chave).into());
             let categoria = l
                 .categoria
                 .clone()
                 .or_else(|| classe.and_then(|c| c.categoria.clone()))
-                .or_else(|| (l.chave != "sem descricao").then(|| rotulos.get(l.chave.as_str()).copied().unwrap_or(&l.chave).to_string()));
+                .or_else(|| (!sem_conta).then(|| rotulos.get(l.chave.as_str()).copied().unwrap_or(&l.chave).to_string()));
             if let Some(cat) = &categoria {
                 let grupo = match classe {
                     Some(c) => c.grupo.clone(),
@@ -1328,6 +1335,34 @@ mod testes_dois_lados {
             assert_eq!((dre.get("receitas_financeiras"), dre.get("despesas_financeiras"), dre.get("receita_bruta")), (Some(&30.0), Some(&50.0), Some(&900.0)), "{dre:?}");
         }
     }
+
+    /// Defeito 4 da jornada: o lançamento sem conta numa planilha que tem a coluna de conta virava uma
+    /// conta com o nome do histórico ("PIX enviado J Moreira"). Fica sem categoria, para o pedido ao cliente.
+    #[test]
+    fn linha_sem_conta_fica_sem_categoria() {
+        let csv = "Data;Histórico;Conta;Entrada;Saída\n03/11/2026;Vendas da 1a quinzena;Vendas balcão;1.000,00;\n25/11/2026;PIX enviado J Moreira;;;640,00\n26/11/2026;Pix enviado J Moreira;;;10,00\n";
+        let a = ler("padaria.csv", csv.as_bytes()).unwrap();
+        let l = aplicar(&a, &sugerir(&a)).unwrap();
+        assert_eq!(l.linhas.len(), 3, "{l:?}");
+        assert!(l.chaves.iter().all(|c| c.chave == "Vendas balcão"), "a linha sem conta não é conta a classificar: {:?}", l.chaves);
+        // nem a IA, se responder algo para a chave, transforma a linha sem conta em conta
+        let ia = HashMap::from([(SEM_CONTA.to_string(), Classe { categoria: Some("PIX enviado".into()), grupo: "despesas_operacionais".into(), tipo: "despesa".into() })]);
+        for classes in [HashMap::new(), ia] {
+            let livro = &montar(&l, &classes, 1)[0].livro;
+            let pix: Vec<_> = livro.lancamentos.iter().filter(|x| x.descricao.as_deref().is_some_and(|d| d.to_lowercase().starts_with("pix"))).collect();
+            assert_eq!(pix.len(), 2);
+            assert!(pix.iter().all(|x| x.categoria.is_none() && x.tipo == "despesa"), "{pix:?}");
+            assert!(!livro.grupos.keys().any(|k| k.to_lowercase().contains("moreira")), "{:?}", livro.grupos);
+            let dre: HashMap<String, f64> = livro.dre_mes("2026-11").into_iter().collect();
+            assert_eq!(dre.get("nao_classificado_despesa"), Some(&650.0), "{dre:?}");
+        }
+        // planilha sem coluna de conta: a descrição continua sendo a conta (como antes)
+        let csv = "Data;Histórico;Valor\n03/11/2026;Aluguel loja;-500,00\n";
+        let a = ler("b.csv", csv.as_bytes()).unwrap();
+        let l = aplicar(&a, &sugerir(&a)).unwrap();
+        assert_eq!(l.chaves.len(), 1);
+        assert!(montar(&l, &HashMap::new(), 1)[0].livro.lancamentos[0].categoria.is_some());
+    }
 }
 
 #[cfg(test)]
@@ -1353,7 +1388,7 @@ mod testes_sugerir {
         let l = aplicar(&a, &m).unwrap();
         assert_eq!(l.linhas.len(), 3, "o saldo final fica de fora: {:?}", l.descartes);
         assert_eq!(m.empresa.as_deref(), Some("Padaria Pão LTDA"));
-        assert_eq!(chave_de(Some("PAG ALUGUEL OUTUBRO/2026"), None), chave_de(Some("Pag aluguel novembro"), None));
+        assert_eq!(chave_de(Some("PAG ALUGUEL OUTUBRO/2026"), None, false), chave_de(Some("Pag aluguel novembro"), None, false));
         assert_eq!(nome_do_arquivo("padaria-pao_2026.xlsx"), "Padaria Pao 2026");
         let ms = montar(&l, &HashMap::new(), 1);
         let r = ms[0].livro.resumo(Some("2026-10"), "2026-12-19");
