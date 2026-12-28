@@ -269,7 +269,7 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       if (await saldo.count()) await s.clicar(saldo.first());
       await s.menu("Fechamento", "Pendências");
       await s.botao("Montar pedido");
-      await s.ver(/item para o cliente|Nada para pedir/);
+      await s.ver(/ite(m|ns) para o cliente|Nada para pedir/);
       await s.olhar("4a-pedido");
       await s.botao("Salvar rascunho");
       await s.botao("Aprovar e enviar");
@@ -285,7 +285,7 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       atual = c.p;
       await c.p.goto(link);
       await c.ver(SO_NO_BANCO[0]);
-      await c.botao("Responder");
+      await c.clicar(c.p.getByRole("listitem").filter({ hasText: SO_NO_BANCO[0] }).getByRole("button", { name: "Responder" }));
       await c.escrever("O que foi?", "Foi venda no cartão");
       await c.botao("Enviar resposta");
       await foto(c.p, "5a-cliente-responde-errado-celular");
@@ -302,7 +302,7 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       } else {
         // o que resta na tela: montar outro pedido
         await s.botao("Montar pedido");
-        await s.ver(/item para o cliente|Nada para pedir/);
+        await s.ver(/ite(m|ns) para o cliente|Nada para pedir/);
         await s.olhar("5c-montar-de-novo");
         const tem = await s.tem(/1 item para o cliente/);
         if (tem) { await s.botao("Salvar rascunho"); await s.botao("Aprovar e enviar"); perguntouDeNovo = true; }
@@ -312,7 +312,7 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       atual = c.p;
       await c.p.goto(link);
       await c.ver(SO_NO_BANCO[0]);
-      await c.botao(/^(Acrescentar|Responder)$/);
+      await c.clicar(c.p.getByRole("listitem").filter({ hasText: SO_NO_BANCO[0] }).getByRole("button", { name: /^(Acrescentar|Responder)$/ }));
       await c.escrever("O que foi?", "Errei: foi o conserto da vitrine, pago ao M Souza");
       await c.botao("Enviar resposta");
       await foto(c.p, "5d-cliente-corrige-celular");
