@@ -58,7 +58,13 @@ inexistente, para não revelar o que existe).
 
 ## Fórmulas (a IA não calcula)
 `GET /api/formulas` (público) → `[{id, grupo, nome, formula, detalhes, codigo}]`. `codigo` aponta a função
-que faz a conta (`"dados/src/fpa.rs::projetar"`).
+que faz a conta (`"dados/src/fpa.rs::projetar"`). `regras` são os números das regras de
+`docs/regras/regras.json` que a conta usa.
+
+`GET /api/regras` (com login, inclusive o cliente final) → `{hoje, regras: [{numero, titulo, tipo, situacao,
+vale_ate, fontes: [{nome, url, tipo}]}], formulas: {id: [números]}}`. O arquivo entra no binário
+(`motor::regras`), então servidor e navegador (WebAssembly) leem o mesmo. `hoje` é o dia do servidor: a tela
+compara com `vale_ate` e avisa ao lado do valor.
 
 ## Carteira do escritório
 `GET /api/carteira` (escritório) → clientes visíveis, da maior prioridade para a menor:

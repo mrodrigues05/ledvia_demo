@@ -30,6 +30,7 @@ pub mod planilha;
 pub mod ponte;
 pub mod presumido;
 pub mod reforma;
+pub mod regras;
 pub mod regras_ia;
 pub mod respostas;
 pub mod segregacao;
