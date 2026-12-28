@@ -81,8 +81,9 @@ link é oficial. "Quem pega" é o perfil atingido; não temos a contagem de clie
 ## Erros no código, com caso de teste
 
 **Corrigidos em 26/12/2026, com o teste antes:** 2, 3, 4, 5, 6 e 8, as palavras curtas das regras 7 e 10, e a
-ressalva do IRPF na regra 20. **Abertos, à espera do contador:** 1 (datas), 7 (mês sem venda; a tela já avisa que a
-conta supõe início de atividade) e 9 (janela de 2027). As linhas e os valores "hoje" abaixo são de antes da correção.
+ressalva do IRPF na regra 20. **Corrigidos em 28/12/2026:** 7, quando a base mostra
+venda antes dos 12 meses (sem essa prova, a tela avisa que a conta supõe início de atividade), e 9, pela Resolução CGSN
+190/2026, lida só em resumo de busca. A pergunta 2 ao contador continua valendo. As linhas e os valores "hoje" abaixo são de antes da correção.
 
 O que ficou diferente do proposto:
 
@@ -121,14 +122,14 @@ O que ficou diferente do proposto:
    *Teste:* `classificar("Juros de empréstimo", "despesa")` → `despesas_financeiras` (hoje `nao_operacional`).
    `classificar("Manutenção das máquinas", "despesa")` → `despesas_operacionais` (hoje `deducoes`).
    `classificar("Empréstimo bancário", "despesa")` continua `nao_operacional`.
-7. **Mês sem venda como início de atividade.** `motor/src/simples.rs:268` conta só os meses com receita, e a
+7. **Mês sem venda como início de atividade.** *(corrigido em 28/12/2026)* `motor/src/simples.rs:268` conta só os meses com receita, e a
    linha 274 anualiza. *Teste:* empresa aberta há 10 anos, 8 meses de R$ 100.000 e 4 de zero, Anexo I,
    receita do mês de R$ 100.000 → RBT12 de R$ 800.000 e DAS de **R$ 7.887,50** (hoje R$ 1.200.000 e R$ 8.825,00).
 8. **Devolução não abatida.** *(corrigido)* `dados/src/simples.rs:54` soma só `receita_bruta`; em
    `motor/src/segregacao.rs:246`, o que a devolução tirou das notas volta como "receita sem nota".
    *Teste:* RBT12 de R$ 1.000.000, venda de R$ 100.000 e devolução de R$ 5.000 no mês, Anexo I → DAS de
    **R$ 8.027,50** (hoje R$ 8.450,00).
-9. **Janela do RBT12 em 2027.** `motor/src/simples.rs:235` (`janela_12m`). *Teste:* `janela_12m("2026-12")` →
+9. **Janela do RBT12 em 2027.** *(corrigido em 28/12/2026)* `motor/src/simples.rs:235` (`janela_12m`). *Teste:* `janela_12m("2026-12")` →
    ("2025-12", "2026-11"), como hoje; `janela_12m("2027-01")` → ("2025-12", "2026-11") (hoje "2026-01" a
    "2026-12"). Só mudar depois da pergunta 2. A mesma função serve a reforma (`dados/src/reforma.rs`).
 
