@@ -733,18 +733,8 @@ pub fn impressao(a: &Arquivo) -> String {
     };
     let mut partes = Vec::new();
     for aba in a.abas.iter().filter(|x| x.linhas.len() >= 2) {
-        let textual = |c: &String| !c.trim().is_empty() && parse_valor(c).is_none() && parse_data(c).is_none() && competencia_de_rotulo(c).is_none();
-        // cabeçalho = a primeira linha com mais células de texto (nem valor, nem data)
-        let mut cab: &[String] = &[];
-        let mut melhor = 0;
-        for l in aba.linhas.iter().take(30) {
-            let n = l.iter().filter(|c| textual(c)).count();
-            if n > melhor {
-                melhor = n;
-                cab = l;
-            }
-        }
-        let colunas: Vec<String> = cab.iter().map(|c| if textual(c) { limpar(c) } else { String::new() }).collect();
+        let cab: &[String] = linha_do_cabecalho(aba).map(|i| aba.linhas[i].as_slice()).unwrap_or(&[]);
+        let colunas: Vec<String> = cab.iter().map(|c| if celula_de_texto(c) { limpar(c) } else { String::new() }).collect();
         partes.push(format!("{}|{}", limpar(&aba.nome), colunas.join(";").trim_end_matches(';')));
     }
     // FNV-1a 64: estável entre servidor e navegador, sem dependência extra
@@ -756,6 +746,78 @@ pub fn impressao(a: &Arquivo) -> String {
     format!("{h:016x}")
 }
 
+
+fn celula_de_texto(c: &str) -> bool {
+    !c.trim().is_empty() && parse_valor(c).is_none() && parse_data(c).is_none() && competencia_de_rotulo(c).is_none()
+}
+
+/// Cabeçalho da aba (índice a partir de 0): a primeira linha, entre as 30 primeiras, com mais células de texto
+/// (nem valor, nem data). É a mesma linha que entra na impressão da estrutura.
+pub fn linha_do_cabecalho(aba: &Aba) -> Option<usize> {
+    let mut cab = None;
+    let mut melhor = 0;
+    for (i, l) in aba.linhas.iter().take(30).enumerate() {
+        let n = l.iter().filter(|c| celula_de_texto(c)).count();
+        if n > melhor {
+            melhor = n;
+            cab = Some(i);
+        }
+    }
+    cab
+}
+
+/// Linha com cara de lançamento: tem uma data e um valor.
+fn parece_lancamento(l: &[String]) -> bool {
+    l.iter().any(|c| parece_data(c)) && l.iter().any(|c| parece_valor(c))
+}
+
+/// Leitura lembrada aplicada a outro arquivo com a mesma estrutura: o cabeçalho pode estar em outra linha
+/// (um arquivo com título, outro sem). Confere a posição do cabeçalho NESTE arquivo e acerta a primeira
+/// linha de cada tabela de lançamentos: nunca começa no cabeçalho ou acima dele, e nunca pula linha com
+/// cara de lançamento logo abaixo dele. Devolve o que mudou, para a prévia mostrar.
+pub fn acertar_cabecalho(a: &Arquivo, m: &mut Mapeamento) -> Vec<String> {
+    let mut mudou = Vec::new();
+    for t in m.tabelas.iter_mut().filter(|t| t.formato == "lancamentos") {
+        let Some(aba) = a.abas.iter().find(|x| x.nome == t.aba).or_else(|| (a.abas.len() == 1).then(|| &a.abas[0])) else { continue };
+        let Some(cab) = linha_do_cabecalho(aba) else { continue };
+        let certa = cab + 2; // a linha logo abaixo do cabeçalho, contando a partir de 1
+        let pula_dado = t.primeira_linha > certa && aba.linhas.iter().take(t.primeira_linha - 1).skip(cab + 1).any(|l| parece_lancamento(l));
+        if t.primeira_linha < certa || pula_dado {
+            mudou.push(format!(
+                "o cabeçalho deste arquivo está na linha {} e a leitura lembrada começava na linha {}: a leitura começa na linha {certa}",
+                cab + 1,
+                t.primeira_linha
+            ));
+            t.primeira_linha = certa;
+        }
+    }
+    mudou
+}
+
+/// Linhas com cara de lançamento entre o cabeçalho e a primeira linha lida: sumiriam sem aviso, e a soma
+/// "confere" só no que foi lido. Vira ponto para conferir (o selo verde não aparece).
+pub fn linhas_puladas(a: &Arquivo, m: &Mapeamento) -> Vec<Suspeita> {
+    let mut saida = Vec::new();
+    for t in m.tabelas.iter().filter(|t| t.formato == "lancamentos") {
+        let Some(aba) = a.abas.iter().find(|x| x.nome == t.aba).or_else(|| (a.abas.len() == 1).then(|| &a.abas[0])) else { continue };
+        let Some(cab) = linha_do_cabecalho(aba) else { continue };
+        let puladas: Vec<(usize, &Vec<String>)> =
+            aba.linhas.iter().enumerate().take(t.primeira_linha.saturating_sub(1)).skip(cab + 1).filter(|(_, l)| parece_lancamento(l)).collect();
+        if !puladas.is_empty() {
+            saida.push(Suspeita {
+                aba: aba.nome.clone(),
+                tipo: "linhas_puladas".into(),
+                mensagem: format!(
+                    "{} com cara de lançamento entre o cabeçalho e a primeira linha lida ficaram de fora",
+                    if puladas.len() == 1 { "1 linha".to_string() } else { format!("{} linhas", puladas.len()) }
+                ),
+                linhas: puladas.len(),
+                exemplos: puladas.iter().take(3).map(|(i, l)| format!("linha {}: {}", i + 1, l.join(" | "))).collect(),
+            });
+        }
+    }
+    saida
+}
 
 // ---------- diagnóstico da leitura (código, sem IA) ----------
 
@@ -1444,5 +1506,45 @@ mod testes_sugerir {
         let s = diagnosticar(&m, &l);
         assert!(s.iter().any(|x| x.tipo == "tudo_entrada"), "{s:?}");
         assert!(gravidade(&s) > 0);
+    }
+}
+
+#[cfg(test)]
+mod testes_cabecalho {
+    use super::*;
+
+    fn csv(linhas: &[&str]) -> Arquivo {
+        Arquivo {
+            nome: "caixa.csv".into(),
+            abas: vec![Aba { nome: "caixa".into(), linhas: linhas.iter().map(|l| l.split(';').map(String::from).collect()).collect() }],
+        }
+    }
+
+    #[test]
+    fn leitura_lembrada_de_arquivo_com_titulo_nao_pula_a_primeira_venda_do_arquivo_sem_titulo() {
+        let com_titulo = csv(&["MERCEARIA EXEMPLO LTDA - caixa", "Data;Histórico;Conta;Entrada;Saída", "30/11/2026;Vendas balcao;Vendas;48.915,70;", "08/11/2026;Ceasa;Hortifruti;;12.801,90"]);
+        let sem_titulo = csv(&["Data;Histórico;Conta;Entrada;Saída", "30/11/2026;Vendas balcao;Vendas;48.915,70;", "08/11/2026;Ceasa;Hortifruti;;12.801,90"]);
+        assert_eq!(impressao(&com_titulo), impressao(&sem_titulo), "mesma estrutura");
+        let lembrada = sugerir(&com_titulo);
+        assert_eq!(lembrada.tabelas[0].primeira_linha, 3);
+        // sem acertar: a venda some e nada avisa além do ponto para conferir
+        let errada = aplicar(&sem_titulo, &lembrada).unwrap();
+        assert_eq!(errada.linhas.len(), 1);
+        assert_eq!(linhas_puladas(&sem_titulo, &lembrada).len(), 1, "linha pulada vira ponto para conferir");
+        let mut m = lembrada.clone();
+        let mudou = acertar_cabecalho(&sem_titulo, &mut m);
+        assert_eq!(mudou.len(), 1, "{mudou:?}");
+        assert_eq!(m.tabelas[0].primeira_linha, 2);
+        let certa = aplicar(&sem_titulo, &m).unwrap();
+        assert_eq!(certa.linhas.len(), 2);
+        assert!(certa.linhas.iter().any(|l| l.centavos == 4891570));
+        assert!(linhas_puladas(&sem_titulo, &m).is_empty());
+        // o caminho inverso: leitura de arquivo sem título num arquivo com título não lê o cabeçalho como dado
+        let mut m2 = sugerir(&sem_titulo);
+        acertar_cabecalho(&com_titulo, &mut m2);
+        assert_eq!(m2.tabelas[0].primeira_linha, 3);
+        // o mesmo arquivo: nada muda
+        let mut m3 = sugerir(&com_titulo);
+        assert!(acertar_cabecalho(&com_titulo, &mut m3).is_empty());
     }
 }

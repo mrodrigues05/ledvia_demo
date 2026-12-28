@@ -17,6 +17,7 @@ pub mod comparar;
 pub mod conferencia;
 pub mod contrato;
 pub mod demo;
+pub mod desfazer;
 pub mod diario;
 pub mod dominio;
 pub mod duplicidades;
