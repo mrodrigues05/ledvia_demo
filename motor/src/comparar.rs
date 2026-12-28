@@ -616,6 +616,9 @@ pub fn painel(i: &Insumos) -> Result<Painel, String> {
             passos.push(format!("Em {} meses a receita de 12 meses passou de R$ 3,6 milhões: ICMS e ISS saem do DAS e entram pela mesma conta do Presumido, {}.", d.acima_do_sublimite.len(), r(no_sublimite(&iss) + no_sublimite(&icms))));
         }
         blocos.push(Bloco { titulo: "Simples: o DAS de cada mês".into(), passos });
+        if fim >= simples::JANELA_NOVA_DESDE {
+            avisos.push(simples::AVISO_TABELA_2026.into());
+        }
     }
 
     // ── total do Presumido ──

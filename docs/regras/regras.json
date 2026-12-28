@@ -278,6 +278,8 @@
    "titulo": "DAS estimado e fator R",
    "tipo": "lei",
    "onde": [
+    "motor/src/comparar.rs",
+    "motor/src/reforma.rs",
     "motor/src/simples.rs"
    ],
    "fontes": [
@@ -350,14 +352,49 @@
      "nome": "Resolução CGSN 196/2026 (LegisWeb): tabelas de 2027 e 2028",
      "url": "https://www.legisweb.com.br/legislacao/?id=504837",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Resolução CGSN 199/2026 (cópia do DOU no STJ): Anexo V novo de 2027",
+     "url": "https://www.stj.jus.br/internet_docs/biblioteca/clippinglegislacao/Res_199_2026_CGSN.pdf",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Grupo Fisco Plan: Resolução CGSN 196, tabelas de 2027",
+     "url": "https://www.grupofiscoplan.com.br/resolucao-cgsn-196-simples-nacional-ibs-cbs/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Coutinho: tabelas do Simples 2027 com CBS e IBS",
+     "url": "https://coutinho.com.br/conteudos/tabelas-simples-nacional-2027/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Meu Contador Online: repartição do DAS em 2027",
+     "url": "https://www.meucontadoronline.com.br/blog/reparticao-do-das-2027/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Conta Ágil: Anexo III em 2027 (6ª faixa 32,90%)",
+     "url": "https://www.contaagil.com/contabilidade-digital/anexo-3-do-simples-nacional-atualizado/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Contaja: 6ª faixa do Anexo I em 2027 (18,90%)",
+     "url": "https://contaja.com.br/blog/tabela-simples-nacional/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Empresas do Brasil: Anexo V 6ª faixa 30,50% (contraria)",
+     "url": "https://www.empresasdobrasil.com.br/artigo/tabela-do-simples-nacional-2027-anexos-aliquotas-e-como-calcular-com-ibs-e-cbs",
+     "tipo": "resumo_de_busca"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": "2026-12-31",
-   "gatilho": "Sair o texto oficial da nova regra dos 12 meses, tabelas de 2027 ou novo sublimite.",
+   "gatilho": "Abrir o texto oficial das Resoluções CGSN 196 e 199/2026 (tabelas de 2027 e 2028), nova regra dos 12 meses ou novo sublimite.",
    "pesquisada_em": "2026-12-28",
-   "observacao": "De 01/2027 em diante a conta já usa os 12 meses anteriores ao mês anterior e a 1ª faixa no 1º e no 2º mês de atividade (Resolução CGSN 190/2026, só por resumo de busca). Ainda não aplicadas: a indústria no Anexo I, a 6ª faixa e as tabelas de 2027 e 2028 (Resolução CGSN 196/2026). A Resolução CGSN 199/2026 traz tabela nova do Anexo I, mas só para 2029. O fator R é cortado em duas casas (manual do PGDAS-D). Confirmar: textos oficiais e fator sem folha nem receita."
+   "observacao": "De 01/2027 em diante a conta já usa os 12 meses anteriores ao mês anterior e a 1ª faixa no 1º e no 2º mês de atividade (Resolução CGSN 190/2026, só por resumo de busca). O DAS de 2027 usa a tabela de 2026, e a tela avisa. Pelas fontes secundárias (nenhuma abriu), a Resolução CGSN 196/2026 mantém nominais e parcelas das faixas 1 a 5 e só troca PIS e Cofins por CBS e um pouco de IBS na divisão; na 6ª faixa, 2027 e 2028 têm 0,1 ponto a menos (Anexo V: 30,40% ou 30,50%, fontes discordam), o que só aparece como aviso. Indústria no Anexo I: fontes discordam, não aplicado. A Resolução CGSN 199/2026 troca o Anexo V de 2027 e o Anexo I de 2029. O fator R é cortado em duas casas (manual do PGDAS-D). Confirmar: textos oficiais e fator sem folha nem receita."
   },
   {
    "numero": 20,
@@ -401,14 +438,44 @@
      "nome": "Receita Federal, curso da reforma: os 12 meses de 2027",
      "url": "https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/acoes-e-programas/reforma-tributaria-do-consumo/curso/material-de-apoio/modulos-do-curso/rtc-cfc-18-modulo-temas-complementares-gustavo-salton-rotunno.pdf",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "CNN Brasil: decreto do salário mínimo de R$ 1.743 em 2027",
+     "url": "https://www.cnnbrasil.com.br/economia/governo-publica-decreto-e-novo-salario-minimo-passara-a-valer-a-partir-de-1o-de-janeiro-de-2027/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "O Liberal: decreto fixa o mínimo de R$ 1.743",
+     "url": "https://www.oliberal.com/economia/decreto-fixa-salario-minimo-de-r-1-743-a-partir-de-janeiro-de-2027-1.1207067",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "InvestNews: salário mínimo de R$ 1.743",
+     "url": "https://investnews.com.br/economia/lula-salario-minimo-r-1-743-novo-valor/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "IstoÉ: teto do INSS de 2027 pode chegar a R$ 8.933 (projeção)",
+     "url": "https://istoe.com.br/teto-do-inss-pode-chegar-a-r-8-933-em-2027-apos-nova-projecao-do-governo",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Lei 15.270/2025 (Câmara, não aberta): isenção até R$ 5 mil e 10% sobre lucros acima de R$ 50 mil por mês",
+     "url": "https://www2.camara.leg.br/legin/fed/lei/2025/lei-15270-26-novembro-2025-798354-publicacaooriginal-177117-pl.html",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Migalhas: 10% sobre dividendos acima de R$ 50 mil",
+     "url": "https://www.migalhas.com.br/depeso/460464/tributacao-de-10-sobre-dividendos-acima-de-r-50-mil",
+     "tipo": "resumo_de_busca"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
-   "vale_ate": "2026-12-31",
-   "gatilho": "Mudar o fator R, os 11% do sócio, o teto do INSS ou a tabela do imposto de renda.",
+   "vale_ate": "2027-01-31",
+   "gatilho": "Portaria do INSS de janeiro de 2027 (teto e faixas), mudança no fator R, nos 11% do sócio ou na tabela do imposto de renda.",
    "pesquisada_em": "2026-12-28",
-   "observacao": "O teto do INSS de 2027 ainda é projeção. A conta usa 11% sem teto, então o teto novo não muda o número de hoje. Não achamos anúncio de mudança nos 11%. A folha sugerida é arredondada para cima, para chegar a 28% depois do corte em duas casas. De 01/2027 em diante, folha e receita são dos 12 meses anteriores ao mês anterior."
+   "observacao": "A conta usa 11% sem teto, então o teto novo não muda o número de hoje. A folha sugerida é arredondada para cima, para chegar a 28% depois do corte em duas casas. De 01/2027 em diante, folha e receita são dos 12 meses anteriores ao mês anterior. Ronda de 28/12/2026: salário mínimo de 2027 é R$ 1.743 (Decreto 13.219/2026, 3 ou mais fontes que concordam, no resumo de busca); a conta não usa o mínimo. Teto do INSS de 2027 ainda é projeção (R$ 8.893 ou R$ 8.933): a portaria sai em janeiro. IRPF: isenção até R$ 5 mil e redução até R$ 7.350 (Lei 15.270/2025) e retenção de 10% sobre lucros acima de R$ 50 mil por mês da mesma empresa, ambos desde 2026; nenhuma mudança para 2027 achada. A conta não trata a distribuição de lucros: a ressalva \"antes do imposto de renda do sócio\" continua."
   },
   {
    "numero": 21,
@@ -461,14 +528,29 @@
      "nome": "Jettax: ICMS na base do IBS e da CBS",
      "url": "https://www.jettax.com.br/blog/reforma-tributaria-o-icms-vai-compor-a-base-de-calculo-do-ibs-e-da-cbs/",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Reforma Tributária: Resolução do Senado fixa a CBS de referência em 10,5%",
+     "url": "https://www.reformatributaria.com/reforma-tributaria-congresso-nacional/resolucao-senado-fixa-cbs-105-redutor-397-compras-publicas/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Guia Tributário: CBS efetiva de 10,4% em 2027",
+     "url": "https://guiatributario.net/2026/12/11/definida-a-aliquota-da-cbs-em-2027/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Contábeis: Toffoli homologa o acordo e adia a CBS para 1º/03/2027 (aberta em 28/12/2026)",
+     "url": "https://www.contabeis.com.br/noticias/81977/toffoli-homologa-acordo-e-adia-cobranca-da-cbs-das-novas-aliquotas-do-ibs-e-do-imposto-seletivo-para-1o-de-marco/",
+     "tipo": "secundaria"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": "2027-02-28",
    "gatilho": "Julgamento do STF, nova alíquota de referência ou nova partilha do Simples.",
-   "pesquisada_em": "2026-12-26",
-   "observacao": "Falta conferir a partilha de 2027 (6ª faixa e indústria) e as reduções de 30% e 60% por atividade."
+   "pesquisada_em": "2026-12-28",
+   "observacao": "Ronda de 28/12/2026: referência da CBS de 10,5% para 2027 (Res. Senado 61/2026, várias fontes no resumo de busca); 10,4% cobrados, com 0,1 ponto a menos (uma fonte). IBS de 0,1% em 2027 não confirmado. Com o acordo no STF, a CBS e as novas alíquotas do IBS começam em 1º/03/2027; nenhuma norma do CGSN achada diz se o DAS de janeiro e fevereiro já reparte CBS e IBS. Falta conferir a partilha de 2027 (6ª faixa e indústria) e as reduções de 30% e 60% por atividade."
   },
   {
    "numero": 23,
@@ -626,14 +708,59 @@
      "nome": "Resolução do Senado 61/2026 (alíquota de referência)",
      "url": "https://www2.camara.leg.br/legin/fed/ressen/2026/resolucao-61-10-dezembro-2026-800467-publicacaooriginal-182479-pl.html",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Contábeis: Toffoli homologa o acordo e adia a CBS para 1º/03/2027 (aberta em 28/12/2026)",
+     "url": "https://www.contabeis.com.br/noticias/81977/toffoli-homologa-acordo-e-adia-cobranca-da-cbs-das-novas-aliquotas-do-ibs-e-do-imposto-seletivo-para-1o-de-marco/",
+     "tipo": "secundaria"
+    },
+    {
+     "nome": "IOB: PIS e Cofins seguem até 28/02/2027",
+     "url": "https://noticias.iob.com.br/governo-stf-inicio-reforma-tributaria/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Sovos: STF adia a nova etapa da reforma para 1º/03/2027",
+     "url": "https://sovos.com/pt-br/blog/tributos/stf-adia-reforma-tributaria-cbs-ibs-marco-2027/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Contábeis: IN RFB 2.356/2026, só 1% de CSLL desde 1º/01/2027 (aberta em 28/12/2026; anterior ao acordo)",
+     "url": "https://www.contabeis.com.br/noticias/81924/retencao-na-fonte-mudancas-em-irrf-e-csll-comecam-em-2027/",
+     "tipo": "secundaria"
+    },
+    {
+     "nome": "Contábeis: retenções em 2027, LC 214 art. 509 (aberta em 28/12/2026; de 29/09/2026, anterior ao acordo)",
+     "url": "https://www.contabeis.com.br/artigos/79703/retencoes-2027-pis-cofins-e-csll-na-virada-da-reforma/",
+     "tipo": "secundaria"
+    },
+    {
+     "nome": "Barbieri: retenção de PIS e Cofins em janeiro e fevereiro de 2027",
+     "url": "https://www.barbieriadvogados.com/retencao-pis-cofins-janeiro-fevereiro-2027/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Grupo Studio: retenção de PIS e Cofins em janeiro de 2027",
+     "url": "https://grupostudio.com.br/noticia/retencao-de-pis-e-cofins-em-janeiro-o-que-se-sabe-ate-agora/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Reforma Tributária: Resolução do Senado fixa a CBS de referência em 10,5%",
+     "url": "https://www.reformatributaria.com/reforma-tributaria-congresso-nacional/resolucao-senado-fixa-cbs-105-redutor-397-compras-publicas/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Guia Tributário: CBS efetiva de 10,4% em 2027",
+     "url": "https://guiatributario.net/2026/12/11/definida-a-aliquota-da-cbs-em-2027/",
+     "tipo": "resumo_de_busca"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
-   "vale_ate": "2026-12-31",
-   "gatilho": "Julgamento do acordo no Plenário do STF ou ato da Receita sobre a retenção.",
+   "vale_ate": "2027-01-31",
+   "gatilho": "Referendo do acordo no Plenário do STF, ato da Receita sobre a retenção de janeiro e fevereiro ou nova IN.",
    "pesquisada_em": "2026-12-28",
-   "observacao": "O julgamento no plenário físico não tem data marcada. A retenção de janeiro e fevereiro segue em aberto: a IN RFB 2.356/2026 deixa só 1% de CSLL desde 1º/01/2027, e há quem defenda manter os 4,65% até fevereiro."
+   "observacao": "Ronda de 28/12/2026: a data de 1º/03/2027 para a CBS e o PIS/Cofins até 28/02/2027 batem em todas as fontes (Contábeis aberta; IOB, Sovos e outras no resumo de busca). O Plenário ainda não marcou o referendo. Retenção: segue sem resposta oficial. A IN RFB 2.356/2026 (vigência 1º/01/2027) deixa só 1% de CSLL; as duas páginas abertas que dizem isso são anteriores ao acordo de 21/12. Depois do acordo, o Grupo Studio lê que os 4,65% seguem até fevereiro, porque vale o regime de 31/12/2026; a Barbieri diz que a Receita não se manifestou. Registramos as duas leituras; a tela continua sem mandar reduzir. Rever na primeira quinzena de janeiro: os pagamentos de 02/01 já caem na dúvida. CBS de referência 10,5% (Res. Senado 61/2026) e 10,4% cobrados em 2027 (menos 0,1 ponto): só resumo de busca."
   },
   {
    "numero": 28,
@@ -783,14 +910,34 @@
      "nome": "Receita Federal e CGIBS: comunicado conjunto de 23/12/2026",
      "url": "https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/dezembro/comunicado-conjunto-receita-federal-do-brasil-2013-rfb-e-comite-gestor-do-ibs-2013-cgibs",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Contábeis: Toffoli homologa o acordo e adia a CBS para 1º/03/2027 (aberta em 28/12/2026)",
+     "url": "https://www.contabeis.com.br/noticias/81977/toffoli-homologa-acordo-e-adia-cobranca-da-cbs-das-novas-aliquotas-do-ibs-e-do-imposto-seletivo-para-1o-de-marco/",
+     "tipo": "secundaria"
+    },
+    {
+     "nome": "HiveCon: a Res. CGSN 199/2026 não trata do adiamento",
+     "url": "https://hivecon.com.br/blog/simples-nacional-resolucao-cgsn-199-prazo-20-janeiro/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Jettax: PGDAS-D em 2027",
+     "url": "https://www.jettax.com.br/blog/simples-nacional-em-2027-o-que-muda-no-pgdas-d-para-quem-nao-optou-pelo-regime-hibrido/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Contábeis: Res. CGSN 199/2026, quando ajustar IBS e CBS (aberta em 28/12/2026)",
+     "url": "https://www.contabeis.com.br/noticias/81985/simples-nacional-resolucao-cgsn-no-199-define-quando-ajustar-a-apuracao-de-ibs-e-cbs/",
+     "tipo": "secundaria"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": "2027-02-28",
-   "gatilho": "Fim do PIS/Cofins ou mudança no pedido de restituição.",
-   "pesquisada_em": "2026-12-26",
-   "observacao": "Segundo o resumo do manual, a Receita não aceita pedido sobre os 4 últimos meses de apuração, e os 5 anos contam do pagamento."
+   "gatilho": "Fim do PIS/Cofins, norma do CGSN sobre o DAS de janeiro e fevereiro de 2027 ou mudança no pedido de restituição.",
+   "pesquisada_em": "2026-12-28",
+   "observacao": "Segundo o resumo do manual, a Receita não aceita pedido sobre os 4 últimos meses de apuração, e os 5 anos contam do pagamento. Ronda de 28/12/2026: fontes divergem sobre o DAS de janeiro e fevereiro de 2027. As tabelas da Res. CGSN 196/2026 (de antes do acordo) já põem CBS e IBS na partilha desde janeiro; o acordo no STF mantém o regime de 2026 até 28/02; o HiveCon diz que a Res. CGSN 199/2026 não trata disso, e a página aberta da Contábeis sobre a 199 também não. Usamos PIS/Cofins até fevereiro. Se o CGSN mantiver CBS e IBS na partilha desde janeiro, o valor do item quase não muda (mesma fatia), mas a parte de janeiro e fevereiro seria CBS e IBS, e o caminho do pedido muda."
   },
   {
    "numero": 34,
@@ -908,14 +1055,19 @@
      "nome": "Cepeda: LC 239/2026 eleva o acréscimo para 20%",
      "url": "https://cepeda.law/lc-239-2026-publicada-a-lei-do-ajuste-fiscal-que-eleva-para-20-o-acrescimo-aos-percentuais-de-presuncao-do-lucro-presumido-a-partir-de-2027/",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Machado Meyer: LC 239/2026, compensações, redutor e Reidi",
+     "url": "https://www.machadomeyer.com.br/pt/inteligencia-juridica/publicacoes-ij/tributario-ij/lc-239-26-limita-compensacoes-eleva-redutor-de-beneficios-fiscais-e-impoe-teto-ao-reidi",
+     "tipo": "resumo_de_busca"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
-   "vale_ate": "2026-12-31",
+   "vale_ate": "2027-03-31",
    "gatilho": "Lei mudar a presunção, as alíquotas ou o limite do adicional.",
    "pesquisada_em": "2026-12-28",
-   "observacao": "As presunções básicas não mudaram nas fontes achadas. O que muda em 2027 é o acréscimo da regra 41."
+   "observacao": "As presunções básicas não mudaram nas fontes achadas. O que muda em 2027 é o acréscimo da regra 41. Ronda de 28/12/2026: nenhuma mudança achada para 2027 nos 15%, no adicional de 10% acima de R$ 20 mil por mês nem nos 9% da CSLL. A CSLL maior é só de fintechs (LC 224/2025); o IRRF do JCP foi a 17,5% em 2026 (LC 224/2025) e nenhuma regra nossa trata JCP. Isto é ausência de achado na busca, não conferência no texto."
   },
   {
    "numero": 41,
@@ -1016,13 +1168,34 @@
      "nome": "Ozai: ressalva sobre CBS e IBS na base",
      "url": "https://www.ozai.com.br/cbs-ibs-lucro-presumido-irrf-csrf/",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Contábeis: Toffoli homologa o acordo e adia a CBS para 1º/03/2027 (aberta em 28/12/2026)",
+     "url": "https://www.contabeis.com.br/noticias/81977/toffoli-homologa-acordo-e-adia-cobranca-da-cbs-das-novas-aliquotas-do-ibs-e-do-imposto-seletivo-para-1o-de-marco/",
+     "tipo": "secundaria"
+    },
+    {
+     "nome": "IOB: PIS e Cofins seguem até 28/02/2027",
+     "url": "https://noticias.iob.com.br/governo-stf-inicio-reforma-tributaria/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Reforma Tributária: Resolução do Senado fixa a CBS de referência em 10,5%",
+     "url": "https://www.reformatributaria.com/reforma-tributaria-congresso-nacional/resolucao-senado-fixa-cbs-105-redutor-397-compras-publicas/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Guia Tributário: CBS efetiva de 10,4% em 2027",
+     "url": "https://guiatributario.net/2026/12/11/definida-a-aliquota-da-cbs-em-2027/",
+     "tipo": "resumo_de_busca"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": "2027-02-28",
    "gatilho": "Julgamento do STF ou nova alíquota da CBS.",
-   "pesquisada_em": "2026-12-28"
+   "pesquisada_em": "2026-12-28",
+   "observacao": "Ronda de 28/12/2026: fevereiro de 2027 segue como último mês de PIS/Cofins (acordo no STF, Contábeis aberta). CBS de 10,4% = referência de 10,5% (Res. Senado 61/2026) menos 0,1 ponto em 2027 e 2028: o 10,5% tem várias fontes concordando, o desconto de 0,1 ponto só uma (Guia Tributário) e a apresentação da Receita no curso da reforma, todas no resumo de busca. O IBS de 0,1% em 2027 não foi confirmado nesta ronda."
   },
   {
    "numero": 43,
@@ -1138,6 +1311,26 @@
      "nome": "Contábeis: INSS patronal",
      "url": "https://www.contabeis.com.br/noticias/45435/inss-patronal-entenda-o-que-e-a-contribuicao-previdenciaria/",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Cefis: desoneração da folha, 15% em 2027",
+     "url": "https://blog.cefis.com.br/desoneracao-da-folha-de-pagamento/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "PwC: desoneração da folha, 75% da alíquota em 2027",
+     "url": "https://www.pwc.com.br/pt/consultoria-tributaria-societaria/trabalhista-e-previdenciaria/desoneracao-da-folha-de-pagamento.html",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Contábeis: desoneração de 2024 a 2027, Lei 14.973/2024",
+     "url": "https://www.contabeis.com.br/artigos/67166/desoneracao-da-folha-de-pagamento-de-2024-a-2027-como-aplicar-a-lei-14-973-2024/",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Senado: sanção da reoneração gradual (Lei 14.973/2024)",
+     "url": "https://www12.senado.leg.br/noticias/materias/2024/09/17/lula-sanciona-com-vetos-reoneracao-gradual-da-folha-de-pagamentos",
+     "tipo": "resumo_de_busca"
     }
    ],
    "conferida_em": null,
@@ -1145,7 +1338,7 @@
    "vale_ate": "2027-01-31",
    "gatilho": "Lei mudar os 20%, o RAT, os terceiros ou a desoneração da folha.",
    "pesquisada_em": "2026-12-28",
-   "observacao": "Não achamos anúncio de mudança nos 20% para 2027, nem texto oficial aberto. As fontes divergem sobre terceiros no Anexo IV. Rever depois da portaria de janeiro do INSS. O salário ou o pró-labore informado troca só a própria conta; o resto da folha lançada continua no fator R."
+   "observacao": "Não achamos anúncio de mudança nos 20% para 2027, nem texto oficial aberto. As fontes divergem sobre terceiros no Anexo IV. O salário ou o pró-labore informado troca só a própria conta; o resto da folha lançada continua no fator R. Ronda de 28/12/2026: desoneração da folha em 2027 (Lei 14.973/2024, 3 fontes que concordam, no resumo de busca): quem está nos setores da CPRB paga 15% sobre a folha mais 40% da alíquota antiga sobre a receita (4,5% vira 1,8%; 1% vira 0,4%), sem CPP sobre o 13º, com termo de manter 75% dos empregados; em 2028 volta 20% e a CPRB acaba. A conta não trata: virou demanda. Teto e faixas do INSS de 2027 não saíram: a portaria vem em janeiro, depois do INPC de dezembro (projeções de R$ 8.893 a R$ 8.933). Esta regra não usa o teto."
   },
   {
    "numero": 49,
@@ -1202,14 +1395,71 @@
      "nome": "Receita Federal: perguntas e respostas de 2020, Lucro Presumido",
      "url": "https://www.gov.br/receitafederal/pt-br/assuntos/orientacao-tributaria/declaracoes-e-demonstrativos/ecf/perguntas-e-respostas-pessoa-juridica-2020-arquivos/capitulo-xiii-irpj-lucro-presumido-2020.pdf",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Roteiro da opção pelo Simples para 2027 (Receita, não aberto)",
+     "url": "https://www8.receita.fazenda.gov.br/SimplesNacional/Arquivos/manual/Roteiro%20da%20op%C3%A7%C3%A3o%20pelo%20Simles%20Nacional%20para%20o%20ano%20de%202027.pdf",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "e-Simples Auditoria: STF adia a reforma; prazos de janeiro mantidos",
+     "url": "https://www.esimplesauditoria.com/reforma-tributaria-adiada-2027",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "IstoÉ: prazo para cancelar opções do Simples terminou em 20/12/2026",
+     "url": "https://istoe.com.br/simples-nacional-prazo-cancelar-opcoes-20-dezembro-2026",
+     "tipo": "resumo_de_busca"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
-   "vale_ate": "2026-12-31",
-   "gatilho": "Virada do ano, novo calendário do CGSN ou aviso da Receita.",
+   "vale_ate": "2027-01-29",
+   "gatilho": "Virada do ano, roteiro da Receita, novo calendário do CGSN ou aviso sobre a opção de janeiro de 2027.",
    "pesquisada_em": "2026-12-28",
-   "observacao": "Último dia para comunicar a saída do Simples com efeito em 2027: 31/12/2026. Fonte nova (sobre o MEI) confirma a leitura da LC 227/2026; o texto oficial não foi aberto."
+   "observacao": "Último dia para comunicar a saída do Simples com efeito em 2027: 31/12/2026 (quinta-feira, faltam 3 dias). Fonte nova (sobre o MEI) confirma a leitura da LC 227/2026; o texto oficial não foi aberto. Ronda de 28/12/2026: divergência nova. Um resumo de busca (e-Simples Auditoria) diz que \"a opção de 4 a 29/01\" de 2027 foi mantida depois do adiamento; as fontes do item 50 põem a opção pelo Simples para 2027 em setembro e outubro de 2026 (Res. CGSN 186 e 194/2026). Não sabemos se essa janela de janeiro é de empresa em início de atividade, de quem foi excluído ou outra coisa. O cancelamento da opção (Simples ou IBS/CBS por fora) foi de 03/11 a 20/12/2026. Conferir no roteiro da Receita."
+  },
+  {
+   "numero": 51,
+   "titulo": "Lançamento não é venda",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/causas.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "O contador preferir outro mínimo de lançamentos para falar em valor médio por venda.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 52,
+   "titulo": "Caixa: receita lançada somada espalhada pelos dias",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/caixa.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "O cliente informar as datas em que o dinheiro entra (repasse, cartão).",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 53,
+   "titulo": "Planilha: linha sem conta fica sem categoria",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/planilha.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "O contador preferir que o histórico vire a conta.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
   }
  ]
 }

@@ -75,6 +75,14 @@ pub const FATOR_R_MINIMO_CENTESIMOS: i64 = 28;
 /// Primeira competência com a janela de 12 meses e o início de atividade da Res. CGSN 190/2026.
 pub const JANELA_NOVA_DESDE: &str = "2027-01";
 
+/// De 01/2027 em diante a conta ainda usa as tabelas da LC 155/2016 (as de 2026). As tabelas novas
+/// (Res. CGSN 196/2026, alterada pela 199/2026) não abriram no texto oficial; pelas fontes secundárias,
+/// o total não muda da 1ª à 5ª faixa, só a divisão entre os tributos. Ver o item 19 das regras.
+pub const AVISO_TABELA_2026: &str = "DAS de 2027 com a tabela de 2026: as tabelas novas (Resolução CGSN 196/2026, alterada pela 199/2026) ainda não foram conferidas no texto oficial. Pelas fontes secundárias, o total não muda da 1ª à 5ª faixa; muda só a divisão (CBS e um pouco de IBS no lugar de PIS e Cofins).";
+
+/// Último mês em que, pelas fontes secundárias, a 6ª faixa tem 0,1 ponto a menos (2027 e 2028).
+const SEXTA_FAIXA_MENOR_ATE: &str = "2028-12";
+
 pub fn tabela(anexo: &str) -> Option<&'static [Faixa; 6]> {
     Some(match anexo {
         "I" => &ANEXO_I,
@@ -529,7 +537,8 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
     if regra_2027 {
         let pulado = somar_meses(competencia, -1).unwrap_or_default();
         passos.push(format!("De 2027 em diante, os 12 meses param um mês antes: vão de {} a {}, e {} fica de fora.", mes_br(&ini12), mes_br(&fim12), mes_br(&pulado)));
-        avisos.push("Regra nova de 2027 (Resolução CGSN 190/2026), lida em fontes secundárias: confira os 12 meses no PGDAS-D. As tabelas novas de 2027 ainda não estão nesta conta.".into());
+        avisos.push("Regra nova de 2027 (Resolução CGSN 190/2026), lida em fontes secundárias: confira os 12 meses no PGDAS-D.".into());
+        avisos.push(AVISO_TABELA_2026.into());
     }
     let vendas12_c: i64 = meses.iter().map(|(_, c)| c).sum();
     let devolvido12_c: i64 = i.devolucoes_12m_c.iter().map(|(_, c)| c).sum();
@@ -617,6 +626,14 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
     };
     let Aliquota { faixa, nominal, parcela, .. } = aliquota;
     let efetiva = arred(aliquota.valor(), 6);
+    if faixa == 6 && (JANELA_NOVA_DESDE..=SEXTA_FAIXA_MENOR_ATE).contains(&competencia) {
+        // 0,1 ponto a menos na nominal, com a mesma parcela, é 0,1% da receita do mês
+        avisos.push(format!(
+            "6ª faixa em {}: fontes secundárias dizem que a alíquota nominal cai 0,1 ponto em 2027 e 2028 (Resolução CGSN 196/2026, não conferida). Se estiverem certas, o DAS oficial fica cerca de {} abaixo desta conta.",
+            &competencia[..4],
+            real((receita_mes_c + 500) / 1000)
+        ));
+    }
     passos.push(format!("Anexo {aplicado}, faixa {faixa}: alíquota nominal {} e parcela a deduzir {}.", pct(nominal, 2), brl(parcela)));
     if rbt12.num > 0 {
         passos.push(format!(
@@ -841,9 +858,35 @@ mod testes {
         assert_eq!((e.rbt12, e.das_estimado), (720_000.0, 6_630.0));
         assert!(e.passos[0].contains("de 12/2025 a 11/2026, e 12/2026 fica de fora"), "{:?}", e.passos);
         assert!(e.avisos.iter().any(|a| a.contains("Resolução CGSN 190/2026")));
+        assert!(e.avisos.iter().any(|a| a.starts_with("DAS de 2027 com a tabela de 2026")), "{:?}", e.avisos);
         // em dezembro de 2026 nada muda, nem o texto
         let e = calcular(&com("2026-12", "III", &historico("2026-12", 12, 6_000_000), 6_000_000, None)).unwrap();
         assert!(!e.avisos.iter().chain(&e.passos).any(|a| a.contains("2027") || a.contains("190")));
+    }
+
+    #[test]
+    fn tabelas_de_2027_ainda_sao_as_de_2026() {
+        // mesma receita em 12/2026 e 01/2027 (a janela de 2027 pula 12/2026, que aqui é igual): DAS igual em todo anexo.
+        // Anexo III, R$ 60.000 por mês: (720.000 × 13,5% − 17.640) ÷ 720.000 = 11,05% → 6.630,00 nos dois anos
+        // RBT12 de 720.000, faixa 3, × 60.000: I (68.400 − 13.860) ÷ 720.000 = 7,575% → 4.545,00;
+        // II (72.000 − 13.860) → 8,075% → 4.845,00; IV (73.440 − 12.420) → 8,475% → 5.085,00;
+        // V (140.400 − 9.900) → 18,125% → 10.875,00
+        for (anexo, das) in [("I", 4_545.0), ("II", 4_845.0), ("III", 6_630.0), ("IV", 5_085.0), ("V", 10_875.0)] {
+            let a = calcular(&com("2026-12", anexo, &historico("2026-12", 12, 6_000_000), 6_000_000, None)).unwrap();
+            let b = calcular(&com("2027-01", anexo, &historico("2027-01", 12, 6_000_000), 6_000_000, None)).unwrap();
+            assert_eq!((a.das_estimado, b.das_estimado), (das, das), "Anexo {anexo}");
+            assert_eq!((a.aliquota_nominal, a.parcela_deduzir), (b.aliquota_nominal, b.parcela_deduzir));
+        }
+        // 6ª faixa: Anexo III, R$ 350.000 por mês, RBT12 de 4.200.000 → (4.200.000 × 33% − 648.000) ÷ 4.200.000
+        // = 17,5714…% → 61.500,00. Com 32,90% (fontes secundárias) seria 61.150,00: 350,00 a menos.
+        let e = calcular(&com("2027-01", "III", &historico("2027-01", 12, 35_000_000), 35_000_000, None)).unwrap();
+        assert_eq!((e.faixa, e.das_estimado), (6, 61_500.0));
+        assert!(e.avisos.iter().any(|a| a.starts_with("6ª faixa em 2027") && a.contains("R$ 350,00")), "{:?}", e.avisos);
+        let e = calcular(&com("2026-12", "III", &historico("2026-12", 12, 35_000_000), 35_000_000, None)).unwrap();
+        assert_eq!(e.das_estimado, 61_500.0);
+        assert!(!e.avisos.iter().any(|a| a.contains("6ª faixa")));
+        let e = calcular(&com("2029-01", "III", &historico("2029-01", 12, 35_000_000), 35_000_000, None)).unwrap();
+        assert!(!e.avisos.iter().any(|a| a.contains("6ª faixa")));
     }
 
     #[test]

@@ -180,6 +180,7 @@ pub fn simular(i: &Insumos) -> Result<Simulacao, String> {
     let premissas = vec![
         format!("Alíquotas de {}: CBS {} e IBS {} (parâmetros editáveis; referência da CBS de 2027 em 10,5%, fixada pelo Senado em dez/2026).", p.ano, pct(p.cbs, 2), pct(p.ibs, 2)),
         "Fatia de CBS+IBS no DAS = fatias de Cofins + PIS/Pasep da partilha atual (LC 123/2006); conferir com os Anexos XVIII a XXII da LC 214/2025.".into(),
+        crate::simples::AVISO_TABELA_2026.into(),
         "Receita e compras dos próximos 12 meses iguais às dos últimos 12.".into(),
         "Crédito integral das compras; fornecedores do Simples transferem crédito menor e reduzem esse valor.".into(),
         "Não trata o teto de 5% do ISS na faixa 5, receitas de mais de um anexo, imunidades nem reduções de alíquota por setor.".into(),
@@ -646,6 +647,7 @@ pub fn calcular_carteira(empresas: &[EmpresaCalculadora], hoje: chrono::NaiveDat
         "RBT12: o do último PGDAS-D, quando informado; senão, a soma das notas de venda dos 12 meses até o último mês com nota (média × 12 se houver menos meses).".into(),
         "Receita e compras dos próximos 12 meses iguais às dos últimos 12; o semestre é metade do ano.".into(),
         PREMISSA_COMPRADORES.into(),
+        crate::simples::AVISO_TABELA_2026.into(),
         "Compras com crédito: as informadas ou a soma das notas de compra. Serviços, aluguel e energia sem nota eletrônica precisam ser somados à mão.".into(),
         "Se a empresa já optou na janela anterior, conferir no Portal do Simples se a opção continua valendo.".into(),
         "Calendário das janelas do CGSN e alíquotas a conferir a cada semestre; recomendar só depois de um especialista tributário revisar.".into(),
