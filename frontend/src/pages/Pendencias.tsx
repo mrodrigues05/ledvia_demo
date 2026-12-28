@@ -447,6 +447,7 @@ function ProgressoPedido({ p, id }: { p: PedidoPendencia; id: number }) {
         <span className="suave"> · {v.itens_respondidos} de {qtd(v.itens, "item respondido", "itens respondidos")}</span>
       </p>
       <div className="resp-barra" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Valor já explicado"><span style={{ width: `${pct}%` }} /></div>
+      {p.recado && <p className="suave">Recado que vai no link e no WhatsApp: {p.recado}</p>}
       <ul className="zap-itens">
         {agrupar(p.itens).map((g) => {
           const i = g[0];

@@ -164,6 +164,7 @@ async function etapa(nome, acao) {
       // a conferência só aparece depois que a tela termina de carregar a lista de achados
       await s.ver(/linha da planilha ficou de fora|Tudo confere/);
       const g2 = await s.ler();
+      await foto(s.p, "02b-conferencia");
       corrigido('conferência diz "Tudo confere" com linha descartada por data que não existe e repetido', g2.includes("Tudo confere") || !g2.includes(DATA_ERRADA[2]) || !/possíve(l|is) duplicados? sem decisão/.test(g2));
     });
 
@@ -179,7 +180,7 @@ async function etapa(nome, acao) {
       const f = await s.ler();
       numero("fechamento, rascunho", "sem grupo da DRE", real(V["sem grupo"] + V["sem conta"]), await s.linha("Despesas não classificadas"));
       await foto(s.p, "04-rascunho");
-      await defeito('"Nada foi classificado por regra" com 18 contas classificadas por palavra-chave', f.includes("Nada foi classificado nem conciliado por regra"));
+      corrigido('"Nada foi classificado por regra" com contas classificadas por palavra-chave na leitura', f.includes("Nada foi classificado nem conciliado por regra") || !f.includes("classificados na leitura da planilha"));
       if (!f.includes("Aumento em Luz")) throw new Error("o fechamento não avisou que a luz ficou quatro vezes maior");
     });
 
@@ -199,6 +200,7 @@ async function etapa(nome, acao) {
       await s.link("Possíveis duplicados");
       await s.assentar();
       const naTela = await s.p.getByRole("button", { name: /É duplicado/ }).count();
+      await foto(s.p, "05b-duplicados");
       corrigido('"Possíveis duplicados" leva a uma tela onde o repetido não aparece nem pode ser decidido', naTela === 0 || !(await s.ler()).includes(REPETIDO[2]));
       // o caminho que resta: corrigir a planilha (repetido e data) e enviar de novo
       await s.enviar("livro-caixa-corrigido.xlsx", gerarXlsx(certa));
