@@ -6,6 +6,7 @@ import { competencia, inteiro, moeda, qtd } from "../format";
 import { useAssincrono } from "../hooks";
 import { Badge, CaixaErro, Cartao, Skeleton } from "./ui";
 import { Icone } from "./Icone";
+import { AvisosDaConta, SeloRegra } from "./AvisoRegra";
 
 const reais = (c: number) => moeda(c / 100);
 
@@ -49,6 +50,7 @@ export function DasSeparado({ id, comp }: { id: number; comp: string }) {
               <div className="das-destaque">
                 <span className="suave">Possivelmente pago a mais</span>
                 <strong>{reais(h.a_mais_centavos)}</strong>
+                <SeloRegra formulas={["das_separado"]} />
                 <span className="suave">em {qtd(h.meses_a_mais, "mês", "meses")} com nota</span>
               </div>
               <dl className="lista-def">
@@ -107,6 +109,7 @@ export function DasSeparado({ id, comp }: { id: number; comp: string }) {
               <details className="das-conta">
                 <summary>Ver a conta de {competencia(m.competencia)}</summary>
                 <ol className="das-passos">{m.passos.map((p) => <li key={p}>{p}</li>)}</ol>
+                <AvisosDaConta formulas={["das_separado"]} />
               </details>
             </>
           ) : (

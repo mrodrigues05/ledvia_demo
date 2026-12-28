@@ -660,6 +660,31 @@ export interface Formula {
   formula: string;
   detalhes: string;
   codigo: string;
+  /** Números das regras de docs/regras que a conta usa. */
+  regras: number[];
+}
+
+export interface FonteRegra {
+  nome: string;
+  url: string;
+  tipo: "oficial" | "secundaria" | "resumo_de_busca";
+}
+
+/** Fonte e validade de uma regra (docs/regras/regras.json). */
+export interface RegraVigente {
+  numero: number;
+  titulo: string;
+  tipo: "lei" | "contabil" | "arquivo" | "metodo";
+  situacao: "conferida" | "a_confirmar" | "nao_se_aplica";
+  vale_ate: string | null;
+  fontes: FonteRegra[];
+}
+
+/** GET /api/regras: o cadastro, o dia de hoje do sistema e as regras de cada fórmula. */
+export interface PacoteRegras {
+  hoje: string;
+  regras: RegraVigente[];
+  formulas: Record<string, number[]>;
 }
 
 export class ErroApi extends Error {
@@ -2099,6 +2124,7 @@ export const api = {
   antesDeExcluir: (id: number) => req<AntesDeExcluir>(`/api/clientes/${id}/exclusao`),
   excluirCliente: (id: number) => req<void>(`/api/clientes/${id}`, { method: "DELETE" }),
   formulas: () => req<Formula[]>("/api/formulas"),
+  regras: () => req<PacoteRegras>("/api/regras"),
   clientes: () => req<Cliente[]>("/api/clientes"),
   criarCliente: (c: NovoCliente) => req<Cliente>("/api/clientes", json("POST", c)),
   /** Texto vazio apaga o campo. Sem `confirmar`, a troca que afeta notas ou mês aprovado volta 409 com `efeito`. */

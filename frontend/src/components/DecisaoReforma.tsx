@@ -8,6 +8,7 @@ import { useEstado } from "../estado";
 import { competencia, data, moeda, pct, qtd } from "../format";
 import { Badge, CaixaErro, Cartao, Skeleton, type Tom } from "./ui";
 import { Icone } from "./Icone";
+import { AvisosDaConta } from "./AvisoRegra";
 
 export const INDICACAO: Record<IndicacaoReforma, { rotulo: string; tom: Tom }> = {
   optar_por_fora: { rotulo: "Optar por fora", tom: "bom" },
@@ -78,6 +79,7 @@ function Linha({ l, aoAbrir }: { l: DecisaoReformaCliente; aoAbrir: (id: number)
                 <li key={p}>{p}</li>
               ))}
             </ol>
+            <AvisosDaConta formulas={["reforma_das_ou_por_fora"]} />
           </div>
         )}
         <div className="acoes-linha">

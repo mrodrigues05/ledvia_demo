@@ -5,6 +5,7 @@ import { api, textoErro, type AtividadePresumido, type PainelPresumido, type Par
 import { competencia, moeda } from "../format";
 import { useAssincrono } from "../hooks";
 import { useAcesso } from "./Acesso";
+import { AvisosDaConta, SeloRegra } from "./AvisoRegra";
 import { Icone } from "./Icone";
 import { Badge, CaixaErro, Cartao, Skeleton, Spinner } from "./ui";
 
@@ -43,12 +44,15 @@ export function Presumido({ id, comp, previa, versao, aoSalvar }: { id: number; 
           <span><strong>Prévia.</strong> A conta soma {abertos.map((c) => competencia(c)).join(" e ")}, que o seu contador ainda não aprovou.</span>
         </p>
       )}
-      {d && !r.erro && <ContaPresumido d={d} />}
+      {d && !r.erro && <ContaPresumido d={d} cliente={ehCliente} />}
     </Cartao>
   );
 }
 
-export function ContaPresumido({ d }: { d: PainelPresumido }) {
+/** Regras de docs/regras que a conta do Presumido usa (motor/src/formulas.rs). */
+const REGRAS = ["presumido_irpj_csll", "presumido_acima_do_limite", "presumido_pis_cofins_cbs"];
+
+export function ContaPresumido({ d, cliente = false }: { d: PainelPresumido; cliente?: boolean }) {
   const e = d.estimativa;
   if (!e) return null;
   // PIS/Cofins e CBS podem dividir o trimestre da virada
@@ -59,6 +63,7 @@ export function ContaPresumido({ d }: { d: PainelPresumido }) {
         <div className="das-destaque">
           <span className="suave">{e.trimestre}{e.completo ? "" : ", até agora"}</span>
           <strong>{reais(e.total_centavos)}</strong>
+          <SeloRegra formulas={REGRAS} cliente={cliente} />
           <span className="suave">{e.periodo}</span>
         </div>
         <dl className="lista-def">
@@ -102,6 +107,7 @@ export function ContaPresumido({ d }: { d: PainelPresumido }) {
         ))}
         <h4>O que a conta supõe</h4>
         <ul className="das-passos">{e.premissas.map((p, i) => <li key={i}>{p}</li>)}</ul>
+        <AvisosDaConta formulas={REGRAS} cliente={cliente} />
       </details>
       {e.avisos.length > 0 && (
         <ul className="das-avisos">

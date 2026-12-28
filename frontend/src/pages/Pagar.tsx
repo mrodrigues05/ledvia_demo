@@ -6,6 +6,7 @@ import { useAssincrono } from "../hooks";
 import { competenciaLonga, moeda } from "../format";
 import { AvisoPrevia, comoAprovado, useMesAprovado } from "../components/MesAprovado";
 import { CaixaErro, Modal, Skeleton } from "../components/ui";
+import { SeloRegra } from "../components/AvisoRegra";
 
 /** O que o cliente tem a pagar: a estimativa do imposto e as contas vencidas. Não emite guia. */
 export function Pagar() {
@@ -38,7 +39,7 @@ export function Pagar() {
               das.erro ? (
                 <li><div><span>Simples Nacional (DAS)<small>{das.erro.toLowerCase().includes("anexo") ? "O escritório ainda não informou o anexo da empresa." : das.erro}</small></span></div></li>
               ) : d ? (
-                <li><button type="button" onClick={() => setConta(true)}><span><strong>Simples Nacional (DAS), estimativa</strong><small>toque para ver a conta</small></span><span className="num">{moeda(d.das_estimado)}</span></button></li>
+                <li><button type="button" onClick={() => setConta(true)}><span><strong>Simples Nacional (DAS), estimativa</strong><small>toque para ver a conta</small><SeloRegra formulas={["simples_das"]} cliente /></span><span className="num">{moeda(d.das_estimado)}</span></button></li>
               ) : <li><Skeleton altura={44} /></li>
             ) : (
               <li><div><span>Impostos<small>A estimativa ainda não cobre o regime da sua empresa. Peça os valores ao seu escritório.</small></span></div></li>
