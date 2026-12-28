@@ -317,6 +317,16 @@ for fim in ("2026-12", "2027-02", "2027-03", "2027-08", "2027-12"):
     comp("comparar: 2027", f"serviço até {fim}", "servicos", 0, INFO, competencia=fim, linhas=ate(fim, 9_000_000), extra=custos)
     comp("comparar: 2027", f"serviço com acerto do ano, até {fim}", "servicos", 0, INFO, competencia=fim, linhas=ate(fim, 18_000_000, m02=70_000_000, m03=70_000_000))
 
+# acrescentados depois de abrir o motor, para medir o tamanho do que a leitura do código mostrou
+comp("depois do motor", "informar só o pró-labore, com o mesmo valor já lançado, não devia mudar o fator R", "servicos", 6_000_000,
+     INFO | {"anexo": "V", "fator_r": True, "salarios_mes_centavos": None, "pro_labore_mes_centavos": 200_000}, extra=folha(todos, sal=1_200_000, pl=200_000))
+comp("depois do motor", "folha lançada em 1 dos 12 meses", "servicos", 6_000_000, INFO | {"salarios_mes_centavos": None, "pro_labore_mes_centavos": None}, extra=folha(["2026-11"]),
+     obs="O item 49 não diz se folha em só um mês é falta. A nossa conta usa o que está lançado, como o sistema.")
+comp("depois do motor", "salário zero informado e RAT em branco", "servicos", 6_000_000, INFO | {"salarios_mes_centavos": 0, "rat_pontos": None, "terceiros_pontos": None},
+     obs="O item 49 lista RAT e terceiros como falta; com salário zero, eles não mudam a conta.")
+novo("depois do motor", "acerto do ano com maio sem nenhum lançamento", "2026-12", "servicos", [x for x in ano(2026, 2 * M, M, M, M) if x[0] != "2026-05"],
+     obs="Item 41: 'o ano inteiro na base' lido como os 12 meses com lançamento.")
+
 if __name__ == "__main__":
     grupos = {}
     for c in casos:
