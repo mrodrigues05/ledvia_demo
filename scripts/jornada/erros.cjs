@@ -517,7 +517,7 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       await s.olhar("1d-desfazer");
       await foto(s.p, "1d-desfazer");
       corrigido(`desfazer a planilha de outro cliente não mostra antes quantos lançamentos e quanto sai, nem avisa o mês aprovado ("${sai}")`,
-        !sai.includes(`Sai 6 lançamentos que vieram de caixa-${mes}-mercearia.csv: entradas ${real(outra.total.receita)}, saídas ${real(outra.total.saidas)}`) || !/já está aprovado/.test(sai) || !/reabra o mês/.test(sai));
+        !sai.includes(`Saem 6 lançamentos que vieram de caixa-${mes}-mercearia.csv: entradas ${real(outra.total.receita)}, saídas ${real(outra.total.saidas)}`) || !/já está aprovado/.test(sai) || !/reabra o mês/.test(sai));
       const botao = quadro.getByRole("button", { name: /^Desfazer: tirar 6 lançamentos/ });
       corrigido("desfazer com mês aprovado não pede para confirmar que viu", !(await botao.isDisabled()));
       await s.clicar(quadro.getByLabel("Vi que o mês aprovado precisa ser reaberto"));

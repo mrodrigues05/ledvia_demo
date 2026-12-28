@@ -57,6 +57,11 @@ function Desfazer({ clienteId, previa: p, aoDesfazer, aoCancelar }: { clienteId:
   const [erro, setErro] = useState<string | null>(null);
   const total = p.lancamentos + p.editados.length;
   const nada = p.lancamentos === 0 && p.editados.length === 0;
+  const junto = [
+    p.conciliacoes > 0 && `${qtd(p.conciliacoes, "conciliação com o extrato (o movimento volta a ficar sem conciliar)", "conciliações com o extrato (os movimentos voltam a ficar sem conciliar)")}`,
+    p.duplicidades > 0 && qtd(p.duplicidades, "decisão de duplicidade", "decisões de duplicidade"),
+    p.categorias.length > 0 && `${qtd(p.categorias.length, "conta do plano usada só aqui", "contas do plano usadas só aqui")} (${p.categorias.join(", ")})`,
+  ].filter((x): x is string => typeof x === "string");
   const podeIr = !nada && (p.aprovados.length === 0 || ciente) && (p.lancamentos > 0 || editados);
   async function ir() {
     setIndo(true);
@@ -81,7 +86,7 @@ function Desfazer({ clienteId, previa: p, aoDesfazer, aoCancelar }: { clienteId:
       ) : (
         <>
           <p>
-            <strong>Sai {qtd(p.lancamentos, "lançamento", "lançamentos")} que {p.lancamentos === 1 ? "veio" : "vieram"} de {p.arquivo}</strong>: entradas{" "}
+            <strong>{p.lancamentos === 1 ? "Sai" : "Saem"} {qtd(p.lancamentos, "lançamento", "lançamentos")} que {p.lancamentos === 1 ? "veio" : "vieram"} de {p.arquivo}</strong>: entradas{" "}
             <span className="num">{moeda(p.entradas)}</span>, saídas <span className="num">{moeda(p.saidas)}</span>. O resultado muda em{" "}
             <span className="num">{moeda(-p.resultado)}</span>.
           </p>
@@ -96,9 +101,8 @@ function Desfazer({ clienteId, previa: p, aoDesfazer, aoCancelar }: { clienteId:
             </ul>
           )}
           <p className="suave">
-            Saem junto: {qtd(p.conciliacoes, "conciliação com o extrato", "conciliações com o extrato")}, {qtd(p.duplicidades, "decisão de duplicidade", "decisões de duplicidade")}
-            {p.categorias.length > 0 && ` e ${qtd(p.categorias.length, "conta do plano usada só aqui", "contas do plano usadas só aqui")} (${p.categorias.join(", ")})`}. Os totais do mês
-            são refeitos.{p.ficam > 0 && ` ${qtd(p.ficam, "lançamento também está", "lançamentos também estão")} em outro arquivo e fica.`}
+            {junto.length > 0 && `Saem junto: ${junto.join("; ")}. `}Os totais do mês são refeitos.
+            {p.ficam > 0 && ` ${qtd(p.ficam, "lançamento também está", "lançamentos também estão")} em outro arquivo e fica.`}
           </p>
           {p.removidos_pelo_envio > 0 && (
             <p className="suave">
@@ -149,12 +153,19 @@ function Desfazer({ clienteId, previa: p, aoDesfazer, aoCancelar }: { clienteId:
   );
 }
 
+// o aviso de importação desfeita sobrevive à lista ser montada de novo (a tela de Fontes recarrega depois de desfazer)
+let desfeita: { clienteId: number; msg: string } | null = null;
+
 export function ArquivosDoCliente({ clienteId, aoReler }: { clienteId: number; aoReler?: () => void }) {
   const a = useAssincrono(() => api.arquivosDoCliente(clienteId), [clienteId]);
   const [desfazendo, setDesfazendo] = useState<PreviaDesfazer | null>(null);
   const [vendo, setVendo] = useState<number | null>(null);
   const [relendo, setRelendo] = useState<number | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsgLocal] = useState<string | null>(() => (desfeita?.clienteId === clienteId ? desfeita.msg : null));
+  const setMsg = (m: string | null) => {
+    desfeita = null;
+    setMsgLocal(m);
+  };
   const [erro, setErro] = useState<string | null>(null);
   if (!a.dados || (a.dados.length === 0 && !msg)) return null;
   async function verDesfazer(id: number) {
@@ -218,6 +229,7 @@ export function ArquivosDoCliente({ clienteId, aoReler }: { clienteId: number; a
                 aoDesfazer={(m) => {
                   setDesfazendo(null);
                   setMsg(m);
+                  desfeita = { clienteId, msg: m };
                   a.recarregar();
                   aoReler?.();
                 }}
