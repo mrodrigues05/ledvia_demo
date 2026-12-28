@@ -793,11 +793,13 @@ todo. Uma por cliente, mês e conta (gravar de novo substitui). Só o escritóri
 - `PUT /api/clientes/:id/tributacao` (escritório) `{anexo_simples: "I".."V"|null, fator_r}` → 204. Com
   `atividades_presumido: [{atividade, parte_pontos}]`, só as atividades do Lucro Presumido mudam (lista vazia = não informado;
   400 se repetir, for desconhecida ou não somar 10000). Com `comparacao_regimes: {anexo, fator_r, iss_pontos, icms_pontos,
-  ipi_pontos, rat_pontos, terceiros_pontos, salarios_mes_centavos, pro_labore_mes_centavos, suposicao}` (e, se quiser,
-  `atividades_presumido` junto), só esses dados mudam; campo ausente ou nulo = não informado, que é diferente de zero
+  ipi_pontos, rat_pontos, terceiros_pontos, salarios_mes_centavos, pro_labore_mes_centavos, cprb_pontos, suposicao}` (e, se quiser,
+  `atividades_presumido` junto), só esses dados mudam; campo ausente ou nulo = não informado, que é diferente de zero.
+  `cprb_pontos` = desoneração da folha: a alíquota antiga da CPRB (100, 150, 200, 250, 300 ou 450; 400 com outro valor),
+  0 = a empresa não está na desoneração, nulo = não informado (a conta usa 20%)
 - `GET /api/clientes/:id/comparar-regimes?competencia=` (escritório) → Simples Nacional × Lucro Presumido em até 12 meses
   terminados até a competência: `{no_simples, opcoes, atividades, informado, achados: {salarios_mes_centavos,
-  pro_labore_mes_centavos, contas_da_folha, iss_centavos, icms_centavos}, campos: ["iss" | "icms" | "ipi"], comparacao, opcao: {ate,
+  pro_labore_mes_centavos, contas_da_folha, iss_centavos, icms_centavos}, campos: ["iss" | "icms" | "ipi" | "desoneracao"], comparacao, opcao: {ate,
   vale_em, texto}}`. `comparacao` = `{de, ate, meses, janela, receita_centavos, situacao, conclusao, motivos, faltam: [{campo,
   texto}], virada, linhas: [{tributo, simples_centavos | null, presumido_centavos | null}], simples_centavos | null,
   presumido_centavos | null, diferenca_centavos | null (Presumido − Simples), com_cbs | null, blocos: [{titulo, passos}], premissas,

@@ -324,7 +324,7 @@ pub const FORMULAS: &[Formula] = &[
         grupo: "Oportunidades da carteira",
         nome: "Economia com o fator R",
         formula: "economia = RBT12 × (efetiva Anexo V − efetiva Anexo III) − 11% × (28% × RBT12 − folha 12 meses)",
-        detalhes: "Para empresa do Simples sujeita ao fator R com folha abaixo de 28% da receita: quanto o DAS de 12 meses cai no Anexo III, menos o INSS do sócio sobre o pró-labore extra (sem o teto, conservador; não inclui IRPF). A folha que falta é arredondada para cima, para o fator chegar a 28%. Só aparece acima de R$ 1.000 por ano. Com o fator R entre 28% e 30%, vira risco: o quanto o DAS subiria se caísse abaixo de 28%. Com menos de 12 meses, receita e folha são anualizadas do mesmo jeito.",
+        detalhes: "Para empresa do Simples sujeita ao fator R com folha abaixo de 28% da receita: quanto o DAS de 12 meses cai no Anexo III, menos o INSS do sócio sobre o pró-labore extra (sem o teto, conservador; não inclui o IRPF nem os 10% retidos sobre lucros acima de R$ 50 mil por mês por sócio, da Lei 15.270/2025, que mudam a troca entre lucro e pró-labore e aparecem só como premissa). A folha que falta é arredondada para cima, para o fator chegar a 28%. Só aparece acima de R$ 1.000 por ano. Com o fator R entre 28% e 30%, vira risco: o quanto o DAS subiria se caísse abaixo de 28%. Com menos de 12 meses, receita e folha são anualizadas do mesmo jeito.",
         codigo: "motor/src/oportunidades.rs::fator_r",
     },
     Formula {
@@ -332,7 +332,7 @@ pub const FORMULAS: &[Formula] = &[
         grupo: "Oportunidades da carteira",
         nome: "DAS com as receitas separadas",
         formula: "separado = Σ receita da classe × efetiva do anexo × (1 − fatias já recolhidas antes); a mais = mínimo(DAS lançado − separado, tributos que saíram)",
-        detalhes: "LC 123/2006, art. 18, e Resolução CGSN 140/2018, art. 25. A classe sai dos itens da nota: CSOSN 500 (ou CST 60 e 61) tira o ICMS; CST 04 ou 05 do PIS, e CST 06 nas bebidas frias do varejo, tiram PIS e Cofins; ISS retido tira o ISS; exportação tira PIS, Cofins, IPI e ICMS. Produção própria vai para o Anexo II e serviço para o III, IV ou V. Receita sem nota com itens paga cheio. O que só o NCM sugere fica fora do valor, como a conferir. Até 1% acima da conta separada é arredondamento. PIS e Cofins só saem até o último mês de cobrança deles, antes da CBS. Precisa da validação de um contador.",
+        detalhes: "LC 123/2006, art. 18, e Resolução CGSN 140/2018, art. 25. A classe sai dos itens da nota: CSOSN 500 (ou CST 60 e 61) tira o ICMS; CST 04 ou 05 do PIS, e CST 06 nas bebidas frias do varejo, tiram PIS e Cofins; ISS retido tira o ISS; exportação tira PIS, Cofins, IPI e ICMS. Produção própria vai para o Anexo II e serviço para o III, IV ou V. Receita sem nota com itens paga cheio. O que só o NCM sugere fica fora do valor, como a conferir. Até 1% acima da conta separada é arredondamento. PIS e Cofins só saem até o último mês de cobrança deles, antes da CBS; em janeiro e fevereiro de 2027 a fatia deles pode sair no DAS como CBS e IBS, conforme o CGSN decidir, com o mesmo total (a tela avisa). Precisa da validação de um contador.",
         codigo: "motor/src/segregacao.rs::separar",
     },
     Formula {
@@ -387,8 +387,8 @@ pub const FORMULAS: &[Formula] = &[
         id: "inss_da_empresa",
         grupo: "Simples ou Lucro Presumido",
         nome: "INSS da empresa sobre a folha",
-        formula: "(salários + pró-labore) × 20% + salários × (RAT com FAP + terceiros)",
-        detalhes: "Lei 8.212/1991, art. 22. Salários e pró-labore vêm das contas de folha, sem FGTS, INSS e encargos, ou da média do mês informada. No Simples já está no DAS, menos no Anexo IV, que paga os 20% e o RAT por fora, sem terceiros. Não trata a desoneração da folha.",
+        formula: "(salários + pró-labore) × 20% + salários × (RAT com FAP + terceiros); na desoneração informada: (salários + pró-labore − 13º) × parte do ano + receita × CPRB antiga × fração do ano + salários × (RAT + terceiros)",
+        detalhes: "Lei 8.212/1991, art. 22. Salários e pró-labore vêm das contas de folha, sem FGTS, INSS e encargos, ou da média do mês informada. No Simples já está no DAS, menos no Anexo IV, que paga os 20% e o RAT por fora, sem terceiros. Desoneração da folha (Lei 12.546/2011 com a transição da Lei 14.973/2024), só no Presumido e só quando o escritório informa a alíquota antiga da CPRB: 2025, 5% da folha + 80% da CPRB; 2026, 10% + 60%; 2027, 15% + 40%; 2028 em diante, 20% e sem CPRB. Cada mês segue a regra do seu ano; o 13º lançado não paga a parte da folha na transição. Sem a informação, 20%; o CNAE de setor típico só faz a tela perguntar. A conta mostra quanto os 20% custariam no mesmo ano.",
         codigo: "motor/src/comparar.rs::painel",
     },
     Formula {
