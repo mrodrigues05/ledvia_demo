@@ -17,7 +17,8 @@
 //!
 //! Aproximações: a exportação usa a mesma RBT12 do mercado interno; PIS e Cofins só são separados até
 //! [`ULTIMA_COMPETENCIA`]; depois, só ICMS e ISS (as regras novas da Resolução CGSN 190/2026 não
-//! estão aqui). Tudo em centavos; toda regra precisa da validação de um contador.
+//! estão aqui). A repartição de 2027 em diante ainda é a da LC 155/2016: a das tabelas novas (CBS e IBS
+//! no lugar de PIS e Cofins, Res. CGSN 196/2026) não foi conferida no texto oficial. Tudo em centavos; toda regra precisa da validação de um contador.
 
 use std::collections::BTreeMap;
 
