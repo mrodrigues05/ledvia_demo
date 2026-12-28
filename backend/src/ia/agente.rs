@@ -90,7 +90,8 @@ pub(crate) fn ferramentas_disponiveis() -> Vec<BetaTool> {
         ),
         BetaTool::strict_for_type::<ExplicarVariacao>("explicar_variacao").description(
             "Por que o resultado mudou do mês anterior para este: a variação decomposta em causas, em reais, calculadas pelo \
-             motor (número de vendas, valor médio por venda e clientes que mais pesaram; custos que acompanharam a receita e o que \
+             motor (número de vendas e valor médio por venda só quando a receita vem venda a venda; receita lançada por semana, \
+             quinzena ou mês aparece só como receita maior ou menor, e então não fale em valor por venda; clientes que mais pesaram; custos que acompanharam a receita e o que \
              saiu da proporção; contas de despesa e receita que mais mexeram). A soma das causas é igual à variação, ao centavo. \
              Para o escritório traz também a memória do escritório: anotações do contador sobre o mês (fatos confirmados, \
              como 'troca do forno, não se repete'), as anotações anteriores das mesmas contas e o resultado sem o que não se \

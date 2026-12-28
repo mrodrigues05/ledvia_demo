@@ -7,6 +7,10 @@
 //!   ao valor médio do mês anterior) + efeito do valor médio por venda.
 //!   Também diz quais clientes mais pesaram (informação, não soma de novo).
 //!   A devolução não é venda: tem causa própria e não entra na contagem nem no valor médio.
+//!   Só se fala em "vendas" e "valor médio por venda" quando os lançamentos de receita
+//!   parecem vendas uma a uma (pelo menos `VENDAS_MINIMAS` no mês, nos dois meses). Receita
+//!   lançada por quinzena ou por semana (2 a 5 lançamentos) não diz nada sobre o valor de
+//!   cada venda: aí a causa é só "Receita bruta maior/menor".
 //! - **Custos e deduções** = o que acompanhou a receita (mesma proporção da
 //!   receita do mês anterior) + o que saiu da proporção (eficiência ou preço
 //!   de compra).
@@ -79,6 +83,10 @@ pub struct PorQueMudou {
 
 /// Contas mostradas uma a uma; as demais vão para "outras contas".
 const CONTAS_VISIVEIS: usize = 5;
+/// Lançamentos de receita no mês a partir dos quais cada um é tratado como uma venda.
+/// Menos que isso costuma ser receita somada por semana, quinzena ou mês, e "valor médio
+/// por venda" enganaria o cliente.
+pub const VENDAS_MINIMAS: i64 = 10;
 const PROPORCIONAIS: [(&str, &str); 2] = [("custos", "Custos"), ("deducoes", "Deduções da receita")];
 
 const MESES: [&str; 12] =
@@ -133,7 +141,7 @@ pub fn explicar(competencia: &str, competencia_anterior: &str, atual: &[Moviment
     let d_rec = rec1 - rec0;
     let quem = clientes_que_pesaram(atual, anterior);
     if d_rec != 0 {
-        if n0 > 0 && n1 > 0 {
+        if n0 >= VENDAS_MINIMAS && n1 >= VENDAS_MINIMAS {
             let volume = div_arred((n1 - n0) as i128 * rec0 as i128, n0 as i128);
             let preco = d_rec - volume;
             let (t0, t1) = (rec0 as f64 / n0 as f64 / 100.0, rec1 as f64 / n1 as f64 / 100.0);
@@ -167,7 +175,17 @@ pub fn explicar(competencia: &str, competencia_anterior: &str, atual: &[Moviment
                 format!("Receita bruta {}", if d_rec > 0 { "maior" } else { "menor" }),
                 d_rec,
                 format!("{} em {m0} → {} em {m1}.{quem}", brl(r(rec0)), brl(r(rec1))),
-                vec![format!("Variação da receita bruta = {} − {} = {}.", brl(r(rec1)), brl(r(rec0)), sinal(d_rec))],
+                {
+                    let mut p = vec![format!("Variação da receita bruta = {} − {} = {}.", brl(r(rec1)), brl(r(rec0)), sinal(d_rec))];
+                    if n0 > 0 && n1 > 0 {
+                        p.push(format!(
+                            "A receita veio em {} em {m0} e {} em {m1}: com menos de {VENDAS_MINIMAS} por mês, cada lançamento junta várias vendas e não dá para saber quantas foram nem o valor de cada uma.",
+                            qtd(n0, "lançamento", "lançamentos"),
+                            qtd(n1, "lançamento", "lançamentos"),
+                        ));
+                    }
+                    p
+                },
             ));
         }
     }
@@ -410,16 +428,16 @@ mod testes {
 
     fn cenario() -> (Vec<Movimento>, Vec<Movimento>) {
         let ant = vec![
-            m("receita_bruta", "Vendas", Some("Hotel"), 6000.0, 6),
-            m("receita_bruta", "Vendas", Some("Café"), 4000.0, 4),
+            m("receita_bruta", "Vendas", Some("Hotel"), 6000.0, 12),
+            m("receita_bruta", "Vendas", Some("Café"), 4000.0, 8),
             m("custos", "Insumos", None, -3000.0, 4),
             m("despesas_operacionais", "Aluguel", None, -2000.0, 1),
             m("despesas_operacionais", "Manutenção", None, -500.0, 1),
             m("despesas_operacionais", "Energia", None, -700.0, 1),
         ];
         let atu = vec![
-            m("receita_bruta", "Vendas", Some("Hotel"), 3300.0, 3),
-            m("receita_bruta", "Vendas", Some("Café"), 5500.0, 5),
+            m("receita_bruta", "Vendas", Some("Hotel"), 3300.0, 6),
+            m("receita_bruta", "Vendas", Some("Café"), 5500.0, 10),
             m("custos", "Insumos", None, -3080.0, 4),
             m("despesas_operacionais", "Aluguel", None, -2000.0, 1),
             m("despesas_operacionais", "Manutenção", None, -2500.0, 2),
@@ -466,7 +484,7 @@ mod testes {
     fn receita_em_volume_e_valor_medio() {
         let (atu, ant) = cenario();
         let p = explicar("2026-11", "2026-10", &atu, &ant);
-        // 10 vendas de R$ 1.000 → 8 vendas de R$ 1.100: volume −2.000, valor médio +800
+        // 20 vendas de R$ 500 → 16 vendas de R$ 550: volume −2.000, valor médio +800
         let vol = p.causas.iter().find(|c| c.tipo == "volume").unwrap();
         assert!((vol.efeito + 2000.0).abs() < 1e-9 && vol.titulo == "Menos vendas", "{vol:?}");
         assert!(vol.detalhe.contains("Hotel (−R$ 2.700,00)"), "{}", vol.detalhe);
@@ -528,8 +546,35 @@ mod testes {
         // o mês seguinte sem devolução melhora por isso, e não por vender menos
         let p = explicar("2026-12", "2026-11", &ant, &atu);
         assert!(p.confere && p.causas.iter().any(|c| c.titulo == "Menos devoluções" && c.efeito == 100.0), "{p:#?}");
-        // uma venda só: singular
+        // um lançamento só: não é "1 venda", é a receita somada
         let p = explicar("2026-11", "2026-10", &ant, &[m("receita_bruta", "Vendas", None, 900.0, 1)]);
-        assert!(p.causas.iter().any(|c| c.detalhe.starts_with("1 venda em outubro/2026 → 10 em")), "{p:#?}");
+        let rec = p.causas.iter().find(|c| c.tipo == "receita").expect("receita bruta como causa");
+        assert!(rec.passos.iter().any(|x| x.starts_with("A receita veio em 1 lançamento em outubro/2026 e 10 lançamentos")), "{rec:#?}");
+    }
+
+    /// Defeito 11 da jornada: receita lançada por quinzena (2 lançamentos no mês) virava
+    /// "R$ 11.329,13 por venda" no PDF do cliente. Lançamento não é venda.
+    #[test]
+    fn receita_por_quinzena_nao_vira_valor_medio_por_venda() {
+        let ant = vec![m("receita_bruta", "Vendas balcão", None, 45_067.55, 2), m("custos", "Insumos", None, -10_000.0, 3)];
+        let atu = vec![m("receita_bruta", "Vendas balcão", None, 47_061.05, 2), m("custos", "Insumos", None, -10_400.0, 3)];
+        let p = explicar("2026-11", "2026-10", &atu, &ant);
+        assert!(p.confere, "{p:#?}");
+        assert!(!p.causas.iter().any(|c| c.tipo == "volume" || c.tipo == "valor_medio"), "{:#?}", p.causas);
+        let tudo = format!("{p:?}");
+        assert!(!tudo.contains("por venda") && !tudo.contains("Mais vendas") && !tudo.contains("Menos vendas"), "{tudo}");
+        let rec = p.causas.iter().find(|c| c.tipo == "receita").unwrap();
+        assert_eq!(rec.titulo, "Receita bruta maior");
+        assert!((rec.efeito - 1993.50).abs() < 1e-9, "{rec:?}");
+        assert!(rec.detalhe.starts_with("R$ 45.067,55 em outubro/2026 → R$ 47.061,05 em novembro/2026."), "{}", rec.detalhe);
+        assert!(rec.passos[1].contains("2 lançamentos em outubro/2026 e 2 lançamentos em novembro/2026"), "{:?}", rec.passos);
+        // a partir de VENDAS_MINIMAS lançamentos nos dois meses, cada um conta como venda
+        let ant = vec![m("receita_bruta", "Vendas", None, 10_000.0, VENDAS_MINIMAS)];
+        let atu = vec![m("receita_bruta", "Vendas", None, 13_200.0, VENDAS_MINIMAS + 1)];
+        let p = explicar("2026-11", "2026-10", &atu, &ant);
+        assert!(p.causas.iter().any(|c| c.tipo == "volume") && p.causas.iter().any(|c| c.tipo == "valor_medio"), "{:#?}", p.causas);
+        // num mês com muitas vendas e outro com poucos lançamentos, não compara valor médio
+        let p = explicar("2026-11", "2026-10", &[m("receita_bruta", "Vendas", None, 13_200.0, 2)], &ant);
+        assert!(!p.causas.iter().any(|c| c.tipo == "valor_medio"), "{:#?}", p.causas);
     }
 }
