@@ -14,6 +14,32 @@ interface Campos {
   cnpj: string;
   regime: string;
   segmento: string;
+  abertura: string;
+}
+
+/** Dia de hoje no fuso do navegador, AAAA-MM-DD. */
+function hoje(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Aviso do campo; vazio quando a data serve (ou não foi informada). */
+export function avisoAbertura(data: string, dia = hoje()): string {
+  if (!data) return "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return "Use o formato dia/mês/ano.";
+  return data > dia ? "A data de abertura não pode ser depois de hoje." : "";
+}
+
+/** Data de abertura (opcional): o RBT12 do 1º ano de atividade usa a média dos meses desde ela. */
+export function CampoAbertura({ valor, aoMudar, dia = hoje() }: { valor: string; aoMudar: (v: string) => void; dia?: string }) {
+  const aviso = avisoAbertura(valor, dia);
+  return (
+    <label className="campo">
+      <span>Data de abertura</span>
+      <input type="date" value={valor} max={dia} onChange={(e) => aoMudar(e.target.value)} aria-describedby="ajuda-abertura" />
+      <small id="ajuda-abertura" className={aviso ? "texto-erro" : "suave"}>{aviso || "No 1º ano de atividade, o RBT12 do Simples é a média dos meses desde a abertura."}</small>
+    </label>
+  );
 }
 
 /** Os campos do cadastro, iguais ao criar e ao editar. `id` = cliente em edição. */
@@ -54,6 +80,7 @@ function CamposCliente({ v, id, aoMudar }: { v: Campos; id?: number; aoMudar: (v
         <span>Segmento</span>
         <input value={v.segmento} onChange={(e) => aoMudar({ ...v, segmento: e.target.value })} placeholder="Comércio, serviços…" />
       </label>
+      <CampoAbertura valor={v.abertura} aoMudar={(abertura) => aoMudar({ ...v, abertura })} />
     </div>
   );
 }
@@ -66,11 +93,11 @@ export function NovoCliente() {
   const navegar = useNavigate();
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [v, setV] = useState<Campos>({ nome: "", cnpj: "", regime: "", segmento: "" });
+  const [v, setV] = useState<Campos>({ nome: "", cnpj: "", regime: "", segmento: "", abertura: "" });
 
   async function criar(e: FormEvent) {
     e.preventDefault();
-    if (!v.nome.trim()) return;
+    if (!v.nome.trim() || avisoAbertura(v.abertura)) return;
     setSalvando(true);
     setErro(null);
     try {
@@ -79,6 +106,7 @@ export function NovoCliente() {
         cnpj: v.cnpj.trim() || undefined,
         regime_tributario: v.regime || undefined,
         segmento: v.segmento.trim() || undefined,
+        data_abertura: v.abertura || undefined,
       });
       await recarregarClientes();
       selecionar(c.id);
@@ -114,6 +142,7 @@ export function EditarCliente({ cliente, aoSalvar }: { cliente: Cliente; aoSalva
     cnpj: comPontuacao(cliente.cnpj ?? ""),
     regime: cliente.regime_tributario ?? "",
     segmento: cliente.segmento ?? "",
+    abertura: cliente.data_abertura ?? "",
   });
 
   function mudar(novo: Campos) {
@@ -124,11 +153,11 @@ export function EditarCliente({ cliente, aoSalvar }: { cliente: Cliente; aoSalva
 
   async function salvar(e: FormEvent) {
     e.preventDefault();
-    if (!v.nome.trim()) return;
+    if (!v.nome.trim() || avisoAbertura(v.abertura)) return;
     setSalvando(true);
     setErro(null);
     try {
-      await api.editarCliente(cliente.id, { nome: v.nome, cnpj: v.cnpj, regime_tributario: v.regime, segmento: v.segmento, confirmar: efeito !== null });
+      await api.editarCliente(cliente.id, { nome: v.nome, cnpj: v.cnpj, regime_tributario: v.regime, segmento: v.segmento, data_abertura: v.abertura, confirmar: efeito !== null });
       await recarregarClientes();
       aoSalvar();
     } catch (err) {

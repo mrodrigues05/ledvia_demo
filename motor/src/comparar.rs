@@ -391,6 +391,7 @@ impl Contexto<'_> {
             devolucoes_12m_c: &devolucoes(&de, &ate),
             devolucao_mes_c: no_mes(devolucoes(comp, comp)),
             primeira_receita: primeira.as_deref(),
+            abertura: None,
             folha,
         })
         .map_err(|e| format!("{}: {e}", mes_extenso(comp)))

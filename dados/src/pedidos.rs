@@ -28,6 +28,8 @@ pub struct Rascunho {
     pub assunto: String,
     pub corpo: String,
     pub itens: Vec<ItemPedido>,
+    /// Perguntas que o fechamento do mês em aberto sugere (já no texto); valem mesmo sem extrato.
+    pub perguntas: Vec<String>,
     /// Pendências que o escritório resolve sozinho (há sugestão) e por isso ficaram fora.
     pub resolvidas_pelo_escritorio: usize,
 }
@@ -93,6 +95,11 @@ fn linhas(c: &mut String, itens: &[&ItemPedido]) {
 
 /// Texto padrão do pedido a partir dos itens (o escritório pode editar antes de enviar).
 pub fn texto(nome_cliente: &str, escritorio: &str, itens: &[ItemPedido]) -> (String, String) {
+    texto_com_perguntas(nome_cliente, escritorio, itens, &[])
+}
+
+/// Como [`texto`], com as perguntas do fechamento no fim.
+pub fn texto_com_perguntas(nome_cliente: &str, escritorio: &str, itens: &[ItemPedido], perguntas: &[String]) -> (String, String) {
     let movs: Vec<&ItemPedido> = itens.iter().filter(|i| i.tipo == "movimento").collect();
     let lancs: Vec<&ItemPedido> = itens.iter().filter(|i| i.tipo == "lancamento").collect();
     let mut c = format!("Olá! Para fecharmos o mês da {nome_cliente}, precisamos de algumas informações que só vocês têm.\n");
@@ -104,9 +111,15 @@ pub fn texto(nome_cliente: &str, escritorio: &str, itens: &[ItemPedido]) -> (Str
         c.push_str("\nLançamentos sem categoria. A que se referem?\n");
         linhas(&mut c, &lancs);
     }
+    if !perguntas.is_empty() {
+        c.push_str("\nSobre o fechamento do mês:\n");
+        for p in perguntas {
+            c.push_str(&format!("• {p}\n"));
+        }
+    }
     // no portal do cliente o menu se chama "Pedidos"
     c.push_str(&format!("\nVocê pode responder pelo portal Ledvia, em Pedidos. Obrigado!\n{escritorio}"));
-    (format!("{nome_cliente}: {} para o fechamento", crate::util::qtd(itens.len(), "pendência", "pendências")), c)
+    (format!("{nome_cliente}: {} para o fechamento", crate::util::qtd(itens.len() + perguntas.len(), "pendência", "pendências")), c)
 }
 
 /// Monta o rascunho com o que só o cliente sabe responder.
@@ -121,14 +134,14 @@ pub async fn rascunho(pool: &SqlitePool, cliente_id: i64, escritorio: &str) -> R
     let com_sugestao_cat: HashSet<i64> =
         crate::higiene::sugestoes_categoria(pool, cliente_id, 500).await?.into_iter().map(|s| s.lancamento_id).collect();
     // movimentos já pedidos em um pedido aberto não entram de novo
-    let abertos: Vec<(String,)> =
-        sqlx::query_as("SELECT itens FROM pedidos_pendencia WHERE cliente_id = ? AND status IN ('rascunho', 'enviado', 'respondido')")
+    let abertos: Vec<(String, String)> =
+        sqlx::query_as("SELECT itens, corpo FROM pedidos_pendencia WHERE cliente_id = ? AND status IN ('rascunho', 'enviado', 'respondido')")
             .bind(cliente_id)
             .fetch_all(pool)
             .await?;
     let ja: HashSet<(String, i64)> = abertos
         .iter()
-        .flat_map(|(j,)| serde_json::from_str::<Vec<ItemPedido>>(j).unwrap_or_default())
+        .flat_map(|(j, _)| serde_json::from_str::<Vec<ItemPedido>>(j).unwrap_or_default())
         .map(|i| (i.tipo, i.ref_id))
         .collect();
 
@@ -164,8 +177,25 @@ pub async fn rascunho(pool: &SqlitePool, cliente_id: i64, escritorio: &str) -> R
         }
     }
     itens.truncate(MAX_ITENS as usize);
-    let (assunto, corpo) = texto(&nome, escritorio, &itens);
-    Ok(Rascunho { assunto, corpo, itens, resolvidas_pelo_escritorio: resolvidas })
+    // as perguntas do fechamento mais recente ainda não aprovado (não dependem do extrato);
+    // a que já está no texto de um pedido aberto não entra de novo
+    let sugeridas: Option<String> = sqlx::query_scalar(
+        "SELECT json_extract(explicacao, '$.perguntas_para_o_cliente') FROM fechamentos
+         WHERE cliente_id = ? AND status <> 'revisado' ORDER BY competencia DESC LIMIT 1",
+    )
+    .bind(cliente_id)
+    .fetch_optional(pool)
+    .await?
+    .flatten();
+    let perguntas: Vec<String> = sugeridas
+        .and_then(|j| serde_json::from_str::<Vec<String>>(&j).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty() && !abertos.iter().any(|(_, corpo)| corpo.contains(p.as_str())))
+        .collect();
+    let (assunto, corpo) = texto_com_perguntas(&nome, escritorio, &itens, &perguntas);
+    Ok(Rascunho { assunto, corpo, itens, perguntas, resolvidas_pelo_escritorio: resolvidas })
 }
 
 const SELECT: &str = "SELECT id, cliente_id, status, assunto, corpo, itens, criado_em, enviado_em, avisos, resposta, respondido_em, resolvido_em, lembretes, lembrado_em
@@ -934,6 +964,26 @@ pub async fn lembretes_devidos(pool: &SqlitePool) -> Result<Vec<(i64, i64)>, sql
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[tokio::test]
+    async fn rascunho_traz_as_perguntas_do_fechamento_mesmo_sem_extrato() {
+        let (pool, _d) = crate::pipeline::testes::banco().await;
+        let cofre = crate::cofre::Cofre::com_chave(&[3; 32]);
+        let c = crate::demo::carregar_demo(&pool, &cofre).await.unwrap()[0].id;
+        let q = "O que explica o aumento de 300% em Luz neste mês?";
+        sqlx::query("INSERT INTO fechamentos (cliente_id, competencia, gerado_por, metricas, explicacao) VALUES (?, '2099-01', 'regras', '{}', ?)")
+            .bind(c)
+            .bind(serde_json::json!({ "perguntas_para_o_cliente": [q] }).to_string())
+            .execute(&pool)
+            .await
+            .unwrap();
+        let r = rascunho(&pool, c, "E").await.unwrap();
+        assert_eq!(r.perguntas, vec![q.to_string()]);
+        assert!(r.corpo.contains(q), "{}", r.corpo);
+        criar(&pool, c, None, &r.assunto, &r.corpo, &r.itens).await.unwrap();
+        // já está num pedido aberto: não entra de novo
+        assert!(rascunho(&pool, c, "E").await.unwrap().perguntas.is_empty());
+    }
 
     #[tokio::test]
     async fn rascunho_aprovacao_envio_e_resposta() {

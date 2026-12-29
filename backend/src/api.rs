@@ -428,6 +428,8 @@ struct NovoCliente {
     cnpj: Option<String>,
     regime_tributario: Option<String>,
     segmento: Option<String>,
+    /// AAAA-MM-DD, opcional.
+    data_abertura: Option<String>,
 }
 
 async fn criar_cliente(
@@ -435,8 +437,17 @@ async fn criar_cliente(
     Extension(u): Extension<Usuario>,
     Json(c): Json<NovoCliente>,
 ) -> Result<(StatusCode, Json<pipeline::Cliente>), ErroApi> {
-    let cli = pipeline::criar_cliente(&e.pool, &c.nome, c.cnpj.as_deref(), c.regime_tributario.as_deref(), c.segmento.as_deref()).await?;
+    // a data é conferida antes, para não criar o cliente e depois recusar
+    let abertura = c.data_abertura.as_deref().map(dados::cadastro::validar_data).transpose()?.flatten();
+    let mut cli = pipeline::criar_cliente(&e.pool, &c.nome, c.cnpj.as_deref(), c.regime_tributario.as_deref(), c.segmento.as_deref()).await?;
     atribuir_escritorio(&e.pool, cli.id, u.escritorio_id).await?;
+    if let Some(d) = abertura {
+        // cliente novo: sem nota nem mês aprovado, a edição grava direto
+        let edicao = dados::cadastro::Edicao { data_abertura: Some(d), ..Default::default() };
+        if let dados::cadastro::Resultado::Salvo { cliente, .. } = dados::cadastro::editar(&e.pool, cli.id, &edicao, true).await? {
+            cli = cliente;
+        }
+    }
     Ok((StatusCode::CREATED, Json(cli)))
 }
 
@@ -447,6 +458,7 @@ struct EdicaoCliente {
     cnpj: Option<String>,
     regime_tributario: Option<String>,
     segmento: Option<String>,
+    data_abertura: Option<String>,
     /// Quem edita viu o efeito nas notas e nos meses aprovados.
     #[serde(default)]
     confirmar: bool,
@@ -455,7 +467,7 @@ struct EdicaoCliente {
 /// `PATCH /api/clientes/:id`: sócio e analista do escritório (ver `acesso::permitido`). Troca que
 /// afeta nota já lida ou mês aprovado volta 409 com o `efeito`, sem gravar, até vir `confirmar`.
 async fn editar_cliente(State(e): State<AppEstado>, Path(id): Path<i64>, Json(c): Json<EdicaoCliente>) -> Result<Response, ErroApi> {
-    let edicao = dados::cadastro::Edicao { nome: c.nome, cnpj: c.cnpj, regime_tributario: c.regime_tributario, segmento: c.segmento };
+    let edicao = dados::cadastro::Edicao { nome: c.nome, cnpj: c.cnpj, regime_tributario: c.regime_tributario, segmento: c.segmento, data_abertura: c.data_abertura };
     Ok(match dados::cadastro::editar(&e.pool, id, &edicao, c.confirmar).await? {
         dados::cadastro::Resultado::Confirmar(efeito) => {
             let erro = "a troca muda notas já lidas ou contas de meses aprovados; confirme para salvar";

@@ -471,7 +471,26 @@ pub struct InsumosDas<'a> {
     /// O primeiro mês com receita bruta em toda a base: se já havia receita no começo da janela, a
     /// empresa não está em início de atividade e o RBT12 é a soma, mesmo com meses vazios.
     pub primeira_receita: Option<&'a str>,
+    /// Data de abertura da empresa no cadastro (AAAA-MM-DD). Com ela, o 1º ano de atividade usa a
+    /// média de todos os meses desde a abertura, com ou sem venda (LC 123, art. 18, §§ 1º-2º).
+    pub abertura: Option<&'a str>,
     pub folha: Option<FolhaDas>,
+}
+
+/// Meses de `de` a `ate`, contando os dois (AAAA-MM).
+fn meses_de_a(de: &str, ate: &str) -> i64 {
+    match (crate::util::parse_competencia(de), crate::util::parse_competencia(ate)) {
+        (Some((a1, m1)), Some((a2, m2))) => (a2 as i64 - a1 as i64) * 12 + m2 as i64 - m1 as i64 + 1,
+        _ => 0,
+    }
+}
+
+/// AAAA-MM-DD → DD/MM/AAAA; AAAA-MM → MM/AAAA.
+fn data_br(d: &str) -> String {
+    match d.get(8..10) {
+        Some(dia) => format!("{dia}/{}", mes_br(&d[..7])),
+        None => mes_br(d),
+    }
 }
 
 /// Como o RBT12 foi montado.
@@ -569,13 +588,47 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
     let com_receita = meses.len() as i64;
     // receita no primeiro mês da janela, ou antes, prova que a empresa já existia nos 12 meses
     let ja_existia = i.primeira_receita.is_some_and(|m| m <= ini12.as_str());
-    let base = match com_receita {
-        12.. => Base::Soma,
-        _ if ja_existia => Base::Soma,
-        0 if regra_2027 => Base::PrimeirosMeses,
-        0 => Base::ProprioMes,
-        n => Base::Media(n),
+    // a data de abertura do cadastro: o mês dela, se é válida e não passa da competência
+    let abertura = i.abertura.filter(|d| d.get(..7).is_some_and(|m| crate::util::parse_competencia(m).is_some()));
+    let abertura = match abertura {
+        Some(d) if &d[..7] > competencia => {
+            avisos.push(format!("A data de abertura do cadastro ({}) é depois de {}: a conta não a usou. Confira a data.", data_br(d), mes_br(competencia)));
+            None
+        }
+        a => a,
     };
+    // venda antes da abertura: a data está errada ou a empresa já existia; a conta parte da venda
+    let inicio = abertura.map(|d| match i.primeira_receita {
+        Some(p) if p < &d[..7] => {
+            avisos.push(format!("Há receita em {}, antes da data de abertura ({}): a conta conta os meses desde {}. Confira a data no cadastro.", mes_br(p), data_br(d), mes_br(p)));
+            p
+        }
+        _ => &d[..7],
+    });
+    let base = match inicio {
+        // aberta antes dos 12 meses: já passou do 1º ano, e os meses sem venda entram como zero
+        Some(m) if m <= ini12.as_str() => Base::Soma,
+        Some(m) if m > fim12.as_str() => {
+            if regra_2027 {
+                Base::PrimeirosMeses
+            } else {
+                Base::ProprioMes
+            }
+        }
+        Some(m) => Base::Media(meses_de_a(m, &fim12)),
+        None => match com_receita {
+            12.. => Base::Soma,
+            _ if ja_existia => Base::Soma,
+            0 if regra_2027 => Base::PrimeirosMeses,
+            0 => Base::ProprioMes,
+            n => Base::Media(n),
+        },
+    };
+    if let Some(d) = abertura {
+        passos.push(format!("Data de abertura usada: {} (cadastro do cliente).", data_br(d)));
+    } else if base != Base::Soma {
+        avisos.push("Sem data de abertura no cadastro: informe a data de abertura para conferir o RBT12.".into());
+    }
     // início de atividade (LC 123, art. 18, §§ 1º-2º): média dos meses × 12
     let rbt12 = match base {
         Base::Soma => Fracao::inteira(soma12_c),
@@ -585,6 +638,14 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
     };
     let rbt12_reais = rbt12.reais();
     match base {
+        Base::Soma if inicio.is_some() => {
+            let m = inicio.unwrap_or_default();
+            passos.push(format!("A empresa abriu em {}, antes de {}: já passou do 1º ano de atividade, e o RBT12 é a soma dos 12 meses.", mes_br(m), mes_br(&ini12)));
+            if com_receita < 12 {
+                avisos.push("Os meses sem receita entraram como zero. Se faltam lançamentos neles, a receita e a alíquota estão a menos.".into());
+            }
+            passos.push(format!("RBT12 (receita bruta de {} a {}) = {}.", mes_br(&ini12), mes_br(&fim12), brl(rbt12_reais)));
+        }
         Base::Soma => {
             if com_receita < 12 {
                 let desde = mes_br(i.primeira_receita.unwrap_or_default());
@@ -593,12 +654,30 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
             }
             passos.push(format!("RBT12 (receita bruta de {} a {}) = {}.", mes_br(&ini12), mes_br(&fim12), brl(rbt12_reais)));
         }
+        Base::Media(n) if inicio.is_some() => {
+            let m = inicio.unwrap_or_default();
+            let sem_venda = n - com_receita;
+            let vazios = if sem_venda > 0 { format!(", {sem_venda} deles sem venda, que entram como zero") } else { String::new() };
+            passos.push(format!(
+                "1º ano de atividade: {n} meses de {} a {}{vazios}. RBT12 proporcional = {} ÷ {n} × 12 = {} (LC 123, art. 18, § 2º).",
+                mes_br(m),
+                mes_br(&fim12),
+                real(soma12_c),
+                brl(rbt12_reais)
+            ));
+        }
         Base::Media(n) => {
             passos.push(format!("Há receita em só {n} dos 12 meses anteriores: RBT12 proporcional = {} ÷ {n} × 12 = {}.", real(soma12_c), brl(rbt12_reais)));
             avisos.push(format!(
                 "A conta supõe início de atividade: média dos {n} meses com receita × 12. Se a empresa é antiga e só não vendeu nos outros meses, o RBT12 é a soma dos 12 meses ({}): confira no PGDAS-D.",
                 real(soma12_c)
             ));
+        }
+        Base::ProprioMes if inicio.is_some() => {
+            passos.push(format!("Primeiro mês de atividade: RBT12 = receita do mês {} × 12 = {} (LC 123, art. 18, § 1º).", real(receita_mes_c), brl(rbt12_reais)));
+        }
+        Base::PrimeirosMeses if inicio.is_some() => {
+            passos.push(format!("A empresa abriu em {}: é o primeiro ou o segundo mês de atividade, que pela regra de 2027 usa a 1ª faixa do anexo.", mes_br(inicio.unwrap_or_default())));
         }
         Base::ProprioMes => {
             passos.push(format!("Primeiro mês com receita: RBT12 = {} × 12 = {}.", real(receita_mes_c), brl(rbt12_reais)));
@@ -690,6 +769,7 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
         rbt12: rbt12_reais,
         meses_base: match base {
             Base::Soma => 12,
+            Base::Media(n) => n,
             _ => com_receita,
         },
         faixa,
@@ -764,7 +844,7 @@ mod testes {
     #[test]
     fn devolucao_abate_o_mes_e_o_rbt12() {
         let vendas: Vec<(String, i64)> = (1..=12).map(|k| (somar_meses("2026-11", -k).unwrap(), if k == 1 { 8_333_337 } else { 8_333_333 })).collect();
-        let base = InsumosDas { competencia: "2026-11", anexo: Some("I"), regime: Some("simples_nacional"), receitas_12m_c: &vendas, receita_mes_c: 10_000_000, devolucoes_12m_c: &[], devolucao_mes_c: 500_000, primeira_receita: None, folha: None };
+        let base = InsumosDas { competencia: "2026-11", anexo: Some("I"), regime: Some("simples_nacional"), receitas_12m_c: &vendas, receita_mes_c: 10_000_000, devolucoes_12m_c: &[], devolucao_mes_c: 500_000, primeira_receita: None, abertura: None, folha: None };
         // RBT12 de R$ 1.000.000, venda de R$ 100.000 e devolução de R$ 5.000: 95.000 × 8,45%
         let e = calcular(&base).unwrap();
         assert_eq!((e.receita_mes, e.devolucoes_mes, e.das_estimado), (95_000.0, 5_000.0, 8_027.5));
@@ -801,6 +881,7 @@ mod testes {
             devolucoes_12m_c: &[],
             devolucao_mes_c: 0,
             primeira_receita: None,
+            abertura: None,
             folha: Some(FolhaDas { janela_c: folha, categorias: vec!["Salários".into()], ..Default::default() }),
         })
         .unwrap();
@@ -814,7 +895,7 @@ mod testes {
     }
 
     fn com<'a>(comp: &'a str, anexo: &'a str, meses: &'a [(String, i64)], mes_c: i64, folha: Option<FolhaDas>) -> InsumosDas<'a> {
-        InsumosDas { competencia: comp, anexo: Some(anexo), regime: Some("simples_nacional"), receitas_12m_c: meses, receita_mes_c: mes_c, devolucoes_12m_c: &[], devolucao_mes_c: 0, primeira_receita: None, folha }
+        InsumosDas { competencia: comp, anexo: Some(anexo), regime: Some("simples_nacional"), receitas_12m_c: meses, receita_mes_c: mes_c, devolucoes_12m_c: &[], devolucao_mes_c: 0, primeira_receita: None, abertura: None, folha }
     }
 
     fn folha(janela_c: i64, mes_c: i64) -> Option<FolhaDas> {
@@ -949,7 +1030,7 @@ mod testes {
     #[test]
     fn devolucao_poe_a_regra_44_no_resultado() {
         let vendas: Vec<(String, i64)> = (1..=12).map(|m| (format!("2025-{m:02}"), 8_333_333)).collect();
-        let base = InsumosDas { competencia: "2026-01", anexo: Some("I"), regime: Some("simples_nacional"), receitas_12m_c: &vendas, receita_mes_c: 10_000_000, devolucoes_12m_c: &[], devolucao_mes_c: 0, primeira_receita: None, folha: None };
+        let base = InsumosDas { competencia: "2026-01", anexo: Some("I"), regime: Some("simples_nacional"), receitas_12m_c: &vendas, receita_mes_c: 10_000_000, devolucoes_12m_c: &[], devolucao_mes_c: 0, primeira_receita: None, abertura: None, folha: None };
         let sem = calcular(&base).unwrap();
         assert!(sem.regras_afetadas.is_empty());
         let no_mes = calcular(&InsumosDas { devolucao_mes_c: 500_000, ..base.clone() }).unwrap();
@@ -1002,11 +1083,49 @@ mod testes {
         let e = calcular(&InsumosDas { primeira_receita: Some("2025-12"), ..sem_prova.clone() }).unwrap();
         assert_eq!(e.meses_base, 8);
         // fator R: 12 meses sem projetar. Folha de 224.000 ÷ 800.000 = 28%
-        let e = calcular(&InsumosDas { primeira_receita: Some("2025-06"), folha: folha(22_400_000, 0), anexo: Some("V"), ..sem_prova }).unwrap();
+        let e = calcular(&InsumosDas { primeira_receita: Some("2025-06"), abertura: None, folha: folha(22_400_000, 0), anexo: Some("V"), ..sem_prova }).unwrap();
         assert_eq!((e.fator_r.unwrap().folha_12m, e.anexo_aplicado.as_str()), (224_000.0, "III"));
         // antiga sem nenhuma venda na janela: RBT12 zero, 1ª faixa
         let e = calcular(&InsumosDas { primeira_receita: Some("2024-01"), ..com("2026-11", "I", &[], 1_000_000, None) }).unwrap();
         assert_eq!((e.rbt12, e.faixa, e.das_estimado), (0.0, 1, 400.0));
+    }
+
+    #[test]
+    fn primeiro_ano_usa_os_meses_desde_a_abertura() {
+        // 11/2026: janela de 11/2025 a 10/2026. Vendas de R$ 100.000 em 08, 09 e 10/2026
+        let m = historico("2026-11", 3, 10_000_000);
+        let sem_data = com("2026-11", "I", &m, 10_000_000, None);
+        // sem data: média dos 3 meses com venda × 12 = 1.200.000, e pede a data
+        let e = calcular(&sem_data).unwrap();
+        assert_eq!((e.rbt12, e.das_estimado, e.meses_base), (1_200_000.0, 8_825.0, 3));
+        assert!(e.avisos.iter().any(|a| a.contains("informe a data de abertura para conferir o RBT12")), "{:?}", e.avisos);
+        // aberta em 10/05/2026: 6 meses (05 a 10), 3 sem venda. 300.000 ÷ 6 × 12 = 600.000 → 3ª faixa:
+        // (600.000 × 9,5% − 13.860) ÷ 600.000 = 7,19%
+        let e = calcular(&InsumosDas { abertura: Some("2026-05-10"), ..sem_data.clone() }).unwrap();
+        assert_eq!((e.rbt12, e.das_estimado, e.meses_base), (600_000.0, 7_190.0, 6));
+        assert!(e.passos.iter().any(|p| p == "Data de abertura usada: 10/05/2026 (cadastro do cliente)."), "{:?}", e.passos);
+        assert!(e.passos.iter().any(|p| p.contains("6 meses de 05/2026 a 10/2026, 3 deles sem venda")), "{:?}", e.passos);
+        assert!(!e.avisos.iter().any(|a| a.contains("supõe") || a.contains("informe a data")), "{:?}", e.avisos);
+        // aberta antes da janela: soma dos 12 meses, 300.000 → 2ª faixa: (300.000 × 7,3% − 5.940) ÷ 300.000 = 5,32%
+        let e = calcular(&InsumosDas { abertura: Some("2025-03-01"), ..sem_data.clone() }).unwrap();
+        assert_eq!((e.rbt12, e.das_estimado, e.meses_base), (300_000.0, 5_320.0, 12));
+        assert!(e.passos.iter().any(|p| p.contains("já passou do 1º ano")));
+        // venda antes da abertura: a conta parte da venda (02/2026, 9 meses) e avisa
+        let e = calcular(&InsumosDas { abertura: Some("2026-05-10"), primeira_receita: Some("2026-02"), ..sem_data.clone() }).unwrap();
+        assert_eq!((e.meses_base, e.rbt12), (9, 400_000.0));
+        assert!(e.avisos.iter().any(|a| a.contains("antes da data de abertura")));
+        // data depois da competência: não entra na conta
+        let e = calcular(&InsumosDas { abertura: Some("2026-12-01"), ..sem_data.clone() }).unwrap();
+        assert_eq!(e.rbt12, 1_200_000.0);
+        assert!(e.avisos.iter().any(|a| a.contains("é depois de 11/2026")));
+        // aberta no próprio mês: receita do mês × 12, sem pedir a data
+        let e = calcular(&InsumosDas { abertura: Some("2026-11-03"), ..com("2026-11", "I", &[], 1_000_000, None) }).unwrap();
+        assert_eq!((e.rbt12, e.das_estimado), (120_000.0, 400.0));
+        assert!(!e.avisos.iter().any(|a| a.contains("informe a data")));
+        // 2027: aberta em 02/2027, competência 03/2027 é o 2º mês → 1ª faixa
+        let e = calcular(&InsumosDas { abertura: Some("2027-02-15"), ..com("2027-03", "I", &[], 1_000_000, None) }).unwrap();
+        assert_eq!((e.rbt12, e.faixa), (0.0, 1));
+        assert!(e.passos.iter().any(|p| p.contains("A empresa abriu em 02/2027")));
     }
 
     #[test]

@@ -482,18 +482,20 @@
    "id": "R4",
    "titulo": "Refazer o caixa de 13 semanas e as projeções",
    "area": "revisor",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "Um aviso de falta de caixa errado custa a confiança do cliente",
-   "pronto": "Semanas e pior momento iguais, incluindo transferências"
+   "pronto": "Semanas e pior momento iguais, incluindo transferências",
+   "entrega": "Revisor refaz o caixa de 13 semanas: sem transferência bate ao centavo; achou a transferência entre contas próprias entrando no caixa"
   },
   {
    "id": "R5",
    "titulo": "Conferência automática a cada mudança no motor",
    "area": "revisor",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "Erro de conta não chega ao projeto principal",
    "pronto": "As contas refeitas rodam junto com os testes do GitHub",
-   "depende": "R1"
+   "depende": "R1",
+   "entrega": "Workflow revisao.yml roda DAS (371), Presumido (442, só diferenças conhecidas) e DRE/balancete a cada mudança no cálculo"
   },
   {
    "id": "T1",
@@ -626,9 +628,10 @@
    "id": "M2",
    "titulo": "Data de abertura da empresa",
    "area": "motor",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "Empresa nova com mês vazio ainda divide só pelos meses com venda",
-   "pronto": "Data de abertura no cadastro e na conta do RBT12"
+   "pronto": "Data de abertura no cadastro e na conta do RBT12",
+   "entrega": "Data de abertura no cadastro; 1º ano usa os meses desde a abertura; sem data, a conta pede para informar"
   },
   {
    "id": "S1",
@@ -709,6 +712,31 @@
    "estado": "fazendo",
    "valor": "Dois títulos no mesmo mês, um pago a mais e outro a menos, somem a linha de juros; devolução lançada em Vendas vira despesa a classificar",
    "pronto": "comparar_resultado.py sem diferenças"
+  },
+  {
+   "id": "D13",
+   "titulo": "Sobras da jornada",
+   "area": "design",
+   "estado": "feito",
+   "valor": "Pergunta da luz fora do pedido sem extrato; folha impressa com outro número; R$ quebrando no celular",
+   "pronto": "Robôs sem defeito",
+   "entrega": "Pedido sem extrato leva a pergunta do fechamento; folha impressa mostra o aprovado; robôs com 0 defeitos"
+  },
+  {
+   "id": "M6",
+   "titulo": "Comparação de regimes com a data de abertura",
+   "area": "motores",
+   "estado": "proximo",
+   "valor": "Empresa no 1º ano pode ter comparação diferente da estimativa do DAS",
+   "pronto": "comparar.rs usa a mesma data; trocar a data avisa meses aprovados"
+  },
+  {
+   "id": "M7",
+   "titulo": "Transferência entre contas próprias fora do caixa de 13 semanas",
+   "area": "motores",
+   "estado": "fazendo",
+   "valor": "Pior momento errado: R$ 3.498,25 em vez de R$ 5.164,92, e a 1ª semana negativa um semana depois",
+   "pronto": "comparar_caixa.py sem diferenças"
   }
  ]
 }

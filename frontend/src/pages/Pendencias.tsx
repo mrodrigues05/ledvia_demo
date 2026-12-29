@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { api, textoErro, type PedidoPendencia, type RascunhoPedido, type RespostaItem } from "../api";
+import { api, consultaVersaoPedidos, textoErro, type PedidoPendencia, type RascunhoPedido, type RespostaItem } from "../api";
 import { useAcesso } from "../components/Acesso";
 import { useEstado } from "../estado";
 import { useAssincrono, useAtualizarSozinho } from "../hooks";
@@ -181,7 +181,7 @@ function Pedidos({ id, ehCliente }: { id: number; ehCliente: boolean }) {
   const lista = useAssincrono(() => api.pedidos(id), [id]);
   // o cliente respondeu (ou o escritório mexeu em outra aba): a lista se atualiza sem F5
   // a consulta leve é do escritório; o cliente não tem acesso a ela
-  useAtualizarSozinho(() => (ehCliente ? Promise.resolve("") : api.versaoPedidos(id)), lista.recarregar, [id, ehCliente]);
+  useAtualizarSozinho(consultaVersaoPedidos(id, ehCliente), lista.recarregar, [id, ehCliente]);
   const [rasc, setRasc] = useState<RascunhoPedido | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -225,12 +225,13 @@ function Pedidos({ id, ehCliente }: { id: number; ehCliente: boolean }) {
       {aviso && <p className="aviso-acesso ok" role="status">{aviso}</p>}
       {rasc && (
         <div className="pedido-editor">
-          {rasc.itens.length === 0 ? (
+          {rasc.itens.length === 0 && !rasc.perguntas?.length ? (
             <p className="suave">Nada para pedir: não há pendência que dependa do cliente (ou já está num pedido aberto).</p>
           ) : (
             <>
               <p className="suave">
-                {qtd(rasc.itens.length, "item", "itens")} para o cliente
+                {rasc.itens.length > 0 ? `${qtd(rasc.itens.length, "item", "itens")} para o cliente` : "Nenhum lançamento para o cliente"}
+                {rasc.perguntas?.length ? ` · ${qtd(rasc.perguntas.length, "pergunta", "perguntas")} do fechamento` : ""}
                 {rasc.resolvidas_pelo_escritorio > 0 && ` · ${rasc.resolvidas_pelo_escritorio} com sugestão ficaram fora (resolva abaixo)`}
               </p>
               <label className="campo">
@@ -244,7 +245,7 @@ function Pedidos({ id, ehCliente }: { id: number; ehCliente: boolean }) {
             </>
           )}
           <div className="acoes-linha">
-            {rasc.itens.length > 0 && (
+            {(rasc.itens.length > 0 || !!rasc.perguntas?.length) && (
               <button
                 type="button"
                 className="btn btn-pri btn-sm"
