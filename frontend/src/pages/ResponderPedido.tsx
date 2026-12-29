@@ -3,6 +3,8 @@ import { api, textoErro, type Devolucao, type ItemPedido, type PedidoPublico, ty
 import { agrupar, data, moeda, qtd } from "../format";
 import { Icone } from "../components/Icone";
 import { CaixaErro, Skeleton, Spinner } from "../components/ui";
+import { ErroAcesso } from "../components/Acesso";
+import { Assinatura } from "../components/Marca";
 
 const chave = (i: { tipo: string | null; ref_id: number | null }) => `${i.tipo}:${i.ref_id}`;
 
@@ -42,6 +44,7 @@ export function ResponderPedido({ token }: { token: string }) {
   return (
     <main className="resp-pagina">
       <header className="resp-cab">
+        <span className="resp-marca"><Assinatura tamanho={22} /></span>
         <p className="suave">{p.escritorio} pede, para fechar o mês da</p>
         <h1>{p.cliente}</h1>
       </header>
@@ -148,7 +151,7 @@ function Item({ token, grupo, respostas: todas, devolucao, aoResponder }: { toke
           <button type="button" className="btn btn-sec" onClick={() => entrada.current?.click()}>
             {arquivo ? `Anexo: ${arquivo.name} (trocar)` : "Anexar foto ou PDF do comprovante"}
           </button>
-          {erro && <p className="erro-acesso" role="alert">{erro}</p>}
+          {erro && <ErroAcesso>{erro}</ErroAcesso>}
           <div className="resp-acoes">
             <button className="btn btn-pri" type="submit" disabled={enviando || (!texto.trim() && !arquivo)}>
               {enviando ? <Spinner rotulo="Enviando…" /> : "Enviar resposta"}

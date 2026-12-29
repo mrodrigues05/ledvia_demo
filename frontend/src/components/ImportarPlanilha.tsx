@@ -108,6 +108,7 @@ function Andamento({ registro, depois }: { registro: RegistroImportacao; depois?
     <div className="imp-andamento" aria-live="polite">
       {etapas.length > 0 && <Etapas etapas={etapas} />}
       <Spinner rotulo={`${fase}… pode sair desta tela, a importação continua no servidor.`} />
+      <span className="zona-progresso" aria-hidden="true"><span /></span>
     </div>
   );
 }
@@ -643,7 +644,7 @@ export function ImportarPlanilha({ clienteId, titulo = "Enviar arquivos", aoImpo
         antes de gravar.{clienteId !== undefined && " Extrato OFX e notas fiscais (XML soltos ou .zip) também entram por aqui, direto no cliente."}
       </p>}
       <div
-        className={`zona-drop${arrastando ? " arrastando" : ""}`}
+        className={`zona-drop${arrastando ? " arrastando" : ""}${enviando ? " ocupada" : ""}`}
         role="button"
         tabIndex={0}
         onClick={() => !enviando && input.current?.click()}
@@ -657,11 +658,14 @@ export function ImportarPlanilha({ clienteId, titulo = "Enviar arquivos", aoImpo
         aria-label="Enviar arquivos"
       >
         {enviando ? (
-          <Spinner rotulo={(enviando.endsWith("arquivos XML") || LAYOUT_FIXO.includes(extensao(enviando))) ? `Processando ${enviando}…` : `Enviando ${enviando}…`} />
+          <>
+            <Spinner rotulo={(enviando.endsWith("arquivos XML") || LAYOUT_FIXO.includes(extensao(enviando))) ? `Processando ${enviando}…` : `Enviando ${enviando}…`} />
+            <span className="zona-progresso" aria-hidden="true"><span /></span>
+          </>
         ) : (
           <>
-            <Icone nome="upload" tamanho={26} />
-            <strong>Arraste o arquivo aqui ou clique para escolher</strong>
+            <span className="zona-icone"><Icone nome="upload" tamanho={24} /></span>
+            <strong>{arrastando ? "Solte para enviar" : "Arraste o arquivo aqui ou clique para escolher"}</strong>
             <small className="suave">xlsx, xls, ods, csv{clienteId !== undefined && ", ofx, xml"}</small>
           </>
         )}

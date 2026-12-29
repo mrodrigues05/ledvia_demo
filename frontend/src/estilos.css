@@ -1953,4 +1953,75 @@ a.kpi:hover .kpi-nota { color: var(--ligacao); }
 /* fim da seção análise */
 
 /* ========== Seção: demais (Importar, Fontes, Saúde, Pendências, Responder, Conta, Equipe, Memória, Plano, Assistente, Agentes, Fórmulas, Piloto, Marca) ========== */
+/* Cabeçalho: título, contexto curto e a ação principal lima à direita. */
+.acab > .pagina-cab { padding-bottom: 18px; border-bottom: 1px solid var(--borda); align-items: flex-end; }
+.acab > .pagina-cab p.suave { max-width: 76ch; margin-top: 6px; }
+.acab > .pagina-cab .btn, .acab > .pagina-cab .seletor-comp select { min-height: 44px; }
+.acab .cartao-cab h2 { display: flex; align-items: center; gap: 8px; }
+.acab .cartao .vazio { padding: 24px 16px; }
+.acab .cartao .vazio-icone { width: 44px; height: 44px; }
+
+/* Formulários: campo de 44 px, rótulo legível, erro com ícone. */
+.acab .campo input:not([type=checkbox]):not([type=radio]):not([type=file]), .acab .campo select,
+.acab .seletor-comp input, .acab .seletor-comp select, .form-acesso .campo input, .resp-form textarea { min-height: 44px; }
+.acab .campo > span, .form-acesso .campo > span { color: var(--texto); }
+p.erro-acesso:has(> .icone) { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; background: var(--critico-suave); border-radius: var(--raio); }
+p.erro-acesso > .icone { flex-shrink: 0; margin-top: 2px; }
+.acab .aviso-acesso.ok { border: 1px solid var(--borda); }
+
+/* Zona de soltar arquivo, com progresso enquanto envia ou lê. */
+.zona-drop, .imp-zona { border: 1.5px dashed var(--borda-forte); border-radius: var(--raio-2); background: var(--fundo); padding: 32px 20px; gap: 8px; min-height: 172px; justify-content: center; transition: border-color .15s, background .15s, box-shadow .15s; }
+.imp-zona { background: var(--superficie); box-shadow: var(--sombra); }
+.zona-drop:hover, .zona-drop.arrastando, .imp-zona-ativa { border-color: var(--ligacao); background: var(--pri-suave); }
+.zona-drop.arrastando, .imp-zona-ativa { border-style: solid; box-shadow: var(--sombra-alta); }
+.zona-drop:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+.zona-drop.ocupada { cursor: progress; }
+.zona-icone { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--superficie); color: var(--ligacao); box-shadow: var(--sombra); transition: background .15s, color .15s; }
+.zona-drop:hover .zona-icone, .zona-drop.arrastando .zona-icone, .imp-zona-ativa .zona-icone { background: var(--pri); color: var(--pri-texto); }
+.zona-drop strong { font-size: var(--letra-4); }
+.zona-progresso { position: relative; display: block; width: min(320px, 80%); height: 4px; border-radius: var(--raio-pilula); background: var(--superficie-2); overflow: hidden; }
+.zona-progresso > span { position: absolute; top: 0; bottom: 0; left: -40%; width: 40%; border-radius: inherit; background: var(--graf); animation: zona-vai 1.2s ease-in-out infinite; }
+.imp-andamento .zona-progresso { width: 100%; }
+@keyframes zona-vai { to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .zona-progresso > span { animation: none; left: 0; width: 100%; opacity: .5; } }
+
+/* Assistente: conversa limpa, de onde veio cada número à vista. */
+.acab .chat-lista { gap: 22px; }
+.acab .bolha { border-radius: var(--raio-2) var(--raio-2) 4px var(--raio-2); padding: 10px 16px; max-width: min(75%, 560px); box-shadow: var(--sombra); }
+.msg-ia-resposta { background: var(--superficie); border: 1px solid var(--borda); border-radius: 4px var(--raio-2) var(--raio-2) var(--raio-2); box-shadow: var(--sombra); padding: 14px 16px; }
+.passos-titulo { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--letra-1); font-weight: 600; color: var(--texto-2); }
+.passos-titulo .icone { color: var(--ligacao); }
+.acab .chat-entrada { border-radius: var(--raio-2); box-shadow: var(--sombra); border-color: var(--borda-2); }
+.acab .chat-entrada:focus-within { border-color: var(--ligacao); }
+.acab .chat-entrada .btn { min-height: 44px; }
+.acab .sugestao { border-color: var(--borda); border-radius: var(--raio-2); box-shadow: var(--sombra); min-height: 48px; transition: border-color .15s, background .15s; }
+.acab .sugestao:hover { border-color: var(--ligacao); background: var(--pri-suave); }
+.acab .chat-vazio .aviso-sem-ia { border: 1px solid var(--borda); }
+
+/* Entrada, login, cadastro e convite: o visual da marca. */
+.acesso { grid-template-columns: minmax(0, 1fr); place-items: stretch; align-content: stretch; gap: 0; padding: 0; }
+.acesso-marca { display: none; }
+.acesso-lado { display: grid; place-items: center; align-content: center; gap: 18px; padding: 24px 16px; min-height: 100vh; min-height: 100dvh; }
+.acesso-cartao { border: 1px solid var(--borda); box-shadow: var(--sombra-alta); }
+.acesso-cartao .btn, .form-acesso .btn-pri { min-height: 44px; }
+.link-acesso { min-height: 44px; }
+@media (min-width: 960px) {
+  .acesso { grid-template-columns: minmax(380px, 5fr) 7fr; }
+  .acesso-marca { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; padding: 40px 48px; background: var(--superficie-2); border-right: 1px solid var(--borda); }
+  .acesso-marca::after { content: ""; position: absolute; right: -140px; bottom: -140px; width: 380px; height: 380px; border-radius: 50%; background: var(--pri); opacity: .55; }
+  .acesso-marca-frase { position: relative; z-index: 1; margin: 0; max-width: 14ch; font-size: var(--letra-7); font-weight: 600; line-height: 1.08; letter-spacing: -0.03em; }
+  .acesso-cartao-marca, .acesso-lado .acesso-rodape { display: none; }
+}
+
+/* Página pública de resposta do cliente. */
+.resp-marca { display: block; margin-bottom: 10px; }
+.resp-item, .resp-resumo, .resp-recado { border-radius: var(--raio-2); box-shadow: var(--sombra); }
+
+/* Celular: alvos de pelo menos 44 px. */
+@media (max-width: 860px) {
+  .acab .btn, .acab .btn-icone, .acab .sugestao { min-height: 44px; }
+  .acab .btn-icone { min-width: 44px; }
+  .acab .bolha { max-width: 88%; }
+  .zona-drop, .imp-zona { padding: 24px 14px; }
+}
 /* fim da seção demais */

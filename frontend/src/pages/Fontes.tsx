@@ -182,7 +182,7 @@ export function Fontes() {
 
   if (selecao === "todos")
     return (
-      <div className="pagina">
+      <div className="pagina acab">
         <header className="pagina-cab">
           <div>
             <h1>Fontes de dados</h1>
@@ -257,7 +257,7 @@ export function Fontes() {
   }
 
   return (
-    <div className="pagina">
+    <div className="pagina acab">
       <header className="pagina-cab">
         <div>
           <h1>{ehCliente ? "Enviar documentos" : "Fontes de dados"}</h1>
@@ -289,7 +289,7 @@ export function Fontes() {
           {fontes.erro && <CaixaErro mensagem={fontes.erro} aoTentar={fontes.recarregar} />}
           {erroSync && <CaixaErro mensagem={erroSync} />}
           {fontes.carregando && !fontes.dados && <Skeleton altura={60} />}
-          {fontes.dados && fontes.dados.length === 0 && <p className="suave">Nenhuma fonte ainda. {ehCliente ? "Envie o primeiro arquivo acima." : "Envie um arquivo ou conecte um ERP."}</p>}
+          {fontes.dados && fontes.dados.length === 0 && <Vazio titulo="Nenhuma fonte ainda" icone="fontes"><p>{ehCliente ? "Envie o primeiro arquivo acima." : "Envie um arquivo ou conecte um ERP."}</p></Vazio>}
           {fontes.dados && fontes.dados.length > 0 && (
             <ul className="fontes-lista">
               {fontes.dados.map((f) => (

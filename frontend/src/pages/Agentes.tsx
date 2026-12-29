@@ -9,7 +9,7 @@ export function Agentes() {
   // depois de um preparo, a lista de propostas recarrega
   const [versao, setVersao] = useState(0);
   return (
-    <div className="pagina">
+    <div className="pagina acab">
       <header className="pagina-cab">
         <div>
           <h1>Propostas e rotinas</h1>

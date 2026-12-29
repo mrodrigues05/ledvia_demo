@@ -10,7 +10,7 @@ export function Formulas() {
   for (const f of res.dados ?? []) grupos.set(f.grupo, [...(grupos.get(f.grupo) ?? []), f]);
 
   return (
-    <div className="pagina">
+    <div className="pagina acab">
       <header className="pagina-cab">
         <div>
           <h1>Como calculamos</h1>

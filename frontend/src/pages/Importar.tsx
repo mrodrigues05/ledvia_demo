@@ -248,7 +248,7 @@ export function Importar() {
   const aviso = avisoDeArmazenamento();
 
   return (
-    <div className="pagina">
+    <div className="pagina acab">
       <header className="pagina-cab">
         <div>
           <h1>{lista.length ? "Fontes de dados" : "Comece pela planilha do cliente"}</h1>
@@ -268,8 +268,9 @@ export function Importar() {
         onDragLeave={() => setArrastando(false)}
         onDrop={soltar}
       >
-        <Icone nome="fontes" tamanho={34} />
-        <strong>Arraste a planilha aqui</strong>
+        <span className="zona-icone"><Icone nome="upload" tamanho={26} /></span>
+        <strong>{arrastando ? "Solte para ler a planilha" : "Arraste a planilha aqui"}</strong>
+        {rodando && <span className="zona-progresso" aria-hidden="true"><span /></span>}
         <span className="suave">Excel (.xlsx, .xls), LibreOffice (.ods) ou CSV · o arquivo é lido aqui no navegador</span>
         <div className="imp-botoes">
           <button type="button" className="btn btn-pri" disabled={rodando} onClick={() => entrada.current?.click()}>
