@@ -44,6 +44,18 @@ pub struct Fechamento {
     pub mudou_depois: Option<dados::metricas::MudouDepois>,
     /// Muda quando os números ou o texto mudam. A tela devolve ao aprovar: só se aprova o que se viu.
     pub versao: String,
+    /// Mês aprovado que já foi reaberto: o resultado que estava aprovado antes desta aprovação.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub correcao: Option<Correcao>,
+}
+
+/// O que a última reabertura desfez: "corrigido em 10/12: de R$ X para R$ Y".
+#[derive(Debug, Clone, Serialize)]
+pub struct Correcao {
+    /// Resultado aprovado antes de reabrir.
+    pub resultado_antes: f64,
+    pub aprovado_antes_em: Option<String>,
+    pub reaberto_em: String,
 }
 
 fn versao(metricas: &str, explicacao: &str) -> String {
@@ -396,8 +408,24 @@ pub async fn listar_filtrado(pool: &SqlitePool, cliente_id: i64, so_revisados: b
             desatualizado: false,
             mudou_depois: None,
             versao: versao(r.get(4), r.get(5)),
+            correcao: None,
         })
         .collect();
+    if fechamentos.iter().any(|f| f.status == "revisado") {
+        // a última reabertura de cada mês, se foi antes da aprovação que vale agora
+        let reaberturas: Vec<(String, f64, Option<String>, String)> = sqlx::query_as(
+            "SELECT competencia, resultado, aprovado_em, reaberto_em FROM fechamento_reaberturas r
+             WHERE cliente_id = ? AND id = (SELECT MAX(id) FROM fechamento_reaberturas x WHERE x.cliente_id = r.cliente_id AND x.competencia = r.competencia)",
+        )
+        .bind(cliente_id)
+        .fetch_all(pool)
+        .await?;
+        for (comp, resultado_antes, aprovado_antes_em, reaberto_em) in reaberturas {
+            if let Some(f) = fechamentos.iter_mut().find(|f| f.competencia == comp && f.status == "revisado" && f.revisado_em.as_deref().is_some_and(|e| e >= reaberto_em.as_str())) {
+                f.correcao = Some(Correcao { resultado_antes, aprovado_antes_em, reaberto_em });
+            }
+        }
+    }
     for f in fechamentos.iter_mut().filter(|f| f.status == "rascunho") {
         f.desatualizado = numeros_mudaram(pool, cliente_id, &f.competencia, &f.metricas).await?;
     }
@@ -472,6 +500,18 @@ pub async fn definir_revisao(
             .await?;
     }
     let reabrindo = aprovacao.is_none();
+    if reabrindo {
+        // o número aprovado sai do fechamento: fica guardado para a próxima aprovação dizer o que mudou
+        sqlx::query(
+            "INSERT INTO fechamento_reaberturas (cliente_id, competencia, resultado, aprovado_por, aprovado_em, nota_revisao)
+             SELECT cliente_id, competencia, COALESCE(json_extract(metricas, '$.resultado'), 0), revisado_por, revisado_em, nota_revisao
+             FROM fechamentos WHERE cliente_id = ? AND competencia = ? AND status = 'revisado'",
+        )
+        .bind(cliente_id)
+        .bind(competencia)
+        .execute(&mut *tx)
+        .await?;
+    }
     let afetadas = match aprovacao {
         Some(a) => sqlx::query(
             "UPDATE fechamentos SET status = 'revisado', revisado_por = ?, revisado_em = datetime('now'), nota_revisao = ?

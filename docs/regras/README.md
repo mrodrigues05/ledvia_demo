@@ -37,13 +37,14 @@ O selo olha o caso do valor, não só a data de hoje. Cada tela passa a competê
    regra ainda vale hoje, mas não para aquele período, como uma simulação de 2028). O mês que termina no próprio V
    não é coberto: o DAS de 01/2027 é apurado em fevereiro, com a regra já vencida.
 3. Sem competência (página de fórmulas), vale o mês de hoje: o mesmo que só olhar a data.
-4. **Por resultado**: regra em `motor::regras::POR_RESULTADO` (hoje só a 19: 6ª faixa em 2027 e 2028 e indústria
-   no Anexo II de 2027 em diante) só ganha o selo quando o resultado traz o número em `regras_afetadas`. A tela que
-   não recebe o resultado (comparação de regimes, por exemplo) põe o selo para todos. As outras regras, que mudam
+4. **Por resultado**: regra em `motor::regras::POR_RESULTADO` (a 19: 6ª faixa em 2027 e 2028 e indústria no
+   Anexo II de 2027 em diante; a 44: devolução de venda no mês ou nos 12 meses do RBT12) só ganha o selo quando o
+   resultado traz o número em `regras_afetadas` (o DAS e a comparação de regimes, que junta os meses). A tela que
+   não recebe o resultado põe o selo para todos. As outras regras, que mudam
    para todos, valem para todos. Ao renovar a 19, ou se a dúvida passar a valer para todos, tirar a regra da lista.
 
 Competência de cada tela: DAS e portal (Pagar) → a do DAS, com `regras_afetadas`; Presumido → o trimestre;
-comparação de 12 meses → o último mês da janela; reforma (simulador) → o ano das alíquotas; receitas separadas →
+comparação de 12 meses → o último mês da janela, com `regras_afetadas`; reforma (simulador) → o ano das alíquotas; receitas separadas →
 do primeiro ao último mês com nota (o mês, no "ver a conta"); oportunidade → a sua competência. A decisão de
 março (`DecisaoReforma`) segue sem competência: a validade das regras 22 e 23 já é a véspera da janela.
 

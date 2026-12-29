@@ -206,6 +206,9 @@ pub struct Comparacao {
     pub premissas: Vec<String>,
     pub nao_entra: Vec<String>,
     pub avisos: Vec<String>,
+    /// Regras por resultado que a conta alcança (ver `regras::POR_RESULTADO`): 19 se algum mês cai na
+    /// 6ª faixa em 2027 e 2028 ou é indústria (Anexo II) de 2027 em diante; 44 se houve devolução.
+    pub regras_afetadas: Vec<u16>,
 }
 
 /// Quando dá para trocar de regime.
@@ -338,6 +341,8 @@ struct Das {
     fora_do_fator_r: usize,
     com_fator_r: usize,
     rbt12_proporcional: usize,
+    /// As regras por resultado que algum mês alcança (`EstimativaDas::regras_afetadas`).
+    regras: BTreeSet<u16>,
 }
 
 impl Das {
@@ -396,6 +401,7 @@ impl Contexto<'_> {
         let mut d = Das::default();
         for m in meses {
             let mut e = self.estimar(m)?;
+            d.regras.extend(&e.regras_afetadas);
             if e.meses_base < 12 {
                 d.rbt12_proporcional += 1;
             }
@@ -693,6 +699,7 @@ pub fn painel(i: &Insumos) -> Result<Painel, String> {
     let vazio = Das::default();
     let d = das.as_ref().unwrap_or(&vazio);
     let anexo_iv = d.anexos.contains("IV");
+    let regras_afetadas: Vec<u16> = d.regras.iter().copied().collect();
 
     // ── ISS, ICMS e IPI fora do DAS ──
     if i.atividades.is_empty() {
@@ -1065,6 +1072,7 @@ pub fn painel(i: &Insumos) -> Result<Painel, String> {
             premissas,
             nao_entra: ausentes.map(String::from).to_vec(),
             avisos,
+            regras_afetadas,
         },
         opcao: proxima_opcao(hoje, esta_no_simples),
     })
@@ -1156,6 +1164,24 @@ mod testes {
     }
     fn linha(c: &Comparacao, t: &str) -> (Option<i64>, Option<i64>) {
         c.linhas.iter().find(|l| l.tributo == t).map(|l| (l.simples_centavos, l.presumido_centavos)).unwrap()
+    }
+
+    #[test]
+    fn regras_afetadas_da_comparacao() {
+        let c = comercio().conta();
+        assert!(c.regras_afetadas.is_empty());
+        // devolução de venda num mês da janela: regra 44
+        let mut x = comercio();
+        x.linhas.push(l("2026-05", "despesa", "deducoes", "Devoluções de vendas", 300_000));
+        assert_eq!(x.conta().regras_afetadas, [44]);
+        // indústria (Anexo II) com meses de 2027: regra 19, e o valor é o de antes
+        let mut x = Caso { anexo: "II", linhas: base(30, |k| (9_000_037 + 150_000 * k, 5_000_000, 1_200_000, 500_000)), ..comercio() };
+        let antes = x.em("2026-11").unwrap().comparacao;
+        assert!(antes.regras_afetadas.is_empty());
+        let depois = x.em_dia("2027-03", "2027-04-10", None).unwrap().comparacao;
+        assert_eq!(depois.regras_afetadas, [19]);
+        x.anexo = "I";
+        assert!(x.em_dia("2027-03", "2027-04-10", None).unwrap().comparacao.regras_afetadas.is_empty());
     }
 
     // os dois casos completos foram refeitos em Python, sem o motor (o DAS, com scripts/revisao/das.py)

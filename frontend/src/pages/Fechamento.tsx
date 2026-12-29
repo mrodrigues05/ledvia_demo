@@ -18,6 +18,7 @@ import { PendenciasAprovacao } from "../components/PendenciasAprovacao";
 import { Situacao } from "../components/Situacao";
 import { PREVIA_COPIADA, PonteResultado, PorQueMudou, ValorComRecibo } from "../components/Recibo";
 import { useAcesso } from "../components/Acesso";
+import { AvisoCorrecao } from "../components/MesAprovado";
 import { DEMO } from "../demo/mock";
 import { PrecisaCliente } from "../components/PrecisaCliente";
 import { Badge, CaixaErro, SeletorCompetencia, Skeleton, Spinner, Vazio, type Tom } from "../components/ui";
@@ -188,7 +189,7 @@ function Revisao({ f, cliente, mudou, proximo, gerando, aoGerar, aoAtualizar }: 
         <Icone nome="conferido" tamanho={16} />
         <div>
           <strong>Revisado por {f.revisado_por}</strong> em {dataHora(f.revisado_em)}. Número oficial do mês{ehCliente ? "" : ": já vale no planejamento e o cliente já vê"}.
-          {f.nota_revisao && <p className="nota-revisao">“{f.nota_revisao}”</p>}
+          {f.correcao ? <AvisoCorrecao f={f} /> : f.nota_revisao && <p className="nota-revisao">“{f.nota_revisao}”</p>}
           {mudou && !ehCliente && (
             <p className="revisao-mudou" role="alert">
               <Icone nome="alerta" tamanho={14} /> <strong>Os lançamentos mudaram depois da aprovação.</strong> Esta tela mostra os números aprovados. Para usar os de agora, reabra o mês e gere de novo.
@@ -268,6 +269,24 @@ function Revisao({ f, cliente, mudou, proximo, gerando, aoGerar, aoAtualizar }: 
 }
 
 /** O que o motor conferiu neste mês. Só pede atenção o que não fecha. */
+/** Nota cancelada cuja venda continua na receita do mês: vale também para o mês já aprovado. */
+function AvisoNotaCancelada({ cliente, f }: { cliente: number; f: TFechamento }) {
+  const r = useAssincrono(() => api.notasDoMes(cliente, f.competencia), [cliente, f.competencia, f.status, f.gerado_em]);
+  const c = r.dados?.resumo;
+  if (!r.dados || !c || c.canceladas_lancadas_centavos <= 0) return null;
+  const numeros = c.canceladas_lancadas.map((l) => r.dados!.notas[l.notas[0]]?.numero).filter(Boolean);
+  const nf = numeros.length ? `${numeros.length === 1 ? "A nota" : "As notas"} ${numeros.join(", ")} ${numeros.length === 1 ? "foi cancelada" : "foram canceladas"}` : `${qtd(c.canceladas_lancadas.length, "nota foi cancelada", "notas foram canceladas")}`;
+  return (
+    <p className="aviso-previa" role="alert">
+      <Icone nome="alerta" tamanho={16} />
+      <span>
+        <strong>Receita de nota cancelada: {moeda(c.canceladas_lancadas_centavos / 100)}.</strong> {nf}, mas a venda continua na receita{f.status === "revisado" ? " do mês aprovado" : ""}.{" "}
+        {f.status === "revisado" ? "Para tirar, reabra o mês, corrija a receita e aprove de novo." : "Tire a venda da receita antes de aprovar."} <Link to="/notas">Ver em Notas fiscais</Link>
+      </span>
+    </p>
+  );
+}
+
 function Conferencias({ f }: { f: TFechamento }) {
   const { notas_vs_receita: n, qualidade: q } = f.metricas;
   const v = f.verificacao;
@@ -387,6 +406,7 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
         </div>
       </header>
       {erroBaixar && <CaixaErro mensagem={erroBaixar} />}
+      {!ehCliente && !LOCAL && !DEMO && <AvisoNotaCancelada cliente={cliente.id} f={f} />}
       <Revisao f={f} cliente={cliente} mudou={mudou} proximo={proximo} gerando={gerando} aoGerar={aoGerar} aoAtualizar={aoAtualizar} />
       {editando && (
         <EditorExplicacao

@@ -471,6 +471,8 @@ export interface Fechamento {
   mudou_depois?: { dre: boolean; caixa: boolean };
   /** Muda com os números ou o texto; volta ao aprovar, para só valer o que estava na tela. */
   versao?: string;
+  /** Mês reaberto e aprovado de novo: o resultado que estava aprovado antes. */
+  correcao?: { resultado_antes: number; aprovado_antes_em: string | null; reaberto_em: string };
   metricas: {
     /** Ausentes em fechamento antigo. */
     receita?: number;
@@ -1944,6 +1946,8 @@ export interface ComparacaoRegimes {
   premissas: string[];
   nao_entra: string[];
   avisos: string[];
+  /** Regras por resultado que a conta alcança (19, 44): o selo só delas vem daqui. */
+  regras_afetadas?: number[];
 }
 
 /** Simples Nacional × Lucro Presumido nos últimos 12 meses fechados (só o escritório). */

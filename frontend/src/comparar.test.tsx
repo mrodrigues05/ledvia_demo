@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
-import type { ComparacaoRegimes, PainelRegimes } from "./api";
+import { afterEach, describe, expect, it } from "vitest";
+import type { ComparacaoRegimes, PainelRegimes, RegraVigente } from "./api";
 import { Comparados, lerPontos, lerReais } from "./components/CompararRegimes";
+import { definirRegras } from "./validade";
 
 const comparacao: ComparacaoRegimes = {
   de: "2025-12", ate: "2026-11", meses: Array.from({ length: 12 }, (_, i) => `m${i}`), janela: "dezembro de 2025 a novembro de 2026 (12 meses)",
@@ -37,4 +38,17 @@ describe("Simples ou Lucro Presumido", () => {
     expect([lerPontos("3,5%"), lerPontos("0"), lerPontos(" "), lerPontos("x")]).toEqual([350, 0, null, undefined]);
     expect([lerReais("12.000"), lerReais("12000"), lerReais("R$ 12.000,50"), lerReais(""), lerReais("x")]).toEqual([1_200_000, 1_200_000, 1_200_050, null, undefined]);
   });
+  it("selo das regras por resultado só com o número em regras_afetadas", () => {
+    const r = (numero: number): RegraVigente => ({ numero, titulo: `Regra ${numero}`, tipo: "lei", situacao: "a_confirmar", vale_ate: "2027-01-31", fontes: [] });
+    definirRegras({ hoje: "2027-02-10", regras: [r(19), r(44)], formulas: { comparar_regimes: [19, 44] }, por_resultado: { 19: "a 6ª faixa", 44: "quem teve devolução" } });
+    const c = { de: "2026-03", ate: "2027-02" };
+    expect(html({ ...c, regras_afetadas: [] })).not.toContain("vencida");
+    const so44 = html({ ...c, regras_afetadas: [44] });
+    expect(so44).toContain("regra 44 vencida");
+    expect(so44).not.toContain("regra 19 vencida");
+    expect(html({ ...c, regras_afetadas: [19, 44] })).toContain("regras 19, 44 vencidas");
+    // sem o campo (motor antigo), vale para todos
+    expect(html(c)).toContain("regras 19, 44 vencidas");
+  });
 });
+afterEach(() => definirRegras(null));

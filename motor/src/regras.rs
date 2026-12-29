@@ -48,7 +48,10 @@ pub fn regras() -> &'static [Regra] {
 /// Regras cuja validade pende de uma mudança que só alcança alguns casos, e quais. A tela só põe o
 /// selo de regra vencida delas quando o resultado traz o número (`EstimativaDas::regras_afetadas`).
 /// Quando o vigia renovar a regra, ou a dúvida passar a valer para todos, ela sai daqui.
-pub const POR_RESULTADO: &[(u16, &str)] = &[(19, "a 6ª faixa (2027 e 2028) e a indústria (Anexo II) de 2027 em diante")];
+pub const POR_RESULTADO: &[(u16, &str)] = &[
+    (19, "a 6ª faixa (2027 e 2028) e a indústria (Anexo II) de 2027 em diante"),
+    (44, "quem teve devolução de venda no mês ou nos 12 meses do RBT12"),
+];
 
 /// O que vai para a tela: o dia de hoje, as regras e quais regras cada fórmula usa.
 #[derive(Debug, Clone, Serialize)]
@@ -94,6 +97,7 @@ mod testes {
         }
         assert!(!p.formulas.contains_key("receita"), "fórmula sem regra não vai no pacote");
         assert!(p.por_resultado[&19].contains("6ª faixa"));
+        assert!(p.por_resultado[&44].contains("devolução"));
     }
 
     #[test]

@@ -353,8 +353,8 @@ pub struct EstimativaDas {
     pub passos: Vec<String>,
     pub avisos: Vec<String>,
     /// Regras de `docs/regras` que mudam só para alguns casos e alcançam este resultado (ver
-    /// `regras::POR_RESULTADO`). Hoje só a 19: 6ª faixa em 2027 e 2028 ou indústria (Anexo II) de 2027
-    /// em diante. A tela põe o selo de regra vencida dessas regras só quando o número está aqui.
+    /// `regras::POR_RESULTADO`). 19: 6ª faixa em 2027 e 2028 ou indústria (Anexo II) de 2027 em
+    /// diante; 44: devolução de venda no mês ou nos 12 meses do RBT12. A tela põe o selo de regra vencida dessas regras só quando o número está aqui.
     #[serde(default)]
     pub regras_afetadas: Vec<u16>,
     /// O RBT12 sem arredondar, para as contas que partem desta. Não vai para fora do motor.
@@ -645,7 +645,11 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
         avisos.push("Indústria (Anexo II) de 2027 em diante: as fontes discordam se ela passa para o Anexo I e desde quando (não conferido no texto oficial). A conta segue no Anexo II.".into());
     }
     // o que muda só para alguns casos: a 6ª faixa de 2027 e 2028 e a indústria (regra 19)
-    let regras_afetadas = if regra_2027 && (sexta_faixa_nova || aplicado == "II") { vec![19] } else { Vec::new() };
+    // e a devolução, que abate o mês e o RBT12 (regra 44)
+    let mut regras_afetadas = if regra_2027 && (sexta_faixa_nova || aplicado == "II") { vec![19] } else { Vec::new() };
+    if i.devolucao_mes_c > 0 || devolvido12_c > 0 {
+        regras_afetadas.push(44);
+    }
     passos.push(format!("Anexo {aplicado}, faixa {faixa}: alíquota nominal {} e parcela a deduzir {}.", pct(nominal, 2), brl(parcela)));
     if rbt12.num > 0 {
         passos.push(format!(
@@ -925,6 +929,21 @@ mod testes {
         assert!(e.regras_afetadas.is_empty() && !e.avisos.iter().any(|a| a.contains("Indústria")));
         // a lista sai no JSON da rota
         assert!(serde_json::to_string(&caso("2027-01", "II", 6_000_000)).unwrap().contains("\"regras_afetadas\":[19]"));
+    }
+
+    #[test]
+    fn devolucao_poe_a_regra_44_no_resultado() {
+        let vendas: Vec<(String, i64)> = (1..=12).map(|m| (format!("2025-{m:02}"), 8_333_333)).collect();
+        let base = InsumosDas { competencia: "2026-01", anexo: Some("I"), regime: Some("simples_nacional"), receitas_12m_c: &vendas, receita_mes_c: 10_000_000, devolucoes_12m_c: &[], devolucao_mes_c: 0, primeira_receita: None, folha: None };
+        let sem = calcular(&base).unwrap();
+        assert!(sem.regras_afetadas.is_empty());
+        let no_mes = calcular(&InsumosDas { devolucao_mes_c: 500_000, ..base.clone() }).unwrap();
+        assert_eq!(no_mes.regras_afetadas, [44]);
+        let dev12 = [("2025-06".to_string(), 100_000)];
+        let nos_12 = calcular(&InsumosDas { devolucoes_12m_c: &dev12, ..base.clone() }).unwrap();
+        assert_eq!(nos_12.regras_afetadas, [44]);
+        // o valor não muda por causa do selo
+        assert_eq!(calcular(&InsumosDas { devolucao_mes_c: 500_000, ..base.clone() }).unwrap().das_estimado, no_mes.das_estimado);
     }
 
     #[test]

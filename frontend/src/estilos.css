@@ -1582,6 +1582,8 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .aviso-previa { display: flex; gap: 8px; align-items: baseline; background: var(--atencao-suave); border-radius: var(--raio); padding: 10px 14px; }
 .aviso-previa .icone { align-self: center; color: var(--atencao); }
 @media print { .aviso-previa { border: 1px solid; } }
+.aviso-correcao { display: flex; gap: 8px; align-items: baseline; border: 1px solid var(--borda); border-radius: var(--raio); padding: 10px 14px; margin: 8px 0 0; }
+.aviso-correcao .icone { align-self: center; color: var(--texto-2); flex: none; }
 
 /* carteira */
 .tabela-carteira td { vertical-align: middle; padding-top: 11px; padding-bottom: 11px; }

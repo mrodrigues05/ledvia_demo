@@ -417,11 +417,11 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       await s.olhar("7b-notas");
       await foto(s.p, "7b-notas");
       const apontou = new RegExp(`Receita de nota cancelada R\\$ ${brl(venda.centavos).replace(/\./g, "\\.")}`).test(n);
-      await defeito(`NF-e ${NUMERO_NF} cancelada com a venda "${VENDA}" na receita: a tela de notas não mostra "Receita de nota cancelada"`, !apontou, s.p);
+      corrigido(`NF-e ${NUMERO_NF} cancelada com a venda "${VENDA}" na receita: a tela de notas não mostra "Receita de nota cancelada"`, !apontou);
       await s.menu("Fechamento", "DRE e revisão");
       const f = await s.ler();
       await s.olhar("7c-fechamento-aprovado-com-cancelada");
-      await defeito("mês aprovado recebe o cancelamento de uma nota com a venda na receita e o fechamento aprovado não avisa nada", !/cancelad/i.test(f), s.p);
+      corrigido("mês aprovado recebe o cancelamento de uma nota com a venda na receita e o fechamento aprovado não avisa nada", !new RegExp(`Receita de nota cancelada: R\\$ ${brl(venda.centavos).replace(/\./g, "\\.")}.*A nota ${NUMERO_NF} foi cancelada`).test(f));
       const cl = await lucroCliente();
       if (cl.lucro !== real(doMes(dados).resultado)) throw new Error(`o XML mudou o lucro do mês aprovado que o cliente vê: ${cl.lucro}`);
       situacao.notaAntes = cliques - antes;
@@ -451,25 +451,31 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       const aprovadoAntigo = await s.ler();
       const novo = real(doMes(semVenda.dados).resultado);
       if (!/mudaram depois da aprovação/.test(aprovadoAntigo)) throw new Error("o fechamento aprovado não avisou que os lançamentos mudaram");
-      await defeito(`fechamento aprovado, depois da planilha nova: a DRE mostra o resultado aprovado (${await s.linha("Resultado")}) e "Por que o resultado mudou", logo abaixo, já explica o novo (${novo})`, (await s.linha("Resultado")) !== novo && new RegExp(`Por que o resultado mudou.*${novo.replace(/[$.]/g, "\\$&")}`).test(aprovadoAntigo), s.p);
+      const aprovadoDre = await s.linha("Resultado");
+      // o bloco vai até o próximo título ("O que aconteceu")
+      const porQue = /Por que o resultado mudou (.*?) O que aconteceu/.exec(aprovadoAntigo)?.[1] ?? "";
+      corrigido(`fechamento aprovado, depois da planilha nova: a DRE mostra o resultado aprovado (${aprovadoDre}) e "Por que o resultado mudou", logo abaixo, não mostra o mesmo número com o aviso de dados novos ("${porQue}")`,
+        aprovadoDre === novo || !porQue.startsWith(`Resultado aprovado: ${aprovadoDre}`) || porQue.includes(novo) || !/dados novos.*reabra o mês/.test(porQue));
       await s.botao("Reabrir");
       await s.olhar("8c-reaberto");
       const reaberto = await s.ler();
       await aprovar();
       await foto(s.p, "8d-aprovado-de-novo");
       const t = await s.ler();
+      const antesDeCorrigir = real(doMes(dados).resultado);
       dados = semVenda.dados;
       const esperado = doMes(dados);
       const resultado = await s.linha("Resultado");
       conferidos.push(["fechamento, aprovado de novo", "resultado", real(esperado.resultado), resultado, resultado === real(esperado.resultado)]);
-      await defeito("o fechamento aprovado de novo não mostra que foi reaberto nem o que mudou desde a primeira aprovação", !/reaberto|reabriu|versão anterior|antes (era|estava)|aprovado antes|primeira aprovação/i.test(t), s.p);
+      const corrigidoEm = (texto) => new RegExp(`Corrigido em \\d\\d/\\d\\d: de ${antesDeCorrigir.replace(/[$.]/g, "\\$&")} para ${real(esperado.resultado).replace(/[$.]/g, "\\$&")}\\.`).test(texto);
+      corrigido("o fechamento aprovado de novo não mostra \"Corrigido em dd/mm: de R$ X para R$ Y\"", !corrigidoEm(t));
       const cl = await lucroCliente();
       atual = c.p;
       await foto(c.p, "8e-cliente-depois-de-reaprovar-celular");
       atual = s.p;
       numero("cliente, mês aprovado de novo", "lucro", real(esperado.resultado), cl.lucro);
       numero("cliente, mês aprovado de novo", "vendas", real(esperado.receita), cl.vendas);
-      await defeito("o cliente vê o lucro novo sem nenhum aviso de que o mês aprovado foi corrigido", !/corrigid|atualizad|reaberto|reabriu|nova versão|antes era/i.test(cl.texto), c.p);
+      corrigido("o cliente vê o lucro novo sem \"Corrigido em dd/mm: de R$ X para R$ Y\"", !corrigidoEm(cl.texto));
       const ok = (await conferePainel("painel, aprovado de novo", dados)) && resultado === real(esperado.resultado);
       situacao("nota fiscal cancelada depois de lançada", true, (situacao.notaAntes ?? 0), ok, situacao.apontou ? "o sistema apontou a nota cancelada" : "o sistema não ligou o cancelamento à venda lançada; tirar a venda foi pela planilha");
       situacao("mês aprovado reaberto e aprovado de novo", true, cliques - antes, ok, mudouSemReabrir ? "a planilha mudou o mês aprovado antes de reabrir" : reaberto.includes("Aprovar") ? "" : "");

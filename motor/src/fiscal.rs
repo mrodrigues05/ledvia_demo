@@ -178,7 +178,8 @@ impl Pessoa {
 /// 3. cupons (NFC-e e notas sem comprador) somados no dia, contra um lançamento daquele dia;
 /// 4. os cupons que sobraram somados no mês, contra um lançamento daquele mês.
 ///
-/// `so_certas` fica nas ligações em que o comprador é conhecido e confere (passos 1 e 2).
+/// `so_certas` (para nota cancelada) não soma cupons e, sem saber quem é o comprador, só liga pelo
+/// número com o mesmo valor ou por valor e data quando há uma receita só que serve.
 pub fn ligar(notas: &[NotaVenda], receitas: &[ReceitaLancada], so_certas: bool) -> Vec<Ligacao> {
     let quem_n: Vec<Pessoa> = notas.iter().map(|n| pessoa(n.documento.as_deref(), n.nome.as_deref())).collect();
     let quem_r: Vec<Pessoa> = receitas.iter().map(|r| pessoa(r.contraparte_documento.as_deref(), r.contraparte.as_deref())).collect();
@@ -213,12 +214,16 @@ pub fn ligar(notas: &[NotaVenda], receitas: &[ReceitaLancada], so_certas: bool) 
         }
         let Some(num) = n.numero.as_deref().map(|x| x.trim_start_matches('0')).filter(|x| !x.is_empty()) else { continue };
         let livres: Vec<usize> =
-            por_numero.get(num).into_iter().flatten().copied().filter(|&r| !rec_ok[r] && quem_n[i].mesma(&quem_r[r]).unwrap_or(!so_certas)).collect();
+            por_numero.get(num).into_iter().flatten().copied().filter(|&r| !rec_ok[r] && quem_n[i].mesma(&quem_r[r]) != Some(false)).collect();
         if livres.is_empty() {
             continue;
         }
         let soma: i64 = livres.iter().map(|&r| receitas[r].centavos).sum();
-        if soma == n.centavos {
+        if so_certas && livres.iter().any(|&r| quem_n[i].mesma(&quem_r[r]).is_none()) {
+            if let Some(&r) = livres.iter().find(|&&r| receitas[r].centavos == n.centavos) {
+                ligar(&[i], &[r], &mut nota_ok, &mut rec_ok);
+            }
+        } else if soma == n.centavos {
             ligar(&[i], &livres, &mut nota_ok, &mut rec_ok);
         } else if let Some(&r) = livres.iter().find(|&&r| receitas[r].centavos == n.centavos) {
             ligar(&[i], &[r], &mut nota_ok, &mut rec_ok);
@@ -231,9 +236,6 @@ pub fn ligar(notas: &[NotaVenda], receitas: &[ReceitaLancada], so_certas: bool) 
     // 2. valor e data: primeiro com o mesmo comprador, depois sem saber quem é. Cada receita usada
     // sai do conjunto, então mil vendas iguais no mesmo dia não se comparam todas com todas
     for conhecido in [true, false] {
-        if so_certas && !conhecido {
-            break;
-        }
         let anonima = |p: &Pessoa| p.doc.is_empty() && p.nome.is_empty();
         let mut livres: HashMap<i64, BTreeSet<(NaiveDate, usize)>> = HashMap::new();
         for (i, r) in receitas.iter().enumerate().filter(|(i, _)| !rec_ok[*i] && !(conhecido && anonima(&quem_r[*i]))) {
@@ -244,10 +246,21 @@ pub fn ligar(notas: &[NotaVenda], receitas: &[ReceitaLancada], so_certas: bool) 
                 continue;
             }
             let Some(v) = livres.get_mut(&n.centavos) else { continue };
-            let achado = (0..=DIAS_NOTA_RECEITA).flat_map(|k| [k, -k]).find_map(|k| {
-                let dia = n.data + Duration::days(k);
-                v.range((dia, 0)..=(dia, usize::MAX)).map(|&(_, r)| r).find(|&r| quem_n[i].mesma(&quem_r[r]) == conhecido.then_some(true))
-            });
+            let serve = |r: usize| quem_n[i].mesma(&quem_r[r]) == conhecido.then_some(true);
+            let achado = if so_certas && !conhecido {
+                // nota cancelada sem saber quem comprou: só com uma receita só daquele valor na janela
+                let (de, ate) = (n.data - Duration::days(DIAS_NOTA_RECEITA), n.data + Duration::days(DIAS_NOTA_RECEITA));
+                let mut todas = v.range((de, 0)..=(ate, usize::MAX)).map(|&(_, r)| r).filter(|&r| serve(r));
+                match (todas.next(), todas.next()) {
+                    (Some(r), None) => Some(r),
+                    _ => None,
+                }
+            } else {
+                (0..=DIAS_NOTA_RECEITA).flat_map(|k| [k, -k]).find_map(|k| {
+                    let dia = n.data + Duration::days(k);
+                    v.range((dia, 0)..=(dia, usize::MAX)).map(|&(_, r)| r).find(|&r| serve(r))
+                })
+            };
             if let Some(r) = achado {
                 v.remove(&(receitas[r].data, r));
                 ligar(&[i], &[r], &mut nota_ok, &mut rec_ok);
@@ -466,6 +479,24 @@ mod testes {
         // cancelada e emitida de novo: a receita é da nota que vale
         let c = nov(&[nota(2, "8", "2026-11-03", 10_000, A)], &[nota(1, "7", "2026-11-03", 10_000, A)], &recs[..1]);
         assert_eq!((c.casadas, c.canceladas_lancadas.len(), c.diferenca_centavos), (1, 0, 0));
+    }
+
+    #[test]
+    fn nota_cancelada_liga_a_venda_sem_comprador_pelo_numero_ou_valor_e_data() {
+        // a planilha não diz quem comprou, mas o histórico cita a nota
+        let mut r = rec(10, "2026-11-12", 361_000, "", "");
+        r.descricao = Some("Bolos e salgados por encomenda NF 1207".into());
+        let c = nov(&[], &[nota(1, "1207", "2026-11-12", 361_000, A)], &[r, rec(11, "2026-11-12", 50_000, "", "")]);
+        assert_eq!((c.canceladas_lancadas_centavos, c.sem_nota.clone()), (361_000, vec![11]));
+        // sem número: valor e data, se só uma receita serve
+        let c = nov(&[], &[nota(1, "1207", "2026-11-12", 361_000, A)], &[rec(10, "2026-11-14", 361_000, "", "")]);
+        assert_eq!(c.canceladas_lancadas_centavos, 361_000);
+        // duas receitas iguais na janela: não dá para saber qual, não liga
+        let duas = [rec(10, "2026-11-11", 361_000, "", ""), rec(11, "2026-11-13", 361_000, "", "")];
+        assert_eq!(nov(&[], &[nota(1, "1207", "2026-11-12", 361_000, A)], &duas).canceladas_lancadas_centavos, 0);
+        // de outro comprador, nem pelo número
+        let c = nov(&[], &[nota(1, "1207", "2026-11-12", 361_000, A)], &[rec(10, "2026-11-12", 361_000, "NF 1207", B)]);
+        assert_eq!(c.canceladas_lancadas_centavos, 0);
     }
 
     #[test]
