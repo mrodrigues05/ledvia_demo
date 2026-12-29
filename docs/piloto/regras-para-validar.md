@@ -230,6 +230,24 @@ Duas buscas; a página da PwC não abriu (fora da rede). Tudo é **resumo de bus
 Itens 19 a 27, 40 a 42 e 47 a 50 também precisam de um especialista tributário antes de virar recomendação ao
 cliente. O prazo de guarda dos dados (5 anos) é com o advogado, no termo do piloto.
 
+## Calendário de obrigações e guias (demanda L2)
+
+O calendário sai do regime e do perfil do cliente (folha, parcelamento). "Dia útil" = segunda a sexta menos os
+feriados nacionais (item 10 e seguintes); feriados estaduais e municipais não entram. Todas **a confirmar**: as fontes
+abaixo são as que conhecemos, sem leitura do texto oficial nesta demanda. (`motor/src/obrigacoes.rs`)
+
+| # | Regra de hoje | Confere? Como fazemos aqui |
+|---|---|---|
+| 54 | **DAS do Simples:** dia **20** do mês seguinte; fim de semana ou feriado **prorroga** para o próximo dia útil (LC 123/2006, art. 21, III; Res. CGSN 140/2018, art. 40). | |
+| 55 | **DAS do MEI:** dia **20** do mês seguinte, prorroga como o DAS. **DASN-SIMEI:** até **31/05** do ano seguinte, sem ajuste (Res. CGSN 140/2018). MEI fica fora da DCTFWeb e do FGTS no calendário, mesmo com empregado: **confirmar**. | |
+| 56 | **DCTFWeb (guia da previdência):** guia no dia **20** do mês seguinte; fim de semana ou feriado **antecipa** para o dia útil anterior (Lei 8.212/1991, art. 30, I, b). A entrega da declaração (dia 15) não entra como linha separada. Só para cliente marcado "tem folha". | |
+| 57 | **FGTS Digital:** dia **20** do mês seguinte, **antecipa** (Lei 8.036/1990, art. 15, com a Lei 14.438/2022). Só para "tem folha". | |
+| 58 | **DEFIS:** até **31/03** do ano seguinte, sem ajuste de dia útil (Res. CGSN 140/2018, art. 72). Aparece em março. | |
+| 59 | **PIS e Cofins (Lucro Presumido):** dia **25** do mês seguinte, **antecipa** (Lei 11.933/2009). | |
+| 60 | **IRPJ e CSLL (Lucro Presumido):** cota única no **último dia útil** do mês seguinte ao fim do trimestre (janeiro, abril, julho e outubro) (Lei 9.430/1996, art. 5º). Pagamento em 3 quotas ainda não entra. | |
+| 61 | **Parcelamento:** uma parcela no **último dia útil** de cada mês, para cliente marcado "tem parcelamento" (regra geral dos parcelamentos da Receita e do Simples). O valor vem da guia. | |
+| 62 | **Atrasada:** o vencimento passou e a guia está "a gerar" ou "enviada" (o cliente não abriu). Aberta e sem pagamento informado **não** conta como atrasada, porque o escritório não tem o dado do banco. **Lucro Real** ainda não entra (só a folha); a tela avisa. | |
+
 ## Depois da conferência
 
 1. Cada regra marcada como diferente vira uma linha na tabela de divergências do

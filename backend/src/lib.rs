@@ -21,6 +21,7 @@ pub mod relatorio;
 pub mod rotinas;
 pub mod tokens_api;
 pub mod totp;
+pub mod obrigacoes;
 pub mod whatsapp;
 
 use std::path::Path;

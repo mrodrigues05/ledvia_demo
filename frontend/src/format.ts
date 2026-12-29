@@ -108,6 +108,12 @@ export function dataHora(d: string | null | undefined): string {
   return `${p(dt.getDate())}/${p(dt.getMonth() + 1)}/${dt.getFullYear()} ${p(dt.getHours())}:${p(dt.getMinutes())}`;
 }
 
+/** Data e hora que o servidor grava em UTC ("AAAA-MM-DD HH:MM:SS") → hora local, "05/11/2026 14:32". */
+export function horaLocal(d: string | null | undefined): string {
+  if (!d) return "—";
+  return dataHora(/[zZ]$|[+-]\d{2}:?\d{2}$/.test(d) ? d : `${d.replace(" ", "T")}Z`);
+}
+
 /** Competência do mês anterior ao de `hoje` ("AAAA-MM"). */
 export function competenciaAnterior(hoje = new Date()): string {
   // a demonstração publicada tem dados gravados até este mês

@@ -2418,6 +2418,30 @@ export const api = {
   definirWhatsapp: (id: number, whatsapp: string | null) => req<WhatsappCliente>(`/api/clientes/${id}/whatsapp`, json("PUT", { whatsapp })),
   lembrarPedido: (id: number, pedido: number) =>
     req<{ texto: string; whatsapp_url: string; enfileirado: boolean }>(`/api/clientes/${id}/pedidos/${pedido}/lembrar`, { method: "POST" }),
+  obrigacoes: (mes?: string) => req<PainelObrigacoes>(`/api/obrigacoes${consulta({ mes })}`),
+  perfilObrigacoes: (id: number, tem_folha: boolean, tem_parcelamento: boolean) =>
+    req<{ tem_folha: boolean; tem_parcelamento: boolean }>(`/api/clientes/${id}/obrigacoes/perfil`, json("PUT", { tem_folha, tem_parcelamento })),
+  responsavelObrigacao: (id: number, chave: string, competencia: string, vencimento: string, responsavel_id: number | null) =>
+    req<{ ok: boolean }>(`/api/clientes/${id}/obrigacoes/responsavel`, json("PUT", { chave, competencia, vencimento, responsavel_id })),
+  enviarGuia: (id: number, form: FormData) => req<{ guia_id: number }>(`/api/clientes/${id}/guias`, { method: "POST", body: form }),
+  marcarGuiaPaga: (id: number, guia: number, paga: boolean) => req<{ paga: boolean }>(`/api/clientes/${id}/guias/${guia}/paga`, json("POST", { paga })),
+  guiasDoCliente: (id: number) => req<GuiaPortal[]>(`/api/clientes/${id}/guias`),
+  /** Abre o PDF numa aba. Aberto pelo cliente, o servidor registra a abertura. */
+  abrirGuia: async (id: number, guia: number) => {
+    const aba = window.open("", "_blank");
+    const headers = new Headers();
+    const t = token();
+    if (t) headers.set("Authorization", `Bearer ${t}`);
+    const res = await fetch(`/api/clientes/${id}/guias/${guia}/arquivo`, { headers });
+    if (!res.ok) {
+      aba?.close();
+      throw new ErroApi(await mensagemDeErro(res), res.status);
+    }
+    const url = URL.createObjectURL(await res.blob());
+    if (aba) aba.location.href = url;
+    else window.open(url, "_blank", "noopener");
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  },
   abrirAnexo: async (id: number, pedido: number, resposta: number) => {
     const headers = new Headers();
     const t = token();
@@ -2617,4 +2641,62 @@ export interface Backup {
 /** A consulta leve dos pedidos é do escritório: para o cliente, nenhuma (ele não tem acesso a /pedidos/versao). */
 export function consultaVersaoPedidos(id: number, ehCliente: boolean): (() => Promise<string>) | null {
   return ehCliente ? null : () => api.versaoPedidos(id);
+}
+
+// ---------- obrigações e guias (L2) ----------
+
+export type SituacaoGuia = "a_gerar" | "enviada" | "aberta" | "paga";
+
+export interface LinhaObrigacao {
+  cliente_id: number;
+  cliente: string;
+  chave: string;
+  nome: string;
+  competencia: string;
+  vencimento: string;
+  data_legal: string;
+  regra: string;
+  situacao: SituacaoGuia;
+  atrasada: boolean;
+  guia_id: number | null;
+  responsavel_id: number | null;
+  responsavel: string | null;
+  valor: number | null;
+  arquivo_nome: string | null;
+  enviada_em: string | null;
+  enviada_por: string | null;
+  aberta_em: string | null;
+  aberturas: number;
+  paga_em: string | null;
+  whatsapp_url: string | null;
+}
+
+export interface PerfilObrigacoes {
+  cliente_id: number;
+  nome: string;
+  regime: string | null;
+  tem_folha: boolean;
+  tem_parcelamento: boolean;
+}
+
+export interface PainelObrigacoes {
+  mes: string;
+  hoje: string;
+  linhas: LinhaObrigacao[];
+  contagem: { total: number; a_gerar: number; enviadas: number; abertas: number; pagas: number; atrasadas: number };
+  fora: [string, string][];
+  perfis: PerfilObrigacoes[];
+  equipe: { id: number; nome: string }[];
+}
+
+export interface GuiaPortal {
+  id: number;
+  nome: string;
+  competencia: string;
+  vencimento: string;
+  valor: number | null;
+  arquivo_nome: string | null;
+  enviada_em: string | null;
+  aberta_em: string | null;
+  paga_em: string | null;
 }

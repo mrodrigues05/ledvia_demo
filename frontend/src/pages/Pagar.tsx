@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../api";
+import { api, textoErro } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
-import { competenciaLonga, moeda } from "../format";
+import { competenciaLonga, data, horaLocal, moeda } from "../format";
+import { toast } from "sonner";
+import { FileText } from "lucide-react";
 import { AvisoPrevia, comoAprovado, useMesAprovado } from "../components/MesAprovado";
 import { CaixaErro, Modal, Skeleton } from "../components/ui";
 import { SeloRegra } from "../components/AvisoRegra";
@@ -19,6 +21,8 @@ export function Pagar() {
   // mês aprovado: o número é o que o contador aprovou, igual ao Início
   const { resumo, mudou } = base.dados ? comoAprovado(base.dados, mes.aprovados) : { resumo: null, mudou: false };
   const comp = resumo?.competencia ?? "";
+  const [versao, setVersao] = useState(0);
+  const guias = useAssincrono(id !== null ? () => api.guiasDoCliente(id) : null, [`${id}-${versao}`]);
   const das = useAssincrono(id !== null && simples && comp ? () => api.simples(id, comp) : null, [id, simples, comp]);
   if (!cliente) return null;
   const d = das.dados;
@@ -46,6 +50,37 @@ export function Pagar() {
             )}
             <li><div><span>Contas vencidas<small>o que já venceu e ainda não foi pago</small></span><span className="num">{moeda(resumo.a_pagar_vencido)}</span></div></li>
           </ul></section>
+        )}
+        {Array.isArray(guias.dados) && guias.dados.length > 0 && (
+          <section className="cartao guias-portal">
+            <h2>Guias do seu escritório</h2>
+            <ul className="meu-lista">
+              {guias.dados.map((g) => (
+                <li key={g.id}>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await api.abrirGuia(cliente.id, g.id);
+                        setVersao((v) => v + 1);
+                      } catch (e) {
+                        toast.error(textoErro(e));
+                      }
+                    }}
+                  >
+                    <span>
+                      <strong><FileText size={15} aria-hidden="true" /> {g.nome}</strong>
+                      <small>
+                        referência {g.competencia} · vence {data(g.vencimento)}
+                        {g.paga_em ? " · paga" : g.aberta_em ? ` · aberta em ${horaLocal(g.aberta_em)}` : " · toque para abrir"}
+                      </small>
+                    </span>
+                    <span className="num">{g.valor == null ? "ver guia" : moeda(g.valor)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
         <p className="suave">A estimativa serve para você se programar. A guia, com o valor final e o vencimento, é a que o seu escritório envia. Dúvida? <Link className="link" to="/assistente">Pergunte</Link>.</p>
       </div>

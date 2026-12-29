@@ -49,6 +49,7 @@ const Carteira = pagina("/carteira", () => import("./pages/Carteira").then((m) =
 const Painel = pagina("/resumo", () => import("./pages/Painel").then((m) => m.Painel));
 const Fechamento = pagina("/fechamento", () => import("./pages/Fechamento").then((m) => m.Fechamento));
 const FilaFechamentos = pagina("/fila", () => import("./pages/FilaFechamentos").then((m) => m.FilaFechamentos));
+const Obrigacoes = pagina("/obrigacoes", () => import("./pages/Obrigacoes").then((m) => m.Obrigacoes));
 const Importar = pagina("/fontes", () => import("./pages/Importar").then((m) => m.Importar));
 const MeuMes = pagina("/", () => import("./pages/MeuMes").then((m) => m.MeuMes));
 const DiaADia = pagina("/dia-a-dia", () => import("./pages/DiaADia").then((m) => m.DiaADia));
@@ -140,6 +141,7 @@ function App() {
           <Route path="diagnostico" element={<Diagnostico />} />
           <Route path="conta" element={<Conta />} />
           <Route path="fila" element={<SoEscritorio><FilaFechamentos /></SoEscritorio>} />
+          <Route path="obrigacoes" element={<SoEscritorio><Obrigacoes /></SoEscritorio>} />
           <Route path="pendencias" element={<Pendencias />} />
           <Route path="notas" element={<SoEscritorio><Notas /></SoEscritorio>} />
           <Route path="cenarios" element={<Cenarios />} />

@@ -756,6 +756,8 @@ async fn carregar(pool: &SqlitePool, cofre: &Cofre, itens: Vec<(Novembro, Perfil
                 .await?;
         }
         sqlx::query("UPDATE clientes SET cnae = COALESCE(cnae, ?) WHERE id = ?").bind(p.cnae).bind(cliente.id).execute(pool).await?;
+        // toda empresa da demo tem salários: DCTFWeb e FGTS entram no calendário de obrigações
+        sqlx::query("UPDATE clientes SET tem_folha = 1 WHERE id = ?").bind(cliente.id).execute(pool).await?;
         let arquivos = gerar(p, novembro, 20260 + (primeiro + i) as u64 * 7919);
         let slug = normalizar_texto(p.nome).replace(' ', "_");
         let um = |nome: String, texto: String| Entrada::Arquivo { nome, bytes: texto.into_bytes() };

@@ -81,6 +81,7 @@ pub const TABELAS: &[Tabela] = &[
     t("exportacoes_contabeis", DELA, Apaga),
     t("pedidos_pendencia", DELA, Apaga),
     t("pedido_respostas", DELA, Apaga),
+    t("guias", DELA, Apaga),
     t("pedido_devolucoes", DELA, Apaga),
     t("avisos", DELA, Apaga),
     t("usuarios", DELA, Apaga),
@@ -145,4 +146,4 @@ pub const SEGREDOS: &[&str] = &[
 ];
 
 /// Conteúdo binário: sai como arquivo na mesma exportação, não dentro do JSON.
-pub const BINARIOS: &[&str] = &["anexo_bytes", "bytes"];
+pub const BINARIOS: &[&str] = &["anexo_bytes", "bytes", "arquivo"];

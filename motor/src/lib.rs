@@ -27,6 +27,7 @@ pub mod formulas;
 pub mod fpa;
 pub mod livro;
 pub mod metricas;
+pub mod obrigacoes;
 pub mod planilha;
 pub mod ponte;
 pub mod presumido;

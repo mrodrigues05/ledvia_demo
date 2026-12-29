@@ -2148,3 +2148,38 @@ p.erro-acesso > .icone { flex-shrink: 0; margin-top: 2px; }
   .zona-drop, .imp-zona { padding: 24px 14px; }
 }
 /* fim da seção demais */
+
+/* Seção: obrigações (calendário do mês e guias enviadas ao cliente). */
+.obrig-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.obrig-fora { list-style: none; margin: 0; padding: 10px 12px; display: grid; gap: 4px; background: var(--atencao-suave); border-radius: var(--raio); font-size: var(--letra-2); }
+.obrig-fora li { display: flex; align-items: flex-start; gap: 6px; }
+.obrig-fora svg { flex-shrink: 0; margin-top: 2px; color: var(--atencao); }
+.obrig-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.obrig-filtros .campo { min-width: 150px; }
+.obrig-marcar { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; font-size: var(--letra-2); cursor: pointer; }
+.obrig-perfil { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 10px 12px; margin-bottom: 12px; background: var(--superficie-2); border-radius: var(--raio); font-size: var(--letra-2); }
+.obrig-tabela td { vertical-align: top; }
+.obrig-tabela td small { display: block; margin-top: 2px; font-size: var(--letra-1); }
+.obrig-tabela tr.obrig-atrasada td { background: var(--critico-suave); }
+.obrig-venc, .obrig-nome { font-weight: 500; white-space: nowrap; }
+.obrig-situacao { display: grid; gap: 2px; justify-items: start; }
+.obrig-situacao small:not(.suave) { color: var(--bom); font-weight: 500; }
+.obrig-resp { min-height: 32px; max-width: 160px; }
+.obrig-acoes { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.obrig-acoes .btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.obrig-envio { display: grid; gap: 14px; }
+.obrig-envio p { margin: 0; }
+.obrig-envio p svg { vertical-align: -2px; color: var(--ligacao); }
+.obrig-envio-acoes { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.obrig-envio-acoes .btn { display: inline-flex; align-items: center; gap: 6px; }
+.guias-portal h2 { margin: 0 0 8px; font-size: var(--letra-4); }
+.guias-portal strong svg { vertical-align: -2px; color: var(--ligacao); }
+@media (max-width: 1100px) { .obrig-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 860px) {
+  .obrig-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .obrig-filtros { width: 100%; }
+  .obrig-filtros .campo { flex: 1 1 140px; min-width: 0; }
+  .obrig-acoes { justify-content: flex-start; }
+  .obrig-acoes .btn, .obrig-resp, .obrig-marcar { min-height: 44px; }
+}
+/* fim da seção obrigações */
