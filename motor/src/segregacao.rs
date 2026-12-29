@@ -29,6 +29,10 @@ use crate::oportunidades::{Barra, Comparacao, Oportunidade};
 use crate::simples::{COFINS, EstimativaDas, ICMS, IPI, ISS, PIS, TRIBUTOS, arred, brl, mes_br, partilha, pct};
 use crate::transicao::{INICIO_ORIGINAL_DA_CBS, ORIGEM_DA_DATA, ULTIMA_COMPETENCIA, mes_extenso};
 
+/// Regra 33: no DAS de janeiro e fevereiro de 2027 o CGSN ainda pode chamar a fatia de PIS e Cofins
+/// de CBS e IBS. Muda o nome do tributo (e onde se pede de volta), não o total da guia.
+pub const DAS_JANEIRO_FEVEREIRO: &str = "No DAS de janeiro e fevereiro de 2027, a fatia de PIS e Cofins pode sair como CBS e IBS, conforme o Comitê Gestor do Simples Nacional (CGSN) decidir; o valor total do DAS é o mesmo.";
+
 /// Prazo para pedir de volta: cinco anos.
 pub const MESES_RECUPERAVEIS: i32 = 60;
 /// DAS lançado até tanto acima da conta cheia ainda se compara (juros, multa, RBT12 aproximada).
@@ -385,7 +389,7 @@ pub fn separar(i: &Insumos) -> Separacao {
     if !com_pis_cofins {
         avisos.push("A CBS substitui PIS e Cofins: esta conta separa só ICMS e ISS.".into());
     } else if est.competencia.as_str() >= INICIO_ORIGINAL_DA_CBS {
-        avisos.push(format!("PIS e Cofins ainda contam neste mês porque seguem até {}. {ORIGEM_DA_DATA} Confirmar com o contador como fica o DAS.", mes_extenso(ULTIMA_COMPETENCIA)));
+        avisos.push(format!("PIS e Cofins ainda contam neste mês porque seguem até {}. {ORIGEM_DA_DATA} {DAS_JANEIRO_FEVEREIRO} Confirmar com o contador como fica o DAS.", mes_extenso(ULTIMA_COMPETENCIA)));
     }
     Separacao {
         competencia: est.competencia.clone(),
@@ -523,6 +527,9 @@ pub fn oportunidade(empresa: &str, h: &Historico) -> Option<Oportunidade> {
         format!("PIS e Cofins entram na conta até {}. O prazo para pedir de volta é de cinco anos.", mes_extenso(ULTIMA_COMPETENCIA)),
         "Quem declara produto comum como monofásico é cobrado pela Receita: confira o NCM antes.".into(),
     ];
+    if com.iter().any(|m| m.competencia.as_str() >= INICIO_ORIGINAL_DA_CBS && m.competencia.as_str() <= ULTIMA_COMPETENCIA) {
+        premissas.push(DAS_JANEIRO_FEVEREIRO.into());
+    }
     if h.meses_rbt12_parcial > 0 {
         premissas.push(format!("Em {} dos meses a RBT12 é proporcional, por falta de receita lançada antes: com o histórico completo, o valor pode mudar.", h.meses_rbt12_parcial));
     }
@@ -667,7 +674,7 @@ mod testes {
             let s = sep(&est("I", mes, 10_000_000), &[v("5405", "22021000", "500", "04", 30_000)], None);
             assert_eq!(s.fora_centavos, 124_216, "{mes}");
             assert!(s.fora.iter().any(|f| f.tributo == "PIS/Pasep") && s.fora.iter().any(|f| f.tributo == "Cofins"), "{:?}", s.fora);
-            assert!(s.avisos.iter().any(|a| a.contains("até fevereiro de 2027") && a.contains("ainda pode mudar")), "{:?}", s.avisos);
+            assert!(s.avisos.iter().any(|a| a.contains("até fevereiro de 2027") && a.contains("ainda pode mudar") && a.contains("pode sair como CBS e IBS")), "{:?}", s.avisos);
         }
         // de março em diante, só o ICMS: 30.000 × 8,45% × 33,5%
         let s = sep(&est("I", "2027-03", 10_000_000), &[v("5405", "22021000", "500", "04", 30_000)], None);

@@ -84,6 +84,9 @@ pub struct Empresa {
     /// O que o escritório informou para comparar o Simples com o Lucro Presumido.
     #[serde(default)]
     pub comparacao_regimes: crate::comparar::Informado,
+    /// Só para a comparação perguntar pela desoneração da folha; nunca a deduz.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cnae: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -641,7 +644,7 @@ impl Livro {
             regime: self.empresa.regime_tributario.as_deref(),
             anexo: self.empresa.anexo_simples.as_deref(),
             fator_r: self.empresa.fator_r,
-            cnae: None,
+            cnae: self.empresa.cnae.as_deref(),
             atividades: &self.empresa.atividades_presumido,
             informado: &self.empresa.comparacao_regimes,
             linhas: &self.linhas_por_categoria(&de, comp),

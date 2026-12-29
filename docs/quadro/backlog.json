@@ -640,9 +640,10 @@
    "id": "D11",
    "titulo": "Desfazer uma planilha gravada no cliente errado",
    "area": "backend",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Um engano levou o resultado de R$ 12 mil para menos R$ 24 mil, sem volta",
-   "pronto": "Desfazer uma importação; planilha com nome de outro cliente avisa antes; leitura lembrada não pula linha de dados"
+   "pronto": "Desfazer uma importação; planilha com nome de outro cliente avisa antes; leitura lembrada não pula linha de dados",
+   "entrega": "\"Desfazer esta importação\" em Fontes; prévia avisa cliente trocado e mês aprovado; leitura lembrada não pula linha; reenvio diz o que é novo, o que já estava e o que mudou"
   },
   {
    "id": "D12",
@@ -656,9 +657,10 @@
    "id": "M3",
    "titulo": "Desoneração da folha na comparação de regimes",
    "area": "motor",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Empresa desonerada paga menos INSS: a comparação pode errar o vencedor em R$ 10 mil por ano",
-   "pronto": "Desoneração informada e calculada por ano (2027: 15% + 40% da CPRB); pergunta quando a atividade é típica"
+   "pronto": "Desoneração informada e calculada por ano (2027: 15% + 40% da CPRB); pergunta quando a atividade é típica",
+   "entrega": "Desoneração informada entra na comparação por ano (2027: 15% da folha + 40% da contribuição sobre a receita); a tela pergunta quando a atividade é típica"
   },
   {
    "id": "V9",
@@ -673,7 +675,7 @@
    "id": "V10",
    "titulo": "Selo de regra olhando o mês do valor e o caso",
    "area": "vigia",
-   "estado": "proximo",
+   "estado": "fazendo",
    "valor": "DAS de dezembro não pode ganhar selo por regra de 2027; selo da 6ª faixa só para quem está nela",
    "pronto": "Selo pela competência do valor e pelo resultado (6ª faixa, indústria)"
   },

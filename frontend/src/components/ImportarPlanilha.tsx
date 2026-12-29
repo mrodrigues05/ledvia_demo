@@ -9,9 +9,9 @@
 
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, textoErro, type DecisaoImportacao, type EtapaImportacao, type Importacao, type PreviaImportacao, type RegistroImportacao } from "../api";
+import { api, textoErro, type ComparacaoImportacao, type DecisaoImportacao, type EtapaImportacao, type Importacao, type PreviaImportacao, type RegistroImportacao } from "../api";
 import { useEstado } from "../estado";
-import { moeda, numero, qtd, inteiro } from "../format";
+import { competencia, data, moeda, numero, qtd, inteiro } from "../format";
 import { ROTULO_GRUPO } from "../grupos";
 import { useAcesso } from "./Acesso";
 import { Icone } from "./Icone";
@@ -108,6 +108,31 @@ function Andamento({ registro, depois }: { registro: RegistroImportacao; depois?
     <div className="imp-andamento" aria-live="polite">
       {etapas.length > 0 && <Etapas etapas={etapas} />}
       <Spinner rotulo={`${fase}… pode sair desta tela, a importação continua no servidor.`} />
+    </div>
+  );
+}
+
+/** Novas, já estavam e mudaram de valor (com a lista curta, antes → depois). `depois`: já gravado. */
+export function Comparacao({ c, depois }: { c: ComparacaoImportacao; depois?: boolean }) {
+  return (
+    <div className="imp-comparacao">
+      <p>
+        <strong>{qtd(c.novas, "linha nova", "linhas novas")}</strong>, {numero(c.iguais)} já {c.iguais === 1 ? "estava" : "estavam"} na base
+        {", "}
+        {c.mudaram === 1 ? "1 mudou de valor" : `${numero(c.mudaram)} mudaram de valor`}
+        {c.saem > 0 && `, ${qtd(c.saem, depois ? "saiu" : "sai", depois ? "saíram" : "saem")} (não ${c.saem === 1 ? "está" : "estão"} mais no arquivo)`}
+        {c.novas === 0 && c.mudaram === 0 && c.saem === 0 && (depois ? ": nada mudou na base." : ": gravar não muda nada.")}
+      </p>
+      {c.lista.length > 0 && (
+        <ul className="imp-mudancas">
+          {c.lista.map((m, i) => (
+            <li key={i}>
+              {m.descricao} · {data(m.data)}: {moeda(m.antes)} → <strong>{moeda(m.depois)}</strong>
+            </li>
+          ))}
+          {c.mudaram > c.lista.length && <li className="suave">e mais {numero(c.mudaram - c.lista.length)}</li>}
+        </ul>
+      )}
     </div>
   );
 }
@@ -287,10 +312,39 @@ function Revisao({
                   <strong>{e.nome}</strong>
                   {!e.confere ? <Badge tom="critico">soma não confere</Badge> : (p.suspeitas ?? []).length > 0 ? <Badge tom="atencao">soma confere só no que foi lido: veja o que ficou de fora</Badge> : <Badge tom="bom">soma confere ao centavo</Badge>}
                 </div>
+                {e.outro_cliente && (
+                  <div className="imp-aviso imp-aviso-forte" role="alert">
+                    <p>
+                      <strong>Esta planilha parece ser de {e.outro_cliente.nome}, não de {e.outro_cliente.aberto}.</strong>
+                    </p>
+                    <p>
+                      O {e.outro_cliente.onde} traz o {e.outro_cliente.pelo} de {e.outro_cliente.nome}. Por isso o destino já vem com {e.outro_cliente.nome}; troque só
+                      se tiver certeza.
+                    </p>
+                  </div>
+                )}
                 <p className="suave">
                   {qtd(e.lancamentos, "lançamento", "lançamentos")}{e.de && ` · ${e.de === e.ate ? e.de : `${e.de} a ${e.ate}`}`} · entradas {moeda(e.entradas)} · saídas {moeda(e.saidas)}
                   {e.sugestao?.atividade && ` · ${e.sugestao.atividade}`}
                 </p>
+                {e.destino && x.modo === "existente" && x.id === e.destino.cliente_id && (
+                  <>
+                    {e.comparacao && <Comparacao c={e.comparacao} />}
+                    {(e.meses_aprovados ?? []).length > 0 && (
+                      <div className="imp-aviso" role="status">
+                        <p>
+                          <strong>
+                            {e.meses_aprovados!.map(competencia).join(", ")} já {e.meses_aprovados!.length === 1 ? "está aprovado" : "estão aprovados"} em {e.destino.nome}.
+                          </strong>
+                        </p>
+                        <p>
+                          Gravar muda os lançamentos, mas o número aprovado (o que o cliente vê) continua o mesmo. Para valer, reabra o mês em Fechamento, gere de novo e
+                          aprove outra vez.
+                        </p>
+                      </div>
+                    )}
+                  </>
+                )}
                 {!restrito && (
                   <div className="imp-destino">
                     <label className="campo">
@@ -427,10 +481,11 @@ function Resultado({ r }: { r: Importacao }) {
             {e.duplicidades > 0 && <Badge tom="atencao">{e.duplicidades === 1 ? "1 possível duplicidade" : `${inteiro(e.duplicidades)} possíveis duplicidades`}: decida abaixo</Badge>}
           </div>
           <p className="suave">
-            {qtd(e.conferencia.linhas, "lançamento", "lançamentos")} · entradas {moeda(e.conferencia.entradas)} · saídas {moeda(e.conferencia.saidas)} ·{" "}
-            {qtd(e.ingestao.brutos_novos, "linha nova", "linhas novas")} na base, {numero(e.ingestao.brutos_iguais)} já {e.ingestao.brutos_iguais === 1 ? "existia" : "existiam"}
+            {qtd(e.conferencia.linhas, "lançamento", "lançamentos")} · entradas {moeda(e.conferencia.entradas)} · saídas {moeda(e.conferencia.saidas)}
+            {!e.comparacao && <> · {qtd(e.ingestao.brutos_novos, "linha nova", "linhas novas")} na base, {numero(e.ingestao.brutos_iguais)} já {e.ingestao.brutos_iguais === 1 ? "existia" : "existiam"}</>}
             {e.fechamento && (e.fechamento.erro ? ` · fechamento de ${e.fechamento.competencia}: ${e.fechamento.erro}` : ` · fechamento de ${e.fechamento.competencia} gerado (${e.fechamento.gerado_por === "regras" ? "texto por regras" : "texto da IA conferido"})`)}
           </p>
+          {e.comparacao && <Comparacao c={e.comparacao} depois />}
           <div className="acoes-linha">
             <button type="button" className="btn btn-pri btn-sm" onClick={() => abrir(e.cliente_id, "/resumo")}>Abrir painel</button>
             <button type="button" className="btn btn-sec btn-sm" onClick={() => abrir(e.cliente_id, "/fechamento")}>Fechamento</button>

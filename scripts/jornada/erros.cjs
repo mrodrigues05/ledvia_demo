@@ -33,6 +33,10 @@ function numero(onde, oQue, esperado, veio) {
   conferidos.push([onde, oQue, esperado, veio, igual]);
   if (!igual) throw new Error(`${onde}: ${oQue} deveria ser ${esperado} e veio ${veio ?? "nada"}`);
 }
+/** Conferência de um defeito já corrigido: se voltar, a jornada para. */
+function corrigido(nome, voltou) {
+  if (voltou) throw new Error(`voltou o defeito: ${nome}`);
+}
 /** Defeito achado nesta jornada: não interrompe, aparece no fim com a imagem (ESTRITO=1 faz falhar). */
 async function defeito(nome, acontece, pagina) {
   const foto_ = acontece && pagina ? `defeito-${defeitos.length + 1}` : null;
@@ -170,6 +174,9 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       await s.botao(/^Gravar/);
       await s.p.getByRole("button", { name: "Abrir painel" }).or(s.p.getByRole("link", { name: "Abrir painel" })).first().waitFor();
       await s.assentar();
+      // o que a gravação diz: novas, já estavam e mudaram de valor
+      const comp = s.p.locator("main .imp-resultado .imp-comparacao");
+      if (await comp.count()) return plano(await comp.first().innerText());
       return plano(await s.p.getByText(/linhas? nova/).first().innerText().catch(() => ""));
     };
     const cartaoEmpresa = async () => plano(await s.p.locator("main").getByText("Gravar em").first().locator("xpath=ancestor::*[contains(., 'lançamentos')][1]").innerText());
@@ -208,11 +215,12 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       const cartao = await cartaoEmpresa();
       await s.olhar("2a-previa-mes-trocado");
       await foto(s.p, "2a-previa-mes-trocado");
-      const avisouAntes = /já (existe|estão|gravad|enviad)|repetid|mesm[oa]s? (linhas|lançamentos|arquivo)|nenhuma (linha )?nova|0 novas/i.test(cartao);
+      const tudoJaEstava = /\b0 linhas novas, 6 já estavam na base, 0 mudaram de valor/;
+      const avisouAntes = tudoJaEstava.test(cartao);
       const r = await gravar();
       await s.olhar("2b-gravado-mes-trocado");
-      const disse = /\b0 linhas novas/.test(r) || /6 já existiam/.test(r);
-      await defeito(`outubro mandado de novo como "caixa-${mes}.csv": a prévia não avisa que tudo já está gravado e a gravação diz "6 linhas novas na base, 0 já existiam" sem nada ter mudado`, !avisouAntes && !disse, s.p);
+      const disse = tudoJaEstava.test(r);
+      corrigido(`outubro mandado de novo como "caixa-${mes}.csv": a prévia ou a gravação não dizem que as 6 linhas já estavam na base (prévia: "${cartao}"; gravação: "${r}")`, !avisouAntes || !disse);
       const outubroCerto = await confereMes("painel, mês trocado gravado", outubro, outroCliente(outubro).total);
       // o arquivo certo chega com o mesmo nome
       await s.menu("Documentos", "Fontes de dados");
@@ -248,7 +256,9 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       const t = await s.ler();
       await foto(s.p, "3b-reenvio-gravado");
       const disseOQueMudou = /saiu das contas|saíram das contas|substitu|alterad|mudou/i.test(t) && t.includes(brl(764090));
-      await defeito(`reenvio com a luz de ${real(764090)} corrigida para ${real(194090)}: nem a prévia nem a gravação dizem que um valor mudou; a gravação diz "${/\d+ linhas novas na base, \d+ já existiam/.exec(r)?.[0] ?? r}"`, !disseOQueMudou && !/alterad|mudou|substitu/i.test(cartao), s.p);
+      // só a luz mudou: 0 novas, 80 já estavam, 1 mudou de valor, com antes → depois, na prévia e na gravação
+      const contou = (x) => /\b0 linhas novas, 80 já estavam na base, 1 mudou de valor/.test(x) && x.includes(`${real(764090)} → ${real(194090)}`);
+      corrigido(`reenvio com a luz de ${real(764090)} corrigida para ${real(194090)}: a prévia ou a gravação não dizem que só um valor mudou (prévia: "${cartao}"; gravação: "${r}")`, !contou(cartao) || !contou(r) || !disseOQueMudou);
       const ok = await conferePainel("painel, depois do reenvio corrigido", dados);
       await s.menu("Fechamento");
       const f = await s.ler();
@@ -424,14 +434,14 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       await s.ver("Empresa encontrada");
       const cartao = await cartaoEmpresa();
       await s.olhar("8a-previa-mes-aprovado");
-      const avisouAprovado = /aprovad|revisad|reabr/i.test(cartao);
+      const avisouAprovado = /já está aprovado em Padaria Trigo Dourado Ltda/.test(cartao) && /reabra o mês em Fechamento/.test(cartao);
       await foto(s.p, "8a-previa-mes-aprovado");
       await gravar();
       const depois = await lucroCliente();
       const mudouSemReabrir = depois.lucro !== real(doMes(dados).resultado);
       // o mês aprovado não pode mudar para o cliente antes de o contador aprovar de novo
       if (mudouSemReabrir) throw new Error(`a planilha nova mudou o lucro do mês aprovado que o cliente vê: ${depois.lucro}`);
-      await defeito("a prévia de uma planilha para um mês já aprovado não avisa que o mês está aprovado nem que vai precisar reabrir", !avisouAprovado, s.p);
+      corrigido("a prévia de uma planilha para um mês já aprovado não avisa que o mês está aprovado nem que vai precisar reabrir", !avisouAprovado);
       await s.menu("Fechamento", "DRE e revisão");
       await s.olhar("8b-fechamento-depois-da-planilha");
       const aprovadoAntigo = await s.ler();
@@ -461,7 +471,7 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       situacao("mês aprovado reaberto e aprovado de novo", true, cliques - antes, ok, mudouSemReabrir ? "a planilha mudou o mês aprovado antes de reabrir" : reaberto.includes("Aprovar") ? "" : "");
     });
 
-    // ---------- 1. a planilha de outro cliente, no fim, porque não sai mais ----------
+    // ---------- 1. a planilha de outro cliente, no fim: gravada por engano e desfeita ----------
     await etapa("1. planilha de outro cliente: com o nome da empresa e sem ele", async () => {
       await s.menu("Documentos", "Fontes de dados");
       const antes = cliques;
@@ -469,8 +479,11 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       await s.enviar(`caixa-${mes}.csv`, outroCliente(mes).buffer);
       await s.ver("Empresa encontrada");
       const comNome = await gravarEm();
+      const avisoNome = await cartaoEmpresa();
       await s.olhar("1a-previa-com-nome");
-      await defeito(`planilha com "MERCEARIA BOA VISTA LTDA" no título, enviada com ${EMPRESA} aberta: a prévia propõe gravar em "${comNome}"`, comNome !== MERC, s.p);
+      await foto(s.p, "1a-previa-com-nome");
+      corrigido(`planilha com "MERCEARIA BOA VISTA LTDA" no título, enviada com ${EMPRESA} aberta: a prévia propõe gravar em "${comNome}" sem aviso em destaque ("${avisoNome}")`,
+        comNome !== MERC || !avisoNome.includes(`Esta planilha parece ser de ${MERC}, não de ${EMPRESA}`) || !(await s.p.getByRole("alert").filter({ hasText: "parece ser de" }).count()));
       await s.botao("Descartar");
       // sem nome no arquivo: nada diz de quem é, e o contador grava na empresa aberta
       const outra = outroCliente(mes, { semNome: true });
@@ -484,18 +497,41 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       const etapas = plano(await s.p.locator("details", { has: s.p.locator("summary", { hasText: "Como a planilha foi lida" }) }).first().innerText());
       if (OLHAR) console.log("ETAPAS", etapas);
       const lembrada = /lembrad|mesma leitura|já conhecida|estrutura conhecida/i.test(etapas);
-      conferidos.push(["prévia, CSV sem título", "entradas", real(outra.total.receita), entradas, entradas === real(outra.total.receita), defeitos.length + 1]);
-      await defeito(`CSV sem título, com as mesmas colunas de uma planilha já lida${lembrada ? " (a leitura lembrada foi aplicada)" : ""}: a primeira linha de dados, a venda de ${real(outra.total.receita)}, some e o selo diz "soma confere ao centavo"`, entradas !== real(outra.total.receita) && /soma confere/.test(cartao), s.p);
+      corrigido(`CSV sem título, com as mesmas colunas de uma planilha já lida${lembrada ? " (a leitura lembrada foi aplicada)" : ""}: a primeira linha de dados, a venda de ${real(outra.total.receita)}, some`, !lembrada || entradas !== real(outra.total.receita) || !/\b6 lançamentos/.test(cartao));
+      numero("prévia, CSV sem título", "entradas", real(outra.total.receita), entradas);
+      // o selo verde só com todas as linhas lidas: aqui, todas
+      corrigido("selo \"soma confere\" com linha de dado pulada pela leitura lembrada", /ficaram de fora/.test(cartao) || !/soma confere ao centavo/.test(cartao));
       await gravar();
       await s.olhar("1c-gravada-outro-cliente");
-      const desfazer = (await s.p.locator("main button, main a").allInnerTexts()).map(plano).filter((b) => /desfazer|excluir|remover|apagar|tirar|descartar/i.test(b));
-      await defeito(`planilha de outro cliente gravada por engano em ${EMPRESA}: não há como desfazer a leitura nem tirar o arquivo (só "Reler" e "Esquecer"); o painel do mês passa a somar a mercearia`, desfazer.length === 0, s.p);
-      const ok = await conferePainel("painel, com a planilha de outro cliente", dados, defeitos.length);
+      // gravada por engano: o painel do mês soma a mercearia, como foi pedido
+      const comOutra = { linhas: [...dados.linhas, { comp: mes, grupo: "receita", centavos: outra.total.receita }, { comp: mes, grupo: "despesa", centavos: outra.total.saidas }] };
+      const somou = await conferePainel("painel, com a planilha de outro cliente gravada", comOutra);
+      // desfazer pela tela: Fontes, o arquivo, "Desfazer esta importação", conferir o que sai, confirmar
+      await s.menu("Documentos", "Fontes de dados");
+      await s.recarregar();
+      const item = s.p.locator("main li").filter({ hasText: `caixa-${mes}-mercearia.csv` }).first();
+      await s.clicar(item.getByRole("button", { name: "Desfazer esta importação" }));
+      const quadro = s.p.getByRole("region", { name: /^Desfazer a importação/ });
+      await quadro.waitFor();
+      const sai = plano(await quadro.innerText());
+      await s.olhar("1d-desfazer");
+      await foto(s.p, "1d-desfazer");
+      corrigido(`desfazer a planilha de outro cliente não mostra antes quantos lançamentos e quanto sai, nem avisa o mês aprovado ("${sai}")`,
+        !sai.includes(`Saem 6 lançamentos que vieram de caixa-${mes}-mercearia.csv: entradas ${real(outra.total.receita)}, saídas ${real(outra.total.saidas)}`) || !/já está aprovado/.test(sai) || !/reabra o mês/.test(sai));
+      const botao = quadro.getByRole("button", { name: /^Desfazer: tirar 6 lançamentos/ });
+      corrigido("desfazer com mês aprovado não pede para confirmar que viu", !(await botao.isDisabled()));
+      await s.clicar(quadro.getByLabel("Vi que o mês aprovado precisa ser reaberto"));
+      await s.clicar(botao);
+      await s.ver(`Importação de caixa-${mes}-mercearia.csv desfeita: 6 lançamentos saíram`);
+      await foto(s.p, "1e-desfeita");
+      await s.recarregar();
+      corrigido("o arquivo desfeito continua em Arquivos originais ou em Fontes conectadas da padaria", (await s.p.locator("main li").filter({ hasText: `caixa-${mes}-mercearia.csv` }).count()) > 0);
+      const ok = await conferePainel("painel, depois de desfazer a planilha de outro cliente", dados);
       // o mês aprovado que a cliente vê não pode mudar
       const cl = await lucroCliente();
       numero("cliente, depois da planilha de outro cliente", "lucro aprovado", real(doMes(dados).resultado), cl.lucro);
-      situacao("planilha de outro cliente", desfazer.length > 0 && ok, cliques - antes, ok,
-        `com o nome no arquivo, a prévia propôs "${comNome}"; sem o nome, "${destino}"; ${desfazer.length ? `há ${desfazer.join(", ")}` : "depois de gravada, nada desfaz"}`);
+      situacao("planilha de outro cliente", somou && ok, cliques - antes, somou && ok,
+        `com o nome no arquivo, a prévia propôs "${comNome}" com aviso; sem o nome, "${destino}"; gravada por engano, foi desfeita pela tela`);
     });
     atual = null;
   } catch (e) {
