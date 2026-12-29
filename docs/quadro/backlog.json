@@ -757,7 +757,7 @@
    "id": "L2",
    "titulo": "Calendário de obrigações e entrega de guias com confirmação",
    "area": "lacunas",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "Nenhuma guia vence sem aviso; o escritório prova que o cliente recebeu e abriu",
    "pronto": "Calendário gerado em código pelo regime; guia no portal e por e-mail; registro 'aberta em dd/mm'"
   },
@@ -765,7 +765,7 @@
    "id": "L3",
    "titulo": "Enviar pelo WhatsApp (link pronto, sem custo)",
    "area": "lacunas",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "O contador manda guia e pedido no canal que o cliente usa, num clique",
    "pronto": "Botão que abre a conversa já escrita (wa.me); API paga só com ok do fundador"
   },
