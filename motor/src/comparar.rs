@@ -145,6 +145,8 @@ pub struct Insumos<'a> {
     /// Vendas das notas por mês, para separar o que já foi recolhido antes. Vazio = sem notas.
     pub itens: &'a BTreeMap<String, Vec<VendaItem>>,
     pub primeiro_mes: Option<&'a str>,
+    /// Data de abertura do cadastro (AAAA-MM-DD): o DAS de cada mês usa a mesma do DAS do mês.
+    pub abertura: Option<&'a str>,
     pub parametros: Parametros,
 }
 
@@ -391,7 +393,7 @@ impl Contexto<'_> {
             devolucoes_12m_c: &devolucoes(&de, &ate),
             devolucao_mes_c: no_mes(devolucoes(comp, comp)),
             primeira_receita: primeira.as_deref(),
-            abertura: None,
+            abertura: self.i.abertura,
             folha,
         })
         .map_err(|e| format!("{}: {e}", mes_extenso(comp)))
@@ -950,7 +952,11 @@ pub fn painel(i: &Insumos) -> Result<Painel, String> {
         avisos.insert(0, format!("A base tem {n} meses terminados, não 12. Os valores são só desses meses, sem projetar o ano."));
     }
     if d.rbt12_proporcional > 0 {
-        avisos.push(format!("Em {} dos {n} meses faltam os 12 meses anteriores: a alíquota do DAS usa a média, como no início de atividade. Em empresa antiga, pode ser outra.", d.rbt12_proporcional));
+        let abertura = i.abertura.and_then(|a| chrono::NaiveDate::parse_from_str(a, "%Y-%m-%d").ok()).filter(|a| a.format("%Y-%m").to_string().as_str() <= fim);
+        avisos.push(match abertura {
+            Some(a) => format!("Em {} dos {n} meses faltam os 12 meses anteriores: a alíquota do DAS usa a média dos meses desde a abertura ({}, cadastro do cliente), como na estimativa do DAS.", d.rbt12_proporcional, a.format("%d/%m/%Y")),
+            None => format!("Em {} dos {n} meses faltam os 12 meses anteriores: a alíquota do DAS usa a média, como no início de atividade. Em empresa antiga, pode ser outra.", d.rbt12_proporcional),
+        });
     }
     if d.com_fator_r > 0 {
         avisos.push(format!("Fator R: Anexo III em {} e Anexo V em {} dos {n} meses.", d.com_fator_r - d.fora_do_fator_r, d.fora_do_fator_r));
@@ -1134,6 +1140,7 @@ mod testes {
                 linhas: &self.linhas,
                 itens: &self.itens,
                 primeiro_mes: self.linhas.iter().map(|l| l.mes.as_str()).min(),
+                abertura: None,
                 parametros: Parametros::default(),
             })
         }

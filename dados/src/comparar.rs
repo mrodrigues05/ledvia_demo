@@ -10,7 +10,7 @@ pub use motor::comparar::*;
 use crate::presumido::Parte;
 use crate::simples::ErroSimples;
 
-type Cadastro = (Option<String>, Option<String>, i64, Option<String>, Option<String>, Option<String>);
+type Cadastro = (Option<String>, Option<String>, i64, Option<String>, Option<String>, Option<String>, Option<String>);
 
 pub async fn painel(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Result<Painel, ErroSimples> {
     painel_em(pool, cliente_id, competencia, &chrono::Local::now().format("%Y-%m-%d").to_string()).await
@@ -19,11 +19,11 @@ pub async fn painel(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Re
 async fn painel_em(pool: &SqlitePool, cliente_id: i64, competencia: &str, hoje: &str) -> Result<Painel, ErroSimples> {
     let de = primeiro_mes_lido(competencia).map_err(ErroSimples::Invalido)?;
     let cfg: Option<Cadastro> =
-        sqlx::query_as("SELECT regime_tributario, anexo_simples, fator_r, cnae, atividades_presumido, comparacao_regimes FROM clientes WHERE id = ?")
+        sqlx::query_as("SELECT regime_tributario, anexo_simples, fator_r, cnae, atividades_presumido, comparacao_regimes, data_abertura FROM clientes WHERE id = ?")
             .bind(cliente_id)
             .fetch_optional(pool)
             .await?;
-    let Some((regime, anexo, fator_r, cnae, atividades, informado)) = cfg else { return Err(ErroSimples::Invalido("cliente não encontrado".into())) };
+    let Some((regime, anexo, fator_r, cnae, atividades, informado, abertura)) = cfg else { return Err(ErroSimples::Invalido("cliente não encontrado".into())) };
     let linhas = crate::presumido::linhas(pool, cliente_id, &de, competencia).await?;
     let primeiro = crate::presumido::primeiro_mes(pool, cliente_id).await?;
     // as notas só valem na janela da comparação
@@ -43,6 +43,7 @@ async fn painel_em(pool: &SqlitePool, cliente_id: i64, competencia: &str, hoje: 
         linhas: &linhas,
         itens: &itens,
         primeiro_mes: primeiro.as_deref(),
+        abertura: abertura.as_deref(),
         parametros: Default::default(),
     })
     .map_err(ErroSimples::Invalido)
@@ -114,6 +115,36 @@ mod testes {
                 assert_eq!(serde_json::to_value(livro.comparar("2026-11", HOJE).unwrap()).unwrap(), serde_json::to_value(&v).unwrap(), "{}", c.nome);
             }
         }
+    }
+
+    /// Aberta em 06/2026, primeira venda em 08/2026: em novembro, 5 meses de atividade.
+    #[tokio::test]
+    async fn empresa_aberta_ha_5_meses_tem_o_mesmo_das_da_estimativa() {
+        let (pool, _d) = crate::pipeline::testes::banco().await;
+        sqlx::query("INSERT INTO clientes (id, nome, regime_tributario, anexo_simples, fator_r) VALUES (1, 'Loja Nova', 'simples_nacional', 'I', 0)").execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO fontes (id, cliente_id, tipo, nome) VALUES (1, 1, 'omie', 'ERP')").execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO categorias (cliente_id, nome, tipo, grupo_dre, fonte_id, id_externo) VALUES (1, 'Vendas', 'receita', 'receita_bruta', 1, 'v')").execute(&pool).await.unwrap();
+        for (k, (mes, valor)) in [("2026-08", 40_000.0), ("2026-09", 50_000.0), ("2026-10", 60_000.0), ("2026-11", 70_000.0)].iter().enumerate() {
+            sqlx::query("INSERT INTO lancamentos (cliente_id, tipo, valor, data_competencia, status, categoria_id, fonte_id, id_externo) VALUES (1, 'receita', ?, ?, 'quitado', (SELECT id FROM categorias WHERE nome = 'Vendas'), 1, ?)")
+                .bind(valor).bind(format!("{mes}-10")).bind(k.to_string()).execute(&pool).await.unwrap();
+        }
+        let das_do_mes = async |m: &str| (crate::simples::estimar(&pool, 1, m, None).await.unwrap().das_estimado * 100.0).round() as i64;
+        let total = |v: &Painel| v.comparacao.linhas.iter().filter_map(|l| l.simples_centavos).sum::<i64>();
+        let sem_data = total(&painel_em(&pool, 1, "2026-11", HOJE).await.unwrap());
+        let edicao = crate::cadastro::Edicao { data_abertura: Some("2026-06-01".into()), ..Default::default() };
+        crate::cadastro::editar(&pool, 1, &edicao, false).await.unwrap();
+        let v = painel_em(&pool, 1, "2026-11", HOJE).await.unwrap();
+        let mut das = 0;
+        for m in &v.comparacao.meses {
+            das += das_do_mes(m).await;
+        }
+        assert_eq!(total(&v), das, "{:?}", v.comparacao.meses);
+        // a data muda a conta: a média conta os meses sem venda desde a abertura, e o DAS cai
+        assert!(das < sem_data, "{das} {sem_data}");
+        assert!(v.comparacao.avisos.iter().any(|a| a.contains("desde a abertura (01/06/2026, cadastro do cliente)")), "{:?}", v.comparacao.avisos);
+        // e a página, que calcula com o livro, dá o mesmo
+        let livro = crate::livro::exportar(&pool, 1).await.unwrap().unwrap();
+        assert_eq!(serde_json::to_value(livro.comparar("2026-11", HOJE).unwrap()).unwrap(), serde_json::to_value(&v).unwrap());
     }
 
     #[tokio::test]

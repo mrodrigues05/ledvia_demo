@@ -46,6 +46,8 @@ pub struct EfeitoNotas {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Efeito {
     pub muda_regime: bool,
+    /// A data de abertura muda o RBT12 do 1º ano: DAS e comparação de regimes, feitos na hora.
+    pub muda_abertura: bool,
     /// Meses aprovados com conta feita na hora (DAS, checklist) ou nota afetada pela troca.
     pub meses_aprovados: Vec<String>,
     pub notas: Option<EfeitoNotas>,
@@ -227,15 +229,16 @@ pub async fn editar(pool: &SqlitePool, id: i64, e: &Edicao, confirmar: bool) -> 
         .execute(&mut *tx)
         .await?;
     let muda_regime = antes.regime_tributario != depois.regime_tributario;
+    let muda_abertura = antes.data_abertura != depois.data_abertura;
     let notas = if antes.cnpj != depois.cnpj { reler_notas(&mut tx, id).await?.filter(|n| n.mudam > 0) } else { None };
     let aprovados: Vec<String> = sqlx::query_scalar("SELECT competencia FROM fechamentos WHERE cliente_id = ? AND status = 'revisado' ORDER BY competencia")
         .bind(id)
         .fetch_all(&mut *tx)
         .await?;
-    let meses_aprovados: Vec<String> = aprovados.into_iter().filter(|m| muda_regime || notas.as_ref().is_some_and(|n| n.meses.contains(m))).collect();
+    let meses_aprovados: Vec<String> = aprovados.into_iter().filter(|m| muda_regime || muda_abertura || notas.as_ref().is_some_and(|n| n.meses.contains(m))).collect();
     if !confirmar && (notas.is_some() || !meses_aprovados.is_empty()) {
         tx.rollback().await?;
-        return Ok(Resultado::Confirmar(Efeito { muda_regime, meses_aprovados, notas }));
+        return Ok(Resultado::Confirmar(Efeito { muda_regime, muda_abertura, meses_aprovados, notas }));
     }
     tx.commit().await?;
     // os achados "nota sem receita" e parecidos saem das notas; falha aqui não desfaz a edição
@@ -362,7 +365,14 @@ mod testes {
         aprovar(&pool, id, "2026-10").await;
         let r = Edicao { regime_tributario: Some("lucro_real".into()), ..Default::default() };
         let Resultado::Confirmar(ef) = editar(&pool, id, &r, false).await.unwrap() else { panic!() };
-        assert_eq!(ef, Efeito { muda_regime: true, meses_aprovados: vec!["2026-10".into()], notas: None });
+        assert_eq!(ef, Efeito { muda_regime: true, muda_abertura: false, meses_aprovados: vec!["2026-10".into()], notas: None });
+        // data de abertura também: o RBT12 do 1º ano (DAS e comparação de regimes) é calculado na hora
+        let d = Edicao { data_abertura: Some("2026-06-01".into()), ..Default::default() };
+        let Resultado::Confirmar(ef) = editar(&pool, id, &d, false).await.unwrap() else { panic!("tinha de pedir confirmação") };
+        assert_eq!(ef, Efeito { muda_regime: false, muda_abertura: true, meses_aprovados: vec!["2026-10".into()], notas: None });
+        assert_eq!(pipeline::obter_cliente(&pool, id).await.unwrap().unwrap().data_abertura, None, "nada gravado");
+        let Resultado::Salvo { detalhe, .. } = editar(&pool, id, &d, true).await.unwrap() else { panic!() };
+        assert_eq!(detalhe, "data de abertura: não informado → 01/06/2026");
         // só o nome: não afeta número nenhum
         let n = Edicao { nome: Some(" Padaria Nova ".into()), ..Default::default() };
         let Resultado::Salvo { cliente, .. } = editar(&pool, id, &n, false).await.unwrap() else { panic!() };

@@ -89,9 +89,11 @@ export interface NovoCliente {
   data_abertura?: string;
 }
 
-/** O que a troca do CNPJ ou do regime afeta; vem no 409 antes de salvar. */
+/** O que a troca do CNPJ, do regime ou da data de abertura afeta; vem no 409 antes de salvar. */
 export interface EfeitoCadastro {
   muda_regime: boolean;
+  /** A data de abertura muda o RBT12 do 1º ano. */
+  muda_abertura?: boolean;
   meses_aprovados: string[];
   notas: {
     lidas: number;

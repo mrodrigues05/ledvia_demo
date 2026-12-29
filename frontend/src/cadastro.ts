@@ -1,4 +1,4 @@
-// O que falta no cadastro do cliente e o que a troca do CNPJ ou do regime muda, em palavras.
+// O que falta no cadastro do cliente e o que a troca do CNPJ, do regime ou da data de abertura muda, em palavras.
 import type { Cliente, EfeitoCadastro } from "./api";
 import { competencia, enumerar, moeda, qtd } from "./format";
 
@@ -32,8 +32,9 @@ export function textoEfeito(e: EfeitoCadastro): string[] {
     }
   }
   if (e.meses_aprovados.length > 0) {
-    const na_hora = enumerar([...(e.muda_regime ? ["a estimativa do DAS", "o checklist"] : []), ...(n ? ["a tela de notas"] : [])]);
-    const varios = e.muda_regime;
+    const itens = [...(e.muda_regime || e.muda_abertura ? ["a estimativa do DAS"] : []), ...(e.muda_regime ? ["o checklist"] : []), ...(e.muda_abertura ? ["a comparação de regimes"] : []), ...(n ? ["a tela de notas"] : [])];
+    const na_hora = enumerar(itens);
+    const varios = itens.length > 1;
     frases.push(
       `Já aprovado: ${meses(e.meses_aprovados)}. O fechamento aprovado não muda, mas ${na_hora}, que não ${varios ? "ficam guardados" : "fica guardada"} nele, ${varios ? "passam" : "passa"} a usar o cadastro novo. Para refazer o fechamento, reabra o mês e gere de novo.`,
     );
