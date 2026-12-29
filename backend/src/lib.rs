@@ -14,6 +14,7 @@ pub mod importar;
 pub mod marca;
 pub mod mcp;
 pub mod memoria;
+pub mod notas_gov;
 pub mod oportunidades;
 pub mod piloto;
 pub mod preparo;
@@ -114,6 +115,12 @@ pub fn iniciar_agendador(estado: AppEstado) {
                 Ok(feitas) if !feitas.is_empty() => tracing::info!(n = feitas.len(), "sincronizações agendadas executadas"),
                 Ok(_) => {}
                 Err(e) => tracing::error!("agendador: {e}"),
+            }
+            // notas direto do governo: a busca diária com o certificado de cada cliente
+            match notas_gov::executar_pendentes(&estado).await {
+                Ok(0) => {}
+                Ok(n) => tracing::info!(n, "buscas de notas no governo executadas"),
+                Err(e) => tracing::error!("notas do governo: {e}"),
             }
             // preparo automático: no dia configurado, confere a carteira e deixa propostas
             match preparo::automaticos_devidos(&estado.pool, chrono::Local::now().date_naive()).await {

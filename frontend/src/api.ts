@@ -153,6 +153,44 @@ export interface Fonte {
   ultimo_erro: string | null;
 }
 
+/** Notas direto do governo (certificado A1 do cliente). O certificado nunca volta: só titular, CNPJ e validade. */
+export interface CertificadoCliente {
+  titular: string;
+  documento: string;
+  valido_ate: string;
+  uf: string;
+  enviado_em: string;
+  dias_para_vencer: number;
+  vence_logo: boolean;
+  vencido: boolean;
+}
+export interface ServicoNotasGoverno {
+  servico: "nfe" | "nfse";
+  nome: string;
+  ultimo_nsu: string;
+  ultima_busca: string | null;
+  proxima_busca: string | null;
+  nao_antes_de: string | null;
+  notas_total: number;
+  notas_ultima: number;
+  resumos_total: number;
+  ultimo_erro: string | null;
+}
+export interface NotasGoverno {
+  certificado: CertificadoCliente | null;
+  servicos: ServicoNotasGoverno[];
+  resumos_pendentes: number;
+}
+export interface BuscaNotasGoverno {
+  servico: "nfe" | "nfse";
+  notas_novas: number;
+  resumos_novos: number;
+  documentos: number;
+  ingestao_id: number | null;
+  erro: string | null;
+  mensagem: string;
+}
+
 export interface SaudeFonte {
   fonte_id: number;
   nome: string;
@@ -2258,6 +2296,16 @@ export const api = {
     return req<Ingestao>(`/api/clientes/${id}/arquivos`, { method: "POST", body: fd });
   },
   ingestoes: (id: number) => req<Ingestao[]>(`/api/clientes/${id}/ingestoes`),
+  notasGoverno: (id: number) => req<NotasGoverno>(`/api/clientes/${id}/notas-governo`),
+  enviarCertificado: (id: number, arquivo: File, senha: string, uf: string) => {
+    const fd = new FormData();
+    fd.append("arquivo", arquivo);
+    fd.append("senha", senha);
+    fd.append("uf", uf);
+    return req<CertificadoCliente>(`/api/clientes/${id}/notas-governo/certificado`, { method: "POST", body: fd });
+  },
+  removerCertificado: (id: number) => req<{ removido: boolean }>(`/api/clientes/${id}/notas-governo/certificado`, { method: "DELETE" }),
+  buscarNotasGoverno: (id: number) => req<BuscaNotasGoverno[]>(`/api/clientes/${id}/notas-governo/buscar`, { method: "POST" }),
   leituras: () => req<LeituraMemorizada[]>("/api/leituras"),
   esquecerLeitura: (id: number) => req<void>(`/api/leituras/${id}`, { method: "DELETE" }),
   arquivosDoCliente: (id: number) => req<ArquivoEnviado[]>(`/api/clientes/${id}/arquivos`),
