@@ -709,9 +709,10 @@
    "id": "M5",
    "titulo": "Juros e descontos título a título no balancete; devolução em Vendas abate a receita",
    "area": "motores",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Dois títulos no mesmo mês, um pago a mais e outro a menos, somem a linha de juros; devolução lançada em Vendas vira despesa a classificar",
-   "pronto": "comparar_resultado.py sem diferenças"
+   "pronto": "comparar_resultado.py sem diferenças",
+   "entrega": "Balancete com juros e descontos título a título; devolução lançada em Vendas vai para deduções; revisor do resultado com 0 diferenças"
   },
   {
    "id": "D13",

@@ -32,7 +32,7 @@ JUROS_PAG, DESC_CON = ("4.3", "Juros e multas pagos"), ("4.3", "Descontos conced
 RESULTADO = ("3", "4")  # contas que zeram em janeiro
 LUCROS = ("2.3.2", "Lucros ou prejuízos acumulados")
 
-# (categoria, tipo) -> grupo que esperamos; os estornos são reclassificados pela API antes da conta
+# (categoria, tipo) -> grupo que esperamos; o reembolso no Aluguel é reclassificado pela API antes da conta
 CATEGORIAS = {
     ("Vendas de mercadorias", "receita"): "receita_bruta",
     ("Prestação de serviços", "receita"): "receita_bruta",
@@ -48,11 +48,12 @@ CATEGORIAS = {
     ("Tarifa bancária", "despesa"): "despesas_financeiras",
     ("Transferência entre contas", "despesa"): "nao_operacional",
     ("", "despesa"): "nao_classificado_despesa",
-    # estornos: devolução lançada na conta de Vendas e reembolso de aluguel lançado no Aluguel
-    ("Vendas de mercadorias", "despesa"): "receita_bruta",
+    # devolução lançada na conta de Vendas: deduções, sozinha (M5)
+    ("Vendas de mercadorias", "despesa"): "deducoes",
+    # estorno: reembolso de aluguel lançado no Aluguel (receita "Aluguel" também pode ser aluguel recebido)
     ("Aluguel", "receita"): "despesas_operacionais",
 }
-ESTORNOS = {k: CATEGORIAS[k] for k in [("Vendas de mercadorias", "despesa"), ("Aluguel", "receita")]}
+ESTORNOS = {k: CATEGORIAS[k] for k in [("Aluguel", "receita")]}
 MESES = ["2025-11", "2025-12", "2026-01", "2026-02", "2026-03"]
 
 

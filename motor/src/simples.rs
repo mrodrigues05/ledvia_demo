@@ -307,6 +307,21 @@ pub fn e_venda_cancelada(nome_categoria: &str) -> bool {
         ])
 }
 
+/// Despesa numa conta que é o nome da venda ("Vendas", "Vendas de mercadorias", "Receita de vendas"):
+/// a devolução lançada em Vendas. Vai para as deduções da DRE como a venda cancelada; o DAS ainda não
+/// a abate (pergunta do item 44). Não é o que se paga por causa da venda (imposto, comissão, frete,
+/// taxa) nem venda de bem.
+pub fn e_venda_estornada(nome_categoria: &str) -> bool {
+    let n = format!(" {} ", normalizar_texto(nome_categoria));
+    let tem = |chaves: &[&str]| chaves.iter().any(|k| n.contains(k));
+    [" venda ", " vendas ", " receita de venda ", " receita de vendas ", " receitas de vendas "].iter().any(|p| n.starts_with(p))
+        && !tem(&[
+            " compra", " fornecedor", " multa", " taxa", " tarifa", " juros", " comiss", " frete", " assinatura", " contrato", " plano", " sistema", " software",
+            " ponto de venda", " pos venda", " ativo", " imobilizado", " seguro", " custo", " honorario", " indenizac", " imposto", " tribut", " icms", " iss ",
+            " issqn", " pis", " cofins", " ipi", " simples", " das ", " despesa", " marketing", " publicidade", " propaganda", " brinde", " embalage", " desconto",
+        ])
+}
+
 /// A categoria é devolução (ou cancelamento) de venda? Ela abate a receita bruta. Devolução de
 /// compra não. Quem chama já escolheu as despesas do grupo "deduções".
 pub fn e_devolucao_de_venda(nome_categoria: &str) -> bool {

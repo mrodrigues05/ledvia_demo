@@ -2,7 +2,7 @@
 //! É um ponto de partida: o contador pode corrigir (grupo_dre_manual = 1) e a
 //! ingestão nunca sobrescreve uma classificação manual.
 
-use crate::simples::e_venda_cancelada;
+use crate::simples::{e_venda_cancelada, e_venda_estornada};
 use crate::util::normalizar_texto;
 
 /// Grupos da DRE gerencial, na ordem de apresentação, com rótulo.
@@ -119,6 +119,7 @@ pub fn classificar(nome: &str, tipo: &str) -> &'static str {
         || tem_palavra(&n, &["icms", "iss", "issqn", "pis", "cofins", "ipi"])
         || tem(&n, &["simples", "devolucao", "devolucoes", "imposto sobre venda", "impostos sobre venda"])
         || e_venda_cancelada(&n)
+        || e_venda_estornada(&n)
     {
         return "deducoes";
     }
@@ -193,6 +194,20 @@ mod testes {
         ] {
             assert_eq!(classificar(n, "despesa"), grupo, "{n}");
             assert!(!crate::simples::e_devolucao_de_venda(n), "{n}");
+        }
+    }
+
+    #[test]
+    fn devolucao_lancada_em_vendas_vai_para_as_deducoes() {
+        for n in ["Vendas", "Vendas de mercadorias", "Venda de produtos", "Receita de vendas", "VENDAS À VISTA"] {
+            assert_eq!(classificar(n, "receita"), "receita_bruta", "{n}");
+            assert_eq!(classificar(n, "despesa"), "deducoes", "{n}");
+            assert!(crate::simples::e_venda_estornada(n), "{n}");
+            // o DAS ainda não abate (item 44)
+            assert!(!crate::simples::e_devolucao_de_venda(n), "{n}");
+        }
+        for n in ["Comissão de vendas", "Vendas - comissões", "Despesas com vendas", "Custo das vendas", "Venda de ativo", "Vendas - frete", "Impostos sobre vendas", "Vendas - ICMS"] {
+            assert!(!crate::simples::e_venda_estornada(n), "{n}");
         }
     }
 

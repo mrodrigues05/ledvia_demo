@@ -127,8 +127,9 @@ pub async fn reclassificar(
 
 /// Versão das regras de `motor::classificar`. Suba quando uma regra mudar de grupo um nome já
 /// usado. 2: venda de ativo, outras receitas, juros de empréstimo e palavras curtas (12/2026).
-/// 3: venda cancelada vai para as deduções (12/2026).
-const VERSAO_REGRAS: i64 = 3;
+/// 3: venda cancelada vai para as deduções (12/2026). 4: devolução lançada em Vendas (despesa na
+/// conta "Vendas") também vai para as deduções (12/2026).
+const VERSAO_REGRAS: i64 = 4;
 
 /// Aplica as regras atuais às categorias que o código classificou, uma vez por versão (na
 /// abertura do banco). Não toca no que uma pessoa escolheu: a classificação manual e a de
@@ -213,6 +214,7 @@ mod testes {
             (4, "Outras receitas", "receita", "receita_bruta", 1, 1), // o contador escolheu
             (5, "Outras receitas", "receita", "receita_bruta", 0, 2), // revisada por pessoa na importação
             (6, "Aluguel", "despesa", "despesas_operacionais", 0, 1),
+            (7, "Vendas de mercadorias", "despesa", "custos", 0, 1), // devolução lançada em Vendas
         ] {
             sqlx::query("INSERT INTO categorias (id, cliente_id, nome, tipo, grupo_dre, grupo_dre_manual, fonte_id, id_externo) VALUES (?, 1, ?, ?, ?, ?, ?, ?)")
                 .bind(id).bind(nome).bind(tipo).bind(grupo).bind(manual).bind(fonte).bind(id.to_string())
@@ -223,8 +225,8 @@ mod testes {
         assert_eq!(atualizar_automaticas(&pool).await.unwrap(), 0);
         assert_eq!(grupos().await[0], "receita_bruta");
         sqlx::query("DELETE FROM regras_aplicadas").execute(&pool).await.unwrap();
-        assert_eq!(atualizar_automaticas(&pool).await.unwrap(), 3);
-        assert_eq!(grupos().await, ["outras_receitas", "despesas_financeiras", "despesas_operacionais", "receita_bruta", "receita_bruta", "despesas_operacionais"]);
+        assert_eq!(atualizar_automaticas(&pool).await.unwrap(), 4);
+        assert_eq!(grupos().await, ["outras_receitas", "despesas_financeiras", "despesas_operacionais", "receita_bruta", "receita_bruta", "despesas_operacionais", "deducoes"]);
         assert_eq!(atualizar_automaticas(&pool).await.unwrap(), 0);
     }
 }

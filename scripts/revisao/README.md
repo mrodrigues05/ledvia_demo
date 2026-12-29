@@ -81,15 +81,15 @@ BACKEND=caminho/do/backend python3 -I scripts/revisao/comparar_resultado.py     
   transferência entre bancos, aporte, estornos, vendas e compras canceladas, despesa sem conta bancária e sem categoria) e a conta:
   DRE por grupo, receita e despesa por tipo, resultado; partidas por conta, saldo anterior, débitos, créditos e saldo final,
   com a virada do ano em Lucros ou prejuízos acumulados.
-- `comparar_resultado.py`: lança a planilha pela API (porta 4996), reclassifica as duas contas de estorno, gera o fechamento
+- `comparar_resultado.py`: lança a planilha pela API (porta 4996), reclassifica o reembolso lançado no Aluguel (a devolução em Vendas vai sozinha para as deduções, M5), gera o fechamento
   de cada mês e compara ao centavo: grupo de cada conta, linhas da DRE, cada conta analítica do balancete, sintética = soma
   das filhas, débitos = créditos e ativo = passivo + PL + resultado.
 
 ## Diferenças em 29/12/2026
 
-**Corrigido (M7):** a transferência (os dois lados, pagos e em aberto; conta fora da DRE com "transfer" no nome) sai da
-previsão no motor (`prever`, campo `transferencia`); `dados` e o navegador marcam. As três empresas dão 0 diferenças.
-Histórico abaixo.
+M5 (29/12/2026): as duas abaixo foram resolvidas. Juros e descontos saem título a título também no balancete pelo resumo
+(`agregado_contabil` guarda os pagos a menos à parte, migração 0081), e a devolução lançada em Vendas vai para as deduções.
+`comparar_resultado.py`: 0 diferenças.
 
 DRE: 5 meses iguais ao centavo. Balancete: igual em tudo, menos 5 linhas, todas com uma causa:
 
