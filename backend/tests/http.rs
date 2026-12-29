@@ -247,6 +247,24 @@ async fn das_com_receitas_separadas() {
     assert_eq!(json_de(&app, "GET", "/api/clientes/1/simples/separado?competencia=x", None).await.0, StatusCode::BAD_REQUEST);
 }
 
+/// A data de abertura vai e volta pelo cadastro, e data errada não cria o cliente.
+#[tokio::test]
+async fn data_de_abertura_no_cadastro() {
+    let (est, _d) = estado(None).await;
+    let app = logado(est).await;
+    let (s, v) = json_de(&app, "POST", "/api/clientes", Some(json!({"nome": "Loja Nova", "data_abertura": "2026-13-01"}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    let (_, lista) = json_de(&app, "GET", "/api/clientes", None).await;
+    assert!(lista.as_array().unwrap().iter().all(|c| c["nome"] != "Loja Nova"), "{lista}");
+    let (s, cli) = json_de(&app, "POST", "/api/clientes", Some(json!({"nome": "Loja Nova", "data_abertura": "2026-05-10"}))).await;
+    assert_eq!((s, cli["data_abertura"].as_str()), (StatusCode::CREATED, Some("2026-05-10")), "{cli}");
+    let id = cli["id"].as_i64().unwrap();
+    let (s, cli) = json_de(&app, "PATCH", &format!("/api/clientes/{id}"), Some(json!({"data_abertura": "2026-04-01"}))).await;
+    assert_eq!((s, cli["data_abertura"].as_str()), (StatusCode::OK, Some("2026-04-01")), "{cli}");
+    let (s, cli) = json_de(&app, "PATCH", &format!("/api/clientes/{id}"), Some(json!({"data_abertura": ""}))).await;
+    assert_eq!((s, cli["data_abertura"].clone()), (StatusCode::OK, Value::Null), "{cli}");
+}
+
 /// Pergunta direta (um indicador, um mês): o motor responde na hora, sem IA.
 #[tokio::test]
 async fn pergunta_direta_e_respondida_pelo_motor_sem_ia() {

@@ -498,6 +498,7 @@ mod testes {
             devolucoes_12m_c: &[],
             devolucao_mes_c: 0,
             primeira_receita: None,
+            abertura: None,
             folha: Some(FolhaDas { janela_c: folha_c, ..Default::default() }),
         })
         .unwrap()

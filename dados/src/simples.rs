@@ -35,6 +35,8 @@ pub struct Base {
     receitas: BTreeMap<String, i64>,
     /// O primeiro mês com receita bruta em toda a base, mesmo antes dos meses lidos.
     primeira_receita: Option<String>,
+    /// Data de abertura do cadastro (AAAA-MM-DD).
+    abertura: Option<String>,
     /// Devoluções de venda por mês, em centavos (positivas).
     devolucoes: BTreeMap<String, i64>,
     /// (mês, categoria, centavos) das despesas de folha; só com fator R.
@@ -44,10 +46,12 @@ pub struct Base {
 impl Base {
     /// Lê o necessário para calcular os meses de `de` a `ate`.
     pub async fn ler(pool: &SqlitePool, cliente_id: i64, de: &str, ate: &str) -> Result<Base, ErroSimples> {
-        type Cfg = (Option<String>, Option<String>, i64, Option<String>, String);
-        let cfg: Option<Cfg> =
-            sqlx::query_as("SELECT regime_tributario, anexo_simples, fator_r, cnae, nome FROM clientes WHERE id = ?").bind(cliente_id).fetch_optional(pool).await?;
-        let Some((regime, anexo, sujeito, cnae, nome)) = cfg else { return Err(ErroSimples::Invalido("cliente não encontrado".into())) };
+        type Cfg = (Option<String>, Option<String>, i64, Option<String>, String, Option<String>);
+        let cfg: Option<Cfg> = sqlx::query_as("SELECT regime_tributario, anexo_simples, fator_r, cnae, nome, data_abertura FROM clientes WHERE id = ?")
+            .bind(cliente_id)
+            .fetch_optional(pool)
+            .await?;
+        let Some((regime, anexo, sujeito, cnae, nome, abertura)) = cfg else { return Err(ErroSimples::Invalido("cliente não encontrado".into())) };
         let (Some((ini12, _)), Some(_)) = (janela_12m(de), janela_12m(ate)) else {
             return Err(ErroSimples::Invalido("competência inválida; use AAAA-MM".into()));
         };
@@ -98,7 +102,7 @@ impl Base {
             .await?;
             folha.retain(|(_, n, _)| e_folha(n));
         }
-        Ok(Base { regime, anexo, sujeito_fator_r: sujeito == 1, cnae, nome, receitas: receitas.into_iter().collect(), primeira_receita, devolucoes, folha })
+        Ok(Base { regime, anexo, sujeito_fator_r: sujeito == 1, cnae, nome, receitas: receitas.into_iter().collect(), primeira_receita, abertura, devolucoes, folha })
     }
 
     /// Estima o DAS de um mês. `folha_informada` substitui a folha somada das categorias.
@@ -121,6 +125,7 @@ impl Base {
             devolucoes_12m_c: &devolucoes,
             devolucao_mes_c: self.devolucoes.get(competencia).copied().unwrap_or(0),
             primeira_receita: self.primeira_receita.as_deref(),
+            abertura: self.abertura.as_deref(),
             folha,
         })
         .map_err(ErroSimples::Invalido)
@@ -219,6 +224,31 @@ mod testes {
         let l = crate::livro::exportar(pool, 1).await.unwrap().unwrap().simples(comp, None).unwrap();
         assert_eq!((&l.passos, &l.avisos, l.das_estimado), (&e.passos, &e.avisos, e.das_estimado), "{comp}");
         e
+    }
+
+    #[tokio::test]
+    async fn data_de_abertura_do_cadastro_entra_no_rbt12() {
+        let (pool, _d) = crate::pipeline::testes::banco().await;
+        let vendas: Vec<_> = ["2026-08", "2026-09", "2026-10", "2026-11"].iter().map(|m| (*m, "receita", "Serviços", 10_000.0)).collect();
+        cliente(&pool, &vendas).await;
+        // sem data: 30.000 ÷ 3 × 12, e a conta pede a data
+        let e = nos_dois(&pool, "2026-11").await;
+        assert_eq!((e.rbt12, e.meses_base), (120_000.0, 3));
+        assert!(e.avisos.iter().any(|a| a.contains("informe a data de abertura")));
+        // data inválida não grava
+        let errada = crate::cadastro::Edicao { data_abertura: Some("2026-02-30".into()), ..Default::default() };
+        assert!(crate::cadastro::editar(&pool, 1, &errada, false).await.is_err());
+        let edicao = crate::cadastro::Edicao { data_abertura: Some("2026-05-10".into()), ..Default::default() };
+        let crate::cadastro::Resultado::Salvo { cliente, detalhe } = crate::cadastro::editar(&pool, 1, &edicao, false).await.unwrap() else { panic!("pediu confirmação") };
+        assert_eq!((cliente.data_abertura.as_deref(), detalhe.as_str()), (Some("2026-05-10"), "data de abertura: não informado → 10/05/2026"));
+        // com a data: 6 meses (05 a 10/2026), 3 sem venda: 30.000 ÷ 6 × 12 = 60.000, no servidor e na página
+        let e = nos_dois(&pool, "2026-11").await;
+        assert_eq!((e.rbt12, e.meses_base), (60_000.0, 6));
+        assert!(e.passos.iter().any(|p| p.contains("Data de abertura usada: 10/05/2026")));
+        // texto vazio apaga
+        let apaga = crate::cadastro::Edicao { data_abertura: Some(" ".into()), ..Default::default() };
+        crate::cadastro::editar(&pool, 1, &apaga, false).await.unwrap();
+        assert_eq!(nos_dois(&pool, "2026-11").await.rbt12, 120_000.0);
     }
 
     #[tokio::test]

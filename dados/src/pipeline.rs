@@ -37,6 +37,8 @@ pub struct Cliente {
     pub cnpj: Option<String>,
     pub regime_tributario: Option<String>,
     pub segmento: Option<String>,
+    /// AAAA-MM-DD. Opcional: o RBT12 do 1º ano de atividade usa a média desde ela.
+    pub data_abertura: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -53,13 +55,13 @@ pub struct Fonte {
 }
 
 pub async fn listar_clientes(pool: &SqlitePool) -> Result<Vec<Cliente>, sqlx::Error> {
-    sqlx::query_as("SELECT id, nome, cnpj, regime_tributario, segmento FROM clientes ORDER BY nome")
+    sqlx::query_as("SELECT id, nome, cnpj, regime_tributario, segmento, data_abertura FROM clientes ORDER BY nome")
         .fetch_all(pool)
         .await
 }
 
 pub async fn obter_cliente(pool: impl sqlx::SqliteExecutor<'_>, id: i64) -> Result<Option<Cliente>, sqlx::Error> {
-    sqlx::query_as("SELECT id, nome, cnpj, regime_tributario, segmento FROM clientes WHERE id = ?")
+    sqlx::query_as("SELECT id, nome, cnpj, regime_tributario, segmento, data_abertura FROM clientes WHERE id = ?")
         .bind(id)
         .fetch_optional(pool)
         .await

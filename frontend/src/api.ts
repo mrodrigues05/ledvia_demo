@@ -77,6 +77,8 @@ export interface Cliente {
   cnpj: string | null;
   regime_tributario: string | null;
   segmento: string | null;
+  /** AAAA-MM-DD. O RBT12 do 1º ano de atividade usa a média desde ela. */
+  data_abertura?: string | null;
 }
 
 export interface NovoCliente {
@@ -84,6 +86,7 @@ export interface NovoCliente {
   cnpj?: string;
   regime_tributario?: string;
   segmento?: string;
+  data_abertura?: string;
 }
 
 /** O que a troca do CNPJ ou do regime afeta; vem no 409 antes de salvar. */

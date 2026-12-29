@@ -87,6 +87,9 @@ pub struct Empresa {
     /// Só para a comparação perguntar pela desoneração da folha; nunca a deduz.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cnae: Option<String>,
+    /// Data de abertura (AAAA-MM-DD), para o RBT12 do 1º ano de atividade.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data_abertura: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -596,6 +599,7 @@ impl Livro {
             devolucoes_12m_c: &devolucoes,
             devolucao_mes_c,
             primeira_receita: primeira.as_deref(),
+            abertura: self.empresa.data_abertura.as_deref(),
             folha,
         })
     }

@@ -1,4 +1,4 @@
-//! Edição do cadastro do cliente: nome, CNPJ, regime e segmento.
+//! Edição do cadastro do cliente: nome, CNPJ, regime, segmento e data de abertura.
 //!
 //! O regime é lido na hora por quem calcula (DAS, decisão de março, oportunidades, checklist), então
 //! trocar já vale. O CNPJ não: ao ler o XML, ele diz se a nota é venda, compra ou de outra empresa,
@@ -24,6 +24,8 @@ pub struct Edicao {
     pub cnpj: Option<String>,
     pub regime_tributario: Option<String>,
     pub segmento: Option<String>,
+    /// AAAA-MM-DD.
+    pub data_abertura: Option<String>,
 }
 
 /// O que a troca do CNPJ faz com as notas já lidas de XML.
@@ -80,11 +82,50 @@ fn detalhar(antes: &Cliente, depois: &Cliente) -> String {
         campo("CNPJ", cnpj(antes), cnpj(depois)),
         campo("regime", regime(antes), regime(depois)),
         campo("segmento", antes.segmento.clone(), depois.segmento.clone()),
+        campo("data de abertura", antes.data_abertura.as_deref().map(data_br), depois.data_abertura.as_deref().map(data_br)),
     ]
     .into_iter()
     .flatten()
     .collect::<Vec<_>>()
     .join("; ")
+}
+
+fn data_br(d: &str) -> String {
+    match (d.get(..4), d.get(5..7), d.get(8..10)) {
+        (Some(a), Some(m), Some(dia)) => format!("{dia}/{m}/{a}"),
+        _ => d.to_string(),
+    }
+}
+
+/// Data de abertura: vazio apaga; senão AAAA-MM-DD de um dia que existe, de 1900 até hoje.
+pub fn validar_data(d: &str) -> Result<Option<String>, ErroPipeline> {
+    let d = d.trim();
+    if d.is_empty() {
+        return Ok(None);
+    }
+    let invalida = || ErroPipeline::Invalido("data de abertura inválida; use AAAA-MM-DD".into());
+    let b = d.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return Err(invalida());
+    }
+    let n = |r: std::ops::Range<usize>| d.get(r).and_then(|t| t.parse::<u32>().ok());
+    let (Some(a), Some(m), Some(dia)) = (n(0..4), n(5..7), n(8..10)) else { return Err(invalida()) };
+    let bissexto = a % 4 == 0 && (a % 100 != 0 || a % 400 == 0);
+    let ultimo = match m {
+        2 if bissexto => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => 0,
+    };
+    if a < 1900 || dia == 0 || dia > ultimo {
+        return Err(invalida());
+    }
+    let hoje = chrono::Local::now().format("%Y-%m-%d").to_string();
+    if d > hoje.as_str() {
+        return Err(ErroPipeline::Invalido("a data de abertura não pode ser depois de hoje".into()));
+    }
+    Ok(Some(d.to_string()))
 }
 
 /// Como cada nota está gravada: mês e o que decide se ela conta e de que lado.
@@ -167,16 +208,21 @@ pub async fn editar(pool: &SqlitePool, id: i64, e: &Edicao, confirmar: bool) -> 
             Some(s) => Some(s.trim().to_string()).filter(|s| !s.is_empty()),
             None => antes.segmento.clone(),
         },
+        data_abertura: match &e.data_abertura {
+            Some(d) => validar_data(d)?,
+            None => antes.data_abertura.clone(),
+        },
     };
     let detalhe = detalhar(&antes, &depois);
     if detalhe.is_empty() {
         return Ok(Resultado::Salvo { cliente: antes, detalhe });
     }
-    sqlx::query("UPDATE clientes SET nome = ?, cnpj = ?, regime_tributario = ?, segmento = ? WHERE id = ?")
+    sqlx::query("UPDATE clientes SET nome = ?, cnpj = ?, regime_tributario = ?, segmento = ?, data_abertura = ? WHERE id = ?")
         .bind(&depois.nome)
         .bind(&depois.cnpj)
         .bind(&depois.regime_tributario)
         .bind(&depois.segmento)
+        .bind(&depois.data_abertura)
         .bind(id)
         .execute(&mut *tx)
         .await?;
