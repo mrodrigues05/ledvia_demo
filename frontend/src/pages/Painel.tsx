@@ -1,5 +1,6 @@
 import { ValorAnimado } from "../components/Valor";
-import { useState } from "react";
+import { lazy, Suspense, useState, type ComponentType } from "react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarClock, Scale, Sparkles, Wallet, type LucideProps } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, type AchadoConferencia, type PontoSerie, type Resumo } from "../api";
 import { useEstado, useIaLigada } from "../estado";
@@ -13,6 +14,28 @@ import { OportunidadeItem } from "../components/OportunidadeItem";
 import { LOCAL } from "../local/servidor";
 import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Vazio } from "../components/ui";
 
+// recharts só desce quando a tela tem série: a primeira tela não espera por ele
+const GraficoMeses = lazy(() => import("../components/GraficoMeses"));
+
+/** Os últimos meses: gráfico para o olho e tabela para o leitor de tela (a tabela completa vem logo abaixo). */
+function Barras({ serie, atual }: { serie: PontoSerie[]; atual: string }) {
+  return (
+    <figure className="analise-grafico">
+      <div className="analise-grafico-area" aria-hidden="true">
+        <Suspense fallback={null}><GraficoMeses serie={serie} atual={atual} /></Suspense>
+      </div>
+      <table className="sr-only">
+        <caption>Lucro ou prejuízo dos últimos meses</caption>
+        <tbody>
+          {serie.map((p) => (
+            <tr key={p.competencia}><th scope="row">{competencia(p.competencia)}</th><td>{p.resultado < 0 ? "prejuízo" : "lucro"} {moeda(Math.abs(p.resultado))}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </figure>
+  );
+}
+
 /** As oportunidades abertas do cliente no mês, calculadas pelo servidor (só para o escritório). */
 function OportunidadesCliente({ id, comp }: { id: number; comp: string }) {
   const res = useAssincrono(() => api.oportunidadesCliente(id, comp || undefined), [id, comp]);
@@ -20,7 +43,7 @@ function OportunidadesCliente({ id, comp }: { id: number; comp: string }) {
   if (res.erro || abertas.length === 0) return null;
   return (
     <Cartao
-      titulo={`Oportunidades deste cliente (${abertas.length})`}
+      titulo={<span className="analise-titulo-icone"><Sparkles size={16} strokeWidth={2} aria-hidden className="icone" />Oportunidades deste cliente ({abertas.length})</span>}
       acao={
         <Link to="/oportunidades" className="link">
           Ver todas →
@@ -28,7 +51,7 @@ function OportunidadesCliente({ id, comp }: { id: number; comp: string }) {
       }
       className="oport-compacta"
     >
-      <div className="oport-lista">
+      <div className="oport-lista oport-cartoes">
         {abertas.slice(0, 3).map((o) => (
           <OportunidadeItem key={o.chave} o={o} compacto aoMudar={() => res.recarregar()} />
         ))}
@@ -68,10 +91,10 @@ function Delta({ v, rotuloAnterior }: { v: number | null; rotuloAnterior: string
   );
 }
 
-function Tile({ rotulo, valor, linha, destaque }: { rotulo: string; valor: number; linha: React.ReactNode; destaque?: "neg" }) {
+function Tile({ rotulo, valor, linha, destaque, I }: { rotulo: string; valor: number; linha: React.ReactNode; destaque?: "neg"; I: ComponentType<LucideProps> }) {
   return (
     <div className="tile">
-      <span className="tile-rotulo">{rotulo}</span>
+      <span className="tile-rotulo"><I size={15} strokeWidth={2} aria-hidden className="icone" />{rotulo}</span>
       <span className={`tile-valor${destaque === "neg" ? " negativo" : ""}`}><ValorAnimado v={valor} /></span>
       {linha}
     </div>
@@ -88,16 +111,18 @@ function Tiles({ r, id }: { r: Resumo; id: number }) {
   const rotAnt = ant ? competencia(ant.competencia) : "mês anterior";
   const caixa = r.caixa_entradas - r.caixa_saidas;
   return (
-    <div className="tiles">
-      <Tile rotulo="Receita" valor={r.receita} linha={<><Delta v={variacaoRel(r.receita, ant?.receita)} rotuloAnterior={rotAnt} />{verConta("receita", "Receita")}</>} />
-      <Tile rotulo="Despesa" valor={r.despesa} linha={<><Delta v={variacaoRel(r.despesa, ant?.despesa)} rotuloAnterior={rotAnt} />{verConta("despesa", "Despesa")}</>} />
+    <div className="tiles analise-tiles">
+      <Tile I={ArrowUpRight} rotulo="Receita" valor={r.receita} linha={<><Delta v={variacaoRel(r.receita, ant?.receita)} rotuloAnterior={rotAnt} />{verConta("receita", "Receita")}</>} />
+      <Tile I={ArrowDownRight} rotulo="Despesa" valor={r.despesa} linha={<><Delta v={variacaoRel(r.despesa, ant?.despesa)} rotuloAnterior={rotAnt} />{verConta("despesa", "Despesa")}</>} />
       <Tile
+        I={Scale}
         rotulo="Resultado"
         valor={r.resultado}
         destaque={r.resultado < 0 ? "neg" : undefined}
         linha={<><span className="tile-delta">Receita menos despesa · margem {pct(r.margem)}</span><Link className="link tile-conta" to={`/fechamento?competencia=${r.competencia}`}>Ver a DRE</Link></>}
       />
       <Tile
+        I={Wallet}
         rotulo="Caixa do mês"
         valor={caixa}
         destaque={caixa < 0 ? "neg" : undefined}
@@ -107,8 +132,8 @@ function Tiles({ r, id }: { r: Resumo; id: number }) {
           </span>
         }
       />
-      <Tile rotulo="Vencido a receber" valor={r.a_receber_vencido} linha={<span className="tile-delta">títulos em atraso de clientes</span>} />
-      <Tile rotulo="Vencido a pagar" valor={r.a_pagar_vencido} linha={<span className="tile-delta">contas em atraso</span>} />
+      <Tile I={CalendarClock} rotulo="Vencido a receber" valor={r.a_receber_vencido} linha={<span className="tile-delta">títulos em atraso de clientes</span>} />
+      <Tile I={CalendarClock} rotulo="Vencido a pagar" valor={r.a_pagar_vencido} linha={<span className="tile-delta">contas em atraso</span>} />
       {conta && <ReciboModal cliente={id} comp={r.competencia} grupo={conta.grupo} rotulo={conta.rotulo} aoFechar={() => setConta(null)} />}
     </div>
   );
@@ -219,12 +244,21 @@ export function Painel() {
 
   const r = res.dados;
   return (
-    <div className="pagina">
+    <div className="pagina pagina-analise">
       <header className="pagina-cab">
         <div>
+          <p className="analise-sobre">{cliente.nome} · Painel</p>
           <h1>Painel{r ? ` · ${competencia(r.competencia)}` : ""}</h1>
         </div>
-        <SeletorCompetencia valor={comp || r?.competencia || ""} aoMudar={setComp} />
+        <div className="acoes-linha">
+          <SeletorCompetencia valor={comp || r?.competencia || ""} aoMudar={setComp} />
+          {r && (r.serie.length > 0 || r.receita !== 0 || r.despesa !== 0) && (
+            <Link to={`/fechamento?competencia=${r.competencia}`} className="btn btn-pri">
+              Abrir o fechamento
+              <ArrowRight size={16} strokeWidth={2} aria-hidden className="icone" />
+            </Link>
+          )}
+        </div>
       </header>
 
       {iaLigada && (
@@ -243,7 +277,7 @@ export function Painel() {
       {res.erro && <CaixaErro mensagem={res.erro} aoTentar={res.recarregar} />}
 
       {res.carregando && !r && (
-        <div className="tiles">
+        <div className="tiles analise-tiles">
           {Array.from({ length: 6 }, (_, i) => (
             <div className="tile" key={i}>
               <Skeleton altura={12} largura="50%" />
@@ -275,6 +309,7 @@ export function Painel() {
               {!LOCAL && <OportunidadesCliente id={cliente.id} comp={comp || r.competencia} />}
               <div className="grade-2">
                 <Cartao titulo="Últimos 12 meses">
+                  {r.serie.length > 1 && <Barras serie={r.serie} atual={r.competencia} />}
                   <TabelaSerie serie={r.serie} atual={r.competencia} />
                 </Cartao>
                 <Qualidade q={r.qualidade} duplicidades={dup.dados?.pares.length ?? 0} semGrupo={semGrupo} graves={achadosGraves(conf.dados?.achados ?? [], r.competencia)} />

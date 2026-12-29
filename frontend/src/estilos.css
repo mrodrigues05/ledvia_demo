@@ -1950,6 +1950,44 @@ a.kpi:hover .kpi-nota { color: var(--ligacao); }
 /* fim da seção fechamento */
 
 /* ========== Seção: análise (Painel, Oportunidades, Afetados, Dia a dia, FP&A, Cenários, Notas, Diagnóstico) ========== */
+.analise-sobre { margin: 0; font-size: var(--letra-2); color: var(--texto-3); }
+.pagina-analise .pagina-cab .acoes-linha { align-items: center; }
+.analise-titulo-icone { display: inline-flex; align-items: center; gap: 8px; }
+.analise-titulo-icone .icone { color: var(--ligacao); }
+/* KPIs: o número em destaque, rótulo com ícone */
+.pagina-analise .tile { padding: 16px 18px; gap: 6px; }
+.pagina-analise .tile-rotulo { display: inline-flex; align-items: center; gap: 7px; font-size: var(--letra-2); color: var(--texto-2); }
+.pagina-analise .tile-rotulo .icone { color: var(--ligacao); flex-shrink: 0; }
+.pagina-analise .tile-valor { font-weight: 500; letter-spacing: -0.02em; line-height: 1.15; }
+.analise-tiles .tile-valor { font-size: var(--letra-5); }
+.analise-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px; }
+.analise-kpis .kpi-valor { font-size: var(--letra-5); white-space: nowrap; }
+.analise-kpis .kpi.tom-bom .kpi-rotulo .icone { color: var(--ligacao); }
+.oport-manchete .valor-animado { white-space: nowrap; }
+/* gráficos (recharts) */
+.analise-grafico { margin: 0 0 16px; position: relative; }
+.analise-grafico-area { height: 180px; }
+.fpa-grafico .analise-grafico-area { height: 200px; }
+.graf-zero { stroke: var(--texto-3); }
+/* oportunidades como cartões: valor grande, tipo com ícone */
+.oport-cartoes { gap: 12px; }
+.oport-cartoes > .oport, .oport-cartoes > .oport:first-child { background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio-2); padding: 18px 20px; box-shadow: var(--sombra); }
+.cartao .oport-cartoes > .oport { box-shadow: none; background: var(--superficie-2); }
+.oport-cartoes .oport-valor strong { font-size: var(--letra-6); font-weight: 500; letter-spacing: -0.02em; line-height: 1.1; }
+.oport-compacta .oport-cartoes .oport-valor strong { font-size: var(--letra-5); }
+.oport-icone { width: 36px; height: 36px; border-radius: var(--raio-pilula); display: grid; place-items: center; margin-bottom: 8px; background: var(--pri-suave); color: var(--ligacao); }
+.oport-icone.tom-atencao { background: var(--atencao-suave); color: var(--atencao); }
+.oport-icone.tom-critico { background: var(--critico-suave); color: var(--critico); }
+.oport-icone.tom-info { background: var(--superficie); border: 1px solid var(--borda); color: var(--info); }
+@media (max-width: 860px) {
+  .oport-cartoes > .oport, .oport-cartoes > .oport:first-child { padding: 14px 16px; }
+  .oport-cartoes .oport-valor { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 10px; }
+  .oport-cartoes .oport-valor .oport-icone { margin-bottom: 0; }
+  .oport-cartoes .oport-valor > .suave { flex-basis: 100%; }
+  .oport-cartoes .acoes-linha { flex-wrap: wrap; }
+  .pagina-analise .pagina-cab .acoes-linha { width: 100%; flex-wrap: wrap; }
+  .analise-kpis .kpi-nota { display: block; }
+}
 /* fim da seção análise */
 
 /* ========== Seção: demais (Importar, Fontes, Saúde, Pendências, Responder, Conta, Equipe, Memória, Plano, Assistente, Agentes, Fórmulas, Piloto, Marca) ========== */

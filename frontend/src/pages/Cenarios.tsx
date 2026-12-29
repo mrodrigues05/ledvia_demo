@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { ErroApi, api, textoErro, type Cenario, type Simulacao, type SimulacaoReforma } from "../api";
 import { LOCAL } from "../local/servidor";
 import { useEstado } from "../estado";
@@ -35,9 +36,10 @@ export function Cenarios() {
   if (selecao === "todos") return <PrecisaCliente titulo="Impostos e cenários" />;
   if (!cliente || !comp) return null;
   return (
-    <div className="pagina">
+    <div className="pagina pagina-analise">
       <header className="pagina-cab">
         <div>
+          <p className="analise-sobre">{cliente.nome} · {ehCliente ? "E se…" : "Impostos e cenários"}</p>
           <h1>{ehCliente ? "E se…" : "Impostos e cenários"}</h1>
           <p className="suave">Estimativas calculadas a partir do resultado do mês</p>
         </div>
@@ -149,6 +151,7 @@ function Tributacao({ id, atual, aoSalvar, aoCancelar }: { id: number; atual: { 
     try {
       await api.salvarTributacao(id, anexo || null, fatorR);
       aoSalvar();
+      toast.success("Dados tributários salvos");
     } catch (e) {
       setErro(textoErro(e));
     } finally {
