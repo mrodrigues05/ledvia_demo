@@ -115,7 +115,7 @@ export function DecisaoReforma() {
   const prazo =
     j.situacao === "aberta"
       ? `aberta até ${data(j.fecha)} · ${j.dias === 1 ? "último dia" : `${j.dias} dias para fechar`}`
-      : `abre em ${data(j.abre)} · faltam ${qtd(j.dias, "dia", "dias")}`;
+      : `abre em ${data(j.abre)} · ${j.dias === 1 ? "falta" : "faltam"} ${qtd(j.dias, "dia", "dias")}`;
   const contagem = [
     t.optar_por_fora > 0 && `${t.optar_por_fora} para optar por fora (${moeda(t.economia_semestre)} de economia no semestre)`,
     t.confirmar_vendas > 0 && `${t.confirmar_vendas} para confirmar o regime dos compradores`,

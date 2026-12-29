@@ -62,8 +62,12 @@ function pessoa(p) {
     escrever: async (rotulo, texto) => { await p.getByLabel(rotulo).first().fill(texto); campos++; },
     escolher: async (rotulo, opcao) => { await p.getByLabel(rotulo, { exact: true }).selectOption({ label: opcao }); campos++; },
     enviar: async (nome, dados) => { await p.locator("input[type=file]").first().setInputFiles({ name: nome, mimeType: "application/octet-stream", buffer: dados }); cliques++; await m.assentar(); },
-    /** F5: a tela não se atualiza sozinha quando o cliente responde. */
+    /** F5 (telas que não se atualizam sozinhas). */
     recarregar: async () => { await p.reload(); cliques++; await m.assentar(); },
+    /** Abre o pedido (o cabeçalho abre e fecha: só clica se estiver fechado). */
+    abrirPedido: async (nome) => { const cab = p.getByRole("button", { name: nome }).first(); await cab.waitFor({ timeout: 10_000 }); if ((await cab.getAttribute("aria-expanded")) !== "true") await m.clicar(cab); },
+    /** Volta para a aba (a tela de Pendências consulta de novo ao ganhar o foco); não conta clique. */
+    voltarFoco: async () => { await p.bringToFront(); await p.evaluate(() => { window.dispatchEvent(new Event("focus")); document.dispatchEvent(new Event("visibilitychange")); }); await m.assentar(); },
     ver: (texto) => p.getByText(texto).first().waitFor(),
     tem: async (texto) => (await p.getByText(texto).count()) > 0,
     ler: async (onde = "main") => plano(await p.locator(onde).innerText()),
@@ -124,7 +128,7 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
     await chamar(servidor.base, null, "POST", "/api/configuracao-inicial", { escritorio: "Contabilidade Horizonte", nome: "Sofia Martins", ...SOCIA });
     navegador = await abrirNavegador();
     const abrir = async (largura) => {
-      const c = await navegador.newContext({ viewport: { width: largura, height: largura < 600 ? 844 : 768 }, locale: "pt-BR", timezoneId: "America/Sao_Paulo", acceptDownloads: true });
+      const c = await navegador.newContext({ viewport: { width: largura, height: largura < 600 ? 844 : 768 }, colorScheme: largura < 600 ? "dark" : "light", locale: "pt-BR", timezoneId: "America/Sao_Paulo", acceptDownloads: true });
       await c.route((u) => u.origin !== servidor.base, (r) => r.abort());
       const p = await c.newPage();
       p.setDefaultTimeout(10_000);
@@ -301,47 +305,47 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       await foto(c.p, "5a-cliente-responde-errado-celular");
       atual = s.p;
       const antes = cliques;
-      await s.recarregar();
-      await s.clicar(s.p.getByRole("button", { name: /Cliente respondeu/ }).first());
+      // sem F5: a tela de Pendências se atualiza sozinha (a cada 30 s com a aba visível, ou ao voltar o foco)
+      await s.voltarFoco();
+      await s.abrirPedido(/Cliente respondeu/);
       await s.ver("Foi venda no cartão");
       await s.olhar("5b-resposta-errada");
       const botoes = (await s.p.locator("main button, main a").allInnerTexts()).map(plano);
       const devolver = botoes.find((b) => /devolver|pedir de novo|perguntar de novo|reabrir|não (é|serve)|recusar/i.test(b));
-      if (devolver) {
-        await s.botao(devolver); perguntouDeNovo = true;
-      } else {
-        // o que resta na tela: montar outro pedido
-        await s.botao("Montar pedido");
-        await s.ver(/ite(m|ns) para o cliente|Nada para pedir/);
-        await s.olhar("5c-montar-de-novo");
-        const tem = await s.tem(/1 item para o cliente/);
-        if (tem) { await s.botao("Salvar rascunho"); await s.botao("Aprovar e enviar"); perguntouDeNovo = true; }
-        await defeito('o cliente respondeu errado ("Foi venda no cartão" para um PIX enviado) e não há como devolver a pergunta: o pedido só tem "Marcar como resolvido", e montar outro pedido não traz o item de volta', !tem, s.p);
-      }
-      // o cliente, avisado por fora, volta ao mesmo link e acrescenta a resposta certa
+      corrigido('o cliente respondeu errado ("Foi venda no cartão" para um PIX enviado) e não há como devolver a pergunta', !devolver);
+      await s.botao(devolver);
+      await s.escrever("O que o cliente precisa corrigir", "Esse PIX foi enviado pela padaria, não recebido: o que foi pago?");
+      await s.botao("Devolver", { exact: true });
+      await s.ver(/Devolvido ao cliente/);
+      await foto(s.p, "5c-devolvido-ao-cliente");
+      perguntouDeNovo = true;
+      // o cliente, avisado pelo WhatsApp, volta ao mesmo link: o item reaberto mostra a nota do escritório
       atual = c.p;
       await c.p.goto(link);
       await c.ver(SO_NO_BANCO[0]);
-      await c.clicar(c.p.getByRole("listitem").filter({ hasText: SO_NO_BANCO[0] }).getByRole("button", { name: /^(Acrescentar|Responder)$/ }));
+      await c.ver(/O escritório pediu de novo/);
+      await foto(c.p, "5c2-cliente-ve-o-pedido-de-novo-celular");
+      await c.clicar(c.p.getByRole("listitem").filter({ hasText: SO_NO_BANCO[0] }).getByRole("button", { name: /^Responder$/ }));
       await c.escrever("O que foi?", "Errei: foi o conserto da vitrine, pago ao M Souza");
       await c.botao("Enviar resposta");
       await foto(c.p, "5d-cliente-corrige-celular");
       atual = s.p;
-      await s.recarregar();
-      const respondido = s.p.getByRole("button", { name: /Cliente respondeu/ });
-      if (await respondido.count()) await s.clicar(respondido.first());
+      await s.voltarFoco();
+      await s.abrirPedido(/Cliente respondeu/);
       await s.ver(/conserto da vitrine/);
       situacao("cliente responde errado", true, cliques - antes, true, perguntouDeNovo ? "o escritório pediu de novo pela tela" : "só deu certo porque o cliente voltou ao link por conta própria");
     });
 
     await etapa("4. lançar o PIX do extrato com a resposta do cliente", async () => {
       const antes = cliques;
-      await s.menu("Fechamento", "Ajustes");
+      // a resposta do cliente traz o atalho para Ajustes, onde o agente lança o PIX
+      await s.link(/Lançar em Ajustes/);
       await s.botao("Rodar o agente");
       const cartao = s.p.locator("main li, main article, main .cartao, main section").filter({ hasText: SO_NO_BANCO[0] }).filter({ has: s.p.getByRole("button", { name: "Propor" }) }).last();
       const texto = plano(await cartao.innerText());
       await s.olhar("4b-ajustes");
-      await defeito("no ajuste do PIX do extrato, a resposta do cliente não aparece: o contador escolhe a categoria sem ver o que o cliente disse", !/conserto/i.test(texto), s.p);
+      await foto(s.p, "4b-ajustes-com-resposta-do-cliente");
+      corrigido("no ajuste do PIX do extrato, a resposta do cliente não aparece: o contador escolhe a categoria sem ver o que o cliente disse", !/conserto/i.test(texto));
       await cartao.getByRole("combobox").first().selectOption({ label: "manutenção forno" }); campos++;
       await s.clicar(cartao.getByRole("button", { name: "Propor" }));
       await s.botao(/^Aprovar/);

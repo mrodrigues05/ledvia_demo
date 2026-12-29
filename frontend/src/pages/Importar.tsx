@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { useEstado } from "../estado";
+import { useEstado, useIaLigada } from "../estado";
 import { Badge, Cartao, CaixaErro, Spinner } from "../components/ui";
 import { Icone } from "../components/Icone";
 import { moeda, inteiro, qtd } from "../format";
@@ -187,6 +187,7 @@ function Leituras({ e, aoAbrir }: { e: EmpresaLocal; aoAbrir: (id: number, para:
 
 export function Importar() {
   const { selecionar } = useEstado();
+  const iaLigada = useIaLigada();
   const navegar = useNavigate();
   const lista = useBase();
   const [etapas, setEtapas] = useState<Etapa[]>([]);
@@ -253,7 +254,7 @@ export function Importar() {
           <h1>{lista.length ? "Fontes de dados" : "Comece pela planilha do cliente"}</h1>
           <p className="suave">
             Mande a planilha do jeito que ela estiver: livro caixa, contas a pagar e receber, extrato, DRE mês a mês, várias empresas no mesmo arquivo.
-            A IA entende a estrutura e classifica as contas; o motor lê todas as linhas, faz todas as contas e confere as somas.
+            {iaLigada ? "A IA entende a estrutura e classifica as contas" : "A leitura por regras acha as colunas e classifica as contas pelo nome"}; o motor lê todas as linhas, faz todas as contas e confere as somas.
           </p>
         </div>
       </header>

@@ -114,12 +114,18 @@ fn maior(chave: &str, m: &Medidas) -> Option<Maior> {
             (_, saidas) => ("Saídas do extrato sem lançamento".into(), saidas, "/ajustes"),
         },
         "qualidade" => m.achados.iter().max_by_key(|(_, c)| *c).map(|(t, c)| (t.clone(), *c, "/saude-dados"))?,
-        "contabil" => m.contabil.iter().max_by_key(|(_, c)| *c).map(|(t, c)| (format!("Não confere: {t}"), *c, "/contabilidade"))?,
+        "contabil" => m.contabil.iter().max_by_key(|(_, c)| *c).map(|(t, c)| (format!("Não confere: {t}"), *c, onde_resolver_balancete(t)))?,
         "papeis" => m.maior_papel.as_ref().map(|(n, c)| (format!("{n}: diferença sem explicação"), *c, "/papeis"))?,
         // pedido sem resposta espera o cliente; os outros não têm valor
         _ => return None,
     };
     (centavos > 0).then_some(Maior { titulo, centavos, link })
+}
+
+/// Tela que resolve uma conferência do balancete: pagamento sem conta bancária se resolve em
+/// Ajustes > Rodar o agente (põe a conta do extrato no título); o resto, na Contabilidade.
+pub fn onde_resolver_balancete(nome: &str) -> &'static str {
+    if nome == "Pagamentos com conta bancária" { "/ajustes" } else { "/contabilidade" }
 }
 
 fn com_valor((titulo, centavos): &(String, i64)) -> String {
@@ -148,7 +154,8 @@ pub fn avaliar(chave: &str, m: &Medidas) -> Option<Verificacao> {
             v(n == 0, n, *c, if n == 0 { "todas as categorias do mês têm linha na DRE".into() } else { format!("{} sem linha da DRE ({}): {}", crate::util::qtd(n, "categoria", "categorias"), reais(*c), nomes.join(", ")) }, "/plano-contas")
         }
         "conciliacao" => match m.nao_conciliados {
-            None => v(true, 0, 0, "o cliente não tem extrato bancário nas fontes".into(), "/fontes"),
+            // sem extrato não há o que conciliar, mas também não está feito: a situação vira "sem extrato"
+            None => v(false, 0, 0, "sem extrato: o cliente não tem extrato bancário nas fontes".into(), "/fontes"),
             Some((0, _, _)) => v(false, 0, 0, "o extrato do mês ainda não chegou".into(), "/fontes"),
             Some((_, 0, _)) => v(true, 0, 0, "todos os movimentos do extrato do mês conciliados".into(), "/fontes"),
             // entradas e saídas à parte: uma transferência entre contas aparece nos dois lados
@@ -169,7 +176,7 @@ pub fn avaliar(chave: &str, m: &Medidas) -> Option<Verificacao> {
         "contabil" => {
             let n = m.contabil.len() as i64;
             let c = m.contabil.iter().map(|(_, c)| *c).max().unwrap_or(0);
-            v(n == 0, n, c, if n == 0 { "todas as conferências do balancete fecham".into() } else { m.contabil.iter().map(com_valor).collect::<Vec<_>>().join("; ") }, "/contabilidade")
+            v(n == 0, n, c, if n == 0 { "todas as conferências do balancete fecham".into() } else { m.contabil.iter().map(com_valor).collect::<Vec<_>>().join("; ") }, m.contabil.iter().max_by_key(|(_, c)| *c).map_or("/contabilidade", |(t, _)| onde_resolver_balancete(t)))
         }
         "papeis" => match &m.papeis {
             None => v(true, 0, 0, "nenhuma conta patrimonial com saldo no mês".into(), "/papeis"),
@@ -275,6 +282,15 @@ pub struct Checklist {
     pub equipe: Vec<Pessoa>,
 }
 
+/// Situação de um item automático: "sem extrato" na conciliação de quem não mandou extrato
+/// (não conta como feito nem como atrasado); o resto segue [`situacao`].
+pub fn situacao_do_item(chave: Option<&str>, status: &str, verificacao: Option<&Verificacao>, m: &Medidas) -> &'static str {
+    if chave == Some("conciliacao") && m.nao_conciliados.is_none() && status == "pendente" {
+        return "sem_extrato";
+    }
+    situacao(status, verificacao)
+}
+
 /// Situação efetiva a partir do gravado e da verificação automática.
 pub fn situacao(status: &str, verificacao: Option<&Verificacao>) -> &'static str {
     match (status, verificacao) {
@@ -290,7 +306,7 @@ pub fn progresso(itens: &[Item]) -> Progresso {
     let pendentes: Vec<&Item> = itens.iter().filter(|i| i.situacao == "pendente").collect();
     Progresso {
         total: itens.len(),
-        concluidos: itens.len() - pendentes.len(),
+        concluidos: itens.iter().filter(|i| !matches!(i.situacao, "pendente" | "sem_extrato")).count(),
         atrasados: pendentes.iter().filter(|i| i.atrasado).count(),
         maior_pendente: pendentes
             .iter()
@@ -739,12 +755,18 @@ pub async fn obter(pool: &SqlitePool, cliente_id: i64, competencia: &str, agora:
     .bind(competencia)
     .fetch_all(pool)
     .await?;
+    let criado_em: Option<NaiveDate> = sqlx::query_scalar::<_, String>("SELECT substr(criado_em, 1, 10) FROM clientes WHERE id = ?")
+        .bind(cliente_id)
+        .fetch_optional(pool)
+        .await?
+        .and_then(|d| NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok());
     let itens: Vec<Item> = linhas
         .into_iter()
         .map(|(id, titulo, descricao, automatica, prazo, ordem, responsavel_id, avulso, responsavel, status, concluido_por, concluido_em, nota, chave_transicao)| {
             let verificacao = automatica.as_deref().and_then(|k| avaliar(k, &medidas));
-            let sit = situacao(&status, verificacao.as_ref());
-            let atrasado = sit == "pendente" && NaiveDate::parse_from_str(&prazo, "%Y-%m-%d").is_ok_and(|p| hoje > p);
+            let sit = situacao_do_item(automatica.as_deref(), &status, verificacao.as_ref(), &medidas);
+            // cliente cadastrado depois do prazo não nasce com o item atrasado
+            let atrasado = sit == "pendente" && NaiveDate::parse_from_str(&prazo, "%Y-%m-%d").is_ok_and(|p| hoje > p && criado_em.is_none_or(|c| c <= p));
             // conferência automática que passou: a Ledvia conclui, sem precisar de clique
             let (concluido_por, concluido_em) = if sit == "feito" && status == "pendente" { (Some("Ledvia (conferência automática)".into()), None) } else { (concluido_por, concluido_em) };
             let estimativa = chave_transicao.as_deref().and_then(|k| transicao.iter().find(|t| t.chave == k)).and_then(|t| t.estimativa.clone());
@@ -937,7 +959,7 @@ mod testes {
         let mut m = Medidas::default();
         for (k, ..) in AUTOMATICAS {
             let v = avaliar(k, &m).unwrap();
-            let esperado_ok = !matches!(k, "fechamento_gerado" | "fechamento_revisado");
+            let esperado_ok = !matches!(k, "fechamento_gerado" | "fechamento_revisado" | "conciliacao");
             assert_eq!(v.ok, esperado_ok, "{k}: {}", v.detalhe);
         }
         m.sem_categoria = (3, 12_345);
@@ -947,6 +969,8 @@ mod testes {
         assert!(v.detalhe.contains("R$ 123,45"), "{}", v.detalhe);
         m.sem_categoria = (1, 12_345);
         assert_eq!(avaliar("categorias", &m).unwrap().detalhe, "1 lançamento sem categoria, somando R$ 123,45");
+        assert!(avaliar("conciliacao", &m).unwrap().detalhe.starts_with("sem extrato"));
+        assert_eq!(situacao_do_item(Some("conciliacao"), "pendente", avaliar("conciliacao", &m).as_ref(), &m), "sem_extrato");
         m.nao_conciliados = Some((1, 1, 500));
         assert!(avaliar("conciliacao", &m).unwrap().detalhe.starts_with("1 de 1 movimento do extrato sem lançamento"));
         m.nao_conciliados = Some((0, 0, 0));
@@ -958,6 +982,11 @@ mod testes {
         m.nao_conciliados_lados = (40_000, 50_000);
         m.achados = vec![("nota sem receita".into(), 70_000), ("receita sem nota".into(), 60_000)];
         let maior = |k: &str| avaliar(k, &m).unwrap().maior.map(|x| (x.titulo, x.centavos));
+        {
+            let b = Medidas { contabil: vec![("Pagamentos com conta bancária".into(), 89_000)], ..Default::default() };
+            let v = avaliar("contabil", &b).unwrap();
+            assert_eq!((v.link, v.maior.map(|x| x.link)), ("/ajustes", Some("/ajustes")), "pagamento sem conta se resolve em Ajustes");
+        }
         assert_eq!(maior("conciliacao"), Some(("Saídas do extrato sem lançamento".into(), 50_000)));
         assert_eq!(maior("qualidade"), Some(("nota sem receita".into(), 70_000)));
         assert_eq!((maior("contabil"), maior("fontes")), (None, None));
@@ -1040,6 +1069,10 @@ mod testes {
 
         // atraso: depois do prazo, o pendente fica atrasado
         let depois = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap().and_hms_opt(9, 0, 0).unwrap();
+        // cliente cadastrado ontem: nada nasce atrasado
+        sqlx::query("UPDATE clientes SET criado_em = '2026-12-14 08:00:00' WHERE id = ?").bind(c).execute(&pool).await.unwrap();
+        assert_eq!(obter(&pool, c, comp, depois).await.unwrap().progresso.atrasados, 0);
+        sqlx::query("UPDATE clientes SET criado_em = '2026-01-01 08:00:00' WHERE id = ?").bind(c).execute(&pool).await.unwrap();
         let tarde = obter(&pool, c, comp, depois).await.unwrap();
         assert!(tarde.progresso.atrasados > 0);
         assert!(tarde.itens.iter().filter(|i| i.atrasado).all(|i| i.situacao == "pendente"));

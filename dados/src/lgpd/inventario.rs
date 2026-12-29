@@ -81,6 +81,7 @@ pub const TABELAS: &[Tabela] = &[
     t("exportacoes_contabeis", DELA, Apaga),
     t("pedidos_pendencia", DELA, Apaga),
     t("pedido_respostas", DELA, Apaga),
+    t("pedido_devolucoes", DELA, Apaga),
     t("avisos", DELA, Apaga),
     t("usuarios", DELA, Apaga),
     // derivadas e controle

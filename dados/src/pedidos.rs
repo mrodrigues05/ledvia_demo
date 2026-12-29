@@ -104,7 +104,8 @@ pub fn texto(nome_cliente: &str, escritorio: &str, itens: &[ItemPedido]) -> (Str
         c.push_str("\nLançamentos sem categoria. A que se referem?\n");
         linhas(&mut c, &lancs);
     }
-    c.push_str(&format!("\nVocê pode responder pelo portal Ledvia, em Pendências. Obrigado!\n{escritorio}"));
+    // no portal do cliente o menu se chama "Pedidos"
+    c.push_str(&format!("\nVocê pode responder pelo portal Ledvia, em Pedidos. Obrigado!\n{escritorio}"));
     (format!("{nome_cliente}: {} para o fechamento", crate::util::qtd(itens.len(), "pendência", "pendências")), c)
 }
 
@@ -304,6 +305,130 @@ pub async fn encerrar(pool: &SqlitePool, cliente_id: i64, id: i64, cancelar: boo
     obter(pool, cliente_id, id).await
 }
 
+/// O escritório devolveu um item ao cliente (resposta errada): respostas até `ate_resposta`
+/// não contam mais para o item, e a nota aparece no link.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct Devolucao {
+    pub id: i64,
+    pub tipo: String,
+    pub ref_id: i64,
+    pub nota: String,
+    pub ate_resposta: i64,
+    pub usuario: Option<String>,
+    pub criada_em: String,
+}
+
+pub async fn devolucoes(pool: &SqlitePool, pedido_id: i64) -> Result<Vec<Devolucao>, sqlx::Error> {
+    sqlx::query_as("SELECT id, tipo, ref_id, nota, ate_resposta, usuario, criada_em FROM pedido_devolucoes WHERE pedido_id = ? ORDER BY id")
+        .bind(pedido_id)
+        .fetch_all(pool)
+        .await
+}
+
+/// Devolve ao cliente itens que vieram com resposta errada: o item reabre no mesmo link (as
+/// respostas de antes ficam no histórico, mas não contam) e o pedido volta a esperar o cliente.
+pub async fn devolver(pool: &SqlitePool, cliente_id: i64, id: i64, tipo: &str, refs: &[i64], nota: &str, usuario: &str) -> Result<Pedido, ErroPedido> {
+    let p = obter(pool, cliente_id, id).await?;
+    if !matches!(p.status.as_str(), "enviado" | "respondido") {
+        return Err(ErroPedido::Invalido("só um pedido enviado pode voltar ao cliente".into()));
+    }
+    let nota = nota.trim();
+    if nota.is_empty() || nota.chars().count() > MAX_TEXTO_ITEM {
+        return Err(ErroPedido::Invalido(format!("escreva o que o cliente precisa corrigir (até {MAX_TEXTO_ITEM} caracteres)")));
+    }
+    if refs.is_empty() || refs.iter().any(|r| !p.itens.iter().any(|i| i.tipo == tipo && i.ref_id == *r)) {
+        return Err(ErroPedido::Invalido("item não faz parte deste pedido".into()));
+    }
+    let mut tx = pool.begin().await?;
+    let ate: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(id), 0) FROM pedido_respostas WHERE pedido_id = ?").bind(id).fetch_one(&mut *tx).await?;
+    for r in refs {
+        sqlx::query("INSERT INTO pedido_devolucoes (pedido_id, cliente_id, tipo, ref_id, nota, ate_resposta, usuario) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            .bind(id)
+            .bind(cliente_id)
+            .bind(tipo)
+            .bind(r)
+            .bind(nota)
+            .bind(ate)
+            .bind(usuario)
+            .execute(&mut *tx)
+            .await?;
+    }
+    // volta a esperar o cliente; o link vale pelo menos mais uma semana
+    sqlx::query("UPDATE pedidos_pendencia SET status = 'enviado', link_expira = MAX(COALESCE(link_expira, ''), datetime('now', '+7 days')) WHERE id = ?")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    obter(pool, cliente_id, id).await
+}
+
+/// Marca curta do estado dos pedidos do cliente (uma consulta, sem montar a lista): muda quando
+/// o cliente responde, quando o escritório devolve ou encerra. A tela consulta a cada 30 s.
+pub async fn versao(pool: &SqlitePool, cliente_id: i64) -> Result<String, sqlx::Error> {
+    let (n, status, resp, dev): (i64, String, i64, i64) = sqlx::query_as(
+        "SELECT COUNT(*), COALESCE(group_concat(id || status, ','), ''),
+                (SELECT COALESCE(MAX(id), 0) FROM pedido_respostas WHERE cliente_id = ?1),
+                (SELECT COUNT(*) FROM pedido_devolucoes WHERE cliente_id = ?1)
+         FROM pedidos_pendencia WHERE cliente_id = ?1",
+    )
+    .bind(cliente_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(format!("{n}:{}:{resp}:{dev}", crate::util::sha256_hex(status.as_bytes()).get(..12).unwrap_or("")))
+}
+
+/// Última devolução do item, se houver.
+fn devolucao_do_item<'a>(devolucoes: &'a [Devolucao], tipo: &str, ref_id: i64) -> Option<&'a Devolucao> {
+    devolucoes.iter().rev().find(|d| d.tipo == tipo && d.ref_id == ref_id)
+}
+
+/// Respostas que valem: sem as que vieram antes da última devolução do item.
+pub fn respostas_validas(respostas: &[RespostaItem], devolucoes: &[Devolucao]) -> Vec<RespostaItem> {
+    respostas
+        .iter()
+        .filter(|r| match (r.tipo.as_deref(), r.ref_id) {
+            (Some(t), Some(i)) => devolucao_do_item(devolucoes, t, i).is_none_or(|d| r.id > d.ate_resposta),
+            _ => true,
+        })
+        .cloned()
+        .collect()
+}
+
+/// Como [`valor_com_geral`], com as devoluções: item devolvido só conta com resposta nova
+/// (a resposta geral pelo portal deixa de valer para ele).
+pub fn valor_com_devolucoes(itens: &[ItemPedido], respostas: &[RespostaItem], devolucoes: &[Devolucao], resposta_geral: bool) -> ValorPedido {
+    let validas = respostas_validas(respostas, devolucoes);
+    let (com_geral, sem_geral): (Vec<ItemPedido>, Vec<ItemPedido>) = itens.iter().cloned().partition(|i| resposta_geral && devolucao_do_item(devolucoes, &i.tipo, i.ref_id).is_none());
+    let a = valor_com_geral(&com_geral, &validas, true);
+    let b = valor_com_geral(&sem_geral, &validas, false);
+    let c = |x: f64| (x * 100.0).round() as i64;
+    let r = |x: i64| x as f64 / 100.0;
+    ValorPedido {
+        total: r(c(a.total) + c(b.total)),
+        respondido: r(c(a.respondido) + c(b.respondido)),
+        faltando: r(c(a.faltando) + c(b.faltando)),
+        itens: a.itens + b.itens,
+        itens_respondidos: a.itens_respondidos + b.itens_respondidos,
+        itens_faltando: a.itens_faltando + b.itens_faltando,
+    }
+}
+
+/// Notas das devoluções de itens ainda sem resposta nova (vão no link e no WhatsApp).
+fn notas_abertas(itens: &[ItemPedido], respostas: &[RespostaItem], devolucoes: &[Devolucao]) -> Vec<String> {
+    let validas = respostas_validas(respostas, devolucoes);
+    let mut notas: Vec<String> = vec![];
+    for i in itens {
+        if let Some(d) = devolucao_do_item(devolucoes, &i.tipo, i.ref_id) {
+            let respondeu = validas.iter().any(|r| r.tipo.as_deref() == Some(i.tipo.as_str()) && r.ref_id == Some(i.ref_id));
+            let linha = format!("{}: {}", i.descricao.as_deref().unwrap_or("item"), d.nota);
+            if !respondeu && !notas.contains(&linha) {
+                notas.push(linha);
+            }
+        }
+    }
+    notas
+}
+
 // ---------- link de resposta, WhatsApp e respostas item a item ----------
 
 /// Validade do link de resposta (sem login).
@@ -360,6 +485,8 @@ pub struct PedidoDetalhe {
     /// O que o escritório escreveu além do texto padrão (uma pergunta a mais, um recado).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recado: Option<String>,
+    /// Itens devolvidos ao cliente, com a nota.
+    pub devolucoes: Vec<Devolucao>,
 }
 
 /// Mensagens do pedido na caixa de saída. "Enviado" só com `enviadas > 0`.
@@ -381,7 +508,8 @@ pub fn tem_resposta_geral(p: &Pedido) -> bool {
 /// acrescentou (por exemplo, uma pergunta sobre a conta de luz).
 pub fn recado(corpo: &str, padrao: &str) -> Option<String> {
     let base: HashSet<&str> = padrao.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-    let extra: Vec<&str> = corpo.lines().map(str::trim).filter(|l| !l.is_empty() && !base.contains(l)).collect();
+    // pedidos antigos diziam "em Pendências": a linha mudou de nome, não é recado do escritório
+    let extra: Vec<&str> = corpo.lines().map(str::trim).filter(|l| !l.is_empty() && !base.contains(l) && !l.starts_with("Você pode responder pelo portal Ledvia")).collect();
     (!extra.is_empty()).then(|| extra.join("\n"))
 }
 
@@ -484,17 +612,22 @@ fn resumo_falta(v: &ValorPedido) -> String {
     format!("{} ({} sem explicação)", crate::util::qtd(v.itens_faltando, "item", "itens"), formatar_reais(v.faltando))
 }
 
+/// "falta 1 item (R$ …)" / "faltam 2 itens (R$ …)": o verbo concorda com a quantidade.
+fn falta(v: &ValorPedido) -> String {
+    format!("{} {}", if v.itens_faltando == 1 { "falta" } else { "faltam" }, resumo_falta(v))
+}
+
 /// Mensagem curta, numa linha só (vale como parâmetro de modelo do WhatsApp).
 pub fn mensagem_whatsapp(escritorio: &str, cliente: &str, v: &ValorPedido, link: &str, lembrete: bool) -> String {
     if lembrete {
         format!(
-            "Olá! Aqui é {escritorio}, lembrando: para fecharmos o mês da {cliente} ainda faltam {}. Leva poucos minutos, item por item, e dá para mandar foto do comprovante: {link}",
-            resumo_falta(v)
+            "Olá! Aqui é {escritorio}, lembrando: para fecharmos o mês da {cliente} ainda {}. Leva poucos minutos, item por item, e dá para mandar foto do comprovante: {link}",
+            falta(v)
         )
     } else {
         format!(
-            "Olá! Aqui é {escritorio}. Para fecharmos o mês da {cliente} faltam {}. Responda item por item, sem senha, e mande foto do comprovante se tiver: {link}",
-            resumo_falta(v)
+            "Olá! Aqui é {escritorio}. Para fecharmos o mês da {cliente} {}. Responda item por item, sem senha, e mande foto do comprovante se tiver: {link}",
+            falta(v)
         )
     }
 }
@@ -558,24 +691,28 @@ pub async fn detalhar(
     let mut saida = Vec::with_capacity(pedidos.len());
     for p in pedidos {
         let respostas = respostas(pool, p.id).await?;
-        let valor = valor_com_geral(&p.itens, &respostas, tem_resposta_geral(&p));
+        let devolucoes = devolucoes(pool, p.id).await?;
+        let valor = valor_com_devolucoes(&p.itens, &respostas, &devolucoes, tem_resposta_geral(&p));
         let recado = recado(&p.corpo, &texto(&cliente, &escritorio, &p.itens).1);
         let (mut link, mut whatsapp_url) = (None, None);
         if com_link && matches!(p.status.as_str(), "enviado" | "respondido") {
             let cifrado: Option<String> = sqlx::query_scalar("SELECT link_cifrado FROM pedidos_pendencia WHERE id = ?").bind(p.id).fetch_one(pool).await?;
             if let Some(t) = token_do_link(cofre, cifrado.as_deref()) {
                 let l = link_publico(app_url, &t);
-                let lembrete = valor.itens_respondidos > 0 || p.lembretes > 0;
+                let lembrete = valor.itens_respondidos > 0 || p.lembretes > 0 || !devolucoes.is_empty();
                 let mut msg = mensagem_whatsapp(&escritorio, &cliente, &valor, &l, lembrete);
                 if let Some(r) = &recado {
                     msg.push_str(&format!("\n\n{r}"));
+                }
+                for n in notas_abertas(&p.itens, &respostas, &devolucoes) {
+                    msg.push_str(&format!("\n\nPrecisamos de outra resposta para {n}"));
                 }
                 whatsapp_url = Some(url_whatsapp(whatsapp.as_deref(), &msg));
                 link = Some(l);
             }
         }
         let entrega = entrega(pool, &p).await?;
-        saida.push(PedidoDetalhe { pedido: p, valor, respostas, link, whatsapp_url, entrega, recado });
+        saida.push(PedidoDetalhe { pedido: p, valor, respostas, link, whatsapp_url, entrega, recado, devolucoes });
     }
     Ok(saida)
 }
@@ -593,6 +730,8 @@ pub struct PedidoPublico {
     pub validade: String,
     /// O que o escritório escreveu além do texto padrão.
     pub recado: Option<String>,
+    /// Itens que o escritório devolveu (resposta errada), com a nota.
+    pub devolucoes: Vec<Devolucao>,
     #[serde(skip)]
     pub id: i64,
     #[serde(skip)]
@@ -614,9 +753,10 @@ pub async fn por_link(pool: &SqlitePool, token: &str) -> Result<Option<PedidoPub
     let itens: Vec<ItemPedido> = serde_json::from_str(&itens).unwrap_or_default();
     let (cliente, escritorio, _) = nomes(pool, cliente_id).await?;
     let respostas = respostas(pool, id).await?;
-    let valor = valor_com_geral(&itens, &respostas, geral.as_deref().is_some_and(|r| !r.trim().is_empty()));
+    let devolucoes = devolucoes(pool, id).await?;
+    let valor = valor_com_devolucoes(&itens, &respostas, &devolucoes, geral.as_deref().is_some_and(|r| !r.trim().is_empty()));
     let recado = recado(&corpo, &texto(&cliente, &escritorio, &itens).1);
-    Ok(Some(PedidoPublico { cliente, escritorio, assunto, status, itens, respostas, valor, validade, recado, id, cliente_id }))
+    Ok(Some(PedidoPublico { cliente, escritorio, assunto, status, itens, respostas, valor, validade, recado, devolucoes, id, cliente_id }))
 }
 
 /// Anexo de uma resposta (foto ou PDF do comprovante).
@@ -752,11 +892,15 @@ pub async fn lembrar(pool: &SqlitePool, cofre: &crate::cofre::Cofre, cliente_id:
     let cifrado: Option<String> = sqlx::query_scalar("SELECT link_cifrado FROM pedidos_pendencia WHERE id = ?").bind(id).fetch_one(pool).await?;
     let token = token_do_link(cofre, cifrado.as_deref()).ok_or_else(|| ErroPedido::Invalido("pedido sem link de resposta".into()))?;
     let (cliente, escritorio, whatsapp) = nomes(pool, cliente_id).await?;
-    let v = valor_com_geral(&p.itens, &respostas(pool, id).await?, tem_resposta_geral(&p));
+    let (rs, ds) = (respostas(pool, id).await?, devolucoes(pool, id).await?);
+    let v = valor_com_devolucoes(&p.itens, &rs, &ds, tem_resposta_geral(&p));
     if v.itens_faltando == 0 {
         return Err(ErroPedido::Invalido("todos os itens já foram respondidos".into()));
     }
-    let texto = mensagem_whatsapp(&escritorio, &cliente, &v, &link_publico(&envio.app_url, &token), true);
+    let mut texto = mensagem_whatsapp(&escritorio, &cliente, &v, &link_publico(&envio.app_url, &token), true);
+    for n in notas_abertas(&p.itens, &rs, &ds) {
+        texto.push_str(&format!("\n\nPrecisamos de outra resposta para {n}"));
+    }
     let enfileirado = envio.whatsapp_api && whatsapp.is_some();
     let mut tx = pool.begin().await?;
     if let (true, Some(n)) = (enfileirado, &whatsapp) {
@@ -856,7 +1000,7 @@ mod testes {
         let v = valor(&itens, &[r("movimento", 1, " ", false), r("movimento", 2, "", true), r("lancamento", 1, "taxa", false)]);
         assert_eq!((v.respondido, v.faltando, v.itens_respondidos), (300.15, 1200.10, 2));
         let m = mensagem_whatsapp("Contábil X", "Padaria", &v, "https://l", false);
-        assert!(m.contains("faltam 1 item (R$ 1.200,10 sem explicação)") && !m.contains('\n'), "{m}");
+        assert!(m.contains("falta 1 item (R$ 1.200,10 sem explicação)") && !m.contains('\n'), "{m}");
     }
 
     #[tokio::test]
@@ -898,6 +1042,22 @@ mod testes {
         assert_eq!(anexo(&pool, c, p.id, rid).await.unwrap().unwrap().bytes, vec![0xFF, 0xD8, 1]);
         assert!(anexo(&pool, c + 1, p.id, rid).await.unwrap().is_none());
 
+        // resposta errada: o escritório devolve o item com nota; ele reabre no mesmo link
+        assert!(devolver(&pool, c, p.id, &i0.tipo, &[i0.ref_id], "  ", "Sofia").await.is_err(), "sem nota não devolve");
+        assert!(devolver(&pool, c, p.id, "movimento", &[-5], "x", "Sofia").await.is_err(), "item de fora");
+        let d = devolver(&pool, c, p.id, &i0.tipo, &[i0.ref_id], "Esse PIX foi enviado, não recebido: o que foi pago?", "Sofia").await.unwrap();
+        assert_eq!(d.status, "enviado", "volta a esperar o cliente");
+        let publico = por_link(&pool, &token).await.unwrap().expect("o link continua valendo");
+        assert_eq!((publico.valor.itens_respondidos, publico.devolucoes.len()), (0, 1));
+        assert_eq!(respostas_validas(&publico.respostas, &publico.devolucoes).len(), 0, "a resposta errada fica no histórico, mas não conta");
+        let det = detalhar(&pool, &cofre, c, vec![d.clone()], true, "https://app.exemplo").await.unwrap();
+        assert!(det[0].whatsapp_url.as_deref().unwrap().contains("outra%20resposta") || det[0].whatsapp_url.as_deref().unwrap().contains("outra+resposta"), "a nota vai no WhatsApp");
+        let marca = versao(&pool, c).await.unwrap();
+        responder_item(&pool, p.id, Some((&i0.tipo, i0.ref_id)), "Conserto da vitrine", None, "link", None).await.unwrap();
+        assert_ne!(versao(&pool, c).await.unwrap(), marca, "a resposta muda a marca que a tela consulta");
+        let publico = por_link(&pool, &token).await.unwrap().unwrap();
+        assert_eq!((publico.status.as_str(), publico.valor.itens_respondidos), ("respondido", 1));
+
         // mensagem pelo WhatsApp (o número chega sem o 9) vai para o pedido aberto; a mesma mensagem não grava duas vezes
         assert_eq!(receber_whatsapp(&pool, "551187654321", "Os outros são tarifas", None, "wamid.A").await.unwrap(), Some((p.id, c)));
         receber_whatsapp(&pool, "551187654321", "Os outros são tarifas", None, "wamid.A").await.unwrap();
@@ -906,7 +1066,7 @@ mod testes {
 
         // lembrete: entra na caixa de saída com o que falta; só pedido sem resposta recebe o automático
         let l = lembrar(&pool, &cofre, c, p.id, &envio).await.unwrap();
-        assert!(l.enfileirado && l.texto.contains("ainda faltam"), "{l:?}");
+        assert!(l.enfileirado && (l.texto.contains("ainda faltam") || l.texto.contains("ainda falta ")), "{l:?}");
         assert!(lembretes_devidos(&pool).await.unwrap().is_empty());
         sqlx::query("UPDATE pedidos_pendencia SET status = 'enviado', lembrado_em = datetime('now', '-4 days') WHERE id = ?").bind(p.id).execute(&pool).await.unwrap();
         sqlx::query("DELETE FROM pedido_respostas").execute(&pool).await.unwrap();

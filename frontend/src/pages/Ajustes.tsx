@@ -202,6 +202,11 @@ export function Ajustes() {
                         </div>
                       </div>
                       <p className="ajuste-motivo">{it.motivo}.</p>
+                      {it.resposta_cliente && (
+                        <p className="ajuste-resposta">
+                          <span className="suave">O cliente respondeu no pedido:</span> “{it.resposta_cliente}”
+                        </p>
+                      )}
                       {it.calculo.length > 0 && (
                         <ul className="ajuste-calculo">
                           {it.calculo.map((l) => (
@@ -236,7 +241,7 @@ export function Ajustes() {
                           {p?.estado === "pendente" && <Badge tom="info">Aguardando aprovação</Badge>}
                           {p?.estado === "recusada" && <Badge tom="neutro">Recusado</Badge>}
                           {p?.estado === "falhou" && <Badge tom="critico">Falhou{p.erro ? `: ${p.erro}` : ""}</Badge>}
-                          {!p && !it.pronto && <Badge tom="atencao">Escolha a categoria ou pergunte ao cliente</Badge>}
+                          {!p && !it.pronto && <Badge tom="atencao">{it.resposta_cliente ? "Escolha a categoria pela resposta do cliente" : "Escolha a categoria ou pergunte ao cliente"}</Badge>}
                         </span>
                         {!d.bloqueio && (
                           <span className="ajuste-botoes">

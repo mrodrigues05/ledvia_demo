@@ -216,6 +216,15 @@ async function etapa(nome, acao) {
     });
 
     let link, zap;
+    await etapa("checklist de cliente recém-criado, ainda sem extrato", async () => {
+      await s.menu("Fechamento", "Checklist");
+      await s.ver("Extrato bancário conciliado");
+      const item = plano(await s.p.locator("li.checklist-item").filter({ hasText: "Extrato bancário conciliado" }).first().innerText());
+      corrigido('sem extrato, o checklist diz "Extrato bancário conciliado: Feito"', !/Sem extrato/.test(item) || /\bFeito\b/.test(item));
+      corrigido("cliente recém-criado já nasce com itens atrasados no checklist", (await s.p.getByText(/Atrasado ·/).count()) > 0);
+      await foto(s.p, "checklist-sem-extrato");
+    });
+
     await etapa("enviar o extrato e pedir ao cliente o que falta", async () => {
       await s.menu("Fechamento", "Pendências");
       await s.botao("Montar pedido");

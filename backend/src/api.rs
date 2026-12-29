@@ -323,9 +323,11 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/simulacao", post(simulacao))
         .route("/api/clientes/{id}/pedidos", get(listar_pedidos).post(criar_pedido))
         .route("/api/clientes/{id}/pedidos/rascunho", get(rascunho_pedido))
+        .route("/api/clientes/{id}/pedidos/versao", get(versao_pedidos))
         .route("/api/clientes/{id}/pedidos/{pedido}/enviar", post(enviar_pedido))
         .route("/api/clientes/{id}/pedidos/{pedido}/resposta", post(responder_pedido))
         .route("/api/clientes/{id}/pedidos/{pedido}/resolver", post(resolver_pedido))
+        .route("/api/clientes/{id}/pedidos/{pedido}/devolver", post(devolver_pedido))
         .route("/api/clientes/{id}/pedidos/{pedido}/descartar", post(descartar_pedido))
         .route("/api/clientes/{id}/pedidos/{pedido}/lembrar", post(crate::whatsapp::rota_lembrar))
         .route("/api/clientes/{id}/pedidos/{pedido}/respostas/{resposta}/anexo", get(crate::whatsapp::rota_anexo))
@@ -1498,6 +1500,12 @@ async fn listar_pedidos(State(e): State<AppEstado>, Extension(u): Extension<Usua
     Ok(Json(dados::pedidos::detalhar(&e.pool, &e.cofre, id, lista, !u.e_cliente(), &crate::contas::app_url()).await?))
 }
 
+/// Consulta leve para a tela se atualizar sozinha quando o cliente responde.
+async fn versao_pedidos(State(e): State<AppEstado>, Path(id): Path<i64>) -> Result<Json<serde_json::Value>, ErroApi> {
+    exigir_cliente(&e.pool, id).await?;
+    Ok(Json(json!({ "versao": dados::pedidos::versao(&e.pool, id).await? })))
+}
+
 async fn rascunho_pedido(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Path(id): Path<i64>) -> Resultado<dados::pedidos::Rascunho> {
     exigir_cliente(&e.pool, id).await?;
     Ok(Json(dados::pedidos::rascunho(&e.pool, id, &u.escritorio).await?))
@@ -1540,6 +1548,30 @@ async fn responder_pedido(State(e): State<AppEstado>, Path((id, pedido)): Path<(
 async fn resolver_pedido(State(e): State<AppEstado>, Path((id, pedido)): Path<(i64, i64)>) -> Resultado<dados::pedidos::Pedido> {
     exigir_cliente(&e.pool, id).await?;
     Ok(Json(dados::pedidos::encerrar(&e.pool, id, pedido, false).await?))
+}
+
+#[derive(Deserialize)]
+struct DevolverItem {
+    tipo: String,
+    ref_ids: Vec<i64>,
+    nota: String,
+}
+
+/// O cliente respondeu errado: o item volta para ele, com a nota, no mesmo link.
+async fn devolver_pedido(
+    State(e): State<AppEstado>,
+    Extension(u): Extension<Usuario>,
+    Path((id, pedido)): Path<(i64, i64)>,
+    Json(d): Json<DevolverItem>,
+) -> Resultado<dados::pedidos::Pedido> {
+    if u.e_cliente() {
+        return Err(ErroApi { status: StatusCode::FORBIDDEN, mensagem: "só o escritório devolve um item ao cliente".into() });
+    }
+    exigir_cliente(&e.pool, id).await?;
+    if d.ref_ids.len() > 40 {
+        return Err(ErroApi::requisicao("itens demais de uma vez"));
+    }
+    Ok(Json(dados::pedidos::devolver(&e.pool, id, pedido, &d.tipo, &d.ref_ids, &d.nota, &u.nome).await?))
 }
 
 async fn descartar_pedido(State(e): State<AppEstado>, Path((id, pedido)): Path<(i64, i64)>) -> Resultado<dados::pedidos::Pedido> {

@@ -12,6 +12,7 @@ const SITUACAO: Record<ItemChecklist["situacao"], { rotulo: string; tom: Tom }> 
   ressalva: { rotulo: "Aceito com ressalva", tom: "atencao" },
   nao_se_aplica: { rotulo: "Não se aplica", tom: "neutro" },
   pendente: { rotulo: "Pendente", tom: "info" },
+  sem_extrato: { rotulo: "Sem extrato", tom: "neutro" },
 };
 
 const reais = (centavos: number) => moeda(centavos / 100);
@@ -306,7 +307,7 @@ function LinhaItem({
           {i.atrasado ? "Atrasado · " : "Prazo "}
           {data(i.prazo)}
         </span>
-        {i.concluido_por && i.situacao !== "pendente" && <span className="suave">por {i.concluido_por}</span>}
+        {i.concluido_por && i.situacao !== "pendente" && i.situacao !== "sem_extrato" && <span className="suave">por {i.concluido_por}</span>}
         <select
           className="sel-grupo"
           aria-label={`Responsável por ${i.titulo}`}
@@ -332,12 +333,12 @@ function LinhaItem({
               Aceitar com ressalva
             </button>
           )}
-          {i.situacao === "pendente" && (
+          {(i.situacao === "pendente" || i.situacao === "sem_extrato") && (
             <button type="button" className="btn btn-sec btn-sm" disabled={ocupado} onClick={() => setPedindo("nao_se_aplica")}>
               Não se aplica
             </button>
           )}
-          {i.situacao !== "pendente" && !automaticoOk && (
+          {i.situacao !== "pendente" && i.situacao !== "sem_extrato" && !automaticoOk && (
             <button type="button" className="btn btn-sec btn-sm" disabled={ocupado} onClick={() => mudar({ status: "pendente" })}>
               Reabrir
             </button>
