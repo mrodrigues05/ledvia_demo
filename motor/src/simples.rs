@@ -352,6 +352,11 @@ pub struct EstimativaDas {
     /// A conta inteira, em português, com os números.
     pub passos: Vec<String>,
     pub avisos: Vec<String>,
+    /// Regras de `docs/regras` que mudam só para alguns casos e alcançam este resultado (ver
+    /// `regras::POR_RESULTADO`). Hoje só a 19: 6ª faixa em 2027 e 2028 ou indústria (Anexo II) de 2027
+    /// em diante. A tela põe o selo de regra vencida dessas regras só quando o número está aqui.
+    #[serde(default)]
+    pub regras_afetadas: Vec<u16>,
     /// O RBT12 sem arredondar, para as contas que partem desta. Não vai para fora do motor.
     #[serde(skip)]
     pub(crate) rbt12_exato: Option<Fracao>,
@@ -626,7 +631,8 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
     };
     let Aliquota { faixa, nominal, parcela, .. } = aliquota;
     let efetiva = arred(aliquota.valor(), 6);
-    if faixa == 6 && (JANELA_NOVA_DESDE..=SEXTA_FAIXA_MENOR_ATE).contains(&competencia) {
+    let sexta_faixa_nova = faixa == 6 && (JANELA_NOVA_DESDE..=SEXTA_FAIXA_MENOR_ATE).contains(&competencia);
+    if sexta_faixa_nova {
         // 0,1 ponto a menos na nominal, com a mesma parcela, é 0,1% da receita do mês
         avisos.push(format!(
             "6ª faixa em {}: fontes secundárias dizem que a alíquota nominal cai 0,1 ponto em 2027 e 2028 (Resolução CGSN 196/2026, não conferida). Se estiverem certas, o DAS oficial fica cerca de {} abaixo desta conta.",
@@ -634,6 +640,12 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
             real((receita_mes_c + 500) / 1000)
         ));
     }
+    // indústria no Anexo I: as fontes discordam do ano (regra 19); a conta segue no Anexo II
+    if regra_2027 && aplicado == "II" {
+        avisos.push("Indústria (Anexo II) de 2027 em diante: as fontes discordam se ela passa para o Anexo I e desde quando (não conferido no texto oficial). A conta segue no Anexo II.".into());
+    }
+    // o que muda só para alguns casos: a 6ª faixa de 2027 e 2028 e a indústria (regra 19)
+    let regras_afetadas = if regra_2027 && (sexta_faixa_nova || aplicado == "II") { vec![19] } else { Vec::new() };
     passos.push(format!("Anexo {aplicado}, faixa {faixa}: alíquota nominal {} e parcela a deduzir {}.", pct(nominal, 2), brl(parcela)));
     if rbt12.num > 0 {
         passos.push(format!(
@@ -671,6 +683,7 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
         fator_r: fator,
         passos,
         avisos,
+        regras_afetadas,
         rbt12_exato: Some(rbt12),
     })
 }
@@ -887,6 +900,31 @@ mod testes {
         assert!(!e.avisos.iter().any(|a| a.contains("6ª faixa")));
         let e = calcular(&com("2029-01", "III", &historico("2029-01", 12, 35_000_000), 35_000_000, None)).unwrap();
         assert!(!e.avisos.iter().any(|a| a.contains("6ª faixa")));
+    }
+
+    #[test]
+    fn regra_19_so_afeta_a_sexta_faixa_e_a_industria_de_2027() {
+        // os mesmos casos de cima: o DAS não muda, só a lista de regras que alcançam o resultado
+        let caso = |comp: &str, anexo: &str, mes_c: i64| calcular(&com(comp, anexo, &historico(comp, 12, mes_c), mes_c, None)).unwrap();
+        let e = caso("2027-01", "III", 35_000_000);
+        assert_eq!((e.faixa, e.das_estimado, e.regras_afetadas.as_slice()), (6, 61_500.0, &[19][..]));
+        let e = caso("2028-12", "III", 35_000_000);
+        assert_eq!(e.regras_afetadas, [19]);
+        // faixa 3 em 2027, 6ª faixa em 2026 e em 2029: fora do caso
+        let e = caso("2027-01", "III", 6_000_000);
+        assert_eq!((e.faixa, e.das_estimado), (3, 6_630.0));
+        assert!(e.regras_afetadas.is_empty());
+        assert!(caso("2026-12", "III", 35_000_000).regras_afetadas.is_empty());
+        assert!(caso("2029-01", "III", 35_000_000).regras_afetadas.is_empty());
+        // indústria (Anexo II): de 2027 em diante, em qualquer faixa, com aviso; em 2026, nada
+        let e = caso("2027-01", "II", 6_000_000);
+        assert_eq!((e.faixa, e.das_estimado, e.regras_afetadas.as_slice()), (3, 4_845.0, &[19][..]));
+        assert!(e.avisos.iter().any(|a| a.starts_with("Indústria (Anexo II) de 2027")), "{:?}", e.avisos);
+        let e = caso("2026-12", "II", 6_000_000);
+        assert_eq!(e.das_estimado, 4_845.0);
+        assert!(e.regras_afetadas.is_empty() && !e.avisos.iter().any(|a| a.contains("Indústria")));
+        // a lista sai no JSON da rota
+        assert!(serde_json::to_string(&caso("2027-01", "II", 6_000_000)).unwrap().contains("\"regras_afetadas\":[19]"));
     }
 
     #[test]

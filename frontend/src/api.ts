@@ -727,6 +727,8 @@ export interface PacoteRegras {
   hoje: string;
   regras: RegraVigente[];
   formulas: Record<string, number[]>;
+  /** Regras que só mudam para alguns casos → quais (servidor antigo não manda). */
+  por_resultado?: Record<string, string>;
 }
 
 export class ErroApi extends Error {
@@ -1845,6 +1847,8 @@ export interface EstimativaDas {
   fator_r: { folha_12m: number; razao: number; centesimos: number; categorias_folha: string[]; informada: boolean } | null;
   passos: string[];
   avisos: string[];
+  /** Regras que mudam só para alguns casos e alcançam este resultado (hoje, a 19). */
+  regras_afetadas?: number[];
 }
 
 export interface AtividadePresumido {

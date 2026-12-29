@@ -15,6 +15,9 @@ import { Icone } from "../components/Icone";
 import { PrecisaCliente } from "../components/PrecisaCliente";
 import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Spinner } from "../components/ui";
 
+/** A simulação da reforma vale para o ano das alíquotas: a competência do selo é o ano inteiro. */
+const anoSimulado = (ano: number) => ({ de: `${ano}-01`, ate: `${ano}-12` });
+
 /** Impostos (DAS do Simples) e simulação "e se". Toda conta é do motor; a tela só mostra. */
 export function Cenarios() {
   const { cliente, selecao, recarregarClientes } = useEstado();
@@ -90,7 +93,7 @@ function Simples({ id, comp, aoSalvar }: { id: number; comp: string; aoSalvar: (
             <div className="das-destaque">
               <span className="suave">DAS estimado de {competencia(e.dados.competencia)}</span>
               <strong>{moeda(e.dados.das_estimado)}</strong>
-              <SeloRegra formulas={regras} cliente={ehCliente} />
+              <SeloRegra formulas={regras} cliente={ehCliente} competencia={e.dados.competencia} afetadas={e.dados.regras_afetadas} />
             </div>
             <dl className="lista-def">
               <div><dt>Receita bruta do mês</dt><dd>{moeda(e.dados.receita_mes)}</dd></div>
@@ -128,7 +131,7 @@ function Simples({ id, comp, aoSalvar }: { id: number; comp: string; aoSalvar: (
               {e.dados.avisos.map((a, i) => <li key={i}><Icone nome="info" tamanho={13} /> {a}</li>)}
             </ul>
           )}
-          <AvisosDaConta formulas={regras} cliente={ehCliente} />
+          <AvisosDaConta formulas={regras} cliente={ehCliente} competencia={e.dados.competencia} afetadas={e.dados.regras_afetadas} />
         </div>
       )}
     </Cartao>
@@ -239,7 +242,7 @@ function Reforma({ id, comp }: { id: number; comp: string }) {
                 <small className="suave">crédito dos clientes, com {parte}%: {moeda(s.por_fora.credito_clientes)}</small>
               </div>
             </div>
-            <p className="reforma-indicacao"><Badge tom={ind.tom}>{ind.rotulo}</Badge> <SeloRegra formulas={["reforma_das_ou_por_fora"]} /> {s.resumo}</p>
+            <p className="reforma-indicacao"><Badge tom={ind.tom}>{ind.rotulo}</Badge> <SeloRegra formulas={["reforma_das_ou_por_fora"]} competencia={anoSimulado(s.parametros.ano)} /> {s.resumo}</p>
             <div className="acoes-linha">
               <button type="button" className="link" onClick={() => setAberto(aberto === "conta" ? null : "conta")}>{aberto === "conta" ? "Fechar a conta" : "Ver a conta"}</button>
               <button type="button" className="link" onClick={() => setAberto(aberto === "lei" ? null : "lei")}>{aberto === "lei" ? "Fechar a legislação" : `Legislação citada (${s.legislacao.length})`}</button>
@@ -248,7 +251,7 @@ function Reforma({ id, comp }: { id: number; comp: string }) {
               <div className="oport-conta">
                 <ol>{s.passos.map((x, i) => <li key={i}>{x}</li>)}</ol>
                 <ul>{s.premissas.map((x, i) => <li key={i}>{x}</li>)}</ul>
-                <AvisosDaConta formulas={["reforma_das_ou_por_fora"]} />
+                <AvisosDaConta formulas={["reforma_das_ou_por_fora"]} competencia={anoSimulado(s.parametros.ano)} />
               </div>
             )}
             {aberto === "lei" && (

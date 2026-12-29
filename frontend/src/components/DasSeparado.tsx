@@ -27,6 +27,9 @@ function Situacao({ m }: { m: SeparacaoDas }) {
   }
 }
 
+/** Do primeiro ao último mês com nota: o valor "a mais" soma todos eles. */
+const periodoDe = (meses: string[], comp: string) => (meses.length ? { de: [...meses].sort()[0], ate: [...meses].sort()[meses.length - 1] } : comp);
+
 export function DasSeparado({ id, comp }: { id: number; comp: string }) {
   const r = useAssincrono(() => api.dasSeparado(id, comp), [id, comp]);
   if (r.erro?.toLowerCase().includes("anexo")) return null; // o cartão do DAS já pede o anexo
@@ -50,7 +53,7 @@ export function DasSeparado({ id, comp }: { id: number; comp: string }) {
               <div className="das-destaque">
                 <span className="suave">Possivelmente pago a mais</span>
                 <strong>{reais(h.a_mais_centavos)}</strong>
-                <SeloRegra formulas={["das_separado"]} />
+                <SeloRegra formulas={["das_separado"]} competencia={periodoDe(h.meses.map((x) => x.competencia), comp)} />
                 <span className="suave">em {qtd(h.meses_a_mais, "mês", "meses")} com nota</span>
               </div>
               <dl className="lista-def">
@@ -109,7 +112,7 @@ export function DasSeparado({ id, comp }: { id: number; comp: string }) {
               <details className="das-conta">
                 <summary>Ver a conta de {competencia(m.competencia)}</summary>
                 <ol className="das-passos">{m.passos.map((p) => <li key={p}>{p}</li>)}</ol>
-                <AvisosDaConta formulas={["das_separado"]} />
+                <AvisosDaConta formulas={["das_separado"]} competencia={m.competencia} />
               </details>
             </>
           ) : (

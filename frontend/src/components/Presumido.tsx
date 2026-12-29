@@ -52,6 +52,14 @@ export function Presumido({ id, comp, previa, versao, aoSalvar }: { id: number; 
 /** Regras de docs/regras que a conta do Presumido usa (motor/src/formulas.rs). */
 const REGRAS = ["presumido_irpj_csll", "presumido_acima_do_limite", "presumido_pis_cofins_cbs"];
 
+/** O trimestre da competência (2027-02 → 2027-01 a 2027-03): o IRPJ e a CSLL são do trimestre. */
+export function trimestreDe(c: string) {
+  const [a, m] = c.split("-").map(Number);
+  const ini = Math.floor((m - 1) / 3) * 3 + 1;
+  const mm = (n: number) => `${a}-${String(n).padStart(2, "0")}`;
+  return { de: mm(ini), ate: mm(ini + 2) };
+}
+
 export function ContaPresumido({ d, cliente = false }: { d: PainelPresumido; cliente?: boolean }) {
   const e = d.estimativa;
   if (!e) return null;
@@ -63,7 +71,7 @@ export function ContaPresumido({ d, cliente = false }: { d: PainelPresumido; cli
         <div className="das-destaque">
           <span className="suave">{e.trimestre}{e.completo ? "" : ", até agora"}</span>
           <strong>{reais(e.total_centavos)}</strong>
-          <SeloRegra formulas={REGRAS} cliente={cliente} />
+          <SeloRegra formulas={REGRAS} cliente={cliente} competencia={trimestreDe(e.competencia)} />
           <span className="suave">{e.periodo}</span>
         </div>
         <dl className="lista-def">
@@ -107,7 +115,7 @@ export function ContaPresumido({ d, cliente = false }: { d: PainelPresumido; cli
         ))}
         <h4>O que a conta supõe</h4>
         <ul className="das-passos">{e.premissas.map((p, i) => <li key={i}>{p}</li>)}</ul>
-        <AvisosDaConta formulas={REGRAS} cliente={cliente} />
+        <AvisosDaConta formulas={REGRAS} cliente={cliente} competencia={trimestreDe(e.competencia)} />
       </details>
       {e.avisos.length > 0 && (
         <ul className="das-avisos">
