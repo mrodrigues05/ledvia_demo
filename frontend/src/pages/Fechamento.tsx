@@ -25,6 +25,7 @@ import { DEMO } from "../demo/mock";
 import { PrecisaCliente } from "../components/PrecisaCliente";
 import { ValorAnimado } from "../components/Valor";
 import { Moeda } from "../components/MoedaTabela";
+import { ImpostoNoFechamento } from "../components/ImpostoRegime";
 import { Badge, CaixaErro, SeletorCompetencia, Skeleton, Spinner, Vazio, type Tom } from "../components/ui";
 
 const SEVERIDADE: Record<string, { tom: Tom; rotulo: string }> = {
@@ -525,6 +526,7 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
 
       <div className="fech-apoio">
         <PonteResultado cliente={cliente.id} comp={f.competencia} aberta={ehCliente} />
+        <ImpostoNoFechamento id={cliente.id} regime={cliente.regime_tributario} comp={f.competencia} />
         <details className="recolhe" open={ehCliente}>
           <summary><h3>Maiores despesas</h3></summary>
           {m.maiores_despesas.length === 0 ? (

@@ -89,6 +89,11 @@ export function ContaPresumido({ d, cliente = false }: { d: PainelPresumido; cli
               </div>
             );
           })}
+          {e.irpj.retido_centavos + e.csll.retido_centavos + e.retido.pis_cofins_centavos > 0 && (
+            <div><dt>Retido na fonte pelos clientes</dt><dd>− {reais(e.irpj.retido_centavos + e.csll.retido_centavos + e.meses.reduce((s, m) => s + m.retido_centavos, 0))}</dd></div>
+          )}
+          {e.iss_centavos !== null && <div><dt>ISS{e.retido.iss_centavos > 0 && <span className="suave"> · já sem {reais(e.retido.iss_centavos)} retidos</span>}</dt><dd>{reais(e.iss_centavos)}</dd></div>}
+          {e.a_pagar_centavos !== e.total_centavos && <div><dt><strong>A pagar nas guias</strong></dt><dd><strong>{reais(e.a_pagar_centavos)}</strong></dd></div>}
         </dl>
       </div>
 

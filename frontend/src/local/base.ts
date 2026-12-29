@@ -26,7 +26,7 @@ export interface Lancamento {
 }
 
 export interface Livro {
-  empresa: { nome: string; regime_tributario?: string | null; anexo_simples?: string | null; fator_r?: boolean; atividades_presumido?: ParteAtividade[]; comparacao_regimes?: InformadoRegimes };
+  empresa: { nome: string; regime_tributario?: string | null; anexo_simples?: string | null; fator_r?: boolean; atividades_presumido?: ParteAtividade[]; comparacao_regimes?: InformadoRegimes; atividade_mei?: string; data_abertura?: string | null };
   lancamentos: Lancamento[];
   grupos: Record<string, string>;
   /** O mesmo por tipo ("receita" | "despesa"): "Juros" recebidos e pagos são contas diferentes. Vale antes de `grupos`. */

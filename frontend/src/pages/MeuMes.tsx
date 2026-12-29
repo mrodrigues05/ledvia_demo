@@ -8,7 +8,8 @@ import { useAssincrono } from "../hooks";
 import { competencia, competenciaLonga, diaMes, moeda, mudouDesde, pct, qtd } from "../format";
 import { AvisoCorrecao, AvisoPrevia, comoAprovado, useMesAprovado } from "../components/MesAprovado";
 import { ReciboModal } from "../components/Recibo";
-import { CaixaErro, Skeleton, Vazio } from "../components/ui";
+import { ContaDoImposto, useImpostoDoRegime } from "../components/ImpostoRegime";
+import { CaixaErro, Modal, Skeleton, Vazio } from "../components/ui";
 import { LOCAL } from "../local/servidor";
 
 // recharts só desce quando a tela tem série: a primeira tela não espera por ele
@@ -51,6 +52,9 @@ export function MeuMes() {
   // a mesma estimativa da tela Pagar, para o mês que está na tela
   const simples = !!cliente && (cliente.regime_tributario == null || cliente.regime_tributario === "simples_nacional");
   const das = useAssincrono(id !== null && simples && mes.pronto && comp ? () => api.simples(id, comp) : null, [id, simples, mes.pronto, comp]);
+  // Lucro Presumido e MEI: a conta do motor para o regime do cadastro
+  const outro = useImpostoDoRegime(mes.pronto ? id : null, cliente?.regime_tributario, comp);
+  const [contaImposto, setContaImposto] = useState(false);
   if (!cliente || id === null) return null;
   const { resumo: d, mudou } = r.dados ? comoAprovado(r.dados, mes.aprovados) : { resumo: null, mudou: false };
   const erro = r.erro ?? novo.erro;
@@ -165,6 +169,15 @@ export function MeuMes() {
                 <Link to="/pagar" className="btn btn-sec meu-das-btn">Ver em Pagar</Link>
               </section>
             )}
+            {outro.imposto && outro.imposto.valor !== null && (
+              <section className="cartao meu-das">
+                <h2>Imposto do mês</h2>
+                <p className="suave">{outro.imposto.titulo}, estimativa</p>
+                <p className="meu-das-valor num">{moeda(outro.imposto.valor)}</p>
+                <p className="suave">{outro.imposto.detalhe}. O valor final e o vencimento vêm na guia que o seu escritório envia.</p>
+                <button type="button" className="btn btn-sec meu-das-btn" onClick={() => setContaImposto(true)}>Ver a conta</button>
+              </section>
+            )}
             <section className="cartao">
               <h2>Dinheiro</h2>
               <ul className="meu-lista">
@@ -177,6 +190,11 @@ export function MeuMes() {
           </div>
         </div>
       </div>
+      {contaImposto && outro.imposto && (
+        <Modal titulo={outro.imposto.titulo} aoFechar={() => setContaImposto(false)}>
+          <ContaDoImposto i={outro.imposto} />
+        </Modal>
+      )}
       {conta && <ReciboModal cliente={id} comp={d.competencia} grupo={conta.grupo} rotulo={conta.rotulo} aoFechar={() => setConta(null)} />}
     </div>
   );

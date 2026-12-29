@@ -321,6 +321,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/simples", get(simples))
         .route("/api/clientes/{id}/simples/separado", get(simples_separado))
         .route("/api/clientes/{id}/presumido", get(presumido))
+        .route("/api/clientes/{id}/mei", get(mei))
         .route("/api/clientes/{id}/comparar-regimes", get(comparar_regimes))
         .route("/api/clientes/{id}/reforma", get(reforma))
         .route("/api/clientes/{id}/tributacao", put(salvar_tributacao))
@@ -1428,6 +1429,13 @@ async fn presumido(
     Ok(Json(p))
 }
 
+/// DAS-MEI do mês, limite do ano e DASN-SIMEI.
+async fn mei(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroCompetencia>) -> Resultado<dados::mei::Painel> {
+    exigir_cliente(&e.pool, id).await?;
+    let competencia = competencia_ou_padrao(&e.pool, id, f.competencia).await?;
+    Ok(Json(dados::mei::painel(&e.pool, id, &competencia).await?))
+}
+
 /// Simples Nacional × Lucro Presumido nos últimos 12 meses fechados. Só o escritório.
 async fn comparar_regimes(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroCompetencia>) -> Resultado<dados::comparar::Painel> {
     exigir_cliente(&e.pool, id).await?;
@@ -1474,10 +1482,16 @@ struct NovaTributacao {
     atividades_presumido: Option<Vec<dados::presumido::Parte>>,
     /// Comparação de regimes: pode vir junto com as atividades; o anexo e o fator R do cadastro não mudam.
     comparacao_regimes: Option<dados::comparar::Informado>,
+    /// MEI: quando vem (mesmo vazio, que apaga), só isto muda.
+    atividade_mei: Option<String>,
 }
 
 async fn salvar_tributacao(State(e): State<AppEstado>, Path(id): Path<i64>, Json(t): Json<NovaTributacao>) -> Result<StatusCode, ErroApi> {
     exigir_cliente(&e.pool, id).await?;
+    if let Some(a) = &t.atividade_mei {
+        dados::mei::configurar(&e.pool, id, Some(a)).await?;
+        return Ok(StatusCode::NO_CONTENT);
+    }
     if let Some(i) = &t.comparacao_regimes {
         dados::comparar::configurar(&e.pool, id, i, t.atividades_presumido.as_deref()).await?;
         return Ok(StatusCode::NO_CONTENT);

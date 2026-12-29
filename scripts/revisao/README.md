@@ -51,23 +51,24 @@ HOJE=2028-01-15 BACKEND=caminho/do/backend python3 scripts/revisao/comparar_pres
 - `relogio.c`: com `HOJE`, adianta o relógio só do servidor de teste. Sem isso, o acerto de dezembro e as janelas de 2027
   não aparecem, porque o mês ainda não terminou. Precisa do `cc`.
 
-## Diferenças em 28/12/2026
+## Diferenças em 29/12/2026 (L4)
 
-Relógio de hoje: 359 iguais ao centavo, 75 só com arredondamento, 8 diferentes. Com `HOJE=2028-01-15`: 347, 78 e 17.
-Antes da correção M1 eram 293, 138 e 11; e 281, 141 e 20. Corrigidos: alíquota do DAS com 6 casas, 184 ("Vendas
-canceladas"), 439 (o informado agora troca só a própria conta da folha) e 332 (pró-labore que falta não é zero).
+Relógio de hoje e `HOJE=2028-01-15`: 442 iguais ao centavo, nos dois. `ci_presumido.sh` agora exige zero.
 
-| Causa | Casos | Onde | Quem parece certo |
-|---|---|---|---|
-| Centavos: o sistema arredonda cada parte da base antes do imposto; a conta, só no fim (até 2 centavos no trimestre) | 75 e 78 | `motor/src/presumido.rs`, `vezes` e `repartir` | A regra não diz |
-| Acerto do ano basta ter janeiro na base: um mês vazio no meio não impede | 442 | `motor/src/presumido.rs`, `tem_o_ano` | Duas leituras |
-| Sem janeiro, a CSLL de 2026 acerta assim mesmo, porque só olha abril a dezembro | 154 | `motor/src/presumido.rs`, `tem_o_ano` | O sistema |
-| Acerto maior que o imposto: `ajuste` mostra só o que coube; o total é igual (zero) | 124, 131 a 134, 158, 244 | `motor/src/presumido.rs` | Só forma de mostrar |
-| Devolução maior que a venda: o mês (e o trimestre) aparece zerado, não negativo; o imposto é igual | 182, 183, 236 | `motor/src/presumido.rs`, `liquida` | Só forma de mostrar |
-| Folha só informada: entra no fator R | 336 | `motor/src/comparar.rs`, `Contexto` | O sistema |
-| Meses vazios no meio da janela contam e pagam INSS informado | 385 | `motor/src/comparar.rs`, `meses` | O sistema |
-| Transporte de cargas no Anexo I aponta vencedor; passageiros no III fica a confirmar | 396, 397 | `motor/src/comparar.rs`, "não combinam" | Duas leituras |
-| Salário zero informado dispensa RAT e terceiros | 441 | `motor/src/comparar.rs`, `precisa_encargos` | O sistema |
+Como as 8 + 17 conhecidas e as 75 de centavos fecharam:
+
+| Causa | Casos | O que mudou |
+|---|---|---|
+| Centavos de arredondamento | 75 e 78 | Leitura nova, item 40-B: cada valor em R$ que a conta mostra vai ao centavo antes da linha seguinte (como no DARF). A conta (`presumido.py`) passou a fazer assim; o motor já fazia |
+| Acerto do ano com mês vazio no meio; CSLL de 2026 sem janeiro | 442, 154 | Leitura, item 41-A: basta haver lançamento desde o começo do período que conta. A conta seguiu o sistema |
+| Acerto maior que o imposto | 124, 131 a 134, 158, 244 | O ajuste mostrado é o que coube; a conta seguiu o sistema (o total já era igual) |
+| Devolução maior que a venda | 182, 183, 236 | A receita aparece em zero, como a base; a conta seguiu o sistema (o imposto já era igual) |
+| Folha só informada no fator R | 336 | Leitura, item 19-A: o informado troca a conta dele também no fator R; a conta seguiu o sistema |
+| Meses vazios no meio da janela | 385 | A janela não pula mês vazio; a conta seguiu o sistema |
+| Transporte de cargas no Anexo I / passageiros no III | 396, 397 | O motor mudou: transporte sempre fica a confirmar, porque no Simples ele vai ao Anexo III sem ISS e com o ICMS do Anexo I (LC 123, art. 18, § 5º-E), troca que a conta do DAS não faz |
+| Salário zero informado e RAT em branco | 441 | Salário zero dispensa RAT e terceiros; a conta seguiu o sistema |
+
+Atenção: nas linhas "a conta seguiu o sistema" a escolha é nossa, não da lei. Estão na lista do contador.
 
 # Revisão da DRE e do balancete (demanda R3)
 
@@ -115,8 +116,7 @@ transferências e aportes ficam fora da DRE e também dos totais "Receita do mê
 
 `.github/workflows/revisao.yml` compila o servidor (debug, com cache) e roda os quatro a cada push na main e PR que mexa
 em `motor/`, `dados/`, `backend/` ou `scripts/revisao/`. O DAS precisa dar 371 iguais. O Presumido roda com `HOJE`
-fixo (29/12/2026 e 15/01/2028) por `ci_presumido.sh`: passa diferença de centavos e as maiores da tabela acima, e falha
-em qualquer outra; ao corrigir um caso, tire o id da lista no workflow. DRE e balancete estão com `continue-on-error`
+fixo (29/12/2026 e 15/01/2028) por `ci_presumido.sh`, que falha em qualquer diferença, de centavo inclusive. DRE e balancete estão com `continue-on-error`
 até as 5 linhas conhecidas serem corrigidas.
 
 # Revisão do caixa de 13 semanas (demanda R4)

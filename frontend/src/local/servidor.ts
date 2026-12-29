@@ -131,6 +131,13 @@ const rotas: [string, RegExp, Rota][] = [
       throw new Http(400, e instanceof Error ? e.message : String(e));
     }
   }],
+  ["GET", /^\/api\/clientes\/(\d+)\/mei$/, async (m, q) => {
+    try {
+      return await chamar("mei", { id: +m[1], competencia: await competencia(+m[1], q) });
+    } catch (e) {
+      throw new Http(400, e instanceof Error ? e.message : String(e));
+    }
+  }],
   ["GET", /^\/api\/clientes\/(\d+)\/comparar-regimes$/, async (m, q) => {
     try {
       return await chamar("comparar", { id: +m[1], competencia: await competencia(+m[1], q), hoje: hoje() });
@@ -140,7 +147,17 @@ const rotas: [string, RegExp, Rota][] = [
   }],
   ["PUT", /^\/api\/clientes\/(\d+)\/tributacao$/, async (m, _q, c) => {
     const e = obter(+m[1]);
-    const { anexo_simples, fator_r, atividades_presumido, comparacao_regimes } = c as { anexo_simples: string | null; fator_r: boolean; atividades_presumido?: ParteAtividade[]; comparacao_regimes?: InformadoRegimes };
+    const { anexo_simples, fator_r, atividades_presumido, comparacao_regimes, atividade_mei } = c as { anexo_simples: string | null; fator_r: boolean; atividades_presumido?: ParteAtividade[]; comparacao_regimes?: InformadoRegimes; atividade_mei?: string };
+    if (atividade_mei !== undefined) {
+      try {
+        await chamar("mei_validar", { id: +m[1], atividade: atividade_mei });
+      } catch (err) {
+        throw new Http(400, err instanceof Error ? err.message : String(err));
+      }
+      e.livro.empresa.atividade_mei = atividade_mei || undefined;
+      await gravarLivro(e);
+      return undefined;
+    }
     if (atividades_presumido || comparacao_regimes) {
       try {
         if (atividades_presumido) await chamar("presumido_validar", { id: +m[1], atividades: atividades_presumido });

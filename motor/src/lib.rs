@@ -30,6 +30,7 @@ pub mod metricas;
 pub mod obrigacoes;
 pub mod planilha;
 pub mod ponte;
+pub mod mei;
 pub mod presumido;
 pub mod reforma;
 pub mod regras;
