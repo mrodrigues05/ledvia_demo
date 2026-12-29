@@ -709,6 +709,15 @@
    "estado": "fazendo",
    "valor": "Dois títulos no mesmo mês, um pago a mais e outro a menos, somem a linha de juros; devolução lançada em Vendas vira despesa a classificar",
    "pronto": "comparar_resultado.py sem diferenças"
+  },
+  {
+   "id": "D13",
+   "titulo": "Sobras da jornada",
+   "area": "design",
+   "estado": "feito",
+   "valor": "Pergunta da luz fora do pedido sem extrato; folha impressa com outro número; R$ quebrando no celular",
+   "pronto": "Robôs sem defeito",
+   "entrega": "Pedido sem extrato leva a pergunta do fechamento; folha impressa mostra o aprovado; robôs com 0 defeitos"
   }
  ]
 }
