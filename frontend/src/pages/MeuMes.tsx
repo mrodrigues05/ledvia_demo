@@ -4,7 +4,7 @@ import { api, type PontoSerie } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competencia, competenciaLonga, diaMes, moeda, mudouDesde, pct, qtd } from "../format";
-import { AvisoPrevia, comoAprovado, useMesAprovado } from "../components/MesAprovado";
+import { AvisoCorrecao, AvisoPrevia, comoAprovado, useMesAprovado } from "../components/MesAprovado";
 import { ReciboModal } from "../components/Recibo";
 import { CaixaErro, Skeleton, Vazio } from "../components/ui";
 import { LOCAL } from "../local/servidor";
@@ -80,6 +80,10 @@ export function MeuMes() {
           </p>
         </header>
         {mes.previa(d.competencia) && <AvisoPrevia comp={d.competencia} />}
+        {(() => {
+          const f = mes.aprovados.find((x) => x.status === "revisado" && x.competencia === d.competencia);
+          return f ? <AvisoCorrecao f={f} /> : null;
+        })()}
         {mudou && <p className="aviso-previa" role="status">Entraram mudanças depois da revisão. Aqui valem os números que o seu contador aprovou; a conta de cada número já mostra os lançamentos de agora.</p>}
         {emAndamento && mes.ultimo && (
           <p>

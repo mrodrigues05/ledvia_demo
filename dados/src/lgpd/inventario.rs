@@ -68,6 +68,7 @@ pub const TABELAS: &[Tabela] = &[
     t("arquivo_clientes", DELA, Apaga),
     // trabalho do escritório sobre a empresa
     t("fechamentos", DELA, Apaga),
+    t("fechamento_reaberturas", DELA, Apaga),
     t("fechamento_edicoes", Exporta("fechamento_id IN (SELECT id FROM fechamentos WHERE cliente_id = ?1)"), Apaga),
     t("ajustes_contabeis", DELA, Apaga),
     t("papeis_trabalho", DELA, Apaga),

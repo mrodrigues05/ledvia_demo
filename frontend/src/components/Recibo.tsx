@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, textoErro, type Anotacao, type LinhaRecibo, type Ponte as TPonte, type PorQueMudou as TPorQue } from "../api";
 import { useAssincrono } from "../hooks";
-import { competencia, data, dataHora, inteiro, moeda, qtd } from "../format";
+import { competencia, data, dataHora, inteiro, moeda, moedaComSinal, qtd } from "../format";
 import { Icone } from "./Icone";
 import { Badge, CaixaErro, Modal, Skeleton } from "./ui";
 
@@ -162,6 +162,21 @@ export function PorQueMudou({ cliente, comp, aprovado, linhasMudaram = false, ab
   if (r.erro) return <p className="suave">{r.erro}</p>;
   const d: TPorQue | null = r.dados;
   if (!d) return null;
+  // mês aprovado com dados novos: as causas de agora somam outro número; vale o aprovado até reabrir
+  if (aprovado !== null && Math.abs(d.resultado_atual - aprovado) >= 0.005) {
+    const v = aprovado - d.resultado_anterior;
+    return (
+      <div className="porque">
+        <p className="porque-resumo">
+          Resultado aprovado: {moeda(aprovado)}, {moedaComSinal(v)} contra {moeda(d.resultado_anterior)} em {competencia(d.competencia_anterior)}.
+        </p>
+        <p className="aviso-previa" role="status">
+          <Icone nome="alerta" tamanho={16} />
+          <span>{paraCliente ? "Chegaram dados novos depois da revisão. Aqui vale o número aprovado; o seu contador revisa o mês de novo." : "Há dados novos depois da aprovação. Para ver as causas com eles, reabra o mês e gere de novo; até lá vale o número aprovado."}</span>
+        </p>
+      </div>
+    );
+  }
   if (d.causas.length === 0) return <p className="suave">{d.resumo}</p>;
   // sem o campo, quem vê é o cliente (ou o modo navegador): nada de anotações
   const comMemoria = d.anotacoes !== undefined;
