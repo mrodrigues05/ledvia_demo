@@ -48,7 +48,7 @@ export function Comparados({ d, abertos = [] }: { d: PainelRegimes; abertos?: st
   const mostraTotais = c.situacao !== "sem_simples" && (c.simples_centavos !== null || c.presumido_centavos !== null);
   return (
     <div className="das">
-      <p className="reforma-indicacao"><Badge tom={s.tom}>{s.rotulo}</Badge> <SeloRegra formulas={REGRAS} /> <strong>{c.conclusao}</strong></p>
+      <p className="reforma-indicacao"><Badge tom={s.tom}>{s.rotulo}</Badge> <SeloRegra formulas={REGRAS} competencia={c.ate} /> <strong>{c.conclusao}</strong></p>
       {mostraTotais && (
         <div className="ese-cards">
           <div><span className="suave">Simples Nacional</span><strong>{reais(c.simples_centavos)}</strong><small className="suave">{c.janela}</small></div>
@@ -97,7 +97,7 @@ export function Comparados({ d, abertos = [] }: { d: PainelRegimes; abertos?: st
         {c.avisos.length > 0 && (
           <ul className="das-avisos">{c.avisos.map((a) => <li key={a}><Icone nome="info" tamanho={13} /> {a}</li>)}</ul>
         )}
-        <AvisosDaConta formulas={REGRAS} />
+        <AvisosDaConta formulas={REGRAS} competencia={c.ate} />
       </details>
     </div>
   );

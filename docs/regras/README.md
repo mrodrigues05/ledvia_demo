@@ -26,6 +26,29 @@ continua só no documento.
 
 O teste é `frontend/src/regras.test.ts` e roda no `npm test`. Regra vencida não quebra o teste.
 
+## O selo de regra vencida
+
+O selo olha o caso do valor, não só a data de hoje. Cada tela passa a competência do valor que mostra
+(`frontend/src/validade.ts`, `avisoDaRegra`). Com `vale_ate` = V, período do valor de `início` a `fim`:
+
+1. **Coberto**: `fim < V` (o período acabou antes de V). Nunca tem selo, mesmo com hoje depois de V. Ex.: DAS de
+   12/2026 visto em fevereiro de 2027, regra 19 com V = 31/01/2027. Na conta: "venceu em 31/01/2027, mas cobre 12/2026".
+2. Não coberto (`fim ≥ V`): selo se **hoje > V** ("regra vencida") ou se **`início > V`** ("fora da validade": a
+   regra ainda vale hoje, mas não para aquele período, como uma simulação de 2028). O mês que termina no próprio V
+   não é coberto: o DAS de 01/2027 é apurado em fevereiro, com a regra já vencida.
+3. Sem competência (página de fórmulas), vale o mês de hoje: o mesmo que só olhar a data.
+4. **Por resultado**: regra em `motor::regras::POR_RESULTADO` (hoje só a 19: 6ª faixa em 2027 e 2028 e indústria
+   no Anexo II de 2027 em diante) só ganha o selo quando o resultado traz o número em `regras_afetadas`. A tela que
+   não recebe o resultado (comparação de regimes, por exemplo) põe o selo para todos. As outras regras, que mudam
+   para todos, valem para todos. Ao renovar a 19, ou se a dúvida passar a valer para todos, tirar a regra da lista.
+
+Competência de cada tela: DAS e portal (Pagar) → a do DAS, com `regras_afetadas`; Presumido → o trimestre;
+comparação de 12 meses → o último mês da janela; reforma (simulador) → o ano das alíquotas; receitas separadas →
+do primeiro ao último mês com nota (o mês, no "ver a conta"); oportunidade → a sua competência. A decisão de
+março (`DecisaoReforma`) segue sem competência: a validade das regras 22 e 23 já é a véspera da janela.
+
+O cliente final não vê a regra: no lugar do selo, "estimativa, em revisão pelo escritório".
+
 ## Como o Vigia usa
 
 ```bash

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import type { PacoteRegras, PainelPresumido, RegraVigente } from "./api";
 import { AvisosDaConta, SeloRegra } from "./components/AvisoRegra";
-import { ContaPresumido } from "./components/Presumido";
+import { ContaPresumido, trimestreDe } from "./components/Presumido";
 import { avisoDaRegra, avisosDasFormulas, definirRegras } from "./validade";
 
 // Aviso da validade das regras ao lado dos valores (docs/regras/regras.json).
@@ -20,7 +20,7 @@ afterEach(() => definirRegras(null));
 describe("aviso de cada regra", () => {
   it("vale_ate no passado: vencida, com a data", () => {
     const a = avisoDaRegra(regra(19, "2026-12-31", { situacao: "a_confirmar", fontes: [] }), HOJE);
-    expect(a).toEqual({ numero: 19, texto: "Regra 19 a confirmar no texto oficial · venceu em 31/12/2026", vencida: true, fonte: null });
+    expect(a).toEqual({ numero: 19, texto: "Regra 19 a confirmar no texto oficial · venceu em 31/12/2026", vencida: true, fora: false, fonte: null });
   });
 
   it("dentro do prazo e conferida: nada", () => {
@@ -99,6 +99,68 @@ describe("na tela", () => {
     definirRegras(pacote([regra(40, "2027-01-09")], { presumido_irpj_csll: [40] }));
     expect(html(<ContaPresumido d={d} />)).toContain("regra 40 vencida");
     expect(html(<ContaPresumido d={d} cliente />)).toContain("estimativa, em revisão pelo escritório");
+  });
+});
+
+describe("selo pelo caso: competência do valor e resultado do motor", () => {
+  const DAS = ["simples_das"];
+  const FEV = "2027-02-10"; // hoje, depois do vale_ate de 31/01/2027
+  const com = (hoje: string, regras: RegraVigente[], por_resultado?: Record<string, string>): PacoteRegras => ({ hoje, regras, formulas: { simples_das: [19, 44] }, por_resultado });
+  const r19 = regra(19, "2027-01-31", { situacao: "a_confirmar" });
+  const r44 = regra(44, "2027-01-31", { situacao: "a_confirmar" });
+  const SEXTA = { 19: "a 6ª faixa (2027 e 2028) e a indústria (Anexo II) de 2027 em diante" };
+
+  it("competência de 2026 com hoje em 2027: sem selo, e a conta diz que a regra cobre o mês", () => {
+    definirRegras(com(FEV, [r19]));
+    expect(html(<SeloRegra formulas={DAS} competencia="2026-12" />)).toBe("");
+    expect(html(<SeloRegra formulas={DAS} competencia="2026-12" cliente />)).toBe("");
+    expect(html(<AvisosDaConta formulas={DAS} competencia="2026-12" />)).toContain("Regra 19 a confirmar · venceu em 31/01/2027, mas cobre 12/2026");
+  });
+
+  it("competência de 2027 com a regra vencida: selo; janeiro também, porque o DAS dele é apurado em fevereiro", () => {
+    definirRegras(com(FEV, [r19]));
+    expect(html(<SeloRegra formulas={DAS} competencia="2027-02" />)).toContain("regra 19 vencida");
+    expect(html(<SeloRegra formulas={DAS} competencia="2027-01" />)).toContain("regra 19 vencida");
+    expect(html(<SeloRegra formulas={DAS} competencia="2027-01" cliente />)).toContain("estimativa, em revisão pelo escritório");
+  });
+
+  it("hoje dentro do prazo, mas a competência começa depois do vale_ate: selo de fora da validade", () => {
+    definirRegras(com("2027-01-10", [r19]));
+    expect(html(<SeloRegra formulas={DAS} competencia="2027-01" />)).toBe("");
+    expect(html(<SeloRegra formulas={DAS} competencia="2027-03" />)).toContain("regra 19 fora da validade");
+    expect(html(<AvisosDaConta formulas={DAS} competencia="2027-03" />)).toContain("vale até 31/01/2027, não cobre 03/2027");
+  });
+
+  it("período: coberto se termina antes do vale_ate; trimestre do Presumido", () => {
+    expect(trimestreDe("2027-02")).toEqual({ de: "2027-01", ate: "2027-03" });
+    expect(trimestreDe("2026-12")).toEqual({ de: "2026-10", ate: "2026-12" });
+    const r40 = regra(40, "2027-03-31");
+    expect(avisoDaRegra(r40, "2027-04-05", trimestreDe("2027-02"))?.vencida).toBe(true);
+    expect(avisoDaRegra(r40, "2027-04-05", trimestreDe("2026-12"))).toBeNull();
+    expect(avisoDaRegra(r40, "2027-03-20", { de: "2026-04", ate: "2027-03" })?.texto).toBe("Regra 40 conferida · vale até 31/03/2027");
+    expect(avisoDaRegra(r40, "2027-03-20", { de: "2026-03", ate: "2027-02" })).toBeNull();
+  });
+
+  it("regra 19 por resultado: 6ª faixa tem selo, faixa 1 não; a 44, que muda para todos, segue para todos", () => {
+    definirRegras(com(FEV, [r19], SEXTA));
+    expect(html(<SeloRegra formulas={DAS} competencia="2027-01" afetadas={[19]} />)).toContain("regra 19 vencida");
+    expect(html(<SeloRegra formulas={DAS} competencia="2027-01" afetadas={[]} />)).toBe("");
+    expect(html(<SeloRegra formulas={DAS} competencia="2027-01" afetadas={[]} cliente />)).toBe("");
+    expect(html(<AvisosDaConta formulas={DAS} competencia="2027-01" afetadas={[]} />)).toContain("venceu em 31/01/2027, mas só muda para a 6ª faixa");
+    // tela que não sabe o resultado: vale para todos
+    expect(html(<SeloRegra formulas={DAS} competencia="2027-01" />)).toContain("regra 19 vencida");
+    definirRegras(com(FEV, [r19, r44], SEXTA));
+    expect(html(<SeloRegra formulas={DAS} competencia="2027-01" afetadas={[]} />)).toContain("regra 44 vencida");
+  });
+
+  it("portal do cliente: 6ª faixa de 2027 vira estimativa em revisão; faixa 1 e competência de 2026 ficam limpas", () => {
+    definirRegras(com(FEV, [r19], SEXTA));
+    const selo = html(<SeloRegra formulas={DAS} competencia="2027-01" afetadas={[19]} cliente />);
+    expect(selo).toContain("estimativa, em revisão pelo escritório");
+    expect(selo).not.toContain("19");
+    expect(html(<SeloRegra formulas={DAS} competencia="2027-01" afetadas={[]} cliente />)).toBe("");
+    expect(html(<SeloRegra formulas={DAS} competencia="2026-12" afetadas={[19]} cliente />)).toBe("");
+    expect(html(<AvisosDaConta formulas={DAS} competencia="2027-01" afetadas={[19]} cliente />)).toBe("");
   });
 });
 

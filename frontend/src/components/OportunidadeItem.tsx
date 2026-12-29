@@ -55,7 +55,7 @@ export function OportunidadeItem({ o, aoMudar, compacto }: { o: Oportunidade; ao
       <div className="oport-valor">
         <strong>{moeda(o.valor_centavos / 100)}</strong>
         <span className="suave">{o.tipo === "falta_de_caixa" ? "a faltar nas próximas semanas" : n.legenda}{o.ressalva && `, ${o.ressalva}`}</span>
-        <SeloRegra formulas={regras} />
+        <SeloRegra formulas={regras} competencia={o.competencia} />
       </div>
       <div className="oport-corpo">
         <div className="oport-cab">
@@ -88,7 +88,7 @@ export function OportunidadeItem({ o, aoMudar, compacto }: { o: Oportunidade; ao
                 <li key={p}>{p}</li>
               ))}
             </ul>
-            <AvisosDaConta formulas={regras} />
+            <AvisosDaConta formulas={regras} competencia={o.competencia} />
           </div>
         )}
         {aberto === "mensagem" && (
