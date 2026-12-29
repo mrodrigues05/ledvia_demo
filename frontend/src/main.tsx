@@ -10,7 +10,7 @@ import { Layout } from "./components/Layout";
 import { Portao, useAcesso } from "./components/Acesso";
 import { Falha } from "./components/Falha";
 import { instalarRelatorioDeErros } from "./erros";
-import "@fontsource-variable/figtree";
+import "@fontsource-variable/geist";
 import "@fontsource/ibm-plex-mono/400.css";
 import "./estilos.css";
 

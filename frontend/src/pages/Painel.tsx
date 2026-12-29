@@ -1,3 +1,4 @@
+import { ValorAnimado } from "../components/Valor";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, type AchadoConferencia, type PontoSerie, type Resumo } from "../api";
@@ -67,11 +68,11 @@ function Delta({ v, rotuloAnterior }: { v: number | null; rotuloAnterior: string
   );
 }
 
-function Tile({ rotulo, valor, linha, destaque }: { rotulo: string; valor: string; linha: React.ReactNode; destaque?: "neg" }) {
+function Tile({ rotulo, valor, linha, destaque }: { rotulo: string; valor: number; linha: React.ReactNode; destaque?: "neg" }) {
   return (
     <div className="tile">
       <span className="tile-rotulo">{rotulo}</span>
-      <span className={`tile-valor${destaque === "neg" ? " negativo" : ""}`}>{valor}</span>
+      <span className={`tile-valor${destaque === "neg" ? " negativo" : ""}`}><ValorAnimado v={valor} /></span>
       {linha}
     </div>
   );
@@ -88,17 +89,17 @@ function Tiles({ r, id }: { r: Resumo; id: number }) {
   const caixa = r.caixa_entradas - r.caixa_saidas;
   return (
     <div className="tiles">
-      <Tile rotulo="Receita" valor={moeda(r.receita)} linha={<><Delta v={variacaoRel(r.receita, ant?.receita)} rotuloAnterior={rotAnt} />{verConta("receita", "Receita")}</>} />
-      <Tile rotulo="Despesa" valor={moeda(r.despesa)} linha={<><Delta v={variacaoRel(r.despesa, ant?.despesa)} rotuloAnterior={rotAnt} />{verConta("despesa", "Despesa")}</>} />
+      <Tile rotulo="Receita" valor={r.receita} linha={<><Delta v={variacaoRel(r.receita, ant?.receita)} rotuloAnterior={rotAnt} />{verConta("receita", "Receita")}</>} />
+      <Tile rotulo="Despesa" valor={r.despesa} linha={<><Delta v={variacaoRel(r.despesa, ant?.despesa)} rotuloAnterior={rotAnt} />{verConta("despesa", "Despesa")}</>} />
       <Tile
         rotulo="Resultado"
-        valor={moeda(r.resultado)}
+        valor={r.resultado}
         destaque={r.resultado < 0 ? "neg" : undefined}
         linha={<><span className="tile-delta">Receita menos despesa · margem {pct(r.margem)}</span><Link className="link tile-conta" to={`/fechamento?competencia=${r.competencia}`}>Ver a DRE</Link></>}
       />
       <Tile
         rotulo="Caixa do mês"
-        valor={moeda(caixa)}
+        valor={caixa}
         destaque={caixa < 0 ? "neg" : undefined}
         linha={
           <span className="tile-delta">
@@ -106,8 +107,8 @@ function Tiles({ r, id }: { r: Resumo; id: number }) {
           </span>
         }
       />
-      <Tile rotulo="Vencido a receber" valor={moeda(r.a_receber_vencido)} linha={<span className="tile-delta">títulos em atraso de clientes</span>} />
-      <Tile rotulo="Vencido a pagar" valor={moeda(r.a_pagar_vencido)} linha={<span className="tile-delta">contas em atraso</span>} />
+      <Tile rotulo="Vencido a receber" valor={r.a_receber_vencido} linha={<span className="tile-delta">títulos em atraso de clientes</span>} />
+      <Tile rotulo="Vencido a pagar" valor={r.a_pagar_vencido} linha={<span className="tile-delta">contas em atraso</span>} />
       {conta && <ReciboModal cliente={id} comp={r.competencia} grupo={conta.grupo} rotulo={conta.rotulo} aoFechar={() => setConta(null)} />}
     </div>
   );

@@ -10,6 +10,18 @@ import { faltaNoCadastro } from "../cadastro";
 import { Assinatura } from "./Marca";
 import { useAcesso } from "./Acesso";
 import { CLIENTE_FINAL, DO_CLIENTE, ESCRITORIO, grupoDe, visiveis, type Grupo } from "./navegacao";
+import { BookOpen, Building2, Calculator, ChartLine, FileCheck2, FolderOpen, Home, LayoutDashboard, MessageCircleQuestion, Receipt, Send, Sparkles, Users, type LucideIcon } from "lucide-react";
+
+/** Ícone de cada grupo do menu, pelo rótulo (o texto continua o mesmo). */
+const ICONE_GRUPO: Record<string, LucideIcon> = {
+  Carteira: Users, Fechamentos: FileCheck2, Oportunidades: Sparkles, "Escritório": Building2,
+  Resumo: LayoutDashboard, Fechamento: FileCheck2, Impostos: Receipt, Planejamento: ChartLine, Contabilidade: BookOpen, Documentos: FolderOpen,
+  "Meu mês": Home, Pagar: Calculator, Pedidos: Send, Perguntar: MessageCircleQuestion,
+};
+function IconeGrupo({ rotulo, tamanho = 16 }: { rotulo: string; tamanho?: number }) {
+  const C = ICONE_GRUPO[rotulo];
+  return C ? <C size={tamanho} strokeWidth={1.75} aria-hidden className="icone" /> : null;
+}
 
 const DEMO = import.meta.env.VITE_DEMO === "1";
 /** Versão no navegador: planilha → motor (WebAssembly) + IA do Claude de quem abre. */
@@ -181,14 +193,14 @@ export function Layout() {
           <nav className="topo-nav" aria-label="Principal">
             {principal.map((g) => (
               <Link key={g.rotulo} to={g.telas[0].para} className={g === grupo ? "ativo" : ""} aria-current={g === grupo ? "page" : undefined}>
-                {g.icone && <Icone nome={g.icone} tamanho={20} />}
+                <IconeGrupo rotulo={g.rotulo} tamanho={ehCliente ? 20 : 16} />
                 <span>{g.rotulo}</span>
               </Link>
             ))}
           </nav>
           <div className="topo-direita">
             {!ehCliente && <BuscaCliente aoAbrir={abrirCliente} />}
-            {!ehCliente && <NavLink to="/assistente" className="topo-perguntar"><Icone nome="assistente" tamanho={16} /> Perguntar</NavLink>}
+            {!ehCliente && <NavLink to="/assistente" className="topo-perguntar"><MessageCircleQuestion size={16} strokeWidth={1.75} aria-hidden className="icone" /> Perguntar</NavLink>}
             {ehCliente && cliente && <span className="topo-empresa">{cliente.nome}</span>}
             <MenuUsuario key={pathname} ehCliente={ehCliente} />
           </div>
@@ -206,7 +218,7 @@ export function Layout() {
           </div>
           <nav className="abas" aria-label={`Telas de ${cliente.nome}`}>
             {abas.map((g) => (
-              <Link key={g.rotulo} to={g.telas[0].para} className={g === aba ? "ativo" : ""} aria-current={g === aba ? "page" : undefined}>{g.rotulo}</Link>
+              <Link key={g.rotulo} to={g.telas[0].para} className={g === aba ? "ativo" : ""} aria-current={g === aba ? "page" : undefined}><IconeGrupo rotulo={g.rotulo} />{g.rotulo}</Link>
             ))}
           </nav>
           <Telas grupo={aba} />
