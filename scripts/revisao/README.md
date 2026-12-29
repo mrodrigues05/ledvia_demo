@@ -16,6 +16,13 @@ biblioteca padrão do Python. O servidor sobe em banco novo, sem IA, e é encerr
   `docs/piloto/regras-para-validar.md`; `esperado_lei` só aparece quando a lei, como a lemos, dá outro valor.
 - `comparar.py`: lança os casos pela API (planilha e notas em XML) e compara ao centavo.
 
+## V7 (29/12/2026): tabelas conferidas no texto oficial
+
+As tabelas de `das.py` foram conferidas número a número na compilação da LC 123/2006 aberta no Senado. A Res. CGSN
+196/2026, lida no Diário Oficial, deixa a 6ª faixa de 2027 e 2028 com a nominal 0,1 ponto menor: `das.py` passou a
+aplicar isso e entraram 8 casos (372 a 379, grupo "6ª faixa 2027"), com 2026-12 e 2029-01 de controle. Os 371 casos
+antigos não mudaram.
+
 ## Resultado em 28/12/2026, depois da correção do motor (M1)
 
 371 casos, 371 iguais em tudo. Antes da correção eram 350 casos com 140 diferenças: alíquota efetiva arredondada em 6

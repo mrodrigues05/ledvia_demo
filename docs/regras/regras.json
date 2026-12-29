@@ -86,12 +86,20 @@
    "onde": [
     "motor/src/contabil.rs"
    ],
-   "fontes": [],
+   "fontes": [
+    {
+     "nome": "Lei 6.404/1976, compilada (Senado)",
+     "url": "https://legis.senado.leg.br/norma/548280/publicacao/34619484",
+     "tipo": "oficial"
+    }
+   ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": null,
    "gatilho": "Cliente com exercício social diferente do ano civil.",
-   "motivo_sem_validade": "Prática contábil: não encontramos data de mudança."
+   "motivo_sem_validade": "Prática contábil: não encontramos data de mudança.",
+   "pesquisada_em": "2026-12-29",
+   "observacao": "V7 (29/12/2026): Lei 6.404, art. 175, deixa a data do término ao estatuto; ano civil é o caso comum."
   },
   {
    "numero": 7,
@@ -115,14 +123,19 @@
      "nome": "Ideal Softwares: Resolução CGSN 190/2026, o que muda na receita bruta",
      "url": "https://www.idealsoftwares.com.br/tabelas/tabela.php?id=1608",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Lei 6.404/1976, compilada (Senado)",
+     "url": "https://legis.senado.leg.br/norma/548280/publicacao/34619484",
+     "tipo": "oficial"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": "2027-01-31",
    "gatilho": "Texto oficial da Resolução CGSN 190/2026 (receita bruta de 2027) ou mudança no plano de contas do escritório.",
-   "pesquisada_em": "2026-12-28",
-   "observacao": "A lista de palavras é escolha nossa; o efeito no Simples (venda de imobilizado fora da receita bruta) é lei. A Resolução CGSN 190/2026 mexe no conceito de receita bruta a partir de 1º/01/2027. Virada de 2027 (28/12/2026): pelo resumo de busca, a 190 (efeitos de 01/2027) põe na receita bruta juros, multas e encargos que não sejam de mora, conta a receita no faturamento e tira IBS e CBS; nenhuma fonte fala da venda de imobilizado. O código põe todo juro recebido em Receitas financeiras, fora do DAS. Em janeiro a competência trabalhada é dezembro, com o conceito antigo, então vale até 31/01/2027. Para renovar: abrir a 190 no DOU (in.gov.br) e conferir imobilizado e juros; se o código precisar mudar, vira demanda. Sem isso, vence de propósito em 01/02/2027. A lista de palavras da DRE é método nosso e não vence: separar as duas partes em regras diferentes é demanda."
+   "pesquisada_em": "2026-12-29",
+   "observacao": "V7: a Lei 6.404, art. 187, dá os grupos da DRE; ligar palavra a grupo é método nosso. A lista de palavras é escolha nossa; o efeito no Simples (venda de imobilizado fora da receita bruta) é lei. A Resolução CGSN 190/2026 mexe no conceito de receita bruta a partir de 1º/01/2027. Virada de 2027 (28/12/2026): pelo resumo de busca, a 190 (efeitos de 01/2027) põe na receita bruta juros, multas e encargos que não sejam de mora, conta a receita no faturamento e tira IBS e CBS; nenhuma fonte fala da venda de imobilizado. O código põe todo juro recebido em Receitas financeiras, fora do DAS. Em janeiro a competência trabalhada é dezembro, com o conceito antigo, então vale até 31/01/2027. Para renovar: abrir a 190 no DOU (in.gov.br) e conferir imobilizado e juros; se o código precisar mudar, vira demanda. Sem isso, vence de propósito em 01/02/2027. A lista de palavras da DRE é método nosso e não vence: separar as duas partes em regras diferentes é demanda."
   },
   {
    "numero": 8,
@@ -243,12 +256,30 @@
    "onde": [
     "motor/src/calendario.rs"
    ],
-   "fontes": [],
+   "fontes": [
+    {
+     "nome": "Lei 662/1949, compilada (Senado)",
+     "url": "https://legis.senado.leg.br/norma/542212/publicacao/34620063",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Lei 6.802/1980 (Senado)",
+     "url": "https://legis.senado.leg.br/norma/548678/publicacao/15645366",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Lei 14.759/2023 (Senado)",
+     "url": "https://legis.senado.leg.br/norma/38009421/publicacao/38014078",
+     "tipo": "oficial"
+    }
+   ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": null,
    "gatilho": "Lei federal criar, tirar ou mudar feriado nacional.",
-   "motivo_sem_validade": "Não há mudança com data conhecida; feriado nacional só muda por lei federal."
+   "motivo_sem_validade": "Não há mudança com data conhecida; feriado nacional só muda por lei federal.",
+   "pesquisada_em": "2026-12-29",
+   "observacao": "V7: os 9 feriados fixos conferem. Sexta-feira Santa não é feriado nacional em lei federal e o Carnaval pode não ter expediente bancário: pergunta ao contador."
   },
   {
    "numero": 17,
@@ -397,6 +428,31 @@
      "nome": "Resolução CGSN 196/2026 (Contadores.cnt.br): devolução em 2027 de venda de 2026",
      "url": "https://www.contadores.cnt.br/legislacoes/resolucao-cgsn-no-196-de-16-11-2026.html",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "LC 123/2006, compilação da Câmara até 22/10/2026 (Senado)",
+     "url": "https://legis.senado.leg.br/norma/572878/publicacao/34621013",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Res. CGSN 140/2018, texto original no DOU",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-n-140-de-22-de-maio-de-2018-15742358",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Res. CGSN 190/2026 no DOU",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-cgsn-n-190-de-4-de-agosto-de-2026-724454118",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Res. CGSN 196/2026 no DOU",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-cgsn-n-196-de-16-de-novembro-de-2026-745832719",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Res. CGSN 199/2026 no DOU",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-cgsn-n-199-de-18-de-dezembro-de-2026-752249777",
+     "tipo": "oficial"
     }
    ],
    "conferida_em": null,
@@ -404,7 +460,7 @@
    "vale_ate": "2027-01-31",
    "gatilho": "Abrir o texto oficial das Resoluções CGSN 196 e 199/2026 (tabelas de 2027 e 2028), nova regra dos 12 meses ou novo sublimite.",
    "pesquisada_em": "2026-12-29",
-   "observacao": "De 01/2027 em diante a conta já usa os 12 meses anteriores ao mês anterior e a 1ª faixa no 1º e no 2º mês de atividade (Resolução CGSN 190/2026, só por resumo de busca). O DAS de 2027 usa a tabela de 2026, e a tela avisa. Pelas fontes secundárias (nenhuma abriu), a Resolução CGSN 196/2026 mantém nominais e parcelas das faixas 1 a 5 e só troca PIS e Cofins por CBS e um pouco de IBS na divisão; na 6ª faixa, 2027 e 2028 têm 0,1 ponto a menos (Anexo V: 30,40% ou 30,50%, fontes discordam), o que só aparece como aviso. Indústria no Anexo I: fontes discordam, não aplicado. A Resolução CGSN 199/2026 troca o Anexo V de 2027 e o Anexo I de 2029. O fator R é cortado em duas casas (manual do PGDAS-D). Confirmar: textos oficiais e fator sem folha nem receita. Virada de 2027 (28/12/2026): estendida só até 31/01/2027. Em janeiro o DAS calculado é o da competência de dezembro de 2026, com a tabela de 2026, que está certa para ela. O primeiro DAS com a tabela de 2027 é o de janeiro, apurado em fevereiro (vence 20/02/2027). Da 1ª à 5ª faixa, as fontes secundárias dão o mesmo total; na 6ª faixa a conta fica cerca de 0,1% da receita acima (a tela avisa) e a indústria no Anexo I não está na conta. Nova: a Resolução CGSN 196/2026 (resumo de busca) diz que devolução feita de 2027 em diante de venda tributada até 31/12/2026 ajusta o período de 2026; o código abate no mês em que a devolução acontece. Para renovar até 31/12/2027: abrir no DOU as Resoluções CGSN 196 e 199/2026 e conferir que as faixas 1 a 5 não mudam o total. Sem isso, vence de propósito em 01/02/2027. O aviso deveria aparecer só para quem está na 6ª faixa ou é indústria: isso pede código (demanda). Nova (29/12/2026): com a data de abertura no cadastro do cliente, a empresa no 1º ano de atividade usa a média de todos os meses desde a abertura (contando o mês da abertura e os meses sem venda) × 12 (LC 123, art. 18, §§ 1º-2º); aberta antes dos 12 meses, é a soma. Sem a data, segue a regra antiga (média dos meses com venda) e a tela pede a data. A validar com o contador: se o mês da abertura conta como mês inteiro."
+   "observacao": "V7: tabelas, fórmula, RBT12, início de atividade, janela de 2027 e fator R conferem. Corrigido: 6ª faixa de 2027 e 2028 com nominal 0,1 ponto menor (Res. 196). Diferente, não corrigido: saldo de devolução maior que a venda (Res. 140, art. 17, II), devolução de 2027 de venda de 2026 (art. 144-C, § 2º) e RBT12 acima de R$ 4,8 milhões (art. 22, § 5º). De 01/2027 em diante a conta já usa os 12 meses anteriores ao mês anterior e a 1ª faixa no 1º e no 2º mês de atividade (Resolução CGSN 190/2026, só por resumo de busca). O DAS de 2027 usa a tabela de 2026, e a tela avisa. Pelas fontes secundárias (nenhuma abriu), a Resolução CGSN 196/2026 mantém nominais e parcelas das faixas 1 a 5 e só troca PIS e Cofins por CBS e um pouco de IBS na divisão; na 6ª faixa, 2027 e 2028 têm 0,1 ponto a menos (Anexo V: 30,40% ou 30,50%, fontes discordam), o que só aparece como aviso. Indústria no Anexo I: fontes discordam, não aplicado. A Resolução CGSN 199/2026 troca o Anexo V de 2027 e o Anexo I de 2029. O fator R é cortado em duas casas (manual do PGDAS-D). Confirmar: textos oficiais e fator sem folha nem receita. Virada de 2027 (28/12/2026): estendida só até 31/01/2027. Em janeiro o DAS calculado é o da competência de dezembro de 2026, com a tabela de 2026, que está certa para ela. O primeiro DAS com a tabela de 2027 é o de janeiro, apurado em fevereiro (vence 20/02/2027). Da 1ª à 5ª faixa, as fontes secundárias dão o mesmo total; na 6ª faixa a conta fica cerca de 0,1% da receita acima (a tela avisa) e a indústria no Anexo I não está na conta. Nova: a Resolução CGSN 196/2026 (resumo de busca) diz que devolução feita de 2027 em diante de venda tributada até 31/12/2026 ajusta o período de 2026; o código abate no mês em que a devolução acontece. Para renovar até 31/12/2027: abrir no DOU as Resoluções CGSN 196 e 199/2026 e conferir que as faixas 1 a 5 não mudam o total. Sem isso, vence de propósito em 01/02/2027. O aviso deveria aparecer só para quem está na 6ª faixa ou é indústria: isso pede código (demanda). Nova (29/12/2026): com a data de abertura no cadastro do cliente, a empresa no 1º ano de atividade usa a média de todos os meses desde a abertura (contando o mês da abertura e os meses sem venda) × 12 (LC 123, art. 18, §§ 1º-2º); aberta antes dos 12 meses, é a soma. Sem a data, segue a regra antiga (média dos meses com venda) e a tela pede a data. A validar com o contador: se o mês da abertura conta como mês inteiro."
   },
   {
    "numero": 20,
@@ -478,14 +534,24 @@
      "nome": "Migalhas: 10% sobre dividendos acima de R$ 50 mil",
      "url": "https://www.migalhas.com.br/depeso/460464/tributacao-de-10-sobre-dividendos-acima-de-r-50-mil",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Lei 8.212/1991, compilada (Senado)",
+     "url": "https://legis.senado.leg.br/norma/550088/publicacao/34619955",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Lei 15.270/2025 (Senado)",
+     "url": "https://legis.senado.leg.br/norma/41758136/publicacao/41762089",
+     "tipo": "oficial"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": "2027-01-31",
    "gatilho": "Portaria do INSS de janeiro de 2027 (teto e faixas), mudança no fator R, nos 11% do sócio ou na tabela do imposto de renda.",
-   "pesquisada_em": "2026-12-28",
-   "observacao": "A conta usa 11% sem teto, então o teto novo não muda o número de hoje. A folha sugerida é arredondada para cima, para chegar a 28% depois do corte em duas casas. De 01/2027 em diante, folha e receita são dos 12 meses anteriores ao mês anterior. Ronda de 28/12/2026: salário mínimo de 2027 é R$ 1.743 (Decreto 13.219/2026, 3 ou mais fontes que concordam, no resumo de busca); a conta não usa o mínimo. Teto do INSS de 2027 ainda é projeção (R$ 8.893 ou R$ 8.933): a portaria sai em janeiro. IRPF: isenção até R$ 5 mil e redução até R$ 7.350 (Lei 15.270/2025) e retenção de 10% sobre lucros acima de R$ 50 mil por mês da mesma empresa, ambos desde 2026; nenhuma mudança para 2027 achada. A conta não trata a distribuição de lucros: a ressalva \"antes do imposto de renda do sócio\" continua. Virada de 2027 (28/12/2026): mantida em 31/01/2027. A janela de 12 meses de 2027 já está no código e os 11% sem teto não dependem da portaria do INSS de janeiro. Mas a economia é a diferença entre os Anexos III e V, e a Resolução CGSN 199/2026 troca o Anexo V de 2027 (texto oficial não aberto; regra 19). Para renovar até 31/12/2027: portaria do INSS publicada (conferir se mudou algo além do teto) e tabelas de 2027 conferidas na regra 19. A conta usa 11% sem teto, então o teto novo não muda o número de hoje. A folha sugerida é arredondada para cima, para chegar a 28% depois do corte em duas casas. De 01/2027 em diante, folha e receita são dos 12 meses anteriores ao mês anterior. Ronda de 28/12/2026: salário mínimo de 2027 é R$ 1.743 (Decreto 13.219/2026, 3 ou mais fontes que concordam, no resumo de busca); a conta não usa o mínimo. Teto do INSS de 2027 ainda é projeção (R$ 8.893 ou R$ 8.933): a portaria sai em janeiro. IRPF: isenção até R$ 5 mil e redução até R$ 7.350 (Lei 15.270/2025) e retenção de 10% sobre lucros acima de R$ 50 mil por mês da mesma empresa, ambos desde 2026; nenhuma mudança para 2027 achada. A conta não trata a distribuição de lucros: a ressalva \"antes do imposto de renda do sócio\" continua e, desde a demanda M3, a oportunidade traz como premissa os 10% retidos sobre lucros acima de R$ 50 mil por mês por sócio (Lei 15.270/2025), que mudam a troca entre lucro e pró-labore. Só texto: a conta não distribui lucros. A confirmar se os 10% incidem sobre todo o valor do mês ou só sobre o que passa de R$ 50 mil."
+   "pesquisada_em": "2026-12-29",
+   "observacao": "V7: 11% e os 10% sobre lucros conferem; a conta não aplica o teto do INSS (art. 28, § 5º), por escolha conservadora. A conta usa 11% sem teto, então o teto novo não muda o número de hoje. A folha sugerida é arredondada para cima, para chegar a 28% depois do corte em duas casas. De 01/2027 em diante, folha e receita são dos 12 meses anteriores ao mês anterior. Ronda de 28/12/2026: salário mínimo de 2027 é R$ 1.743 (Decreto 13.219/2026, 3 ou mais fontes que concordam, no resumo de busca); a conta não usa o mínimo. Teto do INSS de 2027 ainda é projeção (R$ 8.893 ou R$ 8.933): a portaria sai em janeiro. IRPF: isenção até R$ 5 mil e redução até R$ 7.350 (Lei 15.270/2025) e retenção de 10% sobre lucros acima de R$ 50 mil por mês da mesma empresa, ambos desde 2026; nenhuma mudança para 2027 achada. A conta não trata a distribuição de lucros: a ressalva \"antes do imposto de renda do sócio\" continua. Virada de 2027 (28/12/2026): mantida em 31/01/2027. A janela de 12 meses de 2027 já está no código e os 11% sem teto não dependem da portaria do INSS de janeiro. Mas a economia é a diferença entre os Anexos III e V, e a Resolução CGSN 199/2026 troca o Anexo V de 2027 (texto oficial não aberto; regra 19). Para renovar até 31/12/2027: portaria do INSS publicada (conferir se mudou algo além do teto) e tabelas de 2027 conferidas na regra 19. A conta usa 11% sem teto, então o teto novo não muda o número de hoje. A folha sugerida é arredondada para cima, para chegar a 28% depois do corte em duas casas. De 01/2027 em diante, folha e receita são dos 12 meses anteriores ao mês anterior. Ronda de 28/12/2026: salário mínimo de 2027 é R$ 1.743 (Decreto 13.219/2026, 3 ou mais fontes que concordam, no resumo de busca); a conta não usa o mínimo. Teto do INSS de 2027 ainda é projeção (R$ 8.893 ou R$ 8.933): a portaria sai em janeiro. IRPF: isenção até R$ 5 mil e redução até R$ 7.350 (Lei 15.270/2025) e retenção de 10% sobre lucros acima de R$ 50 mil por mês da mesma empresa, ambos desde 2026; nenhuma mudança para 2027 achada. A conta não trata a distribuição de lucros: a ressalva \"antes do imposto de renda do sócio\" continua e, desde a demanda M3, a oportunidade traz como premissa os 10% retidos sobre lucros acima de R$ 50 mil por mês por sócio (Lei 15.270/2025), que mudam a troca entre lucro e pró-labore. Só texto: a conta não distribui lucros. A confirmar se os 10% incidem sobre todo o valor do mês ou só sobre o que passa de R$ 50 mil."
   },
   {
    "numero": 21,
@@ -553,14 +619,24 @@
      "nome": "Contábeis: Toffoli homologa o acordo e adia a CBS para 1º/03/2027 (aberta em 28/12/2026)",
      "url": "https://www.contabeis.com.br/noticias/81977/toffoli-homologa-acordo-e-adia-cobranca-da-cbs-das-novas-aliquotas-do-ibs-e-do-imposto-seletivo-para-1o-de-marco/",
      "tipo": "secundaria"
+    },
+    {
+     "nome": "LC 214/2025, publicação original (Senado)",
+     "url": "https://legis.senado.leg.br/norma/40180341/publicacao/40181429",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Res. CGSN 196/2026 no DOU",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-cgsn-n-196-de-16-de-novembro-de-2026-745832719",
+     "tipo": "oficial"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": "2027-02-28",
    "gatilho": "Julgamento do STF, nova alíquota de referência ou nova partilha do Simples.",
-   "pesquisada_em": "2026-12-28",
-   "observacao": "Ronda de 28/12/2026: referência da CBS de 10,5% para 2027 (Res. Senado 61/2026, várias fontes no resumo de busca); 10,4% cobrados, com 0,1 ponto a menos (uma fonte). IBS de 0,1% em 2027 não confirmado. Com o acordo no STF, a CBS e as novas alíquotas do IBS começam em 1º/03/2027; nenhuma norma do CGSN achada diz se o DAS de janeiro e fevereiro já reparte CBS e IBS. Falta conferir a partilha de 2027 (6ª faixa e indústria) e as reduções de 30% e 60% por atividade."
+   "pesquisada_em": "2026-12-29",
+   "observacao": "V7: IBS de 0,1% e fatia CBS + IBS = PIS + Cofins conferem da 1ª à 5ª faixa; na 6ª faixa a CBS de 2027 é 34,02% (Anexo I) e a conta usa 34,40%. A referência da CBS (10,5%) não foi lida. Ronda de 28/12/2026: referência da CBS de 10,5% para 2027 (Res. Senado 61/2026, várias fontes no resumo de busca); 10,4% cobrados, com 0,1 ponto a menos (uma fonte). IBS de 0,1% em 2027 não confirmado. Com o acordo no STF, a CBS e as novas alíquotas do IBS começam em 1º/03/2027; nenhuma norma do CGSN achada diz se o DAS de janeiro e fevereiro já reparte CBS e IBS. Falta conferir a partilha de 2027 (6ª faixa e indústria) e as reduções de 30% e 60% por atividade."
   },
   {
    "numero": 23,
@@ -609,14 +685,24 @@
      "nome": "Agência Brasil: adiamento da reforma vai ao plenário físico do STF",
      "url": "https://agenciabrasil.ebc.com.br/justica/noticia/2026-12/dino-pede-destaque-e-stf-levara-reforma-tributaria-ao-plenario-fisico",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "LC 123/2006, compilação da Câmara até 22/10/2026 (Senado)",
+     "url": "https://legis.senado.leg.br/norma/572878/publicacao/34621013",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Res. CGSN 190/2026 no DOU",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-cgsn-n-190-de-4-de-agosto-de-2026-724454118",
+     "tipo": "oficial"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": "2027-02-28",
    "gatilho": "Mudar a janela de março, o crédito do comprador ou o julgamento do STF.",
-   "pesquisada_em": "2026-12-28",
-   "observacao": "A janela abre em 01/03/2027: rever antes. Nenhuma fonte achada diz se o adiamento da CBS mexe na janela."
+   "pesquisada_em": "2026-12-29",
+   "observacao": "V7: S.A. vedada e janelas de março e setembro conferem; o condomínio segue a confirmar. A janela abre em 01/03/2027: rever antes. Nenhuma fonte achada diz se o adiamento da CBS mexe na janela."
   },
   {
    "numero": 24,
@@ -818,6 +904,11 @@
      "nome": "Tecnoblog: Receita já emite CNPJ com letras",
      "url": "https://tecnoblog.net/noticias/e-oficial-receita-federal-ja-emite-cnpj-com-letras-e-numeros/",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "IN RFB 2.229/2024 no DOU",
+     "url": "https://www.in.gov.br/web/dou/-/instrucao-normativa-rfb-n-2.229-de-15-de-outubro-de-2024-590495955",
+     "tipo": "oficial"
     }
    ],
    "conferida_em": null,
@@ -825,8 +916,8 @@
    "vale_ate": null,
    "gatilho": "A Receita mudar o formato ou a conta do dígito.",
    "motivo_sem_validade": "Já em vigor e sem mudança com data conhecida.",
-   "pesquisada_em": "2026-12-28",
-   "observacao": "As fontes confirmam o começo em 31/07/2026 e o módulo 11. A subtração de 48 não apareceu no resumo da busca."
+   "pesquisada_em": "2026-12-29",
+   "observacao": "V7: formato de 14 posições desde julho de 2026 confere; o dígito (Anexo XV) não foi lido. As fontes confirmam o começo em 31/07/2026 e o módulo 11. A subtração de 48 não apareceu no resumo da busca."
   },
   {
    "numero": 31,
@@ -889,14 +980,19 @@
      "nome": "Resolução CGSN 196/2026 (LegisWeb): tabelas de 2027 e 2028",
      "url": "https://www.legisweb.com.br/legislacao/?id=504837",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "LC 123/2006, compilação da Câmara até 22/10/2026 (Senado)",
+     "url": "https://legis.senado.leg.br/norma/572878/publicacao/34621013",
+     "tipo": "oficial"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": "2027-01-31",
    "gatilho": "Texto oficial das tabelas de partilha de 2027 (Res. CGSN 196 e 199/2026), fim do PIS/Cofins em 28/02/2027 ou nova lista do monofásico.",
-   "pesquisada_em": "2026-12-28",
-   "observacao": "A janela de 2027 da regra 19 já está aplicada. Ainda não: a indústria no Anexo I, a 6ª faixa e a partilha de 2027 e 2028. Virada de 2027 (28/12/2026): em janeiro a conta é da competência de dezembro e dos meses passados (até 60), todos com a partilha antiga, que está certa para eles. De 01/2027 em diante a partilha muda (CBS e IBS no lugar de PIS e Cofins), mas com a CBS adiada para março ninguém disse como fica a partilha de janeiro e fevereiro; o código segue tirando PIS e Cofins do monofásico até 02/2027. Vale até 31/01/2027. Para renovar: abrir as Resoluções CGSN 196 e 199/2026 no DOU e achar a partilha de janeiro e fevereiro. Sem isso, vence de propósito em 01/02/2027."
+   "pesquisada_em": "2026-12-29",
+   "observacao": "V7: repartição e teto proporcional do ISS (art. 18, § 1º-B, I) conferem; as notas dos Anexos III e IV arredondam os percentuais e o § 1º-B, II manda a sobra centesimal ao maior tributo: centavos na divisão, pergunta ao contador. A janela de 2027 da regra 19 já está aplicada. Ainda não: a indústria no Anexo I, a 6ª faixa e a partilha de 2027 e 2028. Virada de 2027 (28/12/2026): em janeiro a conta é da competência de dezembro e dos meses passados (até 60), todos com a partilha antiga, que está certa para eles. De 01/2027 em diante a partilha muda (CBS e IBS no lugar de PIS e Cofins), mas com a CBS adiada para março ninguém disse como fica a partilha de janeiro e fevereiro; o código segue tirando PIS e Cofins do monofásico até 02/2027. Vale até 31/01/2027. Para renovar: abrir as Resoluções CGSN 196 e 199/2026 no DOU e achar a partilha de janeiro e fevereiro. Sem isso, vence de propósito em 01/02/2027."
   },
   {
    "numero": 33,
@@ -1070,14 +1166,34 @@
      "nome": "Machado Meyer: LC 239/2026, compensações, redutor e Reidi",
      "url": "https://www.machadomeyer.com.br/pt/inteligencia-juridica/publicacoes-ij/tributario-ij/lc-239-26-limita-compensacoes-eleva-redutor-de-beneficios-fiscais-e-impoe-teto-ao-reidi",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Lei 9.249/1995, compilada (Senado)",
+     "url": "https://legis.senado.leg.br/norma/551125/publicacao/34619641",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Lei 9.430/1996, compilada (Senado)",
+     "url": "https://legis.senado.leg.br/norma/551306/publicacao/34619666",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Lei 7.689/1988, compilada (Senado)",
+     "url": "https://legis.senado.leg.br/norma/549565/publicacao/34619857",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Lei 9.250/1995, compilada (Senado)",
+     "url": "https://legis.senado.leg.br/norma/551126/publicacao/34619642",
+     "tipo": "oficial"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": "2027-03-31",
    "gatilho": "Lei mudar a presunção, as alíquotas ou o limite do adicional.",
-   "pesquisada_em": "2026-12-28",
-   "observacao": "As presunções básicas não mudaram nas fontes achadas. O que muda em 2027 é o acréscimo da regra 41. Ronda de 28/12/2026: nenhuma mudança achada para 2027 nos 15%, no adicional de 10% acima de R$ 20 mil por mês nem nos 9% da CSLL. A CSLL maior é só de fintechs (LC 224/2025); o IRRF do JCP foi a 17,5% em 2026 (LC 224/2025) e nenhuma regra nossa trata JCP. Isto é ausência de achado na busca, não conferência no texto."
+   "pesquisada_em": "2026-12-29",
+   "observacao": "V7: percentuais, 15% + 10% acima de R$ 20 mil por mês, CSLL de 9% e receitas do art. 25 conferem; a obra a 8% vem de IN não lida. As presunções básicas não mudaram nas fontes achadas. O que muda em 2027 é o acréscimo da regra 41. Ronda de 28/12/2026: nenhuma mudança achada para 2027 nos 15%, no adicional de 10% acima de R$ 20 mil por mês nem nos 9% da CSLL. A CSLL maior é só de fintechs (LC 224/2025); o IRRF do JCP foi a 17,5% em 2026 (LC 224/2025) e nenhuma regra nossa trata JCP. Isto é ausência de achado na busca, não conferência no texto."
   },
   {
    "numero": 41,
@@ -1131,14 +1247,24 @@
      "nome": "TRF-4 suspende o acréscimo (Rota da Jurisprudência)",
      "url": "https://rotadajurisprudencia.com.br/2026/08/trf-4-suspende-aumento-de-10-nos-percentuais-do-lucro-presumido-previsto-na-lc-224-2025/",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "LC 224/2025 (Senado)",
+     "url": "https://legis.senado.leg.br/norma/41886467/publicacao/41889674",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "LC 239/2026 (Senado)",
+     "url": "https://legis.senado.leg.br/norma/44462499/publicacao/44462719",
+     "tipo": "oficial"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": "2027-03-31",
    "gatilho": "A Receita publicar como dividir a CSLL no 1º trimestre de 2027, IN nova ou julgamento no STF.",
-   "pesquisada_em": "2026-12-28",
-   "observacao": "LC 239/2026 aplicada em 28/12/2026: 20% no IRPJ desde 01/2027 e na CSLL desde 03/2027. A divisão da CSLL no 1º trimestre é escolha nossa. Falta abrir o texto oficial."
+   "pesquisada_em": "2026-12-29",
+   "observacao": "V7: 10% em 2026 e 20% em 2027 acima de R$ 5 milhões, proporcional por período e por atividade, e as datas de início conferem; seguem as perguntas (a) a (e). LC 239/2026 aplicada em 28/12/2026: 20% no IRPJ desde 01/2027 e na CSLL desde 03/2027. A divisão da CSLL no 1º trimestre é escolha nossa. Falta abrir o texto oficial."
   },
   {
    "numero": 42,
@@ -1198,14 +1324,24 @@
      "nome": "Guia Tributário: CBS efetiva de 10,4% em 2027",
      "url": "https://guiatributario.net/2026/12/11/definida-a-aliquota-da-cbs-em-2027/",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Lei 9.718/1998, compilada (Senado)",
+     "url": "https://legis.senado.leg.br/norma/551594/publicacao/34619738",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "LC 214/2025, publicação original (Senado)",
+     "url": "https://legis.senado.leg.br/norma/40180341/publicacao/40181429",
+     "tipo": "oficial"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": "2027-02-28",
    "gatilho": "Julgamento do STF ou nova alíquota da CBS.",
-   "pesquisada_em": "2026-12-28",
-   "observacao": "Ronda de 28/12/2026: fevereiro de 2027 segue como último mês de PIS/Cofins (acordo no STF, Contábeis aberta). CBS de 10,4% = referência de 10,5% (Res. Senado 61/2026) menos 0,1 ponto em 2027 e 2028: o 10,5% tem várias fontes concordando, o desconto de 0,1 ponto só uma (Guia Tributário) e a apresentação da Receita no curso da reforma, todas no resumo de busca. O IBS de 0,1% em 2027 não foi confirmado nesta ronda."
+   "pesquisada_em": "2026-12-29",
+   "observacao": "V7: Cofins de 3% confere; PIS de 0,65% e a referência da CBS não foram lidos; o fim do PIS/Cofins vem do acordo no STF, sem texto oficial lido. Ronda de 28/12/2026: fevereiro de 2027 segue como último mês de PIS/Cofins (acordo no STF, Contábeis aberta). CBS de 10,4% = referência de 10,5% (Res. Senado 61/2026) menos 0,1 ponto em 2027 e 2028: o 10,5% tem várias fontes concordando, o desconto de 0,1 ponto só uma (Guia Tributário) e a apresentação da Receita no curso da reforma, todas no resumo de busca. O IBS de 0,1% em 2027 não foi confirmado nesta ronda."
   },
   {
    "numero": 43,
@@ -1249,14 +1385,24 @@
      "nome": "Ideal Softwares: Resolução CGSN 190/2026, o que muda na receita bruta",
      "url": "https://www.idealsoftwares.com.br/tabelas/tabela.php?id=1608",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "LC 123/2006, compilação da Câmara até 22/10/2026 (Senado)",
+     "url": "https://legis.senado.leg.br/norma/572878/publicacao/34621013",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Res. CGSN 140/2018, texto original no DOU",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-n-140-de-22-de-maio-de-2018-15742358",
+     "tipo": "oficial"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": "2027-01-31",
    "gatilho": "Resposta do contador, texto oficial das Resoluções CGSN 190 e 196/2026 (receita bruta e devolução de 2027).",
-   "pesquisada_em": "2026-12-28",
-   "observacao": "É uma pergunta em aberto. A fonte trata da devolução em geral, não da conta em que ela foi lançada. Virada de 2027 (28/12/2026): a pergunta segue aberta e o código faz o mesmo em 2027. Mas a receita bruta muda em 01/2027 (Res. CGSN 190/2026: receita no faturamento, juros que não sejam de mora entram) e a Res. CGSN 196/2026 manda ajustar no período de 2026 a devolução, feita em 2027, de venda de 2026 (só resumo de busca). Vale até 31/01/2027, junto com a regra 19: o DAS de janeiro é apurado em fevereiro. Para renovar: resposta do contador ou texto oficial das duas resoluções."
+   "pesquisada_em": "2026-12-29",
+   "observacao": "V7: a LC 123, art. 3º, § 1º, exclui a venda cancelada; em que conta ela foi lançada é pergunta ao contador. É uma pergunta em aberto. A fonte trata da devolução em geral, não da conta em que ela foi lançada. Virada de 2027 (28/12/2026): a pergunta segue aberta e o código faz o mesmo em 2027. Mas a receita bruta muda em 01/2027 (Res. CGSN 190/2026: receita no faturamento, juros que não sejam de mora entram) e a Res. CGSN 196/2026 manda ajustar no período de 2026 a devolução, feita em 2027, de venda de 2026 (só resumo de busca). Vale até 31/01/2027, junto com a regra 19: o DAS de janeiro é apurado em fevereiro. Para renovar: resposta do contador ou texto oficial das duas resoluções."
   },
   {
    "numero": 45,
@@ -1373,14 +1519,24 @@
      "nome": "Guia Trabalhista: CPRB em 2026, 60% da alíquota e 10% sobre a folha",
      "url": "https://www.guiatrabalhista.com.br/guia/cprb-mudancas-2026.htm",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Lei 8.212/1991, compilada (Senado)",
+     "url": "https://legis.senado.leg.br/norma/550088/publicacao/34619955",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Lei 10.666/2003, compilada (Senado)",
+     "url": "https://legis.senado.leg.br/norma/552542/publicacao/34620841",
+     "tipo": "oficial"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": "2027-12-28",
    "gatilho": "Lei mudar os 20%, o RAT, os terceiros ou a desoneração da folha (frações de 2025 a 2027, 13º, fim em 2028).",
-   "pesquisada_em": "2026-12-28",
-   "observacao": "Não achamos anúncio de mudança nos 20% para 2027, nem texto oficial aberto. As fontes divergem sobre terceiros no Anexo IV. O salário ou o pró-labore informado troca só a própria conta; o resto da folha lançada continua no fator R. Ronda de 28/12/2026: desoneração da folha em 2027 (Lei 14.973/2024, 3 fontes que concordam, no resumo de busca): quem está nos setores da CPRB paga 15% sobre a folha mais 40% da alíquota antiga sobre a receita (4,5% vira 1,8%; 1% vira 0,4%), sem CPP sobre o 13º, com termo de manter 75% dos empregados; em 2028 volta 20% e a CPRB acaba. A conta não trata: virou demanda. Teto e faixas do INSS de 2027 não saíram: a portaria vem em janeiro, depois do INPC de dezembro (projeções de R$ 8.893 a R$ 8.933). Esta regra não usa o teto. Virada de 2027 (28/12/2026): estendida até 28/12/2027 (12 meses). Os 20%, o RAT e os terceiros não têm mudança marcada para 2027, e a portaria do INSS de janeiro só traz teto e faixas, que esta conta não usa. O próximo marco conhecido é 01/01/2028 (fim da CPRB e volta dos 20% para todos). Ressalva: em 2027 a conta erra para quem está nos setores da desoneração (15% sobre a folha mais CPRB); isso é a demanda já aberta, e o aviso de regra vencida não ajudaria esses clientes, porque apareceria para todos. Não achamos anúncio de mudança nos 20% para 2027, nem texto oficial aberto. As fontes divergem sobre terceiros no Anexo IV. O salário ou o pró-labore informado troca só a própria conta; o resto da folha lançada continua no fator R. Desoneração (demanda M3, 28/12/2026): entra só quando o escritório informa a alíquota antiga da CPRB (cprb_pontos; 0 = não está), nunca pelo CNAE. Cada mês segue o seu ano: 2025, 5% da folha + 80% da CPRB; 2026, 10% + 60%; 2027, 15% + 40% (4,5% vira 1,8%; 1% vira 0,4%); 2028, 20% e sem CPRB. Vale para salários e pró-labore (art. 22, I e III); RAT e terceiros não mudam; o 13º lançado não paga a parte da folha na transição. Só no Presumido: no Anexo IV a tela avisa que o lado do Simples segue com 20%. Exemplo da ronda, conferido em teste: folha de R$ 50.000 e receita de R$ 400.000 por mês, CPRB antiga de 1%, em 2027: 7.500 + 1.600 = R$ 9.100 por mês, contra R$ 10.000 com 20%; com 4,5%, R$ 14.700, e a tela avisa que os 20% sairiam R$ 4.700 por mês mais baratos. A opção pela CPRB é anual e irretratável, feita no pagamento de janeiro (ou da primeira competência com receita), e a empresa pode ficar nos 20%: uma fonte, no resumo de busca (Barbieri); o prazo de 2026 acabou em 20/02 (Trabalhista Blog). A confirmar: o 13º sem a parte da folha (Demarest e Barbieri; as outras fontes não tratam); a condição de manter o número de empregados de 1º de janeiro, que a conta não verifica; a base da CPRB (a conta usa a receita líquida de devoluções, sem tirar exportação); empresa com mais de uma atividade. Uma fonte (toexceed) descreve 2026 como 50% da alíquota patronal: são os mesmos 10% sobre a folha. Teto e faixas do INSS de 2027 não saíram: a portaria vem em janeiro (projeções de R$ 8.893 a R$ 8.933). Esta regra não usa o teto."
+   "pesquisada_em": "2026-12-29",
+   "observacao": "V7: 20% sobre salários e pró-labore, RAT só sobre salários e FAP conferem; terceiros e desoneração não lidos. Não achamos anúncio de mudança nos 20% para 2027, nem texto oficial aberto. As fontes divergem sobre terceiros no Anexo IV. O salário ou o pró-labore informado troca só a própria conta; o resto da folha lançada continua no fator R. Ronda de 28/12/2026: desoneração da folha em 2027 (Lei 14.973/2024, 3 fontes que concordam, no resumo de busca): quem está nos setores da CPRB paga 15% sobre a folha mais 40% da alíquota antiga sobre a receita (4,5% vira 1,8%; 1% vira 0,4%), sem CPP sobre o 13º, com termo de manter 75% dos empregados; em 2028 volta 20% e a CPRB acaba. A conta não trata: virou demanda. Teto e faixas do INSS de 2027 não saíram: a portaria vem em janeiro, depois do INPC de dezembro (projeções de R$ 8.893 a R$ 8.933). Esta regra não usa o teto. Virada de 2027 (28/12/2026): estendida até 28/12/2027 (12 meses). Os 20%, o RAT e os terceiros não têm mudança marcada para 2027, e a portaria do INSS de janeiro só traz teto e faixas, que esta conta não usa. O próximo marco conhecido é 01/01/2028 (fim da CPRB e volta dos 20% para todos). Ressalva: em 2027 a conta erra para quem está nos setores da desoneração (15% sobre a folha mais CPRB); isso é a demanda já aberta, e o aviso de regra vencida não ajudaria esses clientes, porque apareceria para todos. Não achamos anúncio de mudança nos 20% para 2027, nem texto oficial aberto. As fontes divergem sobre terceiros no Anexo IV. O salário ou o pró-labore informado troca só a própria conta; o resto da folha lançada continua no fator R. Desoneração (demanda M3, 28/12/2026): entra só quando o escritório informa a alíquota antiga da CPRB (cprb_pontos; 0 = não está), nunca pelo CNAE. Cada mês segue o seu ano: 2025, 5% da folha + 80% da CPRB; 2026, 10% + 60%; 2027, 15% + 40% (4,5% vira 1,8%; 1% vira 0,4%); 2028, 20% e sem CPRB. Vale para salários e pró-labore (art. 22, I e III); RAT e terceiros não mudam; o 13º lançado não paga a parte da folha na transição. Só no Presumido: no Anexo IV a tela avisa que o lado do Simples segue com 20%. Exemplo da ronda, conferido em teste: folha de R$ 50.000 e receita de R$ 400.000 por mês, CPRB antiga de 1%, em 2027: 7.500 + 1.600 = R$ 9.100 por mês, contra R$ 10.000 com 20%; com 4,5%, R$ 14.700, e a tela avisa que os 20% sairiam R$ 4.700 por mês mais baratos. A opção pela CPRB é anual e irretratável, feita no pagamento de janeiro (ou da primeira competência com receita), e a empresa pode ficar nos 20%: uma fonte, no resumo de busca (Barbieri); o prazo de 2026 acabou em 20/02 (Trabalhista Blog). A confirmar: o 13º sem a parte da folha (Demarest e Barbieri; as outras fontes não tratam); a condição de manter o número de empregados de 1º de janeiro, que a conta não verifica; a base da CPRB (a conta usa a receita líquida de devoluções, sem tirar exportação); empresa com mais de uma atividade. Uma fonte (toexceed) descreve 2026 como 50% da alíquota patronal: são os mesmos 10% sobre a folha. Teto e faixas do INSS de 2027 não saíram: a portaria vem em janeiro (projeções de R$ 8.893 a R$ 8.933). Esta regra não usa o teto."
   },
   {
    "numero": 49,
@@ -1457,14 +1613,39 @@
      "nome": "e-Simples Auditoria: opção pelo Simei de 4 a 29/01/2027",
      "url": "https://www.esimplesauditoria.com/opcao-simei-2027",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "LC 123/2006, compilação da Câmara até 22/10/2026 (Senado)",
+     "url": "https://legis.senado.leg.br/norma/572878/publicacao/34621013",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "LC 214/2025, publicação original (Senado)",
+     "url": "https://legis.senado.leg.br/norma/40180341/publicacao/40181429",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "LC 227/2026 (Senado)",
+     "url": "https://legis.senado.leg.br/norma/42042119/publicacao/42256084",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Res. CGSN 190/2026 no DOU",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-cgsn-n-190-de-4-de-agosto-de-2026-724454118",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Lei 9.430/1996, compilada (Senado)",
+     "url": "https://legis.senado.leg.br/norma/551306/publicacao/34619666",
+     "tipo": "oficial"
     }
    ],
-   "conferida_em": null,
-   "situacao": "a_confirmar",
+   "conferida_em": "2026-12-29",
+   "situacao": "conferida",
    "vale_ate": "2027-08-31",
    "gatilho": "Calendário do CGSN para a opção de 2028 (antes de setembro de 2027), roteiro da Receita ou texto oficial da LC 227/2026.",
-   "pesquisada_em": "2026-12-28",
-   "observacao": "Último dia para comunicar a saída do Simples com efeito em 2027: 31/12/2026 (quinta-feira, faltam 3 dias). Fonte nova (sobre o MEI) confirma a leitura da LC 227/2026; o texto oficial não foi aberto. Ronda de 28/12/2026: divergência nova. Um resumo de busca (e-Simples Auditoria) diz que \"a opção de 4 a 29/01\" de 2027 foi mantida depois do adiamento; as fontes do item 50 põem a opção pelo Simples para 2027 em setembro e outubro de 2026 (Res. CGSN 186 e 194/2026). Não sabemos se essa janela de janeiro é de empresa em início de atividade, de quem foi excluído ou outra coisa. O cancelamento da opção (Simples ou IBS/CBS por fora) foi de 03/11 a 20/12/2026. Conferir no roteiro da Receita. Virada de 2027 (28/12/2026): a dúvida da \"opção de 4 a 29/01\" se resolve pelo resumo de busca (e-Simples e roteiro da Receita): é a opção pelo Simei, do MEI, que o código não trata. O código já trata 2027 (motor/src/comparar.rs, proxima_opcao): saída comunicada em 2027 vale em 2028; entrada em setembro de 2027 vale em 2028. De fevereiro em diante a leitura antiga e a nova dão o mesmo resultado; só em janeiro de 2027 a página antiga do gov.br diz que a exclusão vale no mesmo ano, e a regra continua \"a confirmar\" na tela. Estendida até 31/08/2027, véspera da janela de setembro: conferir se o CGSN mudou as datas, como fez em 2026 (15/10)."
+   "pesquisada_em": "2026-12-29",
+   "observacao": "V7: entrada em setembro (LC 214, art. 517), exclusão por opção com efeito em 1º de janeiro seguinte (LC 227, art. 181, IV, c, revogou o art. 31, § 4º; Res. 190, art. 81, I) e Presumido na 1ª quota conferem. O prazo de 2026 (Res. 194) não foi lido. Último dia para comunicar a saída do Simples com efeito em 2027: 31/12/2026 (quinta-feira, faltam 3 dias). Fonte nova (sobre o MEI) confirma a leitura da LC 227/2026; o texto oficial não foi aberto. Ronda de 28/12/2026: divergência nova. Um resumo de busca (e-Simples Auditoria) diz que \"a opção de 4 a 29/01\" de 2027 foi mantida depois do adiamento; as fontes do item 50 põem a opção pelo Simples para 2027 em setembro e outubro de 2026 (Res. CGSN 186 e 194/2026). Não sabemos se essa janela de janeiro é de empresa em início de atividade, de quem foi excluído ou outra coisa. O cancelamento da opção (Simples ou IBS/CBS por fora) foi de 03/11 a 20/12/2026. Conferir no roteiro da Receita. Virada de 2027 (28/12/2026): a dúvida da \"opção de 4 a 29/01\" se resolve pelo resumo de busca (e-Simples e roteiro da Receita): é a opção pelo Simei, do MEI, que o código não trata. O código já trata 2027 (motor/src/comparar.rs, proxima_opcao): saída comunicada em 2027 vale em 2028; entrada em setembro de 2027 vale em 2028. De fevereiro em diante a leitura antiga e a nova dão o mesmo resultado; só em janeiro de 2027 a página antiga do gov.br diz que a exclusão vale no mesmo ano, e a regra continua \"a confirmar\" na tela. Estendida até 31/08/2027, véspera da janela de setembro: conferir se o CGSN mudou as datas, como fez em 2026 (15/10)."
   },
   {
    "numero": 51,
@@ -1620,13 +1801,19 @@
      "nome": "LC 123/2006 (Planalto)",
      "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "LC 123/2006, compilação da Câmara até 22/10/2026 (Senado)",
+     "url": "https://legis.senado.leg.br/norma/572878/publicacao/34621013",
+     "tipo": "oficial"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": "2027-06-30",
    "gatilho": "Mudar o § 5º-E do art. 18 da LC 123 ou o motor passar a separar o ISS e o ICMS do transporte.",
-   "pesquisada_em": "2026-12-29"
+   "pesquisada_em": "2026-12-29",
+   "observacao": "V7: LC 123, art. 18, § 5º-E, confere."
   },
   {
    "numero": 60,
@@ -1645,6 +1832,21 @@
      "nome": "Gov.br: valores do DAS-MEI",
      "url": "https://www.gov.br/empresas-e-negocios/pt-br/empreendedor",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "LC 123/2006, compilação da Câmara até 22/10/2026 (Senado)",
+     "url": "https://legis.senado.leg.br/norma/572878/publicacao/34621013",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Res. CGSN 140/2018, texto original no DOU",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-n-140-de-22-de-maio-de-2018-15742358",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Res. CGSN 190/2026 no DOU",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-cgsn-n-190-de-4-de-agosto-de-2026-724454118",
+     "tipo": "oficial"
     }
    ],
    "conferida_em": null,
@@ -1652,7 +1854,7 @@
    "vale_ate": "2026-12-31",
    "gatilho": "Sair o salário mínimo de 2027 ou mudar a contribuição do MEI.",
    "pesquisada_em": "2026-12-29",
-   "observacao": "O salário mínimo de 2026 (R$ 1.621,00) é o que conhecemos do decreto de dezembro de 2025; não foi aberto. O de 2027 ainda não está na tabela."
+   "observacao": "V7: 5% (12% caminhoneiro) + R$ 1 + R$ 5 conferem. Diferente, não corrigido: em 2027 e 2028 o DAS-MEI tem CBS de R$ 0,994 e IBS de R$ 0,006 (Res. 190, art. 101, IV, e Anexo XIII). Salário mínimo de 2026 não lido. O salário mínimo de 2026 (R$ 1.621,00) é o que conhecemos do decreto de dezembro de 2025; não foi aberto. O de 2027 ainda não está na tabela."
   },
   {
    "numero": 61,
@@ -1666,6 +1868,11 @@
      "nome": "LC 123/2006 (Planalto)",
      "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "LC 123/2006, compilação da Câmara até 22/10/2026 (Senado)",
+     "url": "https://legis.senado.leg.br/norma/572878/publicacao/34621013",
+     "tipo": "oficial"
     }
    ],
    "conferida_em": null,
@@ -1673,7 +1880,7 @@
    "vale_ate": "2027-06-30",
    "gatilho": "Lei mudar o limite de R$ 81.000 (há projetos para subir) ou a regra dos 20%.",
    "pesquisada_em": "2026-12-29",
-   "observacao": "A alíquota usada para o excesso de até 20% (1ª faixa do Anexo I ou III) é estimativa nossa."
+   "observacao": "V7: limites, proporcional com fração de mês e efeitos do excesso conferem; estimar o excesso pela 1ª faixa é leitura nossa. A alíquota usada para o excesso de até 20% (1ª faixa do Anexo I ou III) é estimativa nossa."
   },
   {
    "numero": 62,
@@ -1692,13 +1899,24 @@
      "nome": "Resolução CGSN 140/2018 (Receita Federal)",
      "url": "https://normas.receita.fazenda.gov.br/sijut2consulta/link.action?idAto=92278",
      "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Res. CGSN 140/2018, texto original no DOU",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-n-140-de-22-de-maio-de-2018-15742358",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Res. CGSN 190/2026 no DOU",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-cgsn-n-190-de-4-de-agosto-de-2026-724454118",
+     "tipo": "oficial"
     }
    ],
-   "conferida_em": null,
-   "situacao": "a_confirmar",
+   "conferida_em": "2026-12-29",
+   "situacao": "conferida",
    "vale_ate": "2027-05-31",
    "gatilho": "Mudar o prazo de 31 de maio, a multa ou o que a reforma põe no DAS-MEI.",
-   "pesquisada_em": "2026-12-29"
+   "pesquisada_em": "2026-12-29",
+   "observacao": "V7: Res. 140, arts. 109 e 118, conferem (prazo, 2% por mês ou fração até 20%, mínimo de R$ 50)."
   },
   {
    "numero": 63,
@@ -1711,15 +1929,26 @@
     {
      "nome": "LC 123/2006 (Planalto)",
      "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Res. CGSN 140/2018, texto original no DOU",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-n-140-de-22-de-maio-de-2018-15742358",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "LC 123/2006, compilação da Câmara até 22/10/2026 (Senado)",
+     "url": "https://legis.senado.leg.br/norma/572878/publicacao/34621013",
      "tipo": "oficial"
     }
    ],
-   "conferida_em": null,
-   "situacao": "a_confirmar",
+   "conferida_em": "2026-12-29",
+   "situacao": "conferida",
    "vale_ate": null,
    "gatilho": "Lei ou resolução nova mudar o prazo, ou o contador fazer diferente.",
    "motivo_sem_validade": "Prazo legal: muda só com lei ou resolução nova.",
-   "observacao": "Fonte citada de memória: o texto oficial não foi aberto nesta demanda (L2). Conferir o artigo e a regra de dia útil."
+   "observacao": "V7: Res. 140, art. 40, caput e § 3º (texto de 2018).",
+   "pesquisada_em": "2026-12-29"
   },
   {
    "numero": 64,
@@ -1732,6 +1961,21 @@
     {
      "nome": "LC 123/2006 (Planalto)",
      "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Res. CGSN 140/2018, texto original no DOU",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-n-140-de-22-de-maio-de-2018-15742358",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "LC 123/2006, compilação da Câmara até 22/10/2026 (Senado)",
+     "url": "https://legis.senado.leg.br/norma/572878/publicacao/34621013",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Lei 8.036/1990, compilada (Senado)",
+     "url": "https://legis.senado.leg.br/norma/549912/publicacao/34619927",
      "tipo": "oficial"
     }
    ],
@@ -1740,7 +1984,8 @@
    "vale_ate": null,
    "gatilho": "Lei ou resolução nova mudar o prazo, ou o contador fazer diferente.",
    "motivo_sem_validade": "Prazo legal: muda só com lei ou resolução nova.",
-   "observacao": "Fonte citada de memória: o texto oficial não foi aberto nesta demanda (L2). Conferir o artigo e a regra de dia útil."
+   "observacao": "V7: DAS-MEI e DASN conferem. Corrigido: MEI com empregado tem o FGTS no calendário (Lei 8.036, art. 15). A DCTFWeb do MEI depende de IN não lida.",
+   "pesquisada_em": "2026-12-29"
   },
   {
    "numero": 65,
@@ -1753,15 +1998,21 @@
     {
      "nome": "Lei 8.212/1991 (Planalto)",
      "url": "https://www.planalto.gov.br/ccivil_03/leis/l8212cons.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Lei 8.212/1991, compilada (Senado)",
+     "url": "https://legis.senado.leg.br/norma/550088/publicacao/34619955",
      "tipo": "oficial"
     }
    ],
-   "conferida_em": null,
-   "situacao": "a_confirmar",
+   "conferida_em": "2026-12-29",
+   "situacao": "conferida",
    "vale_ate": null,
    "gatilho": "Lei ou resolução nova mudar o prazo, ou o contador fazer diferente.",
    "motivo_sem_validade": "Prazo legal: muda só com lei ou resolução nova.",
-   "observacao": "Fonte citada de memória: o texto oficial não foi aberto nesta demanda (L2). Conferir o artigo e a regra de dia útil."
+   "observacao": "V7: Lei 8.212, art. 30, I, b, e § 2º, II.",
+   "pesquisada_em": "2026-12-29"
   },
   {
    "numero": 66,
@@ -1774,6 +2025,11 @@
     {
      "nome": "Lei 8.036/1990 (Planalto)",
      "url": "https://www.planalto.gov.br/ccivil_03/leis/l8036consol.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Lei 8.036/1990, compilada (Senado)",
+     "url": "https://legis.senado.leg.br/norma/549912/publicacao/34619927",
      "tipo": "oficial"
     }
    ],
@@ -1782,7 +2038,8 @@
    "vale_ate": null,
    "gatilho": "Lei ou resolução nova mudar o prazo, ou o contador fazer diferente.",
    "motivo_sem_validade": "Prazo legal: muda só com lei ou resolução nova.",
-   "observacao": "Fonte citada de memória: o texto oficial não foi aberto nesta demanda (L2). Conferir o artigo e a regra de dia útil."
+   "observacao": "V7: dia 20 confere (Lei 8.036, art. 15); a lei não diz que antecipa, e a regra do FGTS Digital não foi lida.",
+   "pesquisada_em": "2026-12-29"
   },
   {
    "numero": 67,
@@ -1795,15 +2052,21 @@
     {
      "nome": "LC 123/2006 (Planalto)",
      "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Res. CGSN 140/2018, texto original no DOU",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-n-140-de-22-de-maio-de-2018-15742358",
      "tipo": "oficial"
     }
    ],
-   "conferida_em": null,
-   "situacao": "a_confirmar",
+   "conferida_em": "2026-12-29",
+   "situacao": "conferida",
    "vale_ate": null,
    "gatilho": "Lei ou resolução nova mudar o prazo, ou o contador fazer diferente.",
    "motivo_sem_validade": "Prazo legal: muda só com lei ou resolução nova.",
-   "observacao": "Fonte citada de memória: o texto oficial não foi aberto nesta demanda (L2). Conferir o artigo e a regra de dia útil."
+   "observacao": "V7: Res. 140, art. 72, § 1º.",
+   "pesquisada_em": "2026-12-29"
   },
   {
    "numero": 68,
@@ -1816,15 +2079,21 @@
     {
      "nome": "Lei 11.933/2009 (Planalto)",
      "url": "https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2009/lei/l11933.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Lei 11.933/2009 (Senado)",
+     "url": "https://legis.senado.leg.br/norma/580156/publicacao/15747375",
      "tipo": "oficial"
     }
    ],
-   "conferida_em": null,
-   "situacao": "a_confirmar",
+   "conferida_em": "2026-12-29",
+   "situacao": "conferida",
    "vale_ate": null,
    "gatilho": "Lei ou resolução nova mudar o prazo, ou o contador fazer diferente.",
    "motivo_sem_validade": "Prazo legal: muda só com lei ou resolução nova.",
-   "observacao": "Fonte citada de memória: o texto oficial não foi aberto nesta demanda (L2). Conferir o artigo e a regra de dia útil."
+   "observacao": "V7: MP 2.158-35, art. 18, II e parágrafo único, na redação da Lei 11.933, art. 1º.",
+   "pesquisada_em": "2026-12-29"
   },
   {
    "numero": 69,
@@ -1837,15 +2106,21 @@
     {
      "nome": "Lei 9.430/1996 (Planalto)",
      "url": "https://www.planalto.gov.br/ccivil_03/leis/l9430.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Lei 9.430/1996, compilada (Senado)",
+     "url": "https://legis.senado.leg.br/norma/551306/publicacao/34619666",
      "tipo": "oficial"
     }
    ],
-   "conferida_em": null,
-   "situacao": "a_confirmar",
+   "conferida_em": "2026-12-29",
+   "situacao": "conferida",
    "vale_ate": null,
    "gatilho": "Lei ou resolução nova mudar o prazo, ou o contador fazer diferente.",
    "motivo_sem_validade": "Prazo legal: muda só com lei ou resolução nova.",
-   "observacao": "Fonte citada de memória: o texto oficial não foi aberto nesta demanda (L2). Conferir o artigo e a regra de dia útil."
+   "observacao": "V7: Lei 9.430, art. 5º, caput.",
+   "pesquisada_em": "2026-12-29"
   },
   {
    "numero": 70,
@@ -1854,13 +2129,20 @@
    "onde": [
     "motor/src/obrigacoes.rs"
    ],
-   "fontes": [],
+   "fontes": [
+    {
+     "nome": "Res. CGSN 140/2018, texto original no DOU",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-n-140-de-22-de-maio-de-2018-15742358",
+     "tipo": "oficial"
+    }
+   ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": null,
    "gatilho": "Lei ou resolução nova mudar o prazo, ou o contador fazer diferente.",
    "motivo_sem_validade": "Prazo legal: muda só com lei ou resolução nova.",
-   "observacao": "Regra geral dos parcelamentos da Receita e do Simples, sem fonte aberta. Conferir com o escritório."
+   "observacao": "V7: Res. 140, art. 54, II, confere para o parcelamento do Simples; o da Receita (Lei 10.522) não foi lido. Regra geral dos parcelamentos da Receita e do Simples, sem fonte aberta. Conferir com o escritório.",
+   "pesquisada_em": "2026-12-29"
   },
   {
    "numero": 71,

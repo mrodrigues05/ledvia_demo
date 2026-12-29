@@ -141,6 +141,10 @@ pub fn do_mes(mes: &str, p: &Perfil) -> Option<Calendario> {
     }
     if p.tem_folha && regime != "mei" {
         por("dctfweb", comp.clone(), dia(20), Ajuste::Antecipa, "dia 20 do mês seguinte; fim de semana ou feriado volta para o dia útil anterior");
+    }
+    // FGTS: "todos os empregadores" depositam até o dia 20 (Lei 8.036/1990, art. 15), o MEI com
+    // empregado também. A DCTFWeb do MEI depende de instrução da Receita ainda não lida.
+    if p.tem_folha {
         por("fgts", comp.clone(), dia(20), Ajuste::Antecipa, "dia 20 do mês seguinte; fim de semana ou feriado volta para o dia útil anterior");
     }
     if p.tem_parcelamento {
@@ -211,6 +215,9 @@ mod testes {
         let mei = do_mes("2027-05", &perfil("mei", true)).unwrap();
         assert_eq!(venc(&mei, "dasn_simei"), data("2027-05-31"));
         assert!(mei.obrigacoes.iter().all(|o| o.chave != "dctfweb"), "MEI fica fora da DCTFWeb aqui");
+        // Lei 8.036/1990, art. 15: "todos os empregadores", o MEI com empregado inclusive
+        assert!(mei.obrigacoes.iter().any(|o| o.chave == "fgts"), "MEI com folha deposita o FGTS");
+        assert!(do_mes("2027-05", &perfil("mei", false)).unwrap().obrigacoes.iter().all(|o| o.chave != "fgts"));
     }
 
     #[test]

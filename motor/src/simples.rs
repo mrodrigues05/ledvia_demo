@@ -10,7 +10,7 @@
 //! (metade para cima). O que sai em `f64` é para mostrar.
 //!
 //! Da competência 01/2027 em diante, os 12 meses terminam no mês anterior ao mês anterior
-//! (Res. CGSN 190/2026, lida em fontes secundárias): ver [`janela_12m`].
+//! (Res. CGSN 190/2026, conferida no Diário Oficial): ver [`janela_12m`].
 //!
 //! É uma ESTIMATIVA para planejamento: toda a receita entra num anexo só e sem
 //! separar o que já foi recolhido antes. As receitas separadas (ST, monofásicos,
@@ -75,13 +75,19 @@ pub const FATOR_R_MINIMO_CENTESIMOS: i64 = 28;
 /// Primeira competência com a janela de 12 meses e o início de atividade da Res. CGSN 190/2026.
 pub const JANELA_NOVA_DESDE: &str = "2027-01";
 
-/// De 01/2027 em diante a conta ainda usa as tabelas da LC 155/2016 (as de 2026). As tabelas novas
-/// (Res. CGSN 196/2026, alterada pela 199/2026) não abriram no texto oficial; pelas fontes secundárias,
-/// o total não muda da 1ª à 5ª faixa, só a divisão entre os tributos. Ver o item 19 das regras.
-pub const AVISO_TABELA_2026: &str = "DAS de 2027 com a tabela de 2026: as tabelas novas (Resolução CGSN 196/2026, alterada pela 199/2026) ainda não foram conferidas no texto oficial. Pelas fontes secundárias, o total não muda da 1ª à 5ª faixa; muda só a divisão (CBS e um pouco de IBS no lugar de PIS e Cofins).";
+/// De 01/2027 em diante: tabelas da Res. CGSN 196/2026 (lida no DOU em 29/12/2026). Alíquotas e
+/// parcelas iguais às de 2026 da 1ª à 5ª faixa; a 6ª faixa tem a nominal 0,1 ponto menor em 2027 e
+/// 2028 ([`Aliquota::na_competencia`]). A divisão entre os tributos muda (CBS e IBS no lugar de PIS e
+/// Cofins) e a conta ainda usa a de 2026 nessa divisão. Ver o item 19 das regras.
+pub const AVISO_TABELA_2026: &str = "DAS de 2027 com a tabela de 2026 na divisão por tributo: pela Resolução CGSN 196/2026 (conferida no Diário Oficial), o total não muda da 1ª à 5ª faixa e a 6ª faixa tem 0,1 ponto a menos em 2027 e 2028, o que a conta já usa; muda a divisão (CBS e um pouco de IBS no lugar de PIS e Cofins), que a conta ainda não usa.";
 
-/// Último mês em que, pelas fontes secundárias, a 6ª faixa tem 0,1 ponto a menos (2027 e 2028).
+/// Último mês em que a 6ª faixa tem 0,1 ponto a menos (Res. CGSN 196/2026: 2027 e 2028).
 const SEXTA_FAIXA_MENOR_ATE: &str = "2028-12";
+
+/// A competência (AAAA-MM) é de 2027 ou 2028, quando a 6ª faixa tem a nominal 0,1 ponto menor.
+pub fn sexta_faixa_menor(competencia: &str) -> bool {
+    (JANELA_NOVA_DESDE..=SEXTA_FAIXA_MENOR_ATE).contains(&competencia)
+}
 
 pub fn tabela(anexo: &str) -> Option<&'static [Faixa; 6]> {
     Some(match anexo {
@@ -222,9 +228,23 @@ pub struct Aliquota {
 impl Aliquota {
     /// `rbt12` em centavos. `None` se o anexo não existe ou se passa do limite do Simples.
     pub fn nova(anexo: &str, rbt12: Fracao) -> Option<Aliquota> {
+        Self::com_corte(anexo, rbt12, false)
+    }
+
+    /// A alíquota da tabela que vale na competência (AAAA-MM). Em 2027 e 2028 a 6ª faixa dos cinco
+    /// anexos tem a nominal 0,1 ponto menor, com a mesma parcela a deduzir (Res. CGSN 140/2018,
+    /// Anexos I a V, na redação da Res. CGSN 196/2026, "Vigência: 1º/1/2027 a 31/12/2028").
+    pub fn na_competencia(anexo: &str, rbt12: Fracao, competencia: &str) -> Option<Aliquota> {
+        Self::com_corte(anexo, rbt12, sexta_faixa_menor(competencia))
+    }
+
+    fn com_corte(anexo: &str, rbt12: Fracao, sexta_menor: bool) -> Option<Aliquota> {
         let t = tabela(anexo)?;
         let i = t.iter().position(|(lim, ..)| rbt12.num <= (lim * 100.0).round() as i128 * rbt12.den)?;
-        let (_, nominal, parcela) = t[i];
+        let (_, mut nominal, parcela) = t[i];
+        if sexta_menor && i == 5 {
+            nominal = ((nominal * 1000.0).round() - 1.0) / 1000.0;
+        }
         // nominal em milésimos e parcela em centavos: as tabelas não têm mais casas que isso
         let (nom, parc) = ((nominal * 1000.0).round() as i128, (parcela * 100.0).round() as i128);
         // na primeira faixa a efetiva é a nominal (inclusive com RBT12 = 0)
@@ -385,7 +405,7 @@ impl EstimativaDas {
 
     /// Alíquota de um anexo com o RBT12 desta estimativa.
     pub fn aliquota(&self, anexo: &str) -> Option<Aliquota> {
-        Aliquota::nova(anexo, self.rbt12_em_centavos())
+        Aliquota::na_competencia(anexo, self.rbt12_em_centavos(), &self.competencia)
     }
 
     /// A alíquota efetiva aplicada, com todas as casas (a do campo tem 6, para mostrar).
@@ -595,7 +615,7 @@ pub fn calcular_regra(i: &InsumosDas, janela_nova: bool) -> Result<EstimativaDas
     if regra_2027 {
         let pulado = somar_meses(competencia, -1).unwrap_or_default();
         passos.push(format!("De 2027 em diante, os 12 meses param um mês antes: vão de {} a {}, e {} fica de fora.", mes_br(&ini12), mes_br(&fim12), mes_br(&pulado)));
-        avisos.push("Regra nova de 2027 (Resolução CGSN 190/2026), lida em fontes secundárias: confira os 12 meses no PGDAS-D.".into());
+        avisos.push("Regra nova de 2027 (Resolução CGSN 190/2026, arts. 21 e 22 da Res. 140, conferida no Diário Oficial): confira os 12 meses no PGDAS-D.".into());
     } else if ano_2027 {
         passos.push(format!("Conta sem a regra de 2027, como até 12/2026: os 12 meses vão de {} a {}.", mes_br(&ini12), mes_br(&fim12)));
     }
@@ -743,16 +763,16 @@ pub fn calcular_regra(i: &InsumosDas, janela_nova: bool) -> Result<EstimativaDas
         fator = Some(r);
     }
 
-    let Some(aliquota) = Aliquota::nova(&aplicado, rbt12) else {
+    let Some(aliquota) = Aliquota::na_competencia(&aplicado, rbt12, competencia) else {
         return Err(format!("anexo inválido: {aplicado}"));
     };
     let Aliquota { faixa, nominal, parcela, .. } = aliquota;
     let efetiva = arred(aliquota.valor(), 6);
-    let sexta_faixa_nova = faixa == 6 && (JANELA_NOVA_DESDE..=SEXTA_FAIXA_MENOR_ATE).contains(&competencia);
+    let sexta_faixa_nova = faixa == 6 && sexta_faixa_menor(competencia);
     if sexta_faixa_nova {
         // 0,1 ponto a menos na nominal, com a mesma parcela, é 0,1% da receita do mês
         avisos.push(format!(
-            "6ª faixa em {}: fontes secundárias dizem que a alíquota nominal cai 0,1 ponto em 2027 e 2028 (Resolução CGSN 196/2026, não conferida). Se estiverem certas, o DAS oficial fica cerca de {} abaixo desta conta.",
+            "6ª faixa em {}: a alíquota nominal é 0,1 ponto menor em 2027 e 2028 (Resolução CGSN 196/2026, conferida no Diário Oficial), e a conta já usa essa tabela: são cerca de {} a menos que pela tabela de 2026.",
             &competencia[..4],
             real((receita_mes_c + 500) / 1000)
         ));
@@ -1014,23 +1034,25 @@ mod testes {
             assert_eq!((a.aliquota_nominal, a.parcela_deduzir), (b.aliquota_nominal, b.parcela_deduzir));
         }
         // 6ª faixa: Anexo III, R$ 350.000 por mês, RBT12 de 4.200.000 → (4.200.000 × 33% − 648.000) ÷ 4.200.000
-        // = 17,5714…% → 61.500,00. Com 32,90% (fontes secundárias) seria 61.150,00: 350,00 a menos.
+        // = 17,5714…% → 61.500,00 em 2026. Em 2027 e 2028 a nominal é 32,90% (Res. CGSN 140/2018,
+        // Anexo III, na redação da Res. CGSN 196/2026, conferida no DOU): 61.150,00, 350,00 a menos.
         let e = calcular(&com("2027-01", "III", &historico("2027-01", 12, 35_000_000), 35_000_000, None)).unwrap();
-        assert_eq!((e.faixa, e.das_estimado), (6, 61_500.0));
+        assert_eq!((e.faixa, e.aliquota_nominal, e.das_estimado), (6, 0.329, 61_150.0));
         assert!(e.avisos.iter().any(|a| a.starts_with("6ª faixa em 2027") && a.contains("R$ 350,00")), "{:?}", e.avisos);
         let e = calcular(&com("2026-12", "III", &historico("2026-12", 12, 35_000_000), 35_000_000, None)).unwrap();
         assert_eq!(e.das_estimado, 61_500.0);
-        assert!(!e.avisos.iter().any(|a| a.contains("6ª faixa")));
+        assert!(!e.avisos.iter().any(|a| a.contains("6ª faixa em")));
         let e = calcular(&com("2029-01", "III", &historico("2029-01", 12, 35_000_000), 35_000_000, None)).unwrap();
-        assert!(!e.avisos.iter().any(|a| a.contains("6ª faixa")));
+        assert!(!e.avisos.iter().any(|a| a.contains("6ª faixa em")));
+        assert_eq!(e.das_estimado, 61_500.0);
     }
 
     #[test]
     fn regra_19_so_afeta_a_sexta_faixa_e_a_industria_de_2027() {
-        // os mesmos casos de cima: o DAS não muda, só a lista de regras que alcançam o resultado
+        // os mesmos casos de cima: a 6ª faixa de 2027 e 2028 já com a nominal menor
         let caso = |comp: &str, anexo: &str, mes_c: i64| calcular(&com(comp, anexo, &historico(comp, 12, mes_c), mes_c, None)).unwrap();
         let e = caso("2027-01", "III", 35_000_000);
-        assert_eq!((e.faixa, e.das_estimado, e.regras_afetadas.as_slice()), (6, 61_500.0, &[19][..]));
+        assert_eq!((e.faixa, e.das_estimado, e.regras_afetadas.as_slice()), (6, 61_150.0, &[19][..]));
         let e = caso("2028-12", "III", 35_000_000);
         assert_eq!(e.regras_afetadas, [19]);
         // faixa 3 em 2027, 6ª faixa em 2026 e em 2029: fora do caso

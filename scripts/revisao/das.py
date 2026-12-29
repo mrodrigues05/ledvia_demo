@@ -4,11 +4,10 @@ Fontes: itens 19, 32 e 33 de docs/piloto/regras-para-validar.md e os Anexos I a 
 LC 123/2006 na redação da LC 155/2016. Dinheiro em centavos inteiros; percentuais em
 Fraction. Nada de float.
 
-Conferência das tabelas (o texto oficial não abriu daqui; foi por resumo de busca):
-- alíquotas e parcelas a deduzir: 6ª faixa dos cinco anexos e 5ª faixa do IV e do V;
-- repartição: 1ª faixa do I, do IV e do V; Cofins do III; 5ª faixa do III com ISS de 5%.
-O resto da repartição (II inteiro, faixas 2 a 6 do I, IV e V) está de memória: a soma de
-cada faixa dá 100, mas o número a número NÃO foi confirmado.
+Conferência das tabelas (V7, 29/12/2026): alíquotas, parcelas e repartição dos Anexos I a V
+conferidas número a número na compilação da LC 123/2006 aberta no Senado
+(legis.senado.leg.br/norma/572878). Em 2027 e 2028 a 6ª faixa dos cinco anexos tem a nominal
+0,1 ponto menor, com a mesma parcela (Res. CGSN 196/2026, lida no Diário Oficial).
 """
 from fractions import Fraction as F
 
@@ -71,7 +70,7 @@ def receita(linhas, mes):
 
 def janela(pa):
     """Os 12 meses do RBT12 e da folha. De 01/2027 em diante, os 12 anteriores ao mês anterior
-    (Res. CGSN 190/2026, lida em fontes secundárias)."""
+    (Res. CGSN 190/2026, conferida no Diário Oficial)."""
     atraso = 1 if pa >= "2027-01" else 0
     return [somar_meses(pa, -i - atraso) for i in range(1, 13)]
 
@@ -129,9 +128,11 @@ def faixa_de(rbt):
     return 5
 
 
-def efetiva(anexo, rbt):
+def efetiva(anexo, rbt, pa=""):
     i = faixa_de(rbt)
     nominal, deduzir = ALIQUOTAS[anexo][i]
+    if i == 5 and "2027-01" <= pa <= "2028-12":  # Res. CGSN 196/2026: 6ª faixa 0,1 ponto menor
+        nominal = str(F(nominal) - F(1, 10))
     if rbt <= 0:
         return i, pct(nominal)
     return i, (rbt * pct(nominal) - deduzir * 100) / rbt
@@ -145,9 +146,9 @@ def anexo_aplicado(anexo, sujeito, linhas, pa):
     return ("III" if r >= F(28, 100) else "V"), r
 
 
-def reparticao(anexo, rbt):
+def reparticao(anexo, rbt, pa=""):
     """Fração da RECEITA de cada tributo; o ISS nunca passa de 5% (LC 123, notas dos Anexos III a V)."""
-    i, ef = efetiva(anexo, rbt)
+    i, ef = efetiva(anexo, rbt, pa)
     p = PARTILHA[anexo][i]
     r = {t: f * ef for t, f in p.items()}
     if r.get("ISS", 0) > pct("5"):
@@ -163,7 +164,7 @@ def das_simples(caso, leitura="regra"):
     if rbt > LIMITES[5]:  # item 19: acima de R$ 4,8 milhões não há estimativa
         return {"recusado": True}
     anexo, r = anexo_aplicado(caso["anexo"], caso["fator_r"], linhas, pa)
-    i, ef = efetiva(anexo, rbt)
+    i, ef = efetiva(anexo, rbt, pa)
     base = max(0, receita(linhas, pa))
     return {"rbt12_centavos": arredondar(rbt), "meses_base": meses, "anexo_aplicado": anexo, "faixa": i + 1,
             "receita_centavos": base, "das_centavos": arredondar(base * ef),

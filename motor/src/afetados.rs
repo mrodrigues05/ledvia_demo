@@ -24,7 +24,7 @@ pub const CASOS: &[Caso] = &[
         regra: 19,
         caso: "janela_12m",
         titulo: "RBT12 de 2027: os 12 meses param um mês antes",
-        mudanca: "Resolução CGSN 190/2026 (fontes secundárias): de 01/2027 em diante, o RBT12 soma os 12 meses anteriores ao mês anterior, e o 1º e o 2º mês de atividade usam a 1ª faixa. Até 12/2026, os 12 meses anteriores ao próprio mês.",
+        mudanca: "Resolução CGSN 190/2026 (conferida no Diário Oficial): de 01/2027 em diante, o RBT12 soma os 12 meses anteriores ao mês anterior, e o 1º e o 2º mês de atividade usam a 1ª faixa. Até 12/2026, os 12 meses anteriores ao próprio mês.",
     },
     Caso {
         regra: 19,
@@ -36,13 +36,13 @@ pub const CASOS: &[Caso] = &[
         regra: 19,
         caso: "sexta_faixa",
         titulo: "6ª faixa com 0,1 ponto a menos em 2027 e 2028",
-        mudanca: "Resolução CGSN 196/2026, alterada pela 199/2026 (não conferidas): pelas fontes secundárias, a alíquota nominal da 6ª faixa cai 0,1 ponto em 2027 e 2028.",
+        mudanca: "Resolução CGSN 196/2026 (conferida no Diário Oficial; a 199/2026 só mexe nas tabelas de 2029 em diante): em 2027 e 2028 a alíquota nominal da 6ª faixa dos cinco anexos é 0,1 ponto menor, com a mesma parcela a deduzir. O DAS da Ledvia já usa essa tabela.",
     },
     Caso {
         regra: 44,
         caso: "devolucao",
         titulo: "Devolução de venda em 2027",
-        mudanca: "Resolução CGSN 196/2026 (a conferir): em 2027, a devolução de uma venda de 2026 ajusta o período de 2026, e não o mês da devolução. Segue em aberto se a devolução lançada direto em Vendas abate o DAS.",
+        mudanca: "Resolução CGSN 196/2026 (conferida no Diário Oficial, art. 144-C, § 2º, da Res. 140): em 2027, a devolução de uma venda de 2026 ajusta o período de 2026, e não o mês da devolução. Segue em aberto se a devolução lançada direto em Vendas abate o DAS.",
     },
     Caso {
         regra: 40,
@@ -164,14 +164,17 @@ pub fn do_das(
         Some(Err(erro)) => efeitos.push(Efeito::nao_calculada("industria_anexo_i", base.clone(), format!("O motor não fez a conta no Anexo I: {erro}"))),
         None => {}
     }
-    if com.faixa == 6 && com.regras_afetadas.contains(&19) {
+    if com.faixa == 6 && com.regras_afetadas.contains(&19) && crate::simples::sexta_faixa_menor(&com.competencia) {
+        // a conta de hoje já usa a nominal 0,1 ponto menor (Res. CGSN 196/2026); o lado "sem a
+        // mudança" é a tabela de 2026, com a mesma parcela: 0,1 ponto a mais na efetiva
+        let mut sem = com.clone();
+        sem.aliquota_efetiva = com.aliquota_efetiva + 0.001;
+        sem.das_estimado = ((com.das_estimado * 100.0).round() + (com.receita_mes * 100.0 / 1000.0).round()) / 100.0;
+        sem.passos.push(format!("Com a tabela de 2026 (nominal 0,1 ponto maior, mesma parcela a deduzir): {} + 0,1% de {} = {}.", brl(com.das_estimado), brl(com.receita_mes), brl(sem.das_estimado)));
         let mut conta = base.clone();
-        conta.push(format!("Conta de hoje, com a tabela de 2026: {}.", resumo(com)));
-        efeitos.push(Efeito::nao_calculada(
-            "sexta_faixa",
-            conta,
-            "As tabelas de 2027 (Resolução CGSN 196 e 199/2026) não foram conferidas no texto oficial. O motor só tem a tabela de 2026, que é o lado \"sem a mudança\"; o lado \"com a mudança\" não existe nele.".into(),
-        ));
+        conta.push(format!("Com a tabela de 2027 e 2028 (Resolução CGSN 196/2026, 6ª faixa 0,1 ponto menor): {}.", resumo(com)));
+        conta.push(format!("Com a tabela de 2026: {}.", resumo(&sem)));
+        efeitos.push(Efeito::calculada("sexta_faixa", com, &sem, conta));
     }
     if com.regras_afetadas.contains(&44) {
         let mut conta = base;
@@ -326,7 +329,8 @@ mod testes {
         assert_eq!(com.faixa, 6);
         let e = do_das(Ok(&com), Ok(&com), None, None);
         assert_eq!(e[0].caso, "sexta_faixa");
-        assert!(!e[0].calculada && e[0].diferenca_centavos.is_none() && e[0].motivo.as_deref().unwrap().contains("não foram conferidas"));
+        // Res. CGSN 196/2026: a conta de hoje já tem a 6ª faixa menor; a diferença é 0,1% da receita
+        assert!(e[0].calculada && e[0].diferenca_centavos == Some(-35_000), "{:?}", e[0]);
         assert_eq!(do_das(Err("informe o anexo"), Err("x"), None, None)[0].motivo.as_deref(), Some("O motor não fez a conta do DAS: informe o anexo"));
         assert!(do_presumido(&[("2026-11".into(), 40_000_000)]).is_none());
         let p = do_presumido(&[("2026-09".into(), 50_000_000), ("2026-10".into(), 50_000_000), ("2026-11".into(), 50_000_000)]).unwrap();
