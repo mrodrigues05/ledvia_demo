@@ -607,9 +607,10 @@
    "id": "D10",
    "titulo": "Atritos da jornada",
    "area": "design",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "O contador acha o caminho sem perguntar",
-   "pronto": "Os 5 atritos do Contador de teste resolvidos ou com motivo para ficar"
+   "pronto": "Os 5 atritos do Contador de teste resolvidos ou com motivo para ficar",
+   "entrega": "Devolver pergunta ao cliente; resposta do cliente em Ajustes; pendências ao vivo; checklist \"sem extrato\"; textos e conta duplicada corrigidos; escritório de uma pessoa revisa sozinho"
   },
   {
    "id": "V8",

@@ -180,7 +180,8 @@ const ROTULO_CLIENTE: Partial<Record<PedidoPendencia["status"], string>> = { env
 function Pedidos({ id, ehCliente }: { id: number; ehCliente: boolean }) {
   const lista = useAssincrono(() => api.pedidos(id), [id]);
   // o cliente respondeu (ou o escritório mexeu em outra aba): a lista se atualiza sem F5
-  useAtualizarSozinho(() => api.versaoPedidos(id), lista.recarregar, [id]);
+  // a consulta leve é do escritório; o cliente não tem acesso a ela
+  useAtualizarSozinho(() => (ehCliente ? Promise.resolve("") : api.versaoPedidos(id)), lista.recarregar, [id, ehCliente]);
   const [rasc, setRasc] = useState<RascunhoPedido | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);

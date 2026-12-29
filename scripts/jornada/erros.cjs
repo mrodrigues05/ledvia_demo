@@ -386,7 +386,7 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       await s.escrever(/^Senha inicial/, CELIA.senha);
       const empresa = s.p.locator("label.campo").filter({ has: s.p.locator("span", { hasText: /^Empresa$/ }) }).locator("select");
       const proposta = await empresa.evaluate((e) => e.selectedOptions[0]?.textContent);
-      await defeito(`"Novo acesso" de cliente aberto com ${EMPRESA} na tela já vem com a empresa "${proposta}": sem trocar, a dona da padaria veria o mês da outra empresa`, proposta !== EMPRESA, s.p);
+      corrigido(`"Novo acesso" de cliente aberto com ${EMPRESA} na tela já vem com a empresa "${proposta}": sem trocar, a dona da padaria veria o mês da outra empresa`, proposta !== EMPRESA && proposta !== "");
       if (proposta !== EMPRESA) { await empresa.selectOption({ label: EMPRESA }); campos++; }
       await s.botao("Criar acesso");
       await s.p.getByRole("cell", { name: CELIA.nome, exact: true }).waitFor();
