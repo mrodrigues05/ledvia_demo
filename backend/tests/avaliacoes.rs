@@ -216,3 +216,44 @@ async fn operacao_so_para_o_socio() {
     let (_, s2) = req(&app, "POST", "/api/login", None, Some(json!({"email": "ana@t.com.br", "senha": "senha-da-ana-123"}))).await;
     assert_eq!(req(&app, "GET", "/api/operacao", s2["token"].as_str(), None).await.0, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn quem_e_afetado_pelas_regras_de_2027() {
+    let (est, _d) = estado(None).await;
+    let app = rotas(est);
+    let t = socio(&app).await;
+    let (_, demo) = req(&app, "POST", "/api/demo", Some(&t), None).await;
+    let id = demo["clientes"][0]["id"].as_i64().unwrap();
+    let (s, p) = req(&app, "GET", "/api/escritorio/afetados", Some(&t), None).await;
+    assert_eq!(s, StatusCode::OK, "{p}");
+    assert_eq!(p["competencia"], "2027-01");
+    let regras = p["regras"].as_array().unwrap();
+    assert!(regras.iter().any(|r| r["regra"] == 19) && regras.iter().any(|r| r["regra"] == 44));
+    let janela = regras.iter().find(|r| r["caso"] == "janela_12m").unwrap();
+    let afetados = janela["afetados"].as_array().unwrap();
+    assert!(!afetados.is_empty());
+    for a in afetados {
+        let e = &a["efeito"];
+        if e["calculada"] == true {
+            assert_eq!(e["diferenca_centavos"].as_i64().unwrap(), e["com_centavos"].as_i64().unwrap() - e["sem_centavos"].as_i64().unwrap());
+            assert!(e["conta"].as_array().unwrap().last().unwrap().as_str().unwrap().starts_with("Diferença = "));
+        } else {
+            assert!(e["motivo"].as_str().is_some_and(|m| !m.is_empty()));
+        }
+    }
+    let (s, _) = req(&app, "GET", "/api/escritorio/afetados?competencia=2026-11", Some(&t), None).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // o cliente final não vê a carteira afetada
+    req(
+        &app,
+        "POST",
+        "/api/usuarios",
+        Some(&t),
+        Some(json!({"nome": "Dona Rosa", "email": "rosa2@padaria.com.br", "senha": "senha-da-rosa-1", "papel": "cliente", "cliente_id": id})),
+    )
+    .await;
+    let (_, sessao) = req(&app, "POST", "/api/login", None, Some(json!({"email": "rosa2@padaria.com.br", "senha": "senha-da-rosa-1"}))).await;
+    let rosa = sessao["token"].as_str().unwrap();
+    assert_eq!(req(&app, "GET", "/api/escritorio/afetados", Some(rosa), None).await.0, StatusCode::FORBIDDEN);
+}

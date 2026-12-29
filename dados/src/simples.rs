@@ -25,6 +25,7 @@ pub enum ErroSimples {
 }
 
 /// O que a conta do DAS lê da base, para um ou vários meses.
+#[derive(Clone)]
 pub struct Base {
     regime: Option<String>,
     pub anexo: Option<String>,
@@ -107,16 +108,22 @@ impl Base {
 
     /// Estima o DAS de um mês. `folha_informada` substitui a folha somada das categorias.
     pub fn estimar(&self, competencia: &str, folha_informada: Option<f64>) -> Result<EstimativaDas, ErroSimples> {
-        let Some((ini12, fim12)) = janela_12m(competencia) else {
+        self.estimar_regra(competencia, folha_informada, competencia >= JANELA_NOVA_DESDE)
+    }
+
+    /// [`Base::estimar`] com a regra dos 12 meses escolhida (`janela_nova` = a de 2027).
+    pub fn estimar_regra(&self, competencia: &str, folha_informada: Option<f64>, janela_nova: bool) -> Result<EstimativaDas, ErroSimples> {
+        let Some((ini12, fim12)) = janela_12m_regra(competencia, janela_nova) else {
             return Err(ErroSimples::Invalido("competência inválida; use AAAA-MM".into()));
         };
         let nos_12m = |v: &BTreeMap<String, i64>| -> Vec<(String, i64)> { v.range(ini12.clone()..=fim12.clone()).map(|(m, c)| (m.clone(), *c)).collect() };
         let (meses, devolucoes) = (nos_12m(&self.receitas), nos_12m(&self.devolucoes));
         let folha = self.sujeito_fator_r.then(|| match folha_informada {
             Some(f) => FolhaDas::informada(f),
-            None => FolhaDas::somar(competencia, self.folha.iter().map(|(m, n, c)| (m.as_str(), n.as_str(), *c))),
+            None => FolhaDas::somar_regra(competencia, janela_nova, self.folha.iter().map(|(m, n, c)| (m.as_str(), n.as_str(), *c))),
         });
-        calcular(&InsumosDas {
+        calcular_regra(
+            &InsumosDas {
             competencia,
             anexo: self.anexo.as_deref(),
             regime: self.regime.as_deref(),
@@ -127,8 +134,33 @@ impl Base {
             primeira_receita: self.primeira_receita.as_deref(),
             abertura: self.abertura.as_deref(),
             folha,
-        })
+            },
+            janela_nova,
+        )
         .map_err(ErroSimples::Invalido)
+    }
+
+    /// O que as regras de 2027 mudam no DAS de `competencia` (tela "Quem é afetado"). Os meses ainda
+    /// sem lançamento repetem o último lançado, e a conta diz isso.
+    pub fn efeitos_2027(&self, competencia: &str) -> Vec<motor::afetados::Efeito> {
+        let mut b = self.clone();
+        let suposicao = motor::afetados::completar(&mut b.receitas, competencia);
+        motor::afetados::completar_folha(&mut b.folha, competencia);
+        let texto = |r: &Result<EstimativaDas, ErroSimples>| r.as_ref().err().map(|e| e.to_string()).unwrap_or_default();
+        let com = b.estimar_regra(competencia, None, true);
+        let sem = b.estimar_regra(competencia, None, false);
+        let anexo_i = com.as_ref().ok().filter(|c| c.anexo_aplicado == "II").map(|_| {
+            let mut i = b.clone();
+            i.anexo = Some("I".into());
+            i.estimar_regra(competencia, None, true)
+        });
+        let (tc, ts, ti) = (texto(&com), texto(&sem), anexo_i.as_ref().map(texto).unwrap_or_default());
+        motor::afetados::do_das(
+            com.as_ref().map_err(|_| tc.as_str()),
+            sem.as_ref().map_err(|_| ts.as_str()),
+            anexo_i.as_ref().map(|r| r.as_ref().map_err(|_| ti.as_str())),
+            suposicao.as_deref(),
+        )
     }
 }
 

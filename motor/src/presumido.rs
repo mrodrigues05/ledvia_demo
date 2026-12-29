@@ -32,7 +32,7 @@ const CSLL: i64 = 900;
 /// O adicional do IRPJ incide sobre a base que passa disto, por mês do período (R$ 20 mil).
 const ISENTO_ADICIONAL_MES: i64 = 2_000_000;
 /// LC 224/2025: receita do trimestre acima da qual a presunção sobe 10% (R$ 5 milhões ÷ 4).
-const LIMITE_TRIMESTRE: i64 = 125_000_000;
+pub(crate) const LIMITE_TRIMESTRE: i64 = 125_000_000;
 /// Só serviços e até isto no ano: a lei permite 16% no IRPJ (Lei 9.250/1995, art. 40). A tela avisa.
 const SERVICO_PEQUENO_ANO: i64 = 12_000_000;
 
