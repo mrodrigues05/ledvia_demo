@@ -5,6 +5,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { medidor, relatar } = require("./medidas.cjs");
 const { DIST, SOCIA, subir, chamar, abrirNavegador } = require("../telas/servidor.cjs");
 const { montar, gerarXlsx, gerarOfx, brl, SO_NO_BANCO } = require("./planilha.cjs");
 const { outroCliente, soDoMes, trocarValor, trocarHistorico, tirar } = require("./arquivos-errados.cjs");
@@ -27,6 +28,7 @@ const situacoes = [];
 let passo = "subir o sistema";
 let atual = null;
 let cliques = 0, campos = 0;
+const med = medidor();
 
 function numero(onde, oQue, esperado, veio) {
   const igual = veio === esperado;
@@ -79,6 +81,7 @@ function pessoa(p) {
         await p.waitForTimeout(50);
       }
       await p.waitForFunction(() => !document.querySelector("main .skeleton, main .spinner, main [aria-busy=true]"));
+      med.tela(new URL(p.url()).pathname.replace(/^\/r\/.*/, "/r"));
     },
     entrar: async (base, quem) => {
       await p.goto(base);
@@ -97,7 +100,9 @@ function pessoa(p) {
 async function etapa(nome, acao) {
   passo = nome;
   const inicio = Date.now(), antes = cliques, antesC = campos;
+  med.inicio(nome, cliques, campos);
   const r = await acao();
+  med.fim(cliques, campos);
   const s = ((Date.now() - inicio) / 1000).toFixed(1);
   console.log(`ok  ${nome} (${s} s, ${cliques - antes} cliques, ${campos - antesC} campos)`);
   return r;
@@ -573,5 +578,6 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
   console.log(`\nDefeitos: ${vivos.length} de ${defeitos.length} acontecem`);
   defeitos.forEach(([nome, vivo, f], i) => console.log(`  ${vivo ? "ainda" : "SUMIU"}  ${i + 1}. ${nome}${f ? ` (${path.join(FOTOS, f + ".png")})` : ""}`));
   if (process.env.ESTRITO && vivos.length) process.exitCode = 1;
+  relatar("erros", med.etapas, !process.exitCode);
   console.log(`\n${process.exitCode ? "FALHOU" : "Jornada completa"} em ${((Date.now() - inicio) / 1000).toFixed(0)} s · ${cliques} cliques, ${campos} campos · imagens em ${FOTOS}`);
 })().catch((e) => { console.error(e); process.exit(1); });
