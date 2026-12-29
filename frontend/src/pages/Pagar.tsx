@@ -34,7 +34,7 @@ export function Pagar() {
         {base.erro && <CaixaErro mensagem={base.erro} aoTentar={base.recarregar} />}
         {!resumo && !base.erro && <Skeleton altura={160} />}
         {resumo && (
-          <ul className="meu-lista">
+          <section className="cartao meu-pagar"><ul className="meu-lista">
             {simples ? (
               das.erro ? (
                 <li><div><span>Simples Nacional (DAS)<small>{das.erro.toLowerCase().includes("anexo") ? "O escritório ainda não informou o anexo da empresa." : das.erro}</small></span></div></li>
@@ -45,7 +45,7 @@ export function Pagar() {
               <li><div><span>Impostos<small>A estimativa ainda não cobre o regime da sua empresa. Peça os valores ao seu escritório.</small></span></div></li>
             )}
             <li><div><span>Contas vencidas<small>o que já venceu e ainda não foi pago</small></span><span className="num">{moeda(resumo.a_pagar_vencido)}</span></div></li>
-          </ul>
+          </ul></section>
         )}
         <p className="suave">A estimativa serve para você se programar. A guia, com o valor final e o vencimento, é a que o seu escritório envia. Dúvida? <Link className="link" to="/assistente">Pergunte</Link>.</p>
       </div>
