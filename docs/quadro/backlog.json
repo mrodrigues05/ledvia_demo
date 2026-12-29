@@ -693,9 +693,10 @@
    "id": "V11",
    "titulo": "Selo da devolução só para quem tem devolução",
    "area": "vigia",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "A regra 44 põe selo em todo DAS de 2027, mesmo sem devolução",
-   "pronto": "Regra 44 por resultado, como a 19"
+   "pronto": "Regra 44 por resultado, como a 19",
+   "entrega": "Selo da devolução só para quem teve devolução; comparação de regimes com o selo do caso"
   }
  ]
 }
