@@ -1,5 +1,6 @@
 import { ValorAnimado } from "../components/Valor";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Receipt } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api, type PontoSerie } from "../api";
 import { useEstado } from "../estado";
@@ -10,19 +11,25 @@ import { ReciboModal } from "../components/Recibo";
 import { CaixaErro, Skeleton, Vazio } from "../components/ui";
 import { LOCAL } from "../local/servidor";
 
-/** Lucro ou prejuízo dos últimos meses. O prejuízo é listrado: não depende da cor. */
+// recharts só desce quando a tela tem série: a primeira tela não espera por ele
+const GraficoMeses = lazy(() => import("../components/GraficoMeses"));
+
+/** Os últimos meses: gráfico para o olho e tabela para o leitor de tela. */
 function Barras({ serie, atual }: { serie: PontoSerie[]; atual: string }) {
-  const max = Math.max(...serie.map((p) => Math.abs(p.resultado)), 1);
   return (
-    <div className="meu-barras" role="img" aria-label={serie.map((p) => `${competencia(p.competencia)}: ${p.resultado < 0 ? "prejuízo" : "lucro"} de ${moeda(Math.abs(p.resultado))}`).join("; ")}>
-      {serie.map((p) => (
-        <div key={p.competencia} className={`${p.competencia === atual ? "atual" : ""}${p.resultado < 0 ? " prejuizo" : ""}`} title={moeda(p.resultado)}>
-          {Math.round(p.resultado / 1000).toLocaleString("pt-BR")} mil
-          <i><b style={{ height: `${Math.max(2, (Math.abs(p.resultado) / max) * 100)}%` }} /></i>
-          {competencia(p.competencia).slice(0, 3)}
-        </div>
-      ))}
-    </div>
+    <figure className="meu-grafico">
+      <div className="meu-grafico-area" aria-hidden="true">
+        <Suspense fallback={null}><GraficoMeses serie={serie} atual={atual} /></Suspense>
+      </div>
+      <table className="sr-only">
+        <caption>Lucro ou prejuízo dos últimos meses</caption>
+        <tbody>
+          {serie.map((p) => (
+            <tr key={p.competencia}><th scope="row">{competencia(p.competencia)}</th><td>{p.resultado < 0 ? "prejuízo" : "lucro"} {moeda(Math.abs(p.resultado))}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </figure>
   );
 }
 
@@ -41,6 +48,9 @@ export function MeuMes() {
   const causa = useAssincrono(id !== null && mes.pronto && comp ? () => api.porQueMudou(id, comp) : null, [id, mes.pronto, comp]);
   const porDia = useAssincrono(id !== null && !LOCAL ? () => api.resultadoPorDia(id, "dia") : null, [id]);
   const pedidos = useAssincrono(id !== null && !LOCAL ? () => api.pedidos(id) : null, [id]);
+  // a mesma estimativa da tela Pagar, para o mês que está na tela
+  const simples = !!cliente && (cliente.regime_tributario == null || cliente.regime_tributario === "simples_nacional");
+  const das = useAssincrono(id !== null && simples && mes.pronto && comp ? () => api.simples(id, comp) : null, [id, simples, mes.pronto, comp]);
   if (!cliente || id === null) return null;
   const { resumo: d, mudou } = r.dados ? comoAprovado(r.dados, mes.aprovados) : { resumo: null, mudou: false };
   const erro = r.erro ?? novo.erro;
@@ -68,17 +78,15 @@ export function MeuMes() {
     return <li key={rotulo}>{grupo ? <button type="button" onClick={() => setConta({ grupo, rotulo })}>{corpo}</button> : <div>{corpo}</div>}</li>;
   };
 
+  const varia = pq && Math.abs(pq.variacao) >= 0.005 ? pq.variacao : null;
+  const Seta = varia !== null && varia < 0 ? ArrowDownRight : ArrowUpRight;
+  const dasMes = das.dados?.competencia === d.competencia ? das.dados : null;
+
   return (
     <div className="pagina">
-      <div className="meu">
-        <header>
+      <div className="meu meu-mes">
+        <header className="meu-cab">
           <p className="suave">{competenciaLonga(d.competencia)}{mes.previa(d.competencia) ? "" : " · revisado pelo seu contador"}</p>
-          <h1>{d.resultado < 0 ? "Prejuízo" : "Lucro"} de <ValorAnimado v={Math.abs(d.resultado)} /></h1>
-          <p className="meu-frase">
-            {pq && Math.abs(pq.variacao) >= 0.005
-              ? `${mudouDesde(d.resultado, pq.variacao, competenciaLonga(pq.competencia_anterior))}${pesou ? ` O que mais pesou: ${pesou.titulo[0].toLowerCase()}${pesou.titulo.slice(1)}.` : ""}`
-              : `De cada R$ 100 vendidos, ${d.resultado < 0 ? "faltaram" : "sobraram"} ${moeda(Math.abs(d.margem) * 100)}.`}
-          </p>
         </header>
         {mes.previa(d.competencia) && <AvisoPrevia comp={d.competencia} />}
         {(() => {
@@ -93,48 +101,81 @@ export function MeuMes() {
             </button>
           </p>
         )}
-        <Barras serie={d.serie.slice(-6)} atual={d.competencia} />
-        {emCurso && (
-          <section>
-            <h2>Dia a dia de {competenciaLonga(emCurso.competencia)}</h2>
-            <ul className="meu-lista">
-              <li>
-                <Link to="/dia-a-dia">
-                  <span>
-                    <strong>Até {diaMes(emCurso.dado_ate)}, {emCurso.acumulado_ate_o_dado < 0 ? "prejuízo" : "lucro"}</strong>
-                    <small>Prévia.{emCurso.projecao && ` Deve terminar com ${emCurso.projecao.resultado < 0 ? "prejuízo" : "lucro"} de ${moeda(Math.abs(emCurso.projecao.resultado))}.`} Os gastos fixos entram um pouco por dia.</small>
-                  </span>
-                  <span className={`num${emCurso.acumulado_ate_o_dado < 0 ? " negativo" : ""}`}>{moeda(Math.abs(emCurso.acumulado_ate_o_dado))}</span>
-                </Link>
-              </li>
-            </ul>
-          </section>
-        )}
-        {faltam > 0 && (
-          <section>
-            <h2>Seu contador precisa de você</h2>
-            <ul className="meu-lista">
-              <li><Link to="/pendencias"><span><strong>Responder {qtd(faltam, "pergunta", "perguntas")}</strong><small>{abertos[0].assunto}</small></span><span className="num">{moeda(abertos.reduce((s, p) => s + (p.valor?.faltando ?? 0), 0))}</span></Link></li>
-            </ul>
-          </section>
-        )}
-        <section>
-          <h2>De onde veio</h2>
-          <ul className="meu-lista">
-            {linha("Vendas e outras receitas", d.receita, "toque para ver a conta", "receita")}
-            {linha("Custos e despesas", d.despesa, "toque para ver a conta", "despesa")}
-            {linha(d.resultado < 0 ? "Prejuízo" : "Lucro", d.resultado, `${pct(d.margem)} do que entrou em vendas`)}
-          </ul>
-        </section>
-        <section>
-          <h2>Dinheiro</h2>
-          <ul className="meu-lista">
-            {linha("Entrou menos saiu", caixa, `entraram ${moeda(d.caixa_entradas)} e saíram ${moeda(d.caixa_saidas)}`)}
-            {linha("Clientes em atraso", d.a_receber_vencido, "o que já venceu e ainda não foi recebido")}
-            {linha("Suas contas em atraso", d.a_pagar_vencido, "o que já venceu e ainda não foi pago")}
-          </ul>
-        </section>
-        <p><Link className="link" to="/fechamento">Ver o resultado detalhado</Link></p>
+        <div className="meu-grade">
+          <div className="meu-coluna">
+            <section className="cartao meu-capa" aria-label="Resultado do mês">
+              <h1><span className="meu-rotulo">{d.resultado < 0 ? "Prejuízo" : "Lucro"} de</span> <span className="meu-valor"><ValorAnimado v={Math.abs(d.resultado)} /></span></h1>
+              {varia !== null && pq ? (
+                <p className={`meu-variacao${varia < 0 ? " cai" : ""}`}>
+                  <Seta size={18} strokeWidth={2} aria-hidden className="icone" />
+                  <span>{mudouDesde(d.resultado, varia, competenciaLonga(pq.competencia_anterior))}</span>
+                </p>
+              ) : null}
+              <p className="meu-frase">
+                {varia !== null
+                  ? pesou ? `O que mais pesou: ${pesou.titulo[0].toLowerCase()}${pesou.titulo.slice(1)}.` : `De cada R$ 100 vendidos, ${d.resultado < 0 ? "faltaram" : "sobraram"} ${moeda(Math.abs(d.margem) * 100)}.`
+                  : `De cada R$ 100 vendidos, ${d.resultado < 0 ? "faltaram" : "sobraram"} ${moeda(Math.abs(d.margem) * 100)}.`}
+              </p>
+              <Barras serie={d.serie.slice(-6)} atual={d.competencia} />
+            </section>
+            {faltam > 0 && (
+              <section className="cartao meu-acao">
+                <div className="meu-acao-texto">
+                  <span className="meu-acao-icone" aria-hidden><Receipt size={20} strokeWidth={1.75} /></span>
+                  <div>
+                    <h2>Seu contador precisa de você</h2>
+                    <p className="suave">{abertos[0].assunto} · <span className="num">{moeda(abertos.reduce((s, p) => s + (p.valor?.faltando ?? 0), 0))}</span> sem explicação</p>
+                  </div>
+                </div>
+                <Link to="/pendencias" className="btn btn-pri meu-acao-btn">Responder {qtd(faltam, "pergunta", "perguntas")}<ArrowRight size={18} aria-hidden className="icone" /></Link>
+              </section>
+            )}
+            {emCurso && (
+              <section className="cartao">
+                <h2>Dia a dia de {competenciaLonga(emCurso.competencia)}</h2>
+                <ul className="meu-lista">
+                  <li>
+                    <Link to="/dia-a-dia">
+                      <span>
+                        <strong>Até {diaMes(emCurso.dado_ate)}, {emCurso.acumulado_ate_o_dado < 0 ? "prejuízo" : "lucro"}</strong>
+                        <small>Prévia.{emCurso.projecao && ` Deve terminar com ${emCurso.projecao.resultado < 0 ? "prejuízo" : "lucro"} de ${moeda(Math.abs(emCurso.projecao.resultado))}.`} Os gastos fixos entram um pouco por dia.</small>
+                      </span>
+                      <span className={`num${emCurso.acumulado_ate_o_dado < 0 ? " negativo" : ""}`}>{moeda(Math.abs(emCurso.acumulado_ate_o_dado))}</span>
+                    </Link>
+                  </li>
+                </ul>
+              </section>
+            )}
+          </div>
+          <div className="meu-coluna">
+            <section className="cartao">
+              <h2>De onde veio</h2>
+              <ul className="meu-lista">
+                {linha("Vendas e outras receitas", d.receita, "toque para ver a conta", "receita")}
+                {linha("Custos e despesas", d.despesa, "toque para ver a conta", "despesa")}
+                {linha(d.resultado < 0 ? "Prejuízo" : "Lucro", d.resultado, `${pct(d.margem)} do que entrou em vendas`)}
+              </ul>
+            </section>
+            {dasMes && (
+              <section className="cartao meu-das">
+                <h2>Imposto do mês</h2>
+                <p className="suave">Simples Nacional (DAS), estimativa</p>
+                <p className="meu-das-valor num">{moeda(dasMes.das_estimado)}</p>
+                <p className="suave">O valor final e o vencimento vêm na guia que o seu escritório envia.</p>
+                <Link to="/pagar" className="btn btn-sec meu-das-btn">Ver em Pagar</Link>
+              </section>
+            )}
+            <section className="cartao">
+              <h2>Dinheiro</h2>
+              <ul className="meu-lista">
+                {linha("Entrou menos saiu", caixa, `entraram ${moeda(d.caixa_entradas)} e saíram ${moeda(d.caixa_saidas)}`)}
+                {linha("Clientes em atraso", d.a_receber_vencido, "o que já venceu e ainda não foi recebido")}
+                {linha("Suas contas em atraso", d.a_pagar_vencido, "o que já venceu e ainda não foi pago")}
+              </ul>
+            </section>
+            <p><Link className="link" to="/fechamento">Ver o resultado detalhado</Link></p>
+          </div>
+        </div>
       </div>
       {conta && <ReciboModal cliente={id} comp={d.competencia} grupo={conta.grupo} rotulo={conta.rotulo} aoFechar={() => setConta(null)} />}
     </div>
