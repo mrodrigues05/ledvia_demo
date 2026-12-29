@@ -1,5 +1,5 @@
 {
- "atualizado": "2026-12-28",
+ "atualizado": "2026-12-29",
  "itens": [
   {
    "id": "U1",
@@ -744,6 +744,78 @@
    "valor": "Pior momento errado: R$ 3.498,25 em vez de R$ 5.164,92, e a 1ª semana negativa um semana depois",
    "pronto": "comparar_caixa.py sem diferenças",
    "entrega": "Transferência entre contas próprias fica fora do caixa; pior momento certo; revisor do caixa com 0 diferenças"
+  },
+  {
+   "id": "L1",
+   "titulo": "Buscar notas no governo com o certificado do cliente",
+   "area": "lacunas",
+   "estado": "proximo",
+   "valor": "O escritório para de pedir XML: notas de compra e venda chegam sozinhas todo dia",
+   "pronto": "NF-e pela distribuição da SEFAZ e NFS-e pelo Ambiente Nacional; certificado A1 guardado criptografado, com registro de uso; testes com respostas gravadas"
+  },
+  {
+   "id": "L2",
+   "titulo": "Calendário de obrigações e entrega de guias com confirmação",
+   "area": "lacunas",
+   "estado": "proximo",
+   "valor": "Nenhuma guia vence sem aviso; o escritório prova que o cliente recebeu e abriu",
+   "pronto": "Calendário gerado em código pelo regime; guia no portal e por e-mail; registro 'aberta em dd/mm'"
+  },
+  {
+   "id": "L3",
+   "titulo": "Enviar pelo WhatsApp (link pronto, sem custo)",
+   "area": "lacunas",
+   "estado": "proximo",
+   "valor": "O contador manda guia e pedido no canal que o cliente usa, num clique",
+   "pronto": "Botão que abre a conversa já escrita (wa.me); API paga só com ok do fundador"
+  },
+  {
+   "id": "L4",
+   "titulo": "Terminar o Lucro Presumido e fazer o MEI",
+   "area": "lacunas",
+   "estado": "proximo",
+   "valor": "A carteira inteira cabe na Ledvia, não só o Simples",
+   "pronto": "Presumido completo com revisor sem diferenças; MEI com DAS fixo; regras na lista do contador"
+  },
+  {
+   "id": "L5",
+   "titulo": "Extrato por e-mail encaminhado",
+   "area": "lacunas",
+   "estado": "espera",
+   "valor": "Extrato chega sem o cliente entrar no portal, sem pagar agregador",
+   "pronto": "Endereço de recebimento por cliente; lê OFX/PDF anexo"
+  },
+  {
+   "id": "L6",
+   "titulo": "Memória do PGDAS e rascunho da DEFIS",
+   "area": "lacunas",
+   "estado": "espera",
+   "valor": "Escritório só confere e transmite",
+   "pronto": "Arquivo com os valores por campo, a partir do motor"
+  },
+  {
+   "id": "L7",
+   "titulo": "Importar o resumo da folha",
+   "area": "lacunas",
+   "estado": "espera",
+   "valor": "Fechamento completo sem fazer folha",
+   "pronto": "Leitura do resumo do sistema de folha do escritório"
+  },
+  {
+   "id": "L8",
+   "titulo": "Honorários e cobrança do escritório",
+   "area": "lacunas",
+   "estado": "espera",
+   "valor": "O escritório recebe dos clientes pela Ledvia",
+   "pronto": "Cadastro de honorários e link de Pix; depois do piloto"
+  },
+  {
+   "id": "L9",
+   "titulo": "Migração da carteira do Domínio",
+   "area": "lacunas",
+   "estado": "espera",
+   "valor": "Escritório começa no primeiro dia sem digitar clientes",
+   "pronto": "Importa a lista de clientes exportada do Domínio"
   }
  ]
 }
