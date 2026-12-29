@@ -482,9 +482,10 @@
    "id": "R4",
    "titulo": "Refazer o caixa de 13 semanas e as projeções",
    "area": "revisor",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "Um aviso de falta de caixa errado custa a confiança do cliente",
-   "pronto": "Semanas e pior momento iguais, incluindo transferências"
+   "pronto": "Semanas e pior momento iguais, incluindo transferências",
+   "entrega": "Revisor refaz o caixa de 13 semanas: sem transferência bate ao centavo; achou a transferência entre contas próprias entrando no caixa"
   },
   {
    "id": "R5",
@@ -728,6 +729,14 @@
    "estado": "proximo",
    "valor": "Empresa no 1º ano pode ter comparação diferente da estimativa do DAS",
    "pronto": "comparar.rs usa a mesma data; trocar a data avisa meses aprovados"
+  },
+  {
+   "id": "M7",
+   "titulo": "Transferência entre contas próprias fora do caixa de 13 semanas",
+   "area": "motores",
+   "estado": "fazendo",
+   "valor": "Pior momento errado: R$ 3.498,25 em vez de R$ 5.164,92, e a 1ª semana negativa um semana depois",
+   "pronto": "comparar_caixa.py sem diferenças"
   }
  ]
 }
