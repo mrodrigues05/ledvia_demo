@@ -2,10 +2,11 @@ import { useState, type FormEvent } from "react";
 import { Navigate } from "react-router-dom";
 import { api, textoErro, type AntesDeExcluir, type Envios, type Papel } from "../api";
 import { useEstado } from "../estado";
-import { useAcesso } from "../components/Acesso";
+import { ErroAcesso, useAcesso } from "../components/Acesso";
 import { useAssincrono } from "../hooks";
 import { dataHora } from "../format";
-import { Badge, CaixaErro, Cartao, Modal, Skeleton, Spinner } from "../components/ui";
+import { Badge, CaixaErro, Cartao, Modal, Skeleton, Spinner, Vazio } from "../components/ui";
+import { toast } from "sonner";
 import { avisoConvite, situacaoConvite } from "../envio";
 
 const PAPEIS: { valor: Papel; rotulo: string; descricao: string }[] = [
@@ -80,6 +81,7 @@ function EquipeSocio() {
       await api.zerar2fa(id);
       setZerando(null);
       setAviso(`Segundo fator de ${nome} zerado. No próximo login, a pessoa configura o aplicativo de novo (ela recebeu um e-mail).`);
+      toast.success("Segundo fator zerado");
       equipe.recarregar();
       auditoria.recarregar();
     } catch (e) {
@@ -92,6 +94,7 @@ function EquipeSocio() {
     try {
       await api.reenviarConvite(id);
       setAviso(`Convite novo na fila${envios.dados?.email_ligado === false ? ", mas não há enviador de e-mail ligado" : ""}. O link anterior deixou de valer.`);
+      toast.success("Convite novo na fila");
       equipe.recarregar();
       envios.recarregar();
     } catch (e) {
@@ -113,7 +116,7 @@ function EquipeSocio() {
   }
 
   return (
-    <div className="pagina">
+    <div className="pagina acab">
       <header className="pagina-cab">
         <div>
           <h1>Equipe e acesso</h1>
@@ -175,7 +178,7 @@ function EquipeSocio() {
 
       <Cartao titulo="Dados dos clientes (LGPD)">
         <p className="suave">Exporte os dados e os arquivos de uma empresa (pedido do titular) num .zip, sem senhas nem chaves, ou exclua tudo de forma definitiva. As duas ações ficam na auditoria.</p>
-        {clientes.length === 0 && <p className="suave">Nenhum cliente cadastrado ainda.</p>}
+        {clientes.length === 0 && <Vazio titulo="Nenhum cliente cadastrado ainda." icone="carteira" />}
         <ul className="lista-lgpd">
           {clientes.map((c) => (
             <li key={c.id}>
@@ -189,7 +192,7 @@ function EquipeSocio() {
 
       <Cartao titulo="Auditoria (últimos 500 registros)">
         {auditoria.erro && <CaixaErro mensagem={auditoria.erro} aoTentar={auditoria.recarregar} />}
-        {auditoria.dados && auditoria.dados.length === 0 && <p className="suave">Nenhum registro ainda.</p>}
+        {auditoria.dados && auditoria.dados.length === 0 && <Vazio titulo="Nenhum registro ainda." icone="relogio" />}
         {auditoria.dados && auditoria.dados.length > 0 && (
           <div className="rolagem-tabela auditoria">
             <table className="tabela">
@@ -211,7 +214,7 @@ function EquipeSocio() {
         )}
       </Cartao>
 
-      {novo && <NovoAcesso aoFechar={() => setNovo(false)} aoCriar={(convite) => { setNovo(false); setAviso(convite ? avisoConvite(envios.dados?.email_ligado) : null); equipe.recarregar(); auditoria.recarregar(); envios.recarregar(); }} />}
+      {novo && <NovoAcesso aoFechar={() => setNovo(false)} aoCriar={(convite) => { setNovo(false); setAviso(convite ? avisoConvite(envios.dados?.email_ligado) : null); toast.success("Acesso criado"); equipe.recarregar(); auditoria.recarregar(); envios.recarregar(); }} />}
       {excluindo && (
         <ConfirmarExclusao
           cliente={excluindo}
@@ -283,7 +286,7 @@ function NovoAcesso({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: (con
             </select>
           </label>
         )}
-        {erro && <p className="erro-acesso" role="alert">{erro}</p>}
+        {erro && <ErroAcesso>{erro}</ErroAcesso>}
         <button className="btn btn-pri" type="submit" disabled={enviando || (d.papel === "cliente" && (clientes.length === 0 || d.cliente_id === null))}>{enviando ? <Spinner rotulo="Criando…" /> : convite ? "Enviar convite" : "Criar acesso"}</button>
       </form>
     </Modal>
@@ -300,7 +303,7 @@ function ConfirmarExclusao({ cliente, aoFechar, aoExcluir }: { cliente: { id: nu
       <OQueSai comuns={antes.dados?.arquivos_com_outras_empresas ?? []} />
       {antes.erro && <CaixaErro mensagem={antes.erro} aoTentar={antes.recarregar} />}
       <label className="campo"><span>Digite o nome da empresa para confirmar</span><input value={texto} onChange={(e) => setTexto(e.target.value)} /></label>
-      {erro && <p className="erro-acesso" role="alert">{erro}</p>}
+      {erro && <ErroAcesso>{erro}</ErroAcesso>}
       <button
         type="button"
         className="btn btn-perigo"

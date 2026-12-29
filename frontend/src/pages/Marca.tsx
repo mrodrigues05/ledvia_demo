@@ -4,6 +4,7 @@ import { api, textoErro, type MarcaEscritorio } from "../api";
 import { useAcesso } from "../components/Acesso";
 import { CabecalhoFolha } from "../components/FolhaFechamento";
 import { CaixaErro, Cartao, Skeleton, Spinner } from "../components/ui";
+import { toast } from "sonner";
 import { useAssincrono } from "../hooks";
 import { LOGO_MAX_KB, recusaDoLogo } from "../marca";
 
@@ -37,6 +38,7 @@ function MarcaSocio() {
       marca.definir(() => nova);
       if (o === "nome") setNome(nova.nome);
       setAviso(feito);
+      toast.success(o === "nome" ? "Nome salvo" : "Logo salvo");
     } catch (e) {
       setErro(textoErro(e));
     } finally {
@@ -62,7 +64,7 @@ function MarcaSocio() {
   const m = marca.dados;
   const imagem = versao ? logo.dados : null;
   return (
-    <div className="pagina">
+    <div className="pagina acab">
       <header className="pagina-cab">
         <div>
           <h1>Marca do relatório</h1>

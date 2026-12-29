@@ -21,7 +21,7 @@ import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competenciaLonga, data, dataHora, inteiro, moeda, numero, pct, qtd } from "../format";
 import { ROTULO_ORIGEM } from "../components/agentes/RegistroIa";
-import { Badge, CaixaErro, Cartao, Skeleton, Spinner, type Tom } from "../components/ui";
+import { Badge, CaixaErro, Cartao, Skeleton, Spinner, Vazio, type Tom } from "../components/ui";
 import { Icone } from "../components/Icone";
 
 const SITUACAO: Record<CriterioPiloto["situacao"], { tom: Tom; rotulo: string }> = {
@@ -90,7 +90,7 @@ export function Piloto() {
 
   const d = p.dados;
   return (
-    <div className="pagina">
+    <div className="pagina acab">
       <header className="pagina-cab">
         <div>
           <h1>Resultados</h1>
@@ -301,7 +301,7 @@ function Extrato({ e, preco }: { e: ExtratoPiloto[]; preco: number | null }) {
     <details className="recolhe">
       <summary><h2>Clientes fechados no período</h2> <span className="suave">{e.length === 0 ? "nenhum" : e.map((c) => `${competenciaLonga(c.competencia)}: ${qtd(c.fechados.length, "cliente", "clientes")}${c.total !== null ? `, ${moeda(c.total)}` : ""}`).join(" · ")}</span></summary>
       <p className="suave">Só os clientes com o mês revisado na Ledvia. É a lista da cobrança por cliente fechado; no piloto, não há cobrança.</p>
-      {e.length === 0 && <p className="suave">Nenhum fechamento revisado no período.</p>}
+      {e.length === 0 && <Vazio titulo="Nenhum fechamento revisado no período." icone="fechamento" />}
       {e.map((c) => (
         <div key={c.competencia} className="piloto-extrato">
           <div className="piloto-extrato-cab">

@@ -38,7 +38,7 @@ export function SaudeDados() {
   const lista = todos ? d?.clientes ?? [] : comProblema;
 
   return (
-    <div className="pagina">
+    <div className="pagina acab">
       <header className="pagina-cab">
         <div>
           <h1>Saúde dos dados</h1>

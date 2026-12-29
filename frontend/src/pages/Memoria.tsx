@@ -33,7 +33,7 @@ export function Memoria() {
   }
 
   return (
-    <div className="pagina">
+    <div className="pagina acab">
       <header className="pagina-cab">
         <div>
           <h1>Memória do escritório</h1>

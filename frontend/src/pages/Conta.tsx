@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, textoErro } from "../api";
-import { CodigosRecuperacao, ConfigurarSegundoFator, useAcesso } from "../components/Acesso";
+import { CodigosRecuperacao, ConfigurarSegundoFator, ErroAcesso, useAcesso } from "../components/Acesso";
 import { ChavesMcp } from "../components/ChavesMcp";
 import { Badge, Cartao, Spinner } from "../components/ui";
 
@@ -63,7 +63,7 @@ export function Conta() {
   }
 
   return (
-    <div className="pagina">
+    <div className="pagina acab">
       <header className="pagina-cab">
         <div>
           <h1>Minha conta</h1>
@@ -94,7 +94,7 @@ export function Conta() {
             <label className="campo"><span>Senha</span><input type="password" required autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} /></label>
             <label className="campo"><span>Código do aplicativo ou de recuperação</span><input className="codigo-2fa" autoComplete="one-time-code" autoCapitalize="off" spellCheck={false} required value={codigo} onChange={(e) => setCodigo(e.target.value)} /></label>
             <small className="suave">Sem o celular antigo? Use um código de recuperação.</small>
-            {erro && <p className="erro-acesso" role="alert">{erro}</p>}
+            {erro && <ErroAcesso>{erro}</ErroAcesso>}
             <div className="acoes-linha">
               {desativando
                 ? <button className="btn btn-perigo" type="submit" disabled={enviando}>{enviando ? <Spinner rotulo="Desativando…" /> : "Desativar segundo fator"}</button>

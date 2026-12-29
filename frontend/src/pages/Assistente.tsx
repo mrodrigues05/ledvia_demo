@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
+import { Database } from "lucide-react";
 import remarkGfm from "remark-gfm";
 import { mensagemDeErro, type MensagemChat, type PassoAgente, type Verificacao } from "../api";
 import { SeloConferencia } from "../components/Conferencia";
@@ -137,6 +138,7 @@ function Mensagem({ t }: { t: Turno }) {
       <div className="msg-ia-corpo">
         {t.passos.length > 0 && (
           <div className="passos" aria-label="Passos do agente">
+            <p className="passos-titulo"><Database size={14} strokeWidth={2} aria-hidden className="icone" /> De onde vêm os números</p>
             {t.passos.map((p, i) => <PassoCard key={i} passo={p} indice={i} />)}
           </div>
         )}
@@ -161,7 +163,7 @@ function Mensagem({ t }: { t: Turno }) {
           </div>
         )}
         {t.texto && (
-          <div className="markdown">
+          <div className="markdown msg-ia-resposta">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{t.texto}</ReactMarkdown>
           </div>
         )}
@@ -355,7 +357,7 @@ export function Assistente() {
   const sugestoes = selecao === "todos" ? SUGESTOES_ESCRITORIO : !iaLigada ? SUGESTOES_DIRETAS : ehCliente ? SUGESTOES_DONO : SUGESTOES_CLIENTE;
 
   return (
-    <div className="pagina pagina-chat">
+    <div className="pagina pagina-chat acab">
       <header className="pagina-cab">
         <div>
           <h1>Perguntar</h1>

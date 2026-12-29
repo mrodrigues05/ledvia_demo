@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, consultaVersaoPedidos, textoErro, type PedidoPendencia, type RascunhoPedido, type RespostaItem } from "../api";
-import { useAcesso } from "../components/Acesso";
+import { ErroAcesso, useAcesso } from "../components/Acesso";
 import { useEstado } from "../estado";
 import { useAssincrono, useAtualizarSozinho } from "../hooks";
 import { agrupar, data, dataHora, moeda, pct, qtd } from "../format";
 import { PrecisaCliente } from "../components/PrecisaCliente";
-import { Badge, CaixaErro, Cartao, Skeleton, Spinner } from "../components/ui";
+import { Badge, CaixaErro, Cartao, Skeleton, Spinner, Vazio } from "../components/ui";
+import { toast } from "sonner";
 import { situacaoPedido } from "../envio";
 
 /** Pendências de dados: categorias e conciliação sugeridas pelo histórico, aplicadas só com aceite. */
@@ -17,7 +18,7 @@ export function Pendencias() {
   if (!cliente) return null;
   if (ehCliente)
     return (
-      <div className="pagina">
+      <div className="pagina acab">
         <header className="pagina-cab">
           <div>
             <h1>Pedidos</h1>
@@ -28,7 +29,7 @@ export function Pendencias() {
       </div>
     );
   return (
-    <div className="pagina">
+    <div className="pagina acab">
       <header className="pagina-cab">
         <div>
           <h1>Pendências de dados</h1>
@@ -57,6 +58,7 @@ function Categorias({ id }: { id: number }) {
       const itens = lista.filter((x) => ids.includes(x.lancamento_id)).map((x) => ({ lancamento_id: x.lancamento_id, categoria_id: x.categoria_id }));
       const r = await api.aceitarCategorias(id, itens);
       setAviso(`${qtd(r.aplicados, "lançamento categorizado", "lançamentos categorizados")}. A DRE já considera as novas categorias.`);
+      toast.success("Categorias aplicadas");
       setMarcados(new Set());
       s.recarregar();
     } catch (e) {
@@ -73,7 +75,7 @@ function Categorias({ id }: { id: number }) {
       {s.carregando && !s.dados && <Skeleton altura={100} />}
       {aviso && <p className="aviso-acesso ok" role="status">{aviso}</p>}
       {erro && <CaixaErro mensagem={erro} />}
-      {s.dados && lista.length === 0 && <p className="suave">Nenhuma sugestão: ou está tudo categorizado, ou não há histórico suficiente (mínimo de 2 lançamentos e 60% na mesma categoria).</p>}
+      {s.dados && lista.length === 0 && <Vazio titulo="Nenhuma sugestão" icone="conferido"><p>Ou está tudo categorizado, ou não há histórico suficiente (mínimo de 2 lançamentos e 60% na mesma categoria).</p></Vazio>}
       {lista.length > 0 && (
         <>
           <div className="acoes-linha">
@@ -137,7 +139,7 @@ function Conciliacao({ id }: { id: number }) {
       {s.carregando && !s.dados && <Skeleton altura={100} />}
       {erro && <CaixaErro mensagem={erro} />}
       {feitos > 0 && <p className="aviso-acesso ok" role="status">{qtd(feitos, "movimento conciliado", "movimentos conciliados")} nesta sessão.</p>}
-      {s.dados && lista.length === 0 && <p className="suave">Nenhum candidato com 50 pontos ou mais.</p>}
+      {s.dados && lista.length === 0 && <Vazio titulo="Nenhum candidato com 50 pontos ou mais." icone="conferido" />}
       <ul className="lista-conciliacao">
         {lista.map((m) => (
           <li key={m.movimento_id}>
@@ -250,7 +252,7 @@ function Pedidos({ id, ehCliente }: { id: number; ehCliente: boolean }) {
                 type="button"
                 className="btn btn-pri btn-sm"
                 disabled={ocupado}
-                onClick={() => executar(() => api.criarPedido(id, rasc), () => { setRasc(null); setAviso("Rascunho salvo. Revise e envie quando quiser."); })}
+                onClick={() => executar(() => api.criarPedido(id, rasc), () => { setRasc(null); setAviso("Rascunho salvo. Revise e envie quando quiser."); toast.success("Rascunho salvo"); })}
               >
                 {ocupado ? <Spinner rotulo="Salvando…" /> : "Salvar rascunho"}
               </button>
@@ -263,7 +265,7 @@ function Pedidos({ id, ehCliente }: { id: number; ehCliente: boolean }) {
       )}
       {lista.carregando && !lista.dados && <Skeleton altura={60} />}
       {lista.erro && <CaixaErro mensagem={lista.erro} aoTentar={lista.recarregar} />}
-      {lista.dados && pedidos.length === 0 && ehCliente && <p className="suave">Nenhuma pendência no momento.</p>}
+      {lista.dados && pedidos.length === 0 && ehCliente && <Vazio titulo="Nenhuma pendência no momento." icone="conferido" />}
       <ul className="pedidos">
         {pedidos.map((p) => (
           <ItemPedidoView key={p.id} p={p} ehCliente={ehCliente} ocupado={ocupado} executar={executar} id={id} aoAviso={setAviso} />
@@ -321,7 +323,7 @@ function ItemPedidoView({
                 type="button"
                 className="btn btn-pri btn-sm"
                 disabled={ocupado || !resposta.trim()}
-                onClick={() => executar(() => api.responderPedido(id, p.id, resposta), () => aoAviso("Resposta enviada ao escritório."))}
+                onClick={() => executar(() => api.responderPedido(id, p.id, resposta), () => { aoAviso("Resposta enviada ao escritório."); toast.success("Resposta enviada"); })}
               >
                 {p.status === "respondido" ? "Atualizar resposta" : "Responder"}
               </button>
@@ -430,7 +432,7 @@ function NumeroWhatsapp({ id }: { id: number }) {
           </label>
           <button className="btn btn-pri btn-sm" type="submit" disabled={salvando}>{salvando ? <Spinner rotulo="Salvando…" /> : "Salvar"}</button>
           <button className="btn btn-sec btn-sm" type="button" onClick={() => setEditando(false)}>Cancelar</button>
-          {erro && <p className="erro-acesso" role="alert">{erro}</p>}
+          {erro && <ErroAcesso>{erro}</ErroAcesso>}
         </form>
       )}
     </div>

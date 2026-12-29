@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type FormE
 import { api, ErroApi, textoErro, type Usuario } from "../api";
 import { adiantarClientes } from "../estado";
 import { EVENTO_SAIR, guardarToken, limparToken, token } from "../sessao";
+import { CircleAlert } from "lucide-react";
 import { Assinatura } from "./Marca";
 import { Spinner } from "./ui";
 
@@ -87,7 +88,7 @@ export function Portao({ children }: { children: ReactNode }) {
   };
 
   if (etapa.tipo === "carregando") return <div className="centro tela-cheia"><Spinner rotulo="Carregando…" /></div>;
-  if (etapa.tipo === "erro") return <TelaAcesso titulo="Não foi possível conectar"><p className="erro-acesso">{etapa.msg}</p><button className="btn btn-pri" onClick={() => void verificar()}>Tentar de novo</button></TelaAcesso>;
+  if (etapa.tipo === "erro") return <TelaAcesso titulo="Não foi possível conectar"><ErroAcesso>{etapa.msg}</ErroAcesso><button className="btn btn-pri" onClick={() => void verificar()}>Tentar de novo</button></TelaAcesso>;
   if (etapa.tipo === "primeiro") return <CriarEscritorio modo="primeiro" aoEntrar={(u) => entrar(u)} />;
   if (etapa.tipo === "cadastro") return <CriarEscritorio modo="cadastro" aoEntrar={(u) => entrar(u)} aoVoltar={() => irLogin()} />;
   if (etapa.tipo === "esqueci") return <EsqueciSenha aoVoltar={() => irLogin()} />;
@@ -104,16 +105,32 @@ export function Portao({ children }: { children: ReactNode }) {
   return <Ctx.Provider key={etapa.usuario.id} value={{ usuario: etapa.usuario, sair }}>{children}</Ctx.Provider>;
 }
 
+/** Erro de formulário: ícone e texto, nunca só cor. */
+export function ErroAcesso({ children }: { children: ReactNode }) {
+  return (
+    <p className="erro-acesso" role="alert">
+      <CircleAlert size={16} strokeWidth={2} aria-hidden className="icone" />
+      <span>{children}</span>
+    </p>
+  );
+}
+
 function TelaAcesso({ titulo, subtitulo, children }: { titulo: string; subtitulo?: string; children: ReactNode }) {
   return (
     <div className="acesso">
-      <div className="acesso-cartao">
-        <Assinatura />
-        <h1>{titulo}</h1>
-        {subtitulo && <p className="suave">{subtitulo}</p>}
-        {children}
+      <aside className="acesso-marca">
+        <Assinatura tamanho={30} />
+        <p className="acesso-marca-frase">Os números são calculados pelo motor. A IA explica.</p>
+      </aside>
+      <div className="acesso-lado">
+        <div className="acesso-cartao">
+          <span className="acesso-cartao-marca"><Assinatura /></span>
+          <h1>{titulo}</h1>
+          {subtitulo && <p className="suave">{subtitulo}</p>}
+          {children}
+        </div>
+        <p className="acesso-rodape suave">Os números são calculados pelo motor. A IA explica.</p>
       </div>
-      <p className="acesso-rodape suave">Os números são calculados pelo motor. A IA explica.</p>
     </div>
   );
 }
@@ -165,7 +182,7 @@ function Login({ aviso, cadastroAberto, aoEntrar, aoEsqueci, aoCadastro }: { avi
             <input className="codigo-2fa recuperacao" autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder="xxxxx-xxxxx" required autoFocus value={codigo} onChange={(e) => setCodigo(e.target.value)} />
           </label>
         )}
-        {erro && <p className="erro-acesso" role="alert">{erro}</p>}
+        {erro && <ErroAcesso>{erro}</ErroAcesso>}
         <button className="btn btn-pri" type="submit" disabled={enviando}>{enviando ? <Spinner rotulo="Entrando…" /> : pedeCodigo ? "Confirmar" : "Entrar"}</button>
       </form>
       <div className="links-acesso">
@@ -207,7 +224,7 @@ function EsqueciSenha({ aoVoltar }: { aoVoltar: () => void }) {
       {feito ? <p className="aviso-acesso ok">{feito}</p> : (
         <form className="form-acesso" onSubmit={pedir}>
           <label className="campo"><span>E-mail</span><input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-          {erro && <p className="erro-acesso" role="alert">{erro}</p>}
+          {erro && <ErroAcesso>{erro}</ErroAcesso>}
           <button className="btn btn-pri" type="submit" disabled={enviando}>{enviando ? <Spinner rotulo="Enviando…" /> : "Enviar link"}</button>
         </form>
       )}
@@ -240,7 +257,7 @@ function DefinirSenha({ token: t, aoConcluir }: { token: string; aoConcluir: (av
   }
   if (invalido) return (
     <TelaAcesso titulo="Link inválido">
-      <p className="erro-acesso">{invalido}</p>
+      <ErroAcesso>{invalido}</ErroAcesso>
       <button type="button" className="btn btn-pri" onClick={() => aoConcluir("Peça um novo link em \"Esqueci minha senha\".")}>Ir para o login</button>
     </TelaAcesso>
   );
@@ -251,7 +268,7 @@ function DefinirSenha({ token: t, aoConcluir }: { token: string; aoConcluir: (av
         <input type="email" hidden readOnly autoComplete="username" value={info.email} />
         <label className="campo"><span>Senha (mínimo 10 caracteres)</span><input type="password" required minLength={10} autoComplete="new-password" value={senha} onChange={(e) => setSenha(e.target.value)} /></label>
         <label className="campo"><span>Repita a senha</span><input type="password" required minLength={10} autoComplete="new-password" value={confirma} onChange={(e) => setConfirma(e.target.value)} /></label>
-        {erro && <p className="erro-acesso" role="alert">{erro}</p>}
+        {erro && <ErroAcesso>{erro}</ErroAcesso>}
         <button className="btn btn-pri" type="submit" disabled={enviando}>{enviando ? <Spinner rotulo="Salvando…" /> : "Salvar senha"}</button>
       </form>
     </TelaAcesso>
@@ -298,7 +315,7 @@ export function ConfigurarSegundoFator({ aoAtivar, aoConferir }: { aoAtivar: () 
   if (!inicio) return (
     <div className="form-acesso">
       <p className="suave">Você vai precisar de um aplicativo autenticador no celular (Google Authenticator, Microsoft Authenticator, 1Password…).</p>
-      {erro && <p className="erro-acesso" role="alert">{erro}</p>}
+      {erro && <ErroAcesso>{erro}</ErroAcesso>}
       <button type="button" className="btn btn-pri" onClick={() => void comecar()}>Configurar o segundo fator</button>
     </div>
   );
@@ -311,7 +328,7 @@ export function ConfigurarSegundoFator({ aoAtivar, aoConferir }: { aoAtivar: () 
         <li>Digite o código de 6 dígitos que aparece no aplicativo.</li>
       </ol>
       <label className="campo"><span>Código</span><input className="codigo-2fa" inputMode="numeric" autoComplete="one-time-code" required value={codigo} onChange={(e) => setCodigo(e.target.value)} /></label>
-      {erro && <p className="erro-acesso" role="alert">{erro}</p>}
+      {erro && <ErroAcesso>{erro}</ErroAcesso>}
       <button className="btn btn-pri" type="submit" disabled={enviando}>{enviando ? <Spinner rotulo="Conferindo…" /> : "Ativar"}</button>
     </form>
   );
@@ -374,7 +391,7 @@ function CriarEscritorio({ modo, aoEntrar, aoVoltar }: { modo: "primeiro" | "cad
         <label className="campo"><span>Seu nome</span><input required autoComplete="name" value={d.nome} onChange={campo("nome")} /></label>
         <label className="campo"><span>E-mail</span><input type="email" required autoComplete="username" value={d.email} onChange={campo("email")} /></label>
         <label className="campo"><span>Senha (mínimo 10 caracteres)</span><input type="password" required minLength={10} autoComplete="new-password" value={d.senha} onChange={campo("senha")} /></label>
-        {erro && <p className="erro-acesso" role="alert">{erro}</p>}
+        {erro && <ErroAcesso>{erro}</ErroAcesso>}
         <button className="btn btn-pri" type="submit" disabled={enviando}>{enviando ? <Spinner rotulo="Criando…" /> : "Criar escritório"}</button>
       </form>
       {aoVoltar && <div className="links-acesso"><button type="button" className="link-acesso" onClick={aoVoltar}>Já tenho conta</button></div>}

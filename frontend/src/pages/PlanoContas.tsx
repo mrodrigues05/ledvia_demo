@@ -44,7 +44,7 @@ export function PlanoContas() {
   );
 
   return (
-    <div className="pagina">
+    <div className="pagina acab">
       <header className="pagina-cab">
         <div>
           <h1>Plano de contas</h1>
