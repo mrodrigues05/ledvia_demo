@@ -4,6 +4,9 @@ import { api, textoErro, type Balancete, type LinhaBalancete, type PreparoDomini
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competenciaLonga, data, dataHora, documentoFiscal, inteiro, moeda, qtd } from "../format";
+import { toast } from "sonner";
+import { ValorAnimado } from "../components/Valor";
+import { Moeda } from "../components/MoedaTabela";
 import { useAcesso } from "../components/Acesso";
 import { PrecisaCliente } from "../components/PrecisaCliente";
 import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Spinner, Vazio } from "../components/ui";
@@ -212,8 +215,8 @@ function PainelBalancete({ b, aoAbrir }: { b: Balancete; aoAbrir: (codigo: strin
               <tr>
                 <th>Total dos lançamentos</th>
                 <th />
-                <th className="num">{moeda(b.total_debitos)}</th>
-                <th className="num">{moeda(b.total_creditos)}</th>
+                <th className="num"><Moeda v={b.total_debitos} /></th>
+                <th className="num"><Moeda v={b.total_creditos} /></th>
                 <th />
               </tr>
             </tfoot>
@@ -228,7 +231,7 @@ function Kpi({ rotulo, valor, linha }: { rotulo: string; valor: number; linha?: 
   return (
     <div className="tile">
       <span className="tile-rotulo">{rotulo}</span>
-      <span className={`tile-valor${valor < 0 ? " negativo" : ""}`}>{moeda(valor)}</span>
+      <span className={`tile-valor${valor < 0 ? " negativo" : ""}`}><ValorAnimado v={valor} /></span>
       {linha && <span className="tile-delta">{linha}</span>}
     </div>
   );
@@ -248,8 +251,8 @@ function LinhaConta({ l, aoAbrir }: { l: LinhaBalancete; aoAbrir: (codigo: strin
         )}
       </td>
       <td className="num">{saldo(l.saldo_anterior, l.natureza)}</td>
-      <td className="num">{l.debitos ? moeda(l.debitos) : "—"}</td>
-      <td className="num">{l.creditos ? moeda(l.creditos) : "—"}</td>
+      <td className="num">{l.debitos ? <Moeda v={l.debitos} /> : "—"}</td>
+      <td className="num">{l.creditos ? <Moeda v={l.creditos} /> : "—"}</td>
       <td className="num">{saldo(l.saldo_final, l.natureza)}</td>
     </tr>
   );
@@ -302,8 +305,8 @@ function PainelRazao({
         <>
           <dl className="contabil-resumo lista-def">
             <div><dt>Saldo anterior</dt><dd>{saldo(r.dados.saldo_anterior, nat)}</dd></div>
-            <div><dt>Débitos</dt><dd>{moeda(r.dados.debitos)}</dd></div>
-            <div><dt>Créditos</dt><dd>{moeda(r.dados.creditos)}</dd></div>
+            <div><dt>Débitos</dt><dd><Moeda v={r.dados.debitos} /></dd></div>
+            <div><dt>Créditos</dt><dd><Moeda v={r.dados.creditos} /></dd></div>
             <div><dt>Saldo final</dt><dd>{saldo(r.dados.saldo_final, nat)}</dd></div>
           </dl>
           {r.dados.linhas.length === 0 ? (
@@ -327,8 +330,8 @@ function PainelRazao({
                       <td className="contabil-data">{data(l.data)}</td>
                       <td>{l.historico}</td>
                       <td className="suave">{l.contrapartida}</td>
-                      <td className="num">{l.debito ? moeda(l.debito) : ""}</td>
-                      <td className="num">{l.credito ? moeda(l.credito) : ""}</td>
+                      <td className="num">{l.debito ? <Moeda v={l.debito} /> : ""}</td>
+                      <td className="num">{l.credito ? <Moeda v={l.credito} /> : ""}</td>
                       <td className="num">{saldo(l.saldo, nat)}</td>
                     </tr>
                   ))}
@@ -397,8 +400,8 @@ function PainelDiario({ cliente, de, ate, aoAbrir }: { cliente: number; de: stri
                           <span className="contabil-codigo">{p.conta}</span> {p.nome}
                         </button>
                       </td>
-                      <td className="num">{p.debito ? moeda(p.debito) : ""}</td>
-                      <td className="num">{p.credito ? moeda(p.credito) : ""}</td>
+                      <td className="num">{p.debito ? <Moeda v={p.debito} /> : ""}</td>
+                      <td className="num">{p.credito ? <Moeda v={p.credito} /> : ""}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -447,6 +450,7 @@ function PainelDominio({ cliente, competencia }: { cliente: number; competencia:
       await api.salvarDeparaDominio(cliente, itens);
       setCodigos({});
       setSalvo(true);
+      toast.success("Códigos do Domínio salvos");
       p.recarregar();
     } catch (e) {
       setErro(textoErro(e));
@@ -558,8 +562,8 @@ function PainelDominio({ cliente, competencia }: { cliente: number; competencia:
                     {c.a_classificar && <Badge tom="atencao">a classificar</Badge>}
                     {c.mudou && <Badge tom="atencao">mudou de nome</Badge>}
                   </td>
-                  <td className="num dominio-mov">{c.debitos ? moeda(c.debitos) : ""}</td>
-                  <td className="num dominio-mov">{c.creditos ? moeda(c.creditos) : ""}</td>
+                  <td className="num dominio-mov">{c.debitos ? <Moeda v={c.debitos} /> : ""}</td>
+                  <td className="num dominio-mov">{c.creditos ? <Moeda v={c.creditos} /> : ""}</td>
                   <td>
                     <input
                       className="dominio-codigo"

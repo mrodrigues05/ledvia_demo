@@ -1,12 +1,14 @@
 import { Fragment } from "react";
 import { Link } from "react-router-dom";
+import { Check, Eye, Sparkles, type LucideIcon } from "lucide-react";
 import type { LinhaRevisao, ResumoRevisao as TResumo } from "../api";
 import { moeda } from "../format";
 
-function Linha({ rotulo, l, forte }: { rotulo: string; l: LinhaRevisao; forte?: boolean }) {
+/** Cor só no que pede atenção: "Olhe aqui" fica âmbar quando aponta algum item. */
+function Linha({ rotulo, l, forte, I, tom }: { rotulo: string; l: LinhaRevisao; forte?: boolean; I: LucideIcon; tom: string }) {
   return (
-    <div className={forte ? "forte" : undefined}>
-      <dt>{rotulo}</dt>
+    <div className={`rr-${tom}${forte ? " forte" : ""}`}>
+      <dt><span className="rr-icone" aria-hidden="true"><I size={14} strokeWidth={2} /></span>{rotulo}</dt>
       <dd>
         {l.partes.map((p, i) => (
           <Fragment key={p.link}>
@@ -25,9 +27,9 @@ function Linha({ rotulo, l, forte }: { rotulo: string; l: LinhaRevisao; forte?: 
 export function ResumoRevisao({ r }: { r: TResumo }) {
   return (
     <dl className="resumo-revisao" aria-label="Resumo para revisar">
-      <Linha rotulo="Decidi" l={r.decidi} />
-      <Linha rotulo="Supus" l={r.supus} />
-      <Linha rotulo="Olhe aqui" l={r.olhe} forte />
+      <Linha rotulo="Decidi" l={r.decidi} I={Check} tom="bom" />
+      <Linha rotulo="Supus" l={r.supus} I={Sparkles} tom="neutro" />
+      <Linha rotulo="Olhe aqui" l={r.olhe} I={Eye} tom={r.olhe.partes.length > 0 ? "atencao" : "neutro"} forte />
     </dl>
   );
 }

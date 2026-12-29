@@ -6,6 +6,9 @@ import { useAssincrono } from "../hooks";
 import { competenciaLonga, data, dataHora, moeda, paraCentavos } from "../format";
 import { useAcesso } from "../components/Acesso";
 import { PrecisaCliente } from "../components/PrecisaCliente";
+import { toast } from "sonner";
+import { Moeda } from "../components/MoedaTabela";
+import { NumeroAnimado, ValorAnimado } from "../components/Valor";
 import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Vazio, type Tom } from "../components/ui";
 
 const SITUACAO: Record<SituacaoPapel, { rotulo: string; tom: Tom }> = {
@@ -82,20 +85,20 @@ export function Papeis() {
             <div className="tile">
               <span className="tile-rotulo">Contas revisadas</span>
               <span className="tile-valor">
-                {t.revisadas} de {t.contas}
+                <NumeroAnimado v={t.revisadas} /> de {t.contas}
               </span>
             </div>
             <div className="tile">
               <span className="tile-rotulo">Maior diferença não explicada</span>
-              <span className={`tile-valor${maior ? " negativo" : ""}`}>{reais(maior)}</span>
+              <span className={`tile-valor${maior ? " negativo" : ""}`}><ValorAnimado v={maior / 100} /></span>
             </div>
             <div className="tile">
               <span className="tile-rotulo">Sem documento</span>
-              <span className="tile-valor">{t.sem_suporte}</span>
+              <span className="tile-valor"><NumeroAnimado v={t.sem_suporte} /></span>
             </div>
             <div className="tile">
               <span className="tile-rotulo">Desatualizados</span>
-              <span className={`tile-valor${t.desatualizadas ? " negativo" : ""}`}>{t.desatualizadas}</span>
+              <span className={`tile-valor${t.desatualizadas ? " negativo" : ""}`}><NumeroAnimado v={t.desatualizadas} /></span>
             </div>
           </div>
 
@@ -123,13 +126,13 @@ export function Papeis() {
                             <span className="contabil-codigo">{p.conta}</span> {p.nome}
                           </button>
                         </td>
-                        <td className="num">{reais(p.saldo_contabil)}</td>
+                        <td className="num"><Moeda v={p.saldo_contabil == null ? null : p.saldo_contabil / 100} /></td>
                         <td>
                           <span className="suave">{DOCUMENTO[p.tipo_suporte]}</span>
                           {p.suporte != null && <> · {reais(p.suporte)}</>}
                         </td>
                         <td className="num">{p.itens_automaticos + p.itens_manuais ? reais(p.itens_automaticos + p.itens_manuais) : "—"}</td>
-                        <td className={`num${p.nao_explicada ? " negativo" : ""}`}>{reais(p.nao_explicada)}</td>
+                        <td className={`num${p.nao_explicada ? " negativo" : ""}`}><Moeda v={p.nao_explicada == null ? null : p.nao_explicada / 100} /></td>
                         <td>
                           <Badge tom={SITUACAO[p.situacao].tom}>{SITUACAO[p.situacao].rotulo}</Badge>
                         </td>
@@ -167,12 +170,13 @@ function Folha({ cliente, conta, comp, usuario, aoMudar }: { cliente: number; co
     setNota(p.nota ?? "");
   }, [r.dados]);
 
-  async function executar(f: () => Promise<DetalhePapel>) {
+  async function executar(f: () => Promise<DetalhePapel>, sucesso?: string) {
     setErro(null);
     setOcupado(true);
     try {
       setAtual(await f());
       aoMudar();
+      if (sucesso) toast.success(sucesso);
     } catch (e) {
       setErro(textoErro(e));
     } finally {
@@ -260,7 +264,7 @@ function Folha({ cliente, conta, comp, usuario, aoMudar }: { cliente: number; co
                   <tr key={f.chave}>
                     <td>{f.rotulo}</td>
                     <td className="num suave">{f.qtd}</td>
-                    <td className="num">{reais(f.centavos)}</td>
+                    <td className="num"><Moeda v={f.centavos == null ? null : f.centavos / 100} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -274,7 +278,7 @@ function Folha({ cliente, conta, comp, usuario, aoMudar }: { cliente: number; co
                   <tr key={f.rotulo}>
                     <td>{f.rotulo}</td>
                     <td className="num suave">{f.qtd}</td>
-                    <td className="num">{reais(f.centavos)}</td>
+                    <td className="num"><Moeda v={f.centavos == null ? null : f.centavos / 100} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -305,7 +309,7 @@ function Folha({ cliente, conta, comp, usuario, aoMudar }: { cliente: number; co
                     <td>{data(i.data)}</td>
                     <td>{i.motivo}</td>
                     <td className="suave">{i.descricao}</td>
-                    <td className="num">{reais(i.centavos)}</td>
+                    <td className="num"><Moeda v={i.centavos == null ? null : i.centavos / 100} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -325,7 +329,7 @@ function Folha({ cliente, conta, comp, usuario, aoMudar }: { cliente: number; co
                 <td className="suave">
                   {i.criado_por} · {dataHora(i.criado_em)}
                 </td>
-                <td className="num">{reais(i.centavos)}</td>
+                <td className="num"><Moeda v={i.centavos == null ? null : i.centavos / 100} /></td>
                 <td className="nao-imprimir">
                   <button type="button" className="link" disabled={ocupado} onClick={() => executar(() => api.removerItemPapel(cliente, conta, comp, i.id))}>
                     apagar
@@ -389,7 +393,7 @@ function Folha({ cliente, conta, comp, usuario, aoMudar }: { cliente: number; co
         </div>
         <div className="papel-botoes nao-imprimir">
           {(p.situacao === "conciliado" || p.situacao === "com_diferenca" || p.situacao === "desatualizado") && (
-            <button type="button" className="btn btn-pri btn-sm" disabled={ocupado} onClick={() => executar(() => api.assinarPapel(cliente, conta, comp, "preparar"))}>
+            <button type="button" className="btn btn-pri btn-sm" disabled={ocupado} onClick={() => executar(() => api.assinarPapel(cliente, conta, comp, "preparar"), "Papel preparado")}>
               {p.situacao === "desatualizado" ? "Preparar de novo" : "Preparar"}
             </button>
           )}
@@ -399,7 +403,7 @@ function Folha({ cliente, conta, comp, usuario, aoMudar }: { cliente: number; co
               className="btn btn-pri btn-sm"
               disabled={ocupado || !podeRevisar}
               title={podeRevisar ? (d.equipe_unica && p.preparado_por === usuario ? "Escritório de uma pessoa só: a revisão fica registrada como feita pelo mesmo usuário" : undefined) : "A revisão é de outra pessoa da equipe"}
-              onClick={() => executar(() => api.assinarPapel(cliente, conta, comp, "revisar"))}
+              onClick={() => executar(() => api.assinarPapel(cliente, conta, comp, "revisar"), "Papel revisado")}
             >
               Revisar
             </button>
