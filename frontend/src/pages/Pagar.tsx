@@ -7,6 +7,7 @@ import { competenciaLonga, moeda } from "../format";
 import { AvisoPrevia, comoAprovado, useMesAprovado } from "../components/MesAprovado";
 import { CaixaErro, Modal, Skeleton } from "../components/ui";
 import { SeloRegra } from "../components/AvisoRegra";
+import { ContaDoImposto, NOME_REGIME, useImpostoDoRegime } from "../components/ImpostoRegime";
 
 /** O que o cliente tem a pagar: a estimativa do imposto e as contas vencidas. Não emite guia. */
 export function Pagar() {
@@ -20,6 +21,8 @@ export function Pagar() {
   const { resumo, mudou } = base.dados ? comoAprovado(base.dados, mes.aprovados) : { resumo: null, mudou: false };
   const comp = resumo?.competencia ?? "";
   const das = useAssincrono(id !== null && simples && comp ? () => api.simples(id, comp) : null, [id, simples, comp]);
+  const outro = useImpostoDoRegime(id, cliente?.regime_tributario, comp);
+  const [contaOutro, setContaOutro] = useState(false);
   if (!cliente) return null;
   const d = das.dados;
   return (
@@ -41,14 +44,29 @@ export function Pagar() {
               ) : d ? (
                 <li><button type="button" onClick={() => setConta(true)}><span><strong>Simples Nacional (DAS), estimativa</strong><small>toque para ver a conta</small><SeloRegra formulas={["simples_das"]} cliente competencia={d.competencia} afetadas={d.regras_afetadas} /></span><span className="num">{moeda(d.das_estimado)}</span></button></li>
               ) : <li><Skeleton altura={44} /></li>
+            ) : outro.imposto ? (
+              outro.imposto.valor === null ? (
+                <li><div><span>{outro.imposto.titulo}<small>{outro.imposto.falta}</small></span></div></li>
+              ) : (
+                <li><button type="button" onClick={() => setContaOutro(true)}><span><strong>{outro.imposto.titulo}, estimativa</strong><small>{outro.imposto.detalhe} · toque para ver a conta</small></span><span className="num">{moeda(outro.imposto.valor)}</span></button></li>
+              )
+            ) : outro.erro ? (
+              <li><div><span>Impostos<small>{outro.erro}</small></span></div></li>
+            ) : outro.carregando ? (
+              <li><Skeleton altura={44} /></li>
             ) : (
-              <li><div><span>Impostos<small>A estimativa ainda não cobre o regime da sua empresa. Peça os valores ao seu escritório.</small></span></div></li>
+              <li><div><span>Impostos<small>A estimativa do {NOME_REGIME[cliente.regime_tributario ?? ""] ?? "regime da sua empresa"} ainda não está na Ledvia. Peça os valores ao seu escritório.</small></span></div></li>
             )}
             <li><div><span>Contas vencidas<small>o que já venceu e ainda não foi pago</small></span><span className="num">{moeda(resumo.a_pagar_vencido)}</span></div></li>
           </ul></section>
         )}
         <p className="suave">A estimativa serve para você se programar. A guia, com o valor final e o vencimento, é a que o seu escritório envia. Dúvida? <Link className="link" to="/assistente">Pergunte</Link>.</p>
       </div>
+      {contaOutro && outro.imposto && (
+        <Modal titulo={outro.imposto.titulo} aoFechar={() => setContaOutro(false)}>
+          <ContaDoImposto i={outro.imposto} />
+        </Modal>
+      )}
       {conta && d && (
         <Modal titulo={`Simples Nacional · ${competenciaLonga(d.competencia)}`} aoFechar={() => setConta(false)}>
           <ol className="das-passos">{d.passos.map((p, i) => <li key={i}>{p}</li>)}</ol>

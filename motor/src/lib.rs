@@ -29,6 +29,7 @@ pub mod livro;
 pub mod metricas;
 pub mod planilha;
 pub mod ponte;
+pub mod mei;
 pub mod presumido;
 pub mod reforma;
 pub mod regras;

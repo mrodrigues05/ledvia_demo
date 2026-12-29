@@ -1906,7 +1906,11 @@ export interface TributoTrimestral {
   imposto_centavos: number;
   adicional_centavos: number;
   ajuste_centavos: number;
+  /** Devido no trimestre, antes das retenções. */
   total_centavos: number;
+  retido_centavos: number;
+  /** total − retido, nunca abaixo de zero. */
+  a_pagar_centavos: number;
 }
 
 /** Estimativa do Lucro Presumido: do início do trimestre até a competência. */
@@ -1921,8 +1925,14 @@ export interface EstimativaPresumido {
   irpj: TributoTrimestral;
   csll: TributoTrimestral;
   /** `centavos` nulo = o motor não estima. */
-  meses: { competencia: string; receita_centavos: number; tributo: "PIS/Cofins" | "CBS"; centavos: number | null }[];
+  meses: { competencia: string; receita_centavos: number; tributo: "PIS/Cofins" | "CBS"; centavos: number | null; retido_centavos: number; a_pagar_centavos: number | null; iss_centavos: number | null }[];
+  /** Federais devidos, antes das retenções e sem o ISS. */
   total_centavos: number;
+  retido: { irpj_centavos: number; csll_centavos: number; pis_cofins_centavos: number; iss_centavos: number };
+  /** Nulo = sem serviço ou sem a alíquota do município. */
+  iss_centavos: number | null;
+  /** O que vai nas guias: federais menos o retido, mais o ISS. */
+  a_pagar_centavos: number;
   blocos: { titulo: string; passos: string[] }[];
   premissas: string[];
   avisos: string[];
@@ -1935,6 +1945,44 @@ export interface PainelPresumido {
   estimativa: EstimativaPresumido | null;
   /** O que já foi lançado no mesmo período; só para o escritório. */
   lancado: { irpj_csll_centavos: number; pis_cofins_cbs_centavos: number; contas: string[] } | null;
+}
+
+export interface AtividadeMei {
+  chave: string;
+  rotulo: string;
+  inss_pontos: number;
+  icms: boolean;
+  iss: boolean;
+}
+
+/** DAS-MEI do mês, limite do ano e DASN-SIMEI. */
+export interface EstimativaMei {
+  competencia: string;
+  atividade: string;
+  rotulo: string;
+  inss_centavos: number;
+  icms_centavos: number;
+  iss_centavos: number;
+  das_centavos: number;
+  salario_minimo_centavos: number;
+  vencimento: string;
+  receita_ano_centavos: number;
+  limite_centavos: number;
+  meses_no_limite: number;
+  situacao: "dentro" | "perto" | "ate20" | "acima20";
+  excesso_centavos: number;
+  das_excesso_centavos: number | null;
+  projecao_ano_centavos: number;
+  dasn: { ano: number; prazo: string; receita_centavos: number; das_do_ano_centavos: number; multa_um_mes_centavos: number };
+  blocos: { titulo: string; passos: string[] }[];
+  avisos: string[];
+  premissas: string[];
+}
+
+export interface PainelMei {
+  opcoes: AtividadeMei[];
+  atividade: string | null;
+  estimativa: EstimativaMei | null;
 }
 
 /** O que o escritório informa para comparar os regimes; nulo = não informado. Pontos: 500 = 5%. */
@@ -2398,6 +2446,8 @@ export const api = {
   salvarTributacao: (id: number, anexo_simples: string | null, fator_r: boolean) =>
     req<void>(`/api/clientes/${id}/tributacao`, json("PUT", { anexo_simples, fator_r })),
   presumido: (id: number, competencia: string) => req<PainelPresumido>(`/api/clientes/${id}/presumido?competencia=${competencia}`),
+  mei: (id: number, competencia: string) => req<PainelMei>(`/api/clientes/${id}/mei?competencia=${competencia}`),
+  salvarAtividadeMei: (id: number, atividade_mei: string) => req<void>(`/api/clientes/${id}/tributacao`, json("PUT", { atividade_mei })),
   salvarAtividadesPresumido: (id: number, atividades_presumido: ParteAtividade[]) =>
     req<void>(`/api/clientes/${id}/tributacao`, json("PUT", { atividades_presumido })),
   compararRegimes: (id: number, competencia: string) => req<PainelRegimes>(`/api/clientes/${id}/comparar-regimes?competencia=${competencia}`),

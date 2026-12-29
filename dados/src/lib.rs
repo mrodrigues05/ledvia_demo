@@ -54,6 +54,7 @@ pub mod papeis;
 pub mod pedidos;
 pub mod plano_contas;
 pub mod afetados;
+pub mod mei;
 pub mod presumido;
 pub mod recibo;
 pub mod relatorio;

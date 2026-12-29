@@ -285,6 +285,11 @@ fn consultar(l: &Livro, op: &str, v: &Value) -> Result<Value, String> {
         }
         "simples" => val(l.simples(&comp()?, v.get("folha").and_then(Value::as_f64))?),
         "presumido" => val(l.presumido(&comp()?, hoje)?),
+        "mei" => val(l.mei(&comp()?)?),
+        "mei_validar" => {
+            crate::mei::validar(v.get("atividade").and_then(Value::as_str).filter(|a| !a.is_empty()))?;
+            Ok(Value::Null)
+        }
         "presumido_validar" => {
             let partes: Vec<crate::presumido::Parte> = de(v, "atividades")?;
             crate::presumido::validar(&partes)?;

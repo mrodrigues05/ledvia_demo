@@ -10,9 +10,9 @@
 //!   desde março de 2027. No quarto trimestre a conta é refeita pelo limite do ano (IN RFB 2.305/2025, na redação da
 //!   2.306/2026).
 //!
-//! A atividade é escolha do escritório; o motor não deduz do CNAE. É uma ESTIMATIVA: não
-//! desconta retenções na fonte e não trata ISS, ICMS nem folha. Regras 40 a 43 de
-//! docs/piloto/regras-para-validar.md, a confirmar por um contador.
+//! A atividade é escolha do escritório; o motor não deduz do CNAE. É uma ESTIMATIVA: abate as
+//! retenções na fonte (regra 54), soma o ISS com a alíquota informada (regra 55) e não trata ICMS
+//! nem folha. Regras 40 a 43 e 54 a 57 de docs/piloto/regras-para-validar.md, a confirmar por um contador.
 //!
 //! [`calcular`] não depende do regime cadastrado: serve também para comparar com o Simples.
 
@@ -113,6 +113,59 @@ pub(crate) struct Mes {
     sem_grupo: i64,
     /// Compras que dão crédito de CBS.
     compras: i64,
+    /// O que os clientes retiveram na fonte e se abate do imposto (regra 40-A).
+    pub(crate) retido: Retido,
+    /// CSRF/PCC sem a parte de cada imposto: não se abate, vira aviso.
+    retido_conjunto: i64,
+}
+
+/// Retenções na fonte de um período, por imposto, em centavos.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Retido {
+    #[serde(rename = "irpj_centavos")]
+    pub irpj: i64,
+    #[serde(rename = "csll_centavos")]
+    pub csll: i64,
+    #[serde(rename = "pis_cofins_centavos")]
+    pub pis_cofins: i64,
+    #[serde(rename = "iss_centavos")]
+    pub iss: i64,
+}
+
+impl Retido {
+    fn somar(&mut self, o: &Retido) {
+        self.irpj += o.irpj;
+        self.csll += o.csll;
+        self.pis_cofins += o.pis_cofins;
+        self.iss += o.iss;
+    }
+}
+
+/// A conta é de imposto retido na fonte? Devolve onde ele se abate. "IRRF", "IR retido", "CSLL retida",
+/// "PIS retido", "Cofins retida", "ISS retido". A retenção conjunta (CSRF, PCC, 4,65%) vem sem a parte de
+/// cada imposto e fica fora, com aviso.
+pub(crate) fn retencao(categoria: &str) -> Option<&'static str> {
+    let n = normalizar_texto(categoria);
+    let palavras: Vec<&str> = n.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let tem = |w: &[&str]| palavras.iter().any(|p| w.contains(p));
+    let retida = n.contains("retid") || n.contains("retenc") || tem(&["irrf"]);
+    if !retida || n.contains("parcelament") || n.contains("multa") || n.contains("juros") {
+        return None;
+    }
+    if tem(&["csrf", "pcc"]) || (tem(&["csll"]) && tem(&["pis", "cofins"])) {
+        return Some("conjunta");
+    }
+    if tem(&["csll"]) {
+        Some("csll")
+    } else if tem(&["pis", "cofins"]) {
+        Some("pis_cofins")
+    } else if tem(&["iss", "issqn"]) {
+        Some("iss")
+    } else if tem(&["ir", "irpj", "irrf"]) {
+        Some("irpj")
+    } else {
+        None
+    }
 }
 
 impl Mes {
@@ -148,6 +201,16 @@ pub(crate) fn por_mes(linhas: &[Linha]) -> BTreeMap<&str, Mes> {
     let mut meses: BTreeMap<&str, Mes> = BTreeMap::new();
     for l in linhas {
         let m = meses.entry(&l.mes).or_default();
+        if let Some(onde) = retencao(&l.categoria) {
+            match onde {
+                "irpj" => m.retido.irpj += l.centavos,
+                "csll" => m.retido.csll += l.centavos,
+                "pis_cofins" => m.retido.pis_cofins += l.centavos,
+                "iss" => m.retido.iss += l.centavos,
+                _ => m.retido_conjunto += l.centavos,
+            }
+            continue;
+        }
         match (l.tipo.as_str(), l.grupo.as_str()) {
             ("receita", "receita_bruta") => m.receita += l.centavos,
             ("receita", "receitas_financeiras" | "outras_receitas") => m.outras += l.centavos,
@@ -174,6 +237,9 @@ pub struct Insumos<'a> {
     /// AAAA-MM-DD: o mês em curso ainda recebe lançamentos, então o trimestre dele não fechou.
     pub hoje: &'a str,
     pub parametros: Parametros,
+    /// ISS do município sobre a receita de serviços, em centésimos de ponto (2% a 5%).
+    /// `None` = não informado: a conta avisa e não estima o ISS.
+    pub iss_pontos: Option<i64>,
 }
 
 /// A receita de uma atividade no trimestre e a base que ela gera, em centavos.
@@ -196,7 +262,12 @@ pub struct Trimestral {
     pub adicional_centavos: i64,
     /// O que sai no quarto trimestre pelo limite do ano (LC 224/2025).
     pub ajuste_centavos: i64,
+    /// O imposto devido no trimestre, antes das retenções.
     pub total_centavos: i64,
+    /// Retido na fonte pelos clientes no trimestre (abate do imposto).
+    pub retido_centavos: i64,
+    /// total − retido, nunca abaixo de zero: o que vai na guia.
+    pub a_pagar_centavos: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -207,6 +278,12 @@ pub struct Mensal {
     pub tributo: &'static str,
     /// `None` = o motor não estima (CBS de quem revende combustíveis).
     pub centavos: Option<i64>,
+    /// PIS e Cofins retidos na fonte no mês (só até a CBS).
+    pub retido_centavos: i64,
+    /// centavos − retido, nunca abaixo de zero.
+    pub a_pagar_centavos: Option<i64>,
+    /// ISS do mês já sem o retido. `None` = não é serviço ou falta a alíquota do município.
+    pub iss_centavos: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -231,7 +308,14 @@ pub struct Estimativa {
     pub irpj: Trimestral,
     pub csll: Trimestral,
     pub meses: Vec<Mensal>,
+    /// IRPJ + CSLL + PIS/Cofins ou CBS devidos, antes das retenções e sem o ISS. É a base da comparação de regimes.
     pub total_centavos: i64,
+    /// Retenções na fonte do período, por imposto.
+    pub retido: Retido,
+    /// ISS do período, já sem o retido (`None` = sem serviço ou sem alíquota).
+    pub iss_centavos: Option<i64>,
+    /// O que vai nas guias: federais menos o retido, mais o ISS.
+    pub a_pagar_centavos: i64,
     pub blocos: Vec<Bloco>,
     pub premissas: Vec<String>,
     pub avisos: Vec<String>,
@@ -437,6 +521,14 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
     let soma = |f: fn(&Mes) -> i64| do_periodo.iter().map(|(_, m)| f(m)).sum::<i64>();
     let (vendas, devolucoes, sem_grupo) = (soma(|m| m.receita), soma(|m| m.devolucoes), soma(|m| m.sem_grupo));
     let mut avisos = Vec::new();
+    let mut ret_tri = Retido::default();
+    for (_, m) in &do_periodo {
+        ret_tri.somar(&m.retido);
+    }
+    let conjunto: i64 = do_periodo.iter().map(|(_, m)| m.retido_conjunto).sum();
+    if conjunto > 0 {
+        avisos.push(format!("{} de retenção conjunta (CSLL, PIS e Cofins) ficaram fora do abatimento: lance cada imposto na sua conta (CSLL 1%, PIS 0,65%, Cofins 3%).", r(conjunto)));
+    }
 
     // ── receita ──
     let mut passos = vec![if devolucoes > 0 {
@@ -541,6 +633,8 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
             avisos.push(format!("{}: o acerto do ano ({}) passa do imposto do trimestre ({}). O contador confere o que fazer com a diferença.", imp.nome(), r(deduzir), r(bruto)));
         }
         let total = bruto - ajuste;
+        let retido = if imp == Imposto::Irpj { ret_tri.irpj } else { ret_tri.csll };
+        let a_pagar = (total - retido).max(0);
         if adicional > 0 || ajuste > 0 {
             let mut conta = r(imposto);
             if adicional > 0 {
@@ -551,8 +645,14 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
             }
             passos.push(format!("{} do trimestre: {conta} = {}.", imp.nome(), r(total)));
         }
+        if retido > 0 {
+            passos.push(format!("Retido na fonte pelos clientes: {} − {} = {} a pagar.", r(total), r(retido), r(a_pagar)));
+            if retido > total {
+                avisos.push(format!("{}: o retido na fonte ({}) passa do imposto do trimestre ({}). A sobra de {} pode ser compensada depois; o contador confere.", imp.nome(), r(retido), r(total), r(retido - total)));
+            }
+        }
         blocos.push(Bloco { titulo: imp.nome().into(), passos });
-        Trimestral { base_centavos: base, imposto_centavos: imposto, adicional_centavos: adicional, ajuste_centavos: ajuste, total_centavos: total }
+        Trimestral { base_centavos: base, imposto_centavos: imposto, adicional_centavos: adicional, ajuste_centavos: ajuste, total_centavos: total, retido_centavos: retido, a_pagar_centavos: a_pagar }
     };
     let irpj = trimestral(Imposto::Irpj);
     let csll = trimestral(Imposto::Csll);
@@ -562,6 +662,7 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
     let (cumulativo, cbs) = (pontos(CUMULATIVO), pontos(i.parametros.cbs));
     let mut passos = Vec::new();
     let mut mensais = Vec::new();
+    let mut passos_iss: Vec<String> = Vec::new();
     for (m, v) in &do_periodo {
         let receita = v.liquida();
         if v.devolucoes > v.receita {
@@ -578,6 +679,13 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
                 r(valor),
                 if fora > 0 { format!(" Os {} de combustíveis ficam fora: já foram recolhidos na refinaria ou na distribuidora.", r(fora)) } else { String::new() }
             ));
+            let ret = v.retido.pis_cofins;
+            if ret > 0 {
+                passos.push(format!("{}: PIS e Cofins retidos na fonte: {} − {} = {} a pagar.", mes_extenso(m), r(valor), r(ret), r((valor - ret).max(0))));
+                if ret > valor {
+                    avisos.push(format!("Em {}, o PIS e a Cofins retidos ({}) passaram do devido ({}). O contador confere a compensação.", mes_extenso(m), r(ret), r(valor)));
+                }
+            }
             ("PIS/Cofins", Some(valor))
         } else if combustiveis.is_some() {
             ("CBS", None)
@@ -590,7 +698,30 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
             }
             ("CBS", Some(valor))
         };
-        mensais.push(Mensal { competencia: m.clone(), receita_centavos: receita, tributo, centavos: valor });
+        let retido = if tributo == "PIS/Cofins" { v.retido.pis_cofins } else { 0 };
+        if tributo == "CBS" && v.retido.pis_cofins > 0 {
+            avisos.push(format!("Em {}, há PIS ou Cofins retidos, mas o mês já é de CBS: a conta não abate. O contador confere.", mes_extenso(m)));
+        }
+        // ISS: serviço paga ao município, mês a mês, com a alíquota informada
+        let servico: i64 = repartir(receita, partes).into_iter().zip(partes).filter(|(_, x)| paga_iss(&x.atividade)).map(|(c, _)| c).sum();
+        let iss = match (servico > 0, i.iss_pontos) {
+            (true, Some(a)) => {
+                let devido = vezes(servico, a);
+                let pagar = (devido - v.retido.iss).max(0);
+                let mut t = format!("{}: ISS = serviços de {} × {} = {}", mes_extenso(m), r(servico), p(a), r(devido));
+                if v.retido.iss > 0 {
+                    t += &format!("; retido pelo tomador {}; a pagar {}", r(v.retido.iss), r(pagar));
+                }
+                passos_iss.push(t + ".");
+                Some(pagar)
+            }
+            _ => None,
+        };
+        mensais.push(Mensal { competencia: m.clone(), receita_centavos: receita, tributo, centavos: valor, retido_centavos: retido, a_pagar_centavos: valor.map(|x| (x - retido).max(0)), iss_centavos: iss });
+    }
+    let tem_servico = partes.iter().any(|x| paga_iss(&x.atividade));
+    if tem_servico && i.iss_pontos.is_none() {
+        avisos.push("O ISS não entrou: informe a alíquota do município (de 2% a 5%) nos dados da comparação de regimes.".into());
     }
     let tem_cbs = mensais.iter().any(|m| m.tributo == "CBS");
     let tem_pis = mensais.iter().any(|m| m.tributo != "CBS");
@@ -604,6 +735,12 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
             _ => "PIS/Cofins",
         };
         blocos.push(Bloco { titulo: titulo.into(), passos });
+    }
+    if !passos_iss.is_empty() {
+        if ano >= 2029 {
+            passos_iss.push("De 2029 a 2032 o ISS cai aos poucos e o IBS entra no lugar (EC 132/2023). A conta usa o ISS cheio.".into());
+        }
+        blocos.push(Bloco { titulo: "ISS".into(), passos: passos_iss });
     }
 
     // ── avisos e premissas ──
@@ -646,7 +783,7 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
     let mut premissas = vec![
         "Estimativa para planejar, a confirmar pelo contador. O valor oficial é o da apuração do escritório.".to_string(),
         "Regime de competência, com a atividade e a divisão da receita que o escritório informou.".into(),
-        "Não desconta o que os clientes retiveram na fonte (IR, CSLL, PIS e Cofins). Não inclui ISS, ICMS, IPI nem encargos da folha.".into(),
+        "Abate o que os clientes retiveram na fonte, pela conta lançada com \"retido\" no nome (IR, CSLL, PIS, Cofins e ISS). Não inclui ICMS, IPI nem encargos da folha.".into(),
         "Bem vendido entra na base só pelo ganho. Se a venda inteira foi lançada em outras receitas, a conta fica maior que a certa.".into(),
     ];
     if tem_pis {
@@ -658,6 +795,19 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
         premissas.push("A receita lançada é tratada como preço sem a CBS, que também fica fora da base do IRPJ e da CSLL. Compras com crédito = custos e despesas sem folha, impostos e financeiras.".into());
     }
     let total = irpj.total_centavos + csll.total_centavos + mensais.iter().filter_map(|m| m.centavos).sum::<i64>();
+    let iss_centavos = mensais.iter().filter_map(|m| m.iss_centavos).reduce(|a, b| a + b);
+    let a_pagar = irpj.a_pagar_centavos + csll.a_pagar_centavos + mensais.iter().filter_map(|m| m.a_pagar_centavos).sum::<i64>() + iss_centavos.unwrap_or(0);
+    if a_pagar != total {
+        let mut conta = format!(": {}", r(total));
+        let ret = ret_tri.irpj + ret_tri.csll + mensais.iter().map(|m| m.retido_centavos).sum::<i64>();
+        if ret > 0 {
+            conta += &format!("; retidos na fonte: {}", r(ret));
+        }
+        let federais = irpj.a_pagar_centavos + csll.a_pagar_centavos + mensais.iter().filter_map(|m| m.a_pagar_centavos).sum::<i64>();
+        let mut passos = vec![format!("Federais devidos{conta}.")];
+        passos.push(format!("Guias: IRPJ {} + CSLL {} + {} {}{} = {}.", r(irpj.a_pagar_centavos), r(csll.a_pagar_centavos), if tem_cbs { "PIS/Cofins ou CBS" } else { "PIS/Cofins" }, r(federais - irpj.a_pagar_centavos - csll.a_pagar_centavos), iss_centavos.map_or(String::new(), |x| format!(" + ISS {}", r(x))), r(a_pagar)));
+        blocos.push(Bloco { titulo: "A pagar".into(), passos });
+    }
     let periodo = if comp == inicio {
         mes_extenso(comp)
     } else {
@@ -676,6 +826,9 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
         csll,
         meses: mensais,
         total_centavos: total,
+        retido: ret_tri,
+        iss_centavos,
+        a_pagar_centavos: a_pagar,
         blocos,
         premissas,
         avisos,
@@ -754,7 +907,7 @@ mod testes {
     }
     fn conta(comp: &str, partes: &[Parte], linhas: &[Linha]) -> Estimativa {
         let primeiro = format!("{}-01", &comp[..4]);
-        calcular(&Insumos { competencia: comp, regime: Some("lucro_presumido"), atividades: partes, linhas, primeiro_mes: Some(&primeiro), hoje: "2028-01-05", parametros: Parametros::default() }).unwrap()
+        calcular(&Insumos { competencia: comp, regime: Some("lucro_presumido"), atividades: partes, linhas, primeiro_mes: Some(&primeiro), hoje: "2028-01-05", parametros: Parametros::default(), iss_pontos: None }).unwrap()
     }
     /// Receita igual nos três meses de cada trimestre.
     fn ano(ano: i32, tris: &[i64]) -> Vec<Linha> {
@@ -835,7 +988,7 @@ mod testes {
         assert!(e.blocos[1].passos[1].contains("R$ 4.000,00 de IRPJ a menos"), "{:?}", e.blocos[1]);
         // sem o ano inteiro na base, não devolve nada e avisa
         let linhas = ano(2027, &[1_500_000, 600_000, 600_000, 600_000]);
-        let i = Insumos { competencia: "2027-12", regime: None, atividades: &so("servicos"), linhas: &linhas, primeiro_mes: Some("2027-03"), hoje: "2028-01-05", parametros: Parametros::default() };
+        let i = Insumos { competencia: "2027-12", regime: None, atividades: &so("servicos"), linhas: &linhas, primeiro_mes: Some("2027-03"), hoje: "2028-01-05", parametros: Parametros::default(), iss_pontos: None };
         let e = calcular(&i).unwrap();
         assert_eq!(e.irpj.ajuste_centavos, 0);
         assert!(e.avisos.iter().any(|a| a.contains("não tem o ano inteiro")), "{:?}", e.avisos);
@@ -913,7 +1066,7 @@ mod testes {
 
     #[test]
     fn sem_atividade_nao_estima_e_a_escolha_e_conferida() {
-        let i = Insumos { competencia: "2026-11", regime: None, atividades: &[], linhas: &[venda("2026-11", 10)], primeiro_mes: None, hoje: "2028-01-05", parametros: Parametros::default() };
+        let i = Insumos { competencia: "2026-11", regime: None, atividades: &[], linhas: &[venda("2026-11", 10)], primeiro_mes: None, hoje: "2028-01-05", parametros: Parametros::default(), iss_pontos: None };
         assert!(calcular(&i).unwrap_err().contains("atividade"));
         assert!(painel(&i).unwrap().estimativa.is_none());
         assert!(painel(&Insumos { competencia: "2026-13", ..i }).is_err());
@@ -937,5 +1090,87 @@ mod testes {
         assert_eq!((v.irpj_csll_centavos, v.pis_cofins_cbs_centavos), (20_000, 10_000));
         assert_eq!(v.contas, vec!["IRPJ e CSLL", "PIS e COFINS"]);
         assert_eq!(lancado("2026-08", &linhas), None);
+    }
+
+    fn com_centavos(mes: &str, tipo: &str, grupo: &str, categoria: &str, centavos: i64) -> Linha {
+        Linha { mes: mes.into(), tipo: tipo.into(), grupo: grupo.into(), categoria: categoria.into(), centavos }
+    }
+
+    #[test]
+    fn adicional_do_irpj_na_fronteira_de_60_mil() {
+        // serviços, 32%: R$ 187.500 no trimestre dão base de exatamente R$ 60.000
+        let tri = |receita_centavos: i64| -> Vec<Linha> { vec![com_centavos("2025-03", "receita", "receita_bruta", "Vendas", receita_centavos)] };
+        let e = conta("2025-03", &so("servicos"), &tri(18_750_000));
+        assert_eq!((e.irpj.base_centavos, e.irpj.adicional_centavos), (6_000_000, 0), "exatamente R$ 60 mil: sem adicional");
+        assert!(e.blocos[1].passos.iter().any(|p| p.contains("Não há")));
+        // um centavo de base acima: 10% de R$ 0,01 arredonda para zero
+        let e = conta("2025-03", &so("servicos"), &tri(18_750_004));
+        assert_eq!((e.irpj.base_centavos, e.irpj.adicional_centavos), (6_000_001, 0));
+        // cinco centavos acima: meio centavo arredonda para cima
+        let e = conta("2025-03", &so("servicos"), &tri(18_750_016));
+        assert_eq!((e.irpj.base_centavos, e.irpj.adicional_centavos), (6_000_005, 1));
+        // R$ 1.000 de base acima: R$ 100 de adicional
+        let e = conta("2025-03", &so("servicos"), &tri(18_750_000 + 312_500));
+        assert_eq!((e.irpj.base_centavos, e.irpj.adicional_centavos, e.irpj.imposto_centavos), (6_100_000, 10_000, 915_000));
+        assert_eq!(e.irpj.total_centavos, 925_000);
+    }
+
+    #[test]
+    fn retencoes_na_fonte_abatem_cada_imposto() {
+        assert_eq!(retencao("IRRF retido na fonte"), Some("irpj"));
+        assert_eq!(retencao("IR retido"), Some("irpj"));
+        assert_eq!(retencao("CSLL retida"), Some("csll"));
+        assert_eq!(retencao("Cofins retida na fonte"), Some("pis_cofins"));
+        assert_eq!(retencao("ISS retido pelo tomador"), Some("iss"));
+        assert_eq!(retencao("CSRF retida (PCC)"), Some("conjunta"));
+        assert_eq!(retencao("IRPJ e CSLL"), None);
+        assert_eq!(retencao("Multa sobre IRPJ retido"), None);
+        // serviços, R$ 100 mil por mês no 2º trimestre de 2025
+        let mut linhas = ano(2025, &[0, 300_000]);
+        linhas.retain(|x| x.mes.as_str() >= "2025-04");
+        let sem = conta("2025-06", &so("servicos"), &linhas);
+        linhas.push(l("2025-04", "despesa", "despesas_operacionais", "IRRF retido na fonte", 1_500));
+        linhas.push(l("2025-05", "despesa", "outras_despesas", "CSLL retida", 1_000));
+        linhas.push(l("2025-06", "despesa", "despesas_operacionais", "PIS retido", 650));
+        linhas.push(l("2025-06", "despesa", "despesas_operacionais", "Cofins retida", 3_000));
+        let e = conta("2025-06", &so("servicos"), &linhas);
+        // o devido não muda (é a base da comparação de regimes); a guia sim
+        assert_eq!(e.total_centavos, sem.total_centavos);
+        assert_eq!((e.irpj.retido_centavos, e.irpj.a_pagar_centavos), (150_000, e.irpj.total_centavos - 150_000));
+        assert_eq!((e.csll.retido_centavos, e.csll.a_pagar_centavos), (100_000, e.csll.total_centavos - 100_000));
+        let junho = &e.meses[2];
+        assert_eq!((junho.centavos, junho.retido_centavos, junho.a_pagar_centavos), (Some(365_000), 365_000, Some(0)));
+        assert_eq!(e.retido, Retido { irpj: 150_000, csll: 100_000, pis_cofins: 365_000, iss: 0 });
+        assert_eq!(e.a_pagar_centavos, e.total_centavos - 150_000 - 100_000 - 365_000);
+        assert!(e.blocos.iter().any(|b| b.titulo == "A pagar"));
+        // a retenção não vira compra com crédito
+        assert_eq!(por_mes(&linhas)["2025-04"].compras, 0);
+        // retido maior que o imposto: guia zerada e aviso da sobra
+        linhas.push(l("2025-04", "despesa", "despesas_operacionais", "IR retido", 1_000_000));
+        let e = conta("2025-06", &so("servicos"), &linhas);
+        assert_eq!(e.irpj.a_pagar_centavos, 0);
+        assert!(e.avisos.iter().any(|a| a.starts_with("IRPJ: o retido na fonte")));
+    }
+
+    #[test]
+    fn iss_dos_servicos_com_a_aliquota_do_municipio() {
+        let duas = [Parte { atividade: "servicos".into(), parte_pontos: 6_000 }, Parte { atividade: "comercio_industria".into(), parte_pontos: 4_000 }];
+        let linhas = vec![venda("2025-04", 100_000), l("2025-04", "despesa", "despesas_operacionais", "ISS retido", 500)];
+        let base = Insumos { competencia: "2025-04", regime: Some("lucro_presumido"), atividades: &duas, linhas: &linhas, primeiro_mes: Some("2025-01"), hoje: "2028-01-05", parametros: Parametros::default(), iss_pontos: None };
+        let sem = calcular(&base).unwrap();
+        assert_eq!(sem.iss_centavos, None);
+        assert!(sem.avisos.iter().any(|a| a.contains("alíquota do município")));
+        // 60% de R$ 100 mil × 3% = R$ 1.800, menos R$ 500 retidos
+        let e = calcular(&Insumos { iss_pontos: Some(300), ..base.clone() }).unwrap();
+        assert_eq!(e.meses[0].iss_centavos, Some(130_000));
+        assert_eq!(e.iss_centavos, Some(130_000));
+        assert_eq!(e.total_centavos, sem.total_centavos, "o ISS fica fora do total federal");
+        assert_eq!(e.a_pagar_centavos, e.total_centavos + 130_000);
+        let bloco = e.blocos.iter().find(|b| b.titulo == "ISS").unwrap();
+        assert!(bloco.passos[0].contains("R$ 60.000,00 × 3% = R$ 1.800,00"), "{:?}", bloco.passos);
+        // só comércio: sem ISS e sem aviso
+        let c = calcular(&Insumos { atividades: &so("comercio_industria"), iss_pontos: Some(300), ..base }).unwrap();
+        assert_eq!(c.iss_centavos, None);
+        assert!(!c.avisos.iter().any(|a| a.contains("ISS")));
     }
 }

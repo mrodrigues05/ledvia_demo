@@ -10,6 +10,7 @@ import { AvisoPrevia, useMesAprovado } from "../components/MesAprovado";
 import { DasSeparado } from "../components/DasSeparado";
 import { CompararRegimes } from "../components/CompararRegimes";
 import { Presumido } from "../components/Presumido";
+import { Mei } from "../components/Mei";
 import { AvisosDaConta, SeloRegra } from "../components/AvisoRegra";
 import { ANEXOS } from "../components/anexos";
 import { Icone } from "../components/Icone";
@@ -51,11 +52,13 @@ export function Cenarios() {
         <Simples key={`s-${cliente.id}`} id={cliente.id} comp={comp} aoSalvar={mudou} />
       ) : cliente.regime_tributario === "lucro_presumido" ? (
         <Presumido key={`p-${cliente.id}`} id={cliente.id} comp={comp} previa={mes.previa} versao={versao} aoSalvar={mudou} />
+      ) : cliente.regime_tributario === "mei" ? (
+        <Mei key={`m-${cliente.id}`} id={cliente.id} comp={comp} versao={versao} aoSalvar={mudou} />
       ) : (
         <Cartao titulo="Impostos">
           <p className="suave">
             {cliente.nome} está no {cliente.regime_tributario === "lucro_real" ? "Lucro Real" : "regime informado"}.
-            O cálculo do DAS vale só para o Simples Nacional; a estimativa deste regime ainda não está no motor. Os cenários abaixo valem para qualquer regime.
+            A estimativa deste regime ainda não está no motor (hoje: Simples Nacional, Lucro Presumido e MEI). Os cenários abaixo valem para qualquer regime.
           </p>
         </Cartao>
       )}

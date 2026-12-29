@@ -1507,6 +1507,198 @@
    "vale_ate": null,
    "gatilho": "O contador preferir que o histórico vire a conta.",
    "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 54,
+   "titulo": "Lucro Presumido: retenções na fonte abatidas",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/presumido.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "Lei 9.430/1996 (Planalto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/l9430.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Lei 10.833/2003 (Planalto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/2003/l10.833.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "LC 116/2003 (Planalto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp116.htm",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2027-06-30",
+   "gatilho": "Mudar a retenção de PIS e Cofins com a CBS, ou a regra de compensação do IR retido.",
+   "pesquisada_em": "2026-12-29"
+  },
+  {
+   "numero": 55,
+   "titulo": "Lucro Presumido: ISS do mês com a alíquota do município",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/presumido.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "LC 116/2003 (Planalto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp116.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "EC 132/2023 (Planalto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc132.htm",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2028-12-31",
+   "gatilho": "Começar a troca do ISS pelo IBS (2029) ou mudar a alíquota mínima e máxima.",
+   "pesquisada_em": "2026-12-29"
+  },
+  {
+   "numero": 56,
+   "titulo": "Arredondamento do Presumido: cada valor mostrado vai ao centavo",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/presumido.rs",
+    "scripts/revisao/presumido.py"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "O contador ou a Receita indicar arredondar só o imposto pronto.",
+   "motivo_sem_validade": "Escolha nossa onde a lei não decide: não vence por lei; o contador confirma."
+  },
+  {
+   "numero": 57,
+   "titulo": "Acerto do ano do Presumido: quando a base tem o ano",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/presumido.rs",
+    "scripts/revisao/presumido.py"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "A Receita dizer como tratar mês sem dado no acerto do limite anual.",
+   "motivo_sem_validade": "Escolha nossa onde a lei não decide: não vence por lei; o contador confirma."
+  },
+  {
+   "numero": 58,
+   "titulo": "Folha informada também no fator R da comparação",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/comparar.rs",
+    "scripts/revisao/presumido.py"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "O contador preferir só a folha lançada no fator R.",
+   "motivo_sem_validade": "Escolha nossa onde a lei não decide: não vence por lei; o contador confirma."
+  },
+  {
+   "numero": 59,
+   "titulo": "Transporte na comparação de regimes fica a confirmar",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/comparar.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "LC 123/2006 (Planalto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2027-06-30",
+   "gatilho": "Mudar o § 5º-E do art. 18 da LC 123 ou o motor passar a separar o ISS e o ICMS do transporte.",
+   "pesquisada_em": "2026-12-29"
+  },
+  {
+   "numero": 60,
+   "titulo": "MEI: DAS-MEI fixo do mês",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/mei.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "LC 123/2006 (Planalto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Gov.br: valores do DAS-MEI",
+     "url": "https://www.gov.br/empresas-e-negocios/pt-br/empreendedor",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2026-12-31",
+   "gatilho": "Sair o salário mínimo de 2027 ou mudar a contribuição do MEI.",
+   "pesquisada_em": "2026-12-29",
+   "observacao": "O salário mínimo de 2026 (R$ 1.621,00) é o que conhecemos do decreto de dezembro de 2025; não foi aberto. O de 2027 ainda não está na tabela."
+  },
+  {
+   "numero": 61,
+   "titulo": "MEI: limite do ano e o que acontece ao passar",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/mei.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "LC 123/2006 (Planalto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2027-06-30",
+   "gatilho": "Lei mudar o limite de R$ 81.000 (há projetos para subir) ou a regra dos 20%.",
+   "pesquisada_em": "2026-12-29",
+   "observacao": "A alíquota usada para o excesso de até 20% (1ª faixa do Anexo I ou III) é estimativa nossa."
+  },
+  {
+   "numero": 62,
+   "titulo": "MEI: DASN-SIMEI, prazo e multa",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/mei.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "LC 123/2006 (Planalto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm",
+     "tipo": "resumo_de_busca"
+    },
+    {
+     "nome": "Resolução CGSN 140/2018 (Receita Federal)",
+     "url": "https://normas.receita.fazenda.gov.br/sijut2consulta/link.action?idAto=92278",
+     "tipo": "resumo_de_busca"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": "2027-05-31",
+   "gatilho": "Mudar o prazo de 31 de maio, a multa ou o que a reforma põe no DAS-MEI.",
+   "pesquisada_em": "2026-12-29"
   }
  ]
 }

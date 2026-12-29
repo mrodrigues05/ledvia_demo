@@ -88,12 +88,12 @@ describe("na tela", () => {
   });
 
   it("Lucro Presumido: selo no total quando a regra 40 venceu", () => {
-    const tri = { base_centavos: 0, imposto_centavos: 0, adicional_centavos: 0, ajuste_centavos: 0, total_centavos: 100 };
+    const tri = { base_centavos: 0, imposto_centavos: 0, adicional_centavos: 0, ajuste_centavos: 0, total_centavos: 100, retido_centavos: 0, a_pagar_centavos: 100 };
     const d: PainelPresumido = {
       opcoes: [], atividades: [{ atividade: "servicos", parte_pontos: 10_000 }], lancado: null,
       estimativa: {
         competencia: "2027-03", trimestre: "1º trimestre de 2027", periodo: "janeiro a março de 2027", completo: true, receita_centavos: 1, outras_receitas_centavos: 0,
-        atividades: [], irpj: tri, csll: tri, meses: [], total_centavos: 200, blocos: [], premissas: [], avisos: [],
+        atividades: [], irpj: tri, csll: tri, meses: [], total_centavos: 200, retido: { irpj_centavos: 0, csll_centavos: 0, pis_cofins_centavos: 0, iss_centavos: 0 }, iss_centavos: null, a_pagar_centavos: 200, blocos: [], premissas: [], avisos: [],
       },
     };
     definirRegras(pacote([regra(40, "2027-01-09")], { presumido_irpj_csll: [40] }));

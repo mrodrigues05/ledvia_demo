@@ -2148,3 +2148,16 @@ p.erro-acesso > .icone { flex-shrink: 0; margin-top: 2px; }
   .zona-drop, .imp-zona { padding: 24px 14px; }
 }
 /* fim da seção demais */
+
+/* Seção: regimes. Lucro Presumido e MEI na tela de impostos, em Pagar e no Meu mês (L4). */
+.regime-mei .das-destaque strong { font-variant-numeric: tabular-nums; }
+.regime-limite { height: 8px; margin: 12px 0 4px; border-radius: 4px; background: var(--superficie-2); border: 1px solid var(--borda); overflow: hidden; }
+.regime-limite span { display: block; height: 100%; background: var(--bom); }
+.regime-limite-perto span, .regime-limite-ate20 span { background: var(--atencao); }
+.regime-limite-acima20 span { background: var(--critico); }
+.regime-conta section + section { margin-top: 12px; }
+.regime-conta h4 { margin: 0 0 4px; font-size: var(--letra-3); font-weight: 600; }
+.regime-total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--borda); }
+.regime-total strong { font-size: var(--letra-5); font-weight: 600; }
+.regime-fech .link { margin-top: 6px; }
+/* fim da seção regimes */

@@ -793,12 +793,22 @@ todo. Uma por cliente, mês e conta (gravar de novo substitui). Só o escritóri
   atividades: [{atividade, parte_pontos}], estimativa | null, lancado | null}`, em centavos; `pontos` = centésimos de ponto
   percentual (3200 = 32%, 10000 = 100% da receita). `estimativa` (nula sem atividade informada) = `{competencia, trimestre, periodo,
   completo, receita_centavos, outras_receitas_centavos, atividades: [{atividade, rotulo, receita_centavos, presuncao_*_pontos,
-  base_*_centavos}], irpj e csll: {base_centavos, imposto_centavos, adicional_centavos, ajuste_centavos, total_centavos},
-  meses: [{competencia, receita_centavos, tributo ("PIS/Cofins" | "CBS"), centavos | null}], total_centavos, blocos: [{titulo,
+  base_*_centavos}], irpj e csll: {base_centavos, imposto_centavos, adicional_centavos, ajuste_centavos, total_centavos,
+  retido_centavos, a_pagar_centavos}, meses: [{competencia, receita_centavos, tributo ("PIS/Cofins" | "CBS"), centavos | null,
+  retido_centavos, a_pagar_centavos | null, iss_centavos | null}], total_centavos (federais devidos, antes das retenções e sem
+  ISS), retido: {irpj_centavos, csll_centavos, pis_cofins_centavos, iss_centavos}, iss_centavos | null (com a `iss_pontos` da
+  comparação de regimes), a_pagar_centavos (o que vai nas guias), blocos: [{titulo,
   passos}], premissas, avisos}`, do início do trimestre até a competência; `completo` = o último mês do trimestre já
   terminou. `lancado` = `{irpj_csll_centavos,
   pis_cofins_cbs_centavos, contas}`, os impostos já lançados no mesmo período; o papel cliente recebe `null`
-- `PUT /api/clientes/:id/tributacao` (escritório) `{anexo_simples: "I".."V"|null, fator_r}` → 204. Com
+- `GET /api/clientes/:id/mei?competencia=` → `{opcoes: [{chave, rotulo, inss_pontos, icms, iss}], atividade | null,
+  estimativa | null}`. `estimativa` = `{competencia, atividade, rotulo, inss_centavos, icms_centavos, iss_centavos, das_centavos,
+  salario_minimo_centavos, vencimento, receita_ano_centavos, limite_centavos, meses_no_limite, situacao ("dentro" | "perto" |
+  "ate20" | "acima20"), excesso_centavos, das_excesso_centavos | null, projecao_ano_centavos, dasn: {ano, prazo,
+  receita_centavos, das_do_ano_centavos, multa_um_mes_centavos}, blocos, avisos, premissas}`. O limite usa a `data_abertura`
+  do cadastro (regras 60 a 62)
+- `PUT /api/clientes/:id/tributacao` (escritório) `{anexo_simples: "I".."V"|null, fator_r}` → 204. Com `atividade_mei`
+  (`comercio_industria | servicos | comercio_servicos | transportador_cargas`, ou `""` para apagar), só ela muda. Com
   `atividades_presumido: [{atividade, parte_pontos}]`, só as atividades do Lucro Presumido mudam (lista vazia = não informado;
   400 se repetir, for desconhecida ou não somar 10000). Com `comparacao_regimes: {anexo, fator_r, iss_pontos, icms_pontos,
   ipi_pontos, rat_pontos, terceiros_pontos, salarios_mes_centavos, pro_labore_mes_centavos, cprb_pontos, suposicao}` (e, se quiser,
