@@ -436,10 +436,11 @@
    "id": "V4",
    "titulo": "Quem é afetado, em reais",
    "area": "vigia",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Transforma uma mudança de lei em lista de clientes para o contador procurar",
    "pronto": "Para cada mudança, os clientes afetados e a diferença calculada pelo motor",
-   "depende": "V2"
+   "depende": "V2",
+   "entrega": "Tela Quem é afetado: na demo, 11 de 16 clientes pagam mais DAS em jan/2027 pela janela nova (+R$ 347,92), com a conta à vista; regras sem conta dizem por quê"
   },
   {
    "id": "V5",
