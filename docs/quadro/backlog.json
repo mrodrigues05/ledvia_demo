@@ -473,9 +473,10 @@
    "id": "R3",
    "titulo": "Refazer resultado, partidas e balancete",
    "area": "revisor",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "É a base de todos os outros números",
-   "pronto": "Resultado e balancete de uma empresa de teste refeitos a partir dos lançamentos"
+   "pronto": "Resultado e balancete de uma empresa de teste refeitos a partir dos lançamentos",
+   "entrega": "Revisor em Python refaz DRE e balancete de 5 meses: DRE igual ao centavo; achou juros e descontos somados no balancete"
   },
   {
    "id": "R4",
@@ -700,6 +701,14 @@
    "valor": "A regra 44 põe selo em todo DAS de 2027, mesmo sem devolução",
    "pronto": "Regra 44 por resultado, como a 19",
    "entrega": "Selo da devolução só para quem teve devolução; comparação de regimes com o selo do caso"
+  },
+  {
+   "id": "M5",
+   "titulo": "Juros e descontos título a título no balancete; devolução em Vendas abate a receita",
+   "area": "motores",
+   "estado": "fazendo",
+   "valor": "Dois títulos no mesmo mês, um pago a mais e outro a menos, somem a linha de juros; devolução lançada em Vendas vira despesa a classificar",
+   "pronto": "comparar_resultado.py sem diferenças"
   }
  ]
 }
