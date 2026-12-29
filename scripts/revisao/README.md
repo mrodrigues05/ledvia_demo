@@ -106,3 +106,11 @@ comparar. Confirmar se o estorno deve ser reconhecido sozinho.
 
 Leituras nossas que bateram com o sistema: a DRE do fechamento não leva juros e descontos da liquidação (o balancete leva);
 transferências e aportes ficam fora da DRE e também dos totais "Receita do mês" e "Despesa do mês"; título cancelado não entra.
+
+# No GitHub Actions (demanda R5)
+
+`.github/workflows/revisao.yml` compila o servidor (debug, com cache) e roda os três a cada push na main e PR que mexa
+em `motor/`, `dados/`, `backend/` ou `scripts/revisao/`. O DAS precisa dar 371 iguais. O Presumido roda com `HOJE`
+fixo (29/12/2026 e 15/01/2028) por `ci_presumido.sh`: passa diferença de centavos e as maiores da tabela acima, e falha
+em qualquer outra; ao corrigir um caso, tire o id da lista no workflow. DRE e balancete estão com `continue-on-error`
+até as 5 linhas conhecidas serem corrigidas.
