@@ -69,10 +69,7 @@ jobs:
         run: bash scripts/revisao/ci_presumido.sh "$PRESUMIDO_2028"
         env:
           HOJE: "2028-01-15"
-      # TIRAR o continue-on-error quando a correção das 5 linhas do balancete (juros e descontos
-      # somados entre títulos, README da R3) entrar no motor.
       - name: DRE e balancete
-        continue-on-error: true
         run: python3 -I scripts/revisao/comparar_resultado.py
       # TIRAR o continue-on-error quando a transferência entre contas próprias sair do caixa (README da R4).
       - name: Caixa de 13 semanas

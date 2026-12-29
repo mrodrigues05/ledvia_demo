@@ -45,10 +45,12 @@ pub async fn reconstruir(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
     sqlx::query("DELETE FROM agregado_contabil").execute(&mut *tx).await?;
     sqlx::query(
-        "INSERT INTO agregado_contabil (cliente_id, tipo, categoria_id, conta_bancaria_id, competencia, pagamento, status, centavos, pagos, qtd)
+        "INSERT INTO agregado_contabil (cliente_id, tipo, categoria_id, conta_bancaria_id, competencia, pagamento, status, centavos, pagos, qtd, centavos_menos, pagos_menos)
          SELECT cliente_id, tipo, COALESCE(categoria_id, 0), COALESCE(conta_bancaria_id, 0), substr(data_competencia, 1, 7),
                 COALESCE(substr(data_pagamento, 1, 7), ''), status,
-                SUM(CAST(ROUND(valor * 100) AS INTEGER)), SUM(CAST(ROUND(COALESCE(valor_pago, valor) * 100) AS INTEGER)), COUNT(*)
+                SUM(CAST(ROUND(valor * 100) AS INTEGER)), SUM(CAST(ROUND(COALESCE(valor_pago, valor) * 100) AS INTEGER)), COUNT(*),
+                SUM(CASE WHEN CAST(ROUND(COALESCE(valor_pago, valor) * 100) AS INTEGER) < CAST(ROUND(valor * 100) AS INTEGER) THEN CAST(ROUND(valor * 100) AS INTEGER) ELSE 0 END),
+                SUM(CASE WHEN CAST(ROUND(COALESCE(valor_pago, valor) * 100) AS INTEGER) < CAST(ROUND(valor * 100) AS INTEGER) THEN CAST(ROUND(valor_pago * 100) AS INTEGER) ELSE 0 END)
          FROM lancamentos WHERE status <> 'cancelado' GROUP BY 1, 2, 3, 4, 5, 6, 7",
     )
     .execute(&mut *tx)
