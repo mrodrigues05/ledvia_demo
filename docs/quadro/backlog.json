@@ -649,9 +649,10 @@
    "id": "D12",
    "titulo": "Nota cancelada e mês reaberto à vista",
    "area": "backend",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "Venda de nota cancelada passa sem aviso, e o cliente vê o lucro mudar sem explicação",
-   "pronto": "Cancelamento ligado à venda; fechamento avisa; mês reaberto mostra que foi corrigido para escritório e cliente; reenvio diz o que mudou"
+   "pronto": "Cancelamento ligado à venda; fechamento avisa; mês reaberto mostra que foi corrigido para escritório e cliente; reenvio diz o que mudou",
+   "entrega": "Nota cancelada ligada à venda e avisada no fechamento; aprovado com dados novos mostra um número só; mês corrigido mostra \"de R$ X para R$ Y\" ao escritório e ao cliente"
   },
   {
    "id": "M3",
