@@ -95,6 +95,10 @@ pub const TABELAS: &[Tabela] = &[
     t("tokens_api", ACESSO, Apaga),
     t("tokens_conta", ACESSO, Apaga),
     t("codigos_recuperacao", ACESSO, Apaga),
+    // certificado digital A1 do cliente (notas direto do governo)
+    t("certificados_cliente", ACESSO, Apaga),
+    t("notas_governo", CONTROLE, Apaga),
+    t("notas_governo_resumos", DELA, Apaga),
     // do escritório inteiro, com trechos de várias empresas
     t("conversas", DELA, Limpa("apaga as da empresa e todas as conversas do escritório todo")),
     t(
@@ -136,6 +140,7 @@ pub const TABELAS: &[Tabela] = &[
 /// Colunas que nunca saem numa exportação.
 pub const SEGREDOS: &[&str] = &[
     "config_cifrada",
+    "identidade_cifrada",
     "senha_hash",
     "falhas_login",
     "bloqueado_ate",

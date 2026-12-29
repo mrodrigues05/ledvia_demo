@@ -46,6 +46,7 @@ pub mod fontes;
 pub mod metricas;
 pub mod notas;
 pub mod obrigacoes;
+pub mod notas_gov;
 pub mod oportunidades;
 pub mod reforma;
 pub mod retencao;

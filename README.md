@@ -329,7 +329,9 @@ escrito: confira na hora de criar a conta.
 | `FRONTEND_DIST` | `../frontend/dist` | Pasta do front-end compilado |
 | `MODELO_IA` | `claude-opus-5-5` | Modelo do agente e do fechamento |
 | `ANTHROPIC_API_KEY` | — | Ou um perfil do `ant auth login` |
-| `CHAVE_CREDENCIAIS` | gerada em `.chave_credenciais` em dev | Chave (base64, 32 bytes) que cifra as credenciais dos ERPs. **Obrigatória em produção** |
+| `CHAVE_CREDENCIAIS` | gerada em `.chave_credenciais` em dev | Chave (base64, 32 bytes) que cifra as credenciais dos ERPs e o certificado A1 dos clientes. **Obrigatória em produção** |
+| `NOTAS_GOV_AMBIENTE` | produção | `homologacao` usa os endereços de teste da SEFAZ e do Ambiente Nacional da NFS-e (notas direto do governo) |
+| `ICP_BRASIL_CA` | — | Caminho de um PEM com as raízes da ICP-Brasil, se o servidor do governo não for aceito pelas raízes do sistema |
 | `AGENDADOR` | ligado | `desligado` desativa a sincronização agendada |
 | `APP_URL` | `http://localhost:5173` | Endereço público, para os links dos e-mails |
 | `RESEND_API_KEY` | — | E-mail pelo Resend (tem precedência sobre o webhook e a pasta) |

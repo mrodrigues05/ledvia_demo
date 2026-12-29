@@ -2183,3 +2183,29 @@ p.erro-acesso > .icone { flex-shrink: 0; margin-top: 2px; }
   .obrig-acoes .btn, .obrig-resp, .obrig-marcar { min-height: 44px; }
 }
 /* fim da seção obrigações */
+
+/* Seção: notas do governo (demanda L1). Certificado A1 do cliente e a busca diária na SEFAZ e no Ambiente Nacional. */
+.gov-notas .gov-intro { margin-bottom: 14px; max-width: 72ch; }
+.gov-vazio, .gov-certificado { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 14px; border: 1px solid var(--borda); border-radius: var(--raio); background: var(--superficie-2); }
+.gov-vazio > div, .gov-certificado > div:first-child { flex: 1 1 240px; min-width: 0; }
+.gov-vazio p { margin: 2px 0 0; }
+.gov-certificado strong { overflow-wrap: anywhere; }
+.gov-acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.gov-aviso { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; padding: 9px 12px; border-radius: var(--raio); background: var(--atencao-suave); color: var(--texto); font-size: var(--letra-2); }
+.gov-resultado { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 4px; font-size: var(--letra-2); }
+.gov-resultado .texto-erro { font-size: var(--letra-2); margin: 0; }
+.gov-servicos { list-style: none; margin: 14px 0 10px; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.gov-servico { padding: 14px; border: 1px solid var(--borda); border-radius: var(--raio); display: grid; gap: 10px; align-content: start; }
+.gov-servico-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gov-numeros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 0; }
+.gov-numeros dt { font-size: var(--letra-1); color: var(--texto-3); }
+.gov-numeros dd { margin: 0; font-weight: 500; }
+.gov-servico .texto-erro { margin: 0; }
+.gov-resumos { margin: 0 0 8px; font-size: var(--letra-2); max-width: 80ch; }
+.gov-seguranca { display: flex; gap: 6px; align-items: flex-start; }
+@media (max-width: 860px) {
+  .gov-servicos { grid-template-columns: minmax(0, 1fr); }
+  .gov-acoes { width: 100%; }
+  .gov-acoes .btn { flex: 1; }
+}
+/* fim da seção notas do governo */

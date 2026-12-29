@@ -248,6 +248,30 @@ abaixo são as que conhecemos, sem leitura do texto oficial nesta demanda. (`mot
 | 61 | **Parcelamento:** uma parcela no **último dia útil** de cada mês, para cliente marcado "tem parcelamento" (regra geral dos parcelamentos da Receita e do Simples). O valor vem da guia. | |
 | 62 | **Atrasada:** o vencimento passou e a guia está "a gerar" ou "enviada" (o cliente não abriu). Aberta e sem pagamento informado **não** conta como atrasada, porque o escritório não tem o dado do banco. **Lucro Real** ainda não entra (só a folha); a tela avisa. | |
 
+### Demanda L1 (29/12/2026): notas direto do governo com o certificado A1 do cliente
+
+Feito a partir do que conheço da NT 2014.002 (Distribuição DF-e da NF-e) e da documentação da API do Ambiente de
+Dados Nacional da NFS-e. **Nenhuma chamada real foi feita**: os testes usam respostas gravadas, montadas à mão com CNPJ
+fictício. Conferir na primeira chamada de homologação (`NOTAS_GOV_AMBIENTE=homologacao`), com um certificado de teste:
+
+- **NF-e, endereço e ação SOAP:** `https://www1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx`
+  (homologação `hom1`), SOAP 1.2, ação `.../nfeDistDFeInteresse`, `distDFeInt` versão 1.01, sem assinatura (só o
+  certificado na conexão). Conferir se o servidor exige a cadeia da ICP-Brasil (`ICP_BRASIL_CA`).
+- **NF-e, intervalo:** cStat 137 (nada novo) ou `ultNSU = maxNSU` → 1 hora sem consultar; 656 (consumo indevido) →
+  1 hora. A busca diária pega até 20 páginas de 50 documentos por vez. Conferir se a SEFAZ hoje pede mais que 1 hora.
+- **NF-e, quem consulta:** a consulta vai com o CNPJ do cliente (cadastro) e o certificado precisa ter a mesma raiz de
+  CNPJ. Conferir se a filial consulta com o certificado da matriz.
+- **NF-e, `cUFAutor`:** a UF do cliente, escolhida no envio do certificado. Conferir se qualquer UF serve.
+- **NF-e recebida só em resumo (`resNFe`):** a SEFAZ só entrega o XML completo da nota de compra depois da
+  manifestação do destinatário (ciência da operação, evento 210210), que exige XML assinado. Hoje o resumo fica guardado
+  e a tela conta "só em resumo"; a manifestação automática é o próximo passo e precisa da decisão do escritório (dar
+  ciência em nome do cliente é ato fiscal).
+- **NFS-e, endereço e formato:** `GET https://adn.nfse.gov.br/contribuintes/DFe/{NSU}?lote=true` (homologação
+  `adn.producaorestrita.nfse.gov.br`), resposta JSON com `StatusProcessamento`, `LoteDFe[].NSU`, `ChaveAcesso`,
+  `TipoDocumento`, `ArquivoXml` (gzip + base64). Conferir os nomes dos campos, se o NSU pedido é inclusivo (o código
+  aceita os dois), se 404 quer dizer "nenhum documento" e qual intervalo o ADN pede (usamos 1 hora, como na NF-e).
+- **NFS-e, cobertura:** só aparecem notas de municípios que mandam a NFS-e ao Ambiente Nacional. A tela avisa.
+
 ## Depois da conferência
 
 1. Cada regra marcada como diferente vira uma linha na tabela de divergências do

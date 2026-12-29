@@ -40,6 +40,11 @@
   do envio (`backend/src/observabilidade.rs`).
 - **Cópia de segurança (suboperador)**: com o Cloudflare R2, banco e arquivos originais ficam num
   bucket privado. Ligue a criptografia do bucket e use um token com acesso só a ele.
+- **Certificado digital A1 do cliente (notas direto do governo)**: o escritório envia o `.pfx` e a senha uma vez. O servidor
+  guarda só a chave privada e a cadeia, cifradas com `CHAVE_CREDENCIAIS` (a senha do arquivo é descartada). Nada volta à
+  tela além de titular, CNPJ e validade. Cada uso fica na auditoria (`USO` + serviço + para quê, com quem pediu ou
+  "agendador"). O sócio ou a equipe podem remover; a exclusão da empresa apaga junto. O certificado só fala com os
+  serviços oficiais (SEFAZ, Ambiente Nacional; NFS-e, Ambiente de Dados Nacional). Não sai na exportação.
 - **Exportar** (`GET /api/clientes/:id/exportar`, só o sócio): um `.zip` com um JSON por tabela, os arquivos originais
   enviados e os comprovantes. Não saem senhas, credenciais, segundo fator, chaves nem links de acesso. Também não saem, e o
   LEIA-ME do `.zip` diz: as medições, os e-mails de sistema e a auditoria do escritório; e o **arquivo original que traz também dados de
