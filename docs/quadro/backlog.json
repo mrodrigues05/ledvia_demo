@@ -627,9 +627,10 @@
    "id": "M2",
    "titulo": "Data de abertura da empresa",
    "area": "motor",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "Empresa nova com mês vazio ainda divide só pelos meses com venda",
-   "pronto": "Data de abertura no cadastro e na conta do RBT12"
+   "pronto": "Data de abertura no cadastro e na conta do RBT12",
+   "entrega": "Data de abertura no cadastro; 1º ano usa os meses desde a abertura; sem data, a conta pede para informar"
   },
   {
    "id": "S1",
@@ -719,6 +720,14 @@
    "valor": "Pergunta da luz fora do pedido sem extrato; folha impressa com outro número; R$ quebrando no celular",
    "pronto": "Robôs sem defeito",
    "entrega": "Pedido sem extrato leva a pergunta do fechamento; folha impressa mostra o aprovado; robôs com 0 defeitos"
+  },
+  {
+   "id": "M6",
+   "titulo": "Comparação de regimes com a data de abertura",
+   "area": "motores",
+   "estado": "proximo",
+   "valor": "Empresa no 1º ano pode ter comparação diferente da estimativa do DAS",
+   "pronto": "comparar.rs usa a mesma data; trocar a data avisa meses aprovados"
   }
  ]
 }
