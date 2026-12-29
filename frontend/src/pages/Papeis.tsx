@@ -69,7 +69,7 @@ export function Papeis() {
       <p className="nota-pagina nao-imprimir">
         Uma folha por conta do ativo, passivo e PL: <strong>saldo contábil = documento + itens de conciliação + diferença não explicada</strong>.
         O documento vem da base quando ela o tem (extrato para os bancos, títulos em aberto para Clientes e Fornecedores); nas demais contas, informe
-        o saldo do documento. Prepare quando a diferença estiver explicada; outra pessoa da equipe revisa. Se um número mudar depois, o papel fica
+        o saldo do documento. Prepare quando a diferença estiver explicada; outra pessoa da equipe revisa (num escritório de uma pessoa só, você mesmo revisa e fica registrado). Se um número mudar depois, o papel fica
         desatualizado.
       </p>
 
@@ -385,6 +385,7 @@ function Folha({ cliente, conta, comp, usuario, aoMudar }: { cliente: number; co
         <div>
           <span className="suave">Revisado por</span>
           <strong>{p.revisado_por ? `${p.revisado_por} · ${dataHora(p.revisado_em)}` : "—"}</strong>
+          {p.revisado_pelo_mesmo && <span className="suave">revisado pelo mesmo usuário (escritório de uma pessoa só)</span>}
         </div>
         <div className="papel-botoes nao-imprimir">
           {(p.situacao === "conciliado" || p.situacao === "com_diferenca" || p.situacao === "desatualizado") && (
@@ -397,7 +398,7 @@ function Folha({ cliente, conta, comp, usuario, aoMudar }: { cliente: number; co
               type="button"
               className="btn btn-pri btn-sm"
               disabled={ocupado || !podeRevisar}
-              title={podeRevisar ? undefined : "A revisão é de outra pessoa da equipe"}
+              title={podeRevisar ? (d.equipe_unica && p.preparado_por === usuario ? "Escritório de uma pessoa só: a revisão fica registrada como feita pelo mesmo usuário" : undefined) : "A revisão é de outra pessoa da equipe"}
               onClick={() => executar(() => api.assinarPapel(cliente, conta, comp, "revisar"))}
             >
               Revisar

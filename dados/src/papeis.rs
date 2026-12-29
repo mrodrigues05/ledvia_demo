@@ -104,6 +104,8 @@ pub struct Papel {
     pub preparado_em: Option<String>,
     pub revisado_por: Option<String>,
     pub revisado_em: Option<String>,
+    /// Escritório de uma pessoa só: quem preparou também revisou (fica registrado assim).
+    pub revisado_pelo_mesmo: bool,
     pub nota: Option<String>,
 }
 
@@ -347,6 +349,7 @@ pub async fn calcular(pool: &SqlitePool, cliente_id: i64, competencia: &str, bas
             preparado_em: g.and_then(|g| g.5.clone()),
             revisado_por: g.and_then(|g| g.6.clone()),
             revisado_em: g.and_then(|g| g.7.clone()),
+            revisado_pelo_mesmo: g.is_some_and(|g| g.6.is_some() && g.6 == g.4),
             nota: g.and_then(|g| g.3.clone()),
         });
     }
@@ -833,5 +836,14 @@ mod testes {
         // reabrir apaga as assinaturas
         assinar(&pool, c, comp, &banco.conta, "reabrir", "Sofia", agora()).await.unwrap();
         assert!(papel_do_mes(&pool, c, comp, &banco.conta).await.unwrap().preparado_por.is_none());
+        assert!(!papel_do_mes(&pool, c, comp, &banco.conta).await.unwrap().revisado_pelo_mesmo);
+
+        // escritório de uma pessoa só: quem preparou conclui a revisão, registrada como do mesmo usuário
+        sqlx::query("UPDATE usuarios SET ativo = 0 WHERE id <> (SELECT MIN(id) FROM usuarios WHERE papel IN ('socio', 'analista') AND ativo = 1)").execute(&pool).await.unwrap();
+        assert!(detalhe(&pool, c, comp, &banco.conta).await.unwrap().equipe_unica);
+        assinar(&pool, c, comp, &banco.conta, "preparar", "Sofia", agora()).await.unwrap();
+        assinar(&pool, c, comp, &banco.conta, "revisar", "Sofia", agora()).await.unwrap();
+        let p = papel_do_mes(&pool, c, comp, &banco.conta).await.unwrap();
+        assert_eq!((p.situacao, p.revisado_por.as_deref(), p.revisado_pelo_mesmo), ("revisado", Some("Sofia"), true));
     }
 }

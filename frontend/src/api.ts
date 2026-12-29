@@ -1297,6 +1297,8 @@ export interface PapelTrabalho {
   preparado_em: string | null;
   revisado_por: string | null;
   revisado_em: string | null;
+  /** Escritório de uma pessoa só: quem preparou também revisou. */
+  revisado_pelo_mesmo?: boolean;
   nota: string | null;
 }
 
@@ -1366,6 +1368,8 @@ export interface ItemAjuste {
   calculo: string[];
   pronto: boolean;
   proposta: { id: number; estado: EstadoProposta; erro: string | null } | null;
+  /** O que o cliente respondeu sobre o movimento, no pedido. */
+  resposta_cliente?: string | null;
 }
 export interface AjusteAplicado {
   id: number;
@@ -1400,7 +1404,8 @@ export interface VerificacaoChecklist {
   link: string;
 }
 
-export type SituacaoChecklist = "feito" | "pendente" | "nao_se_aplica" | "ressalva";
+/** sem_extrato: conciliação de quem não mandou extrato (não está feita nem atrasada). */
+export type SituacaoChecklist = "feito" | "pendente" | "nao_se_aplica" | "ressalva" | "sem_extrato";
 
 export interface ItemChecklist {
   id: number;
@@ -2030,6 +2035,19 @@ export interface PedidoPendencia {
   entrega?: import("./envio").Entrega;
   /** O que o escritório escreveu além do texto padrão. */
   recado?: string;
+  /** Itens devolvidos ao cliente (resposta errada), com a nota. */
+  devolucoes?: Devolucao[];
+}
+
+/** O escritório devolveu o item: respostas com id até `ate_resposta` não contam mais. */
+export interface Devolucao {
+  id: number;
+  tipo: string;
+  ref_id: number;
+  nota: string;
+  ate_resposta: number;
+  usuario: string | null;
+  criada_em: string;
 }
 
 export interface ValorPedido {
@@ -2064,6 +2082,7 @@ export interface PedidoPublico {
   validade: string;
   /** O que o escritório escreveu além do texto padrão (uma pergunta a mais). */
   recado?: string | null;
+  devolucoes?: Devolucao[];
 }
 
 export interface WhatsappCliente {
@@ -2357,6 +2376,9 @@ export const api = {
     req<PedidoPendencia>(`/api/clientes/${id}/pedidos`, json("POST", p)),
   acaoPedido: (id: number, pedido: number, acao: "enviar" | "resolver" | "descartar") =>
     req<PedidoPendencia>(`/api/clientes/${id}/pedidos/${pedido}/${acao}`, { method: "POST" }),
+  versaoPedidos: (id: number) => req<{ versao: string }>(`/api/clientes/${id}/pedidos/versao`).then((r) => r.versao),
+  devolverPedido: (id: number, pedido: number, tipo: string, ref_ids: number[], nota: string) =>
+    req<PedidoPendencia>(`/api/clientes/${id}/pedidos/${pedido}/devolver`, json("POST", { tipo, ref_ids, nota })),
   whatsappCliente: (id: number) => req<WhatsappCliente>(`/api/clientes/${id}/whatsapp`),
   definirWhatsapp: (id: number, whatsapp: string | null) => req<WhatsappCliente>(`/api/clientes/${id}/whatsapp`, json("PUT", { whatsapp })),
   lembrarPedido: (id: number, pedido: number) =>

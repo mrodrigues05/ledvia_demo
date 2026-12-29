@@ -43,3 +43,40 @@ export function useAssincrono<T>(fn: (() => Promise<T>) | null, deps: unknown[])
   const recarregar = useCallback(() => setVersao((v) => v + 1), []);
   return { dados, carregando, erro, recarregar, definir: setDados };
 }
+
+/**
+ * Consulta leve a cada `ms` (só com a aba visível) e ao voltar o foco: quando a marca muda
+ * (o cliente respondeu, por exemplo), chama `aoMudar`. A primeira leitura só guarda a marca.
+ */
+export function useAtualizarSozinho(consulta: (() => Promise<string>) | null, aoMudar: () => void, deps: unknown[], ms = 30_000) {
+  const ultima = useRef<string | null>(null);
+  const mudou = useRef(aoMudar);
+  mudou.current = aoMudar;
+  useEffect(() => {
+    if (!consulta) return;
+    ultima.current = null;
+    let vivo = true;
+    const olhar = () => {
+      if (document.visibilityState !== "visible") return;
+      consulta().then(
+        (marca) => {
+          if (!vivo) return;
+          if (ultima.current !== null && marca !== ultima.current) mudou.current();
+          ultima.current = marca;
+        },
+        () => {},
+      );
+    };
+    olhar();
+    const t = window.setInterval(olhar, ms);
+    window.addEventListener("focus", olhar);
+    document.addEventListener("visibilitychange", olhar);
+    return () => {
+      vivo = false;
+      window.clearInterval(t);
+      window.removeEventListener("focus", olhar);
+      document.removeEventListener("visibilitychange", olhar);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [...deps, ms]);
+}

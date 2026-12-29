@@ -137,7 +137,8 @@ pub fn normalizar(r: &RegistroBruto, _ctx: &Contexto) -> Result<Vec<Padronizado>
         let id = format!("cat-{}:{}", l.tipo, normalizar_texto(nome));
         saida.push(Padronizado::Categoria(Categoria {
             id_externo: id.clone(),
-            nome: nome.clone(),
+            // "Farinha e Insumos " e "farinha e insumos" têm o mesmo id: o nome vai sem espaço sobrando
+            nome: nome.split_whitespace().collect::<Vec<_>>().join(" "),
             tipo: l.tipo.clone(),
             grupo_sugerido: l.grupo.clone(),
         }));

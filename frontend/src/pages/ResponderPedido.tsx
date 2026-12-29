@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, textoErro, type ItemPedido, type PedidoPublico, type RespostaItem } from "../api";
+import { api, textoErro, type Devolucao, type ItemPedido, type PedidoPublico, type RespostaItem } from "../api";
 import { agrupar, data, moeda, qtd } from "../format";
 import { Icone } from "../components/Icone";
 import { CaixaErro, Skeleton, Spinner } from "../components/ui";
@@ -70,7 +70,7 @@ export function ResponderPedido({ token }: { token: string }) {
 
       <ol className="resp-itens">
         {agrupar(p.itens).map((g) => (
-          <Item key={chave(g[0])} token={token} grupo={g} respostas={porItem.get(chave(g[0])) ?? []} aoResponder={setP} />
+          <Item key={chave(g[0])} token={token} grupo={g} respostas={porItem.get(chave(g[0])) ?? []} devolucao={[...(p.devolucoes ?? [])].reverse().find((d) => chave(d) === chave(g[0]))} aoResponder={setP} />
         ))}
       </ol>
       <p className="suave resp-rodape">Link válido até {data(p.validade)}. Dúvidas? Responda a mensagem do escritório.</p>
@@ -78,9 +78,11 @@ export function ResponderPedido({ token }: { token: string }) {
   );
 }
 
-function Item({ token, grupo, respostas, aoResponder }: { token: string; grupo: ItemPedido[]; respostas: RespostaItem[]; aoResponder: (p: PedidoPublico) => void }) {
+function Item({ token, grupo, respostas: todas, devolucao, aoResponder }: { token: string; grupo: ItemPedido[]; respostas: RespostaItem[]; devolucao?: Devolucao; aoResponder: (p: PedidoPublico) => void }) {
   const item = grupo[0];
   const varios = grupo.length > 1;
+  // item devolvido pelo escritório: só valem as respostas depois da devolução
+  const respostas = devolucao ? todas.filter((r) => r.id > devolucao.ate_resposta) : todas;
   const respondido = respostas.some((r) => r.texto.trim() || r.anexo_nome);
   const [aberto, setAberto] = useState(false);
   const [texto, setTexto] = useState("");
@@ -121,6 +123,11 @@ function Item({ token, grupo, respostas, aoResponder }: { token: string; grupo: 
         </div>
         <span className="resp-valor">{moeda(grupo.reduce((t, i) => t + Math.round(Math.abs(i.valor) * 100), 0) / 100)}</span>
       </div>
+      {devolucao && !respondido && (
+        <p className="resp-devolvido" role="note">
+          <strong>O escritório pediu de novo:</strong> {devolucao.nota}
+        </p>
+      )}
       {respostas.map((r) => (
         <p key={r.id} className="resp-dada">
           <Icone nome="ok" /> {r.texto || "Comprovante enviado"}

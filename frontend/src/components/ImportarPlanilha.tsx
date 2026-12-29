@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, textoErro, type ComparacaoImportacao, type DecisaoImportacao, type EtapaImportacao, type Importacao, type PreviaImportacao, type RegistroImportacao } from "../api";
-import { useEstado } from "../estado";
+import { useEstado, useIaLigada } from "../estado";
 import { competencia, data, moeda, numero, qtd, inteiro } from "../format";
 import { ROTULO_GRUPO } from "../grupos";
 import { useAcesso } from "./Acesso";
@@ -520,6 +520,7 @@ export function ImportarPlanilha({ clienteId, titulo = "Enviar arquivos", aoImpo
   const { recarregarClientes } = useEstado();
   const { usuario } = useAcesso();
   const restrito = usuario.papel === "cliente";
+  const iaLigada = useIaLigada();
   const input = useRef<HTMLInputElement>(null);
   const [arrastando, setArrastando] = useState(false);
   const [enviando, setEnviando] = useState<string | null>(null);
@@ -638,8 +639,7 @@ export function ImportarPlanilha({ clienteId, titulo = "Enviar arquivos", aoImpo
   return (
     <Cartao titulo={titulo}>
       {restrito ? <p className="suave">Mande do jeito que está: planilha, extrato do banco (OFX) ou notas (XML ou .zip). O seu escritório confere antes de usar.</p> : <p className="suave">
-        Planilha de qualquer formato: livro caixa, extrato, contas a pagar e receber, DRE mês a mês, várias empresas no mesmo arquivo. A IA entende onde
-        está cada informação e sugere as contas; o motor aplica a leitura a todas as linhas, confere a soma ao centavo e faz todas as contas. Você revisa
+        Planilha de qualquer formato: livro caixa, extrato, contas a pagar e receber, DRE mês a mês, várias empresas no mesmo arquivo. {iaLigada ? "A IA entende onde está cada informação e sugere as contas" : "A leitura por regras acha onde está cada informação pelo nome das colunas e sugere as contas"}; o motor aplica a leitura a todas as linhas, confere a soma ao centavo e faz todas as contas. Você revisa
         antes de gravar.{clienteId !== undefined && " Extrato OFX e notas fiscais (XML soltos ou .zip) também entram por aqui, direto no cliente."}
       </p>}
       <div

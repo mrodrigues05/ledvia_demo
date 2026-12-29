@@ -64,7 +64,7 @@ pub fn catalogo() -> Vec<Plugin> {
             tipo: "planilha_lida",
             nome: "Planilha de qualquer formato (leitura com IA)",
             descricao: "Livro caixa, extrato, contas a pagar e receber, DRE mês a mês, várias empresas \
-                        no mesmo arquivo. A IA entende a estrutura e classifica as contas; o motor \
+                        no mesmo arquivo. A leitura (com IA ou, sem ela, por regras) acha a estrutura e as contas; o motor \
                         aplica a leitura a todas as linhas e confere a soma ao centavo.",
             modo: "arquivo",
             campos_config: vec![],

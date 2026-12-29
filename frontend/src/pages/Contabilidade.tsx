@@ -150,6 +150,7 @@ function PainelBalancete({ b, aoAbrir }: { b: Balancete; aoAbrir: (codigo: strin
                   <Badge tom="atencao">{c.nome}</Badge>
                   <span className="suave">{c.detalhe}</span>
                   {conta && <button type="button" className="link" onClick={() => aoAbrir(conta.codigo)}>Ver os lançamentos</button>}
+                  {c.nome === "Pagamentos com conta bancária" && <Link className="link" to="/ajustes">Resolver em Ajustes (Rodar o agente)</Link>}
                 </li>
               );
             })}

@@ -350,7 +350,7 @@ pub const SEM_CONTA: &str = "sem conta na planilha";
 
 fn chave_de(descricao: Option<&str>, categoria: Option<&str>, tem_coluna_conta: bool) -> String {
     match categoria.filter(|c| !c.trim().is_empty()) {
-        Some(c) => c.trim().to_string(),
+        Some(c) => c.split_whitespace().collect::<Vec<_>>().join(" "),
         None if tem_coluna_conta => SEM_CONTA.into(),
         None => {
             // descrição sem números, datas e códigos: "Venda de pães 1253" → "venda de paes"
@@ -578,6 +578,18 @@ pub fn aplicar(a: &Arquivo, m: &Mapeamento) -> Result<Leitura, String> {
                 local,
                 bruto,
             });
+        }
+    }
+    // a mesma conta escrita com outra caixa ou com espaço a mais ("farinha e insumos" e
+    // "Farinha e Insumos ") é uma conta só: vale a grafia que apareceu primeiro
+    let mut grafia: HashMap<String, String> = HashMap::new();
+    for l in linhas.iter_mut() {
+        let k = normalizar_texto(&l.chave);
+        match grafia.get(&k) {
+            Some(primeira) => l.chave = primeira.clone(),
+            None => {
+                grafia.insert(k, l.chave.clone());
+            }
         }
     }
     // chaves para classificação
@@ -1553,6 +1565,14 @@ mod testes_cabecalho {
             nome: "caixa.csv".into(),
             abas: vec![Aba { nome: "caixa".into(), linhas: linhas.iter().map(|l| l.split(';').map(String::from).collect()).collect() }],
         }
+    }
+
+    #[test]
+    fn mesma_conta_com_outra_caixa_ou_espaco_e_uma_conta_so() {
+        let a = csv(&["Data;Histórico;Conta;Entrada;Saída", "05/11/2026;Moinho;farinha e insumos;;100,00", "23/11/2026;Ovos;Farinha e  Insumos ;;50,00"]);
+        let l = aplicar(&a, &sugerir(&a)).unwrap();
+        let contas: Vec<(&str, f64)> = l.chaves.iter().map(|c| (c.chave.as_str(), c.total)).collect();
+        assert_eq!(contas, vec![("farinha e insumos", 150.0)]);
     }
 
     #[test]

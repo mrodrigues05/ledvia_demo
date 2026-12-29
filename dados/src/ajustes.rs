@@ -1026,6 +1026,8 @@ pub struct ItemPainel {
     #[serde(flatten)]
     pub candidato: Candidato,
     pub proposta: Option<PropostaDoItem>,
+    /// O que o cliente respondeu sobre este movimento no pedido (a última resposta que vale).
+    pub resposta_cliente: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -1092,7 +1094,12 @@ pub async fn painel(pool: &SqlitePool, cliente_id: i64, competencia: &str, hoje:
     .bind(competencia)
     .fetch_all(pool)
     .await?;
-    let mut itens: Vec<ItemPainel> = c.itens.into_iter().map(|cand| ItemPainel { proposta: props.get(&cand.chave).cloned(), candidato: cand }).collect();
+    let mut itens: Vec<ItemPainel> = c.itens.into_iter().map(|cand| ItemPainel { proposta: props.get(&cand.chave).cloned(), candidato: cand, resposta_cliente: None }).collect();
+    for it in &mut itens {
+        if let Ajuste::LancarMovimento { movimento_id, .. } | Ajuste::Conciliar { movimento_id, .. } = &it.candidato.ajuste {
+            it.resposta_cliente = resposta_do_cliente(pool, cliente_id, *movimento_id).await?;
+        }
+    }
     let categorias = categorias(pool, cliente_id).await?;
     // categoria escolhida na proposta pendente
     let pend = categorias_pendentes(pool, cliente_id).await?;
@@ -1118,6 +1125,20 @@ pub async fn painel(pool: &SqlitePool, cliente_id: i64, competencia: &str, hoje:
         efeito_aplicado: ativos.iter().map(|a| a.centavos).sum(),
     };
     Ok(Painel { competencia: c.competencia, itens, avisos: c.avisos, bloqueio: c.bloqueio, aplicados, categorias, totais })
+}
+
+/// Última resposta do cliente sobre um movimento do extrato (sem as que o escritório devolveu).
+async fn resposta_do_cliente(pool: &SqlitePool, cliente_id: i64, movimento_id: i64) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT r.texto FROM pedido_respostas r
+         WHERE r.cliente_id = ? AND r.tipo = 'movimento' AND r.ref_id = ? AND trim(r.texto) <> ''
+           AND r.id > COALESCE((SELECT MAX(d.ate_resposta) FROM pedido_devolucoes d WHERE d.pedido_id = r.pedido_id AND d.tipo = r.tipo AND d.ref_id = r.ref_id), 0)
+         ORDER BY r.id DESC LIMIT 1",
+    )
+    .bind(cliente_id)
+    .bind(movimento_id)
+    .fetch_optional(pool)
+    .await
 }
 
 /// Categoria de cada proposta pendente (por chave).
@@ -1246,6 +1267,37 @@ mod testes_base {
         assert!(matches!(desfazer(&pool, c, id_t, "Marcos").await, Err(ErroAjuste::Invalido(_))));
         assert_eq!(papel_banco(&pool, c, comp).await.saldo_contabil, antes.saldo_contabil - conta.centavos);
         assert!(candidatos(&pool, c, comp, hoje()).await.unwrap().itens.iter().any(|i| i.chave == tarifa.chave));
+
+        // o que o cliente respondeu no pedido aparece ao lado do movimento; a resposta devolvida, não
+        let outro = r.itens.iter().find(|i| i.especie == "lancar_movimento" && !i.descricao.contains("TARIFA")).expect("movimento não identificado");
+        let Ajuste::LancarMovimento { movimento_id, .. } = outro.ajuste else { unreachable!() };
+        let item = serde_json::json!([{ "tipo": "movimento", "ref_id": movimento_id, "data": outro.data, "descricao": outro.descricao, "valor": 1.0 }]).to_string();
+        let ped: i64 = sqlx::query_scalar("INSERT INTO pedidos_pendencia (cliente_id, status, assunto, corpo, itens) VALUES (?, 'respondido', 'a', 'b', ?) RETURNING id")
+            .bind(c)
+            .bind(item)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let resp = |t: &'static str| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query("INSERT INTO pedido_respostas (pedido_id, cliente_id, tipo, ref_id, texto, canal) VALUES (?, ?, 'movimento', ?, ?, 'link')")
+                    .bind(ped)
+                    .bind(c)
+                    .bind(movimento_id)
+                    .bind(t)
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+            }
+        };
+        let da_tela = |p: Painel| p.itens.into_iter().find(|i| i.candidato.chave == outro.chave).and_then(|i| i.resposta_cliente);
+        resp("Foi venda no cartão").await;
+        assert_eq!(da_tela(painel(&pool, c, comp, hoje()).await.unwrap()).as_deref(), Some("Foi venda no cartão"));
+        crate::pedidos::devolver(&pool, c, ped, "movimento", &[movimento_id], "Foi um PIX enviado", "Sofia").await.unwrap();
+        assert_eq!(da_tela(painel(&pool, c, comp, hoje()).await.unwrap()), None, "resposta devolvida não vale");
+        resp("Conserto da vitrine").await;
+        assert_eq!(da_tela(painel(&pool, c, comp, hoje()).await.unwrap()).as_deref(), Some("Conserto da vitrine"));
 
         // fechamento revisado: nada a ajustar
         sqlx::query("INSERT INTO fechamentos (cliente_id, competencia, gerado_por, metricas, explicacao, status) VALUES (?, ?, 'regras', '{}', '{}', 'revisado')

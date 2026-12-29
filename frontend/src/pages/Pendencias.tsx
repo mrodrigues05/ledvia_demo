@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { api, textoErro, type PedidoPendencia, type RascunhoPedido, type RespostaItem } from "../api";
 import { useAcesso } from "../components/Acesso";
 import { useEstado } from "../estado";
-import { useAssincrono } from "../hooks";
+import { useAssincrono, useAtualizarSozinho } from "../hooks";
 import { agrupar, data, dataHora, moeda, pct, qtd } from "../format";
 import { PrecisaCliente } from "../components/PrecisaCliente";
 import { Badge, CaixaErro, Cartao, Skeleton, Spinner } from "../components/ui";
@@ -178,6 +179,8 @@ const ROTULO_CLIENTE: Partial<Record<PedidoPendencia["status"], string>> = { env
 /** Pedidos ao cliente: o motor monta, o escritório edita e aprova, o cliente responde. */
 function Pedidos({ id, ehCliente }: { id: number; ehCliente: boolean }) {
   const lista = useAssincrono(() => api.pedidos(id), [id]);
+  // o cliente respondeu (ou o escritório mexeu em outra aba): a lista se atualiza sem F5
+  useAtualizarSozinho(() => api.versaoPedidos(id), lista.recarregar, [id]);
   const [rasc, setRasc] = useState<RascunhoPedido | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -299,7 +302,7 @@ function ItemPedidoView({
       </button>
       {aberto && (
         <div className="pedido-corpo">
-          {!ehCliente && p.status !== "rascunho" && p.valor ? <ProgressoPedido p={p} id={id} /> : <pre className="pedido-texto">{p.corpo}</pre>}
+          {!ehCliente && p.status !== "rascunho" && p.valor ? <ProgressoPedido p={p} id={id} ocupado={ocupado} executar={executar} aoAviso={aoAviso} /> : <pre className="pedido-texto">{p.corpo}</pre>}
           {p.resposta && !ehCliente && (
             <div className="pedido-resposta">
               <span className="suave">Resposta do cliente · {dataHora(p.respondido_em)}</span>
@@ -433,10 +436,23 @@ function NumeroWhatsapp({ id }: { id: number }) {
 }
 
 /** Quanto do pedido já foi explicado, em reais, e a resposta de cada item (com comprovante). */
-function ProgressoPedido({ p, id }: { p: PedidoPendencia; id: number }) {
+function ProgressoPedido({
+  p, id, ocupado, executar, aoAviso,
+}: {
+  p: PedidoPendencia;
+  id: number;
+  ocupado: boolean;
+  executar: <T>(f: () => Promise<T>, ok?: (r: T) => void) => Promise<void>;
+  aoAviso: (m: string) => void;
+}) {
   const v = p.valor!;
   const respostas = p.respostas ?? [];
+  const devolucoes = p.devolucoes ?? [];
+  const [devolvendo, setDevolvendo] = useState<string | null>(null);
+  const [nota, setNota] = useState("");
   const doItem = (tipo: string, ref: number) => respostas.filter((r) => r.tipo === tipo && r.ref_id === ref);
+  const devolucao = (tipo: string, ref: number) => [...devolucoes].reverse().find((d) => d.tipo === tipo && d.ref_id === ref);
+  const aberto = p.status === "enviado" || p.status === "respondido";
   const gerais = respostas.filter((r) => r.tipo === null);
   const geral = !!p.resposta?.trim();
   const pct = v.total > 0 ? Math.round((v.respondido / v.total) * 100) : 100;
@@ -451,15 +467,44 @@ function ProgressoPedido({ p, id }: { p: PedidoPendencia; id: number }) {
       <ul className="zap-itens">
         {agrupar(p.itens).map((g) => {
           const i = g[0];
+          const chave = `${i.tipo}:${i.ref_id}`;
           const rs = doItem(i.tipo, i.ref_id);
+          const dev = devolucao(i.tipo, i.ref_id);
+          const novas = rs.filter((r) => !dev || r.id > dev.ate_resposta);
           const total = g.reduce((t, x) => t + Math.round(Math.abs(x.valor) * 100), 0) / 100;
           return (
-            <li key={`${i.tipo}:${i.ref_id}`} className={rs.length ? "zap-ok" : ""}>
+            <li key={chave} className={novas.length ? "zap-ok" : ""}>
               <div className="zap-item-cab">
                 <span>{g.length > 1 ? `${g.length}× ${moeda(i.valor)} · de ${data(i.data)} a ${data(g[g.length - 1].data)}` : data(i.data)} · {i.descricao || "sem descrição"}</span>
                 <span className="num">{moeda(total)}</span>
               </div>
-              {rs.length > 0 ? rs.map((r) => <Resposta key={r.id} r={r} id={id} pedido={p.id} />) : geral ? <span className="suave">respondido no texto geral pelo portal (abaixo)</span> : <span className="suave">sem resposta</span>}
+              {rs.length > 0 ? rs.map((r) => <Resposta key={r.id} r={r} id={id} pedido={p.id} devolvida={!!dev && r.id <= dev.ate_resposta} />) : geral && !dev ? <span className="suave">respondido no texto geral pelo portal (abaixo)</span> : <span className="suave">sem resposta</span>}
+              {dev && <p className="zap-devolvido">Devolvido ao cliente{dev.usuario ? ` por ${dev.usuario}` : ""}: “{dev.nota}”{novas.length === 0 && <span className="suave"> · esperando a nova resposta no mesmo link</span>}</p>}
+              {novas.length > 0 && i.tipo === "movimento" && <Link className="link" to="/ajustes">Lançar em Ajustes (Rodar o agente)</Link>}
+              {aberto && novas.length > 0 && devolvendo !== chave && (
+                <button type="button" className="btn btn-sec btn-sm" disabled={ocupado} onClick={() => { setDevolvendo(chave); setNota(""); }}>
+                  Devolver ao cliente
+                </button>
+              )}
+              {devolvendo === chave && (
+                <div className="zap-devolver">
+                  <label className="campo">
+                    <span>O que o cliente precisa corrigir</span>
+                    <textarea rows={2} maxLength={4000} value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Ex.: esse PIX foi enviado, não recebido; o que foi pago?" />
+                  </label>
+                  <div className="acoes-linha">
+                    <button
+                      type="button"
+                      className="btn btn-pri btn-sm"
+                      disabled={ocupado || !nota.trim()}
+                      onClick={() => executar(() => api.devolverPedido(id, p.id, i.tipo, g.map((x) => x.ref_id), nota), () => { setDevolvendo(null); aoAviso("Item devolvido: ele reabre no mesmo link. Avise o cliente pelo WhatsApp (botão abaixo)."); })}
+                    >
+                      Devolver
+                    </button>
+                    <button type="button" className="btn btn-sec btn-sm" onClick={() => setDevolvendo(null)}>Cancelar</button>
+                  </div>
+                </div>
+              )}
             </li>
           );
         })}
@@ -476,10 +521,11 @@ function ProgressoPedido({ p, id }: { p: PedidoPendencia; id: number }) {
 
 const CANAL = { link: "pelo link", portal: "pelo portal", whatsapp: "pelo WhatsApp" } as const;
 
-function Resposta({ r, id, pedido }: { r: RespostaItem; id: number; pedido: number }) {
+function Resposta({ r, id, pedido, devolvida = false }: { r: RespostaItem; id: number; pedido: number; devolvida?: boolean }) {
   const [erro, setErro] = useState<string | null>(null);
   return (
-    <p className="zap-resposta">
+    <p className={`zap-resposta${devolvida ? " zap-resposta-devolvida" : ""}`}>
+      {devolvida && <span className="suave">resposta devolvida: </span>}
       {r.texto && <span>“{r.texto}”</span>}
       {r.anexo_nome && (
         <button type="button" className="btn-link" onClick={() => api.abrirAnexo(id, pedido, r.id).catch((e) => setErro(textoErro(e)))}>
