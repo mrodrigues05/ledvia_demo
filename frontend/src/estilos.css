@@ -1865,7 +1865,7 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .valor-animado { position: relative; }
 .valor-animado number-flow-react { font-variant-numeric: tabular-nums; }
 /* o texto do valor fica no documento (leitor de tela, copiar), sem aparecer: o número que se vê é o que rola */
-.valor-texto { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; white-space: nowrap; clip-path: inset(50%); pointer-events: none; }
+.valor-texto { position: absolute; left: 0; top: 0; width: 1px; height: 1px; contain: strict; white-space: nowrap; clip-path: inset(50%); pointer-events: none; }
 .valor-animado number-flow-react::part(fraction), .valor-animado number-flow-react::part(decimal) { font-size: 0.62em; opacity: 0.7; }
 
 /* ---------- Carteira: saudação, números do mês e clientes ---------- */
