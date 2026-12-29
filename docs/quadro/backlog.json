@@ -675,9 +675,10 @@
    "id": "V10",
    "titulo": "Selo de regra olhando o mês do valor e o caso",
    "area": "vigia",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "DAS de dezembro não pode ganhar selo por regra de 2027; selo da 6ª faixa só para quem está nela",
-   "pronto": "Selo pela competência do valor e pelo resultado (6ª faixa, indústria)"
+   "pronto": "Selo pela competência do valor e pelo resultado (6ª faixa, indústria)",
+   "entrega": "Selo olha o mês do valor: DAS de 2026 visto em 2027 não ganha selo; o da 6ª faixa e da indústria só para quem está nelas"
   },
   {
    "id": "M4",
@@ -687,6 +688,14 @@
    "valor": "Pela Res. CGSN 196, ajusta o período de 2026, não o mês atual",
    "pronto": "Devolução ajusta o período da venda, com aviso",
    "depende": "Texto oficial da Res. CGSN 196"
+  },
+  {
+   "id": "V11",
+   "titulo": "Selo da devolução só para quem tem devolução",
+   "area": "vigia",
+   "estado": "proximo",
+   "valor": "A regra 44 põe selo em todo DAS de 2027, mesmo sem devolução",
+   "pronto": "Regra 44 por resultado, como a 19"
   }
  ]
 }
