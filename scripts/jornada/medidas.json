@@ -1,0 +1,187 @@
+{
+  "mes": {
+    "data": "2026-12-29",
+    "etapas": {
+      "entrar e criar o cliente": {
+        "cliques": 1,
+        "campos": 6,
+        "telas": 2
+      },
+      "enviar a planilha e conferir a leitura": {
+        "cliques": 5,
+        "campos": 5,
+        "telas": 1
+      },
+      "painel e fechamento batem com a planilha": {
+        "cliques": 2,
+        "campos": 0,
+        "telas": 2
+      },
+      "classificar as contas sem grupo": {
+        "cliques": 1,
+        "campos": 1,
+        "telas": 1
+      },
+      "decidir o repetido": {
+        "cliques": 5,
+        "campos": 0,
+        "telas": 3
+      },
+      "checklist de cliente recém-criado, ainda sem extrato": {
+        "cliques": 2,
+        "campos": 0,
+        "telas": 2
+      },
+      "enviar o extrato e pedir ao cliente o que falta": {
+        "cliques": 11,
+        "campos": 1,
+        "telas": 3
+      },
+      "ajustes: levar os pagamentos para a conta do extrato": {
+        "cliques": 4,
+        "campos": 0,
+        "telas": 2
+      },
+      "dar acesso ao cliente": {
+        "cliques": 7,
+        "campos": 5,
+        "telas": 1
+      },
+      "gerar, editar e aprovar o fechamento": {
+        "cliques": 11,
+        "campos": 2,
+        "telas": 3
+      },
+      "baixar o Excel e o PDF oficiais": {
+        "cliques": 1,
+        "campos": 0,
+        "telas": 1
+      },
+      "o cliente vê o mês, no celular": {
+        "cliques": 1,
+        "campos": 2,
+        "telas": 2
+      },
+      "o cliente responde o pedido": {
+        "cliques": 9,
+        "campos": 2,
+        "telas": 3
+      }
+    }
+  },
+  "erros": {
+    "data": "2026-12-29",
+    "etapas": {
+      "entrar, criar o cliente e gravar a planilha do trimestre": {
+        "cliques": 4,
+        "campos": 10,
+        "telas": 3
+      },
+      "criar a segunda empresa e gravar o mês anterior dela": {
+        "cliques": 5,
+        "campos": 2,
+        "telas": 2
+      },
+      "2. planilha de outro mês: o cliente manda outubro de novo no lugar de novembro": {
+        "cliques": 13,
+        "campos": 3,
+        "telas": 3
+      },
+      "3. reenvio da mesma planilha com a luz corrigida": {
+        "cliques": 8,
+        "campos": 0,
+        "telas": 4
+      },
+      "4. extrato com um PIX que não está na planilha: perguntar ao cliente": {
+        "cliques": 9,
+        "campos": 0,
+        "telas": 3
+      },
+      "5. o cliente responde errado e o escritório pede de novo": {
+        "cliques": 6,
+        "campos": 3,
+        "telas": 2
+      },
+      "4. lançar o PIX do extrato com a resposta do cliente": {
+        "cliques": 5,
+        "campos": 1,
+        "telas": 2
+      },
+      "aprovar novembro e o cliente ver no celular": {
+        "cliques": 13,
+        "campos": 5,
+        "telas": 5
+      },
+      "6. NF-e lançada e cancelada depois, com o mês já aprovado": {
+        "cliques": 7,
+        "campos": 0,
+        "telas": 4
+      },
+      "7. reabrir novembro, tirar a venda cancelada e aprovar de novo": {
+        "cliques": 14,
+        "campos": 0,
+        "telas": 4
+      },
+      "1. planilha de outro cliente: com o nome da empresa e sem ele": {
+        "cliques": 16,
+        "campos": 0,
+        "telas": 3
+      }
+    }
+  },
+  "cliente": {
+    "data": "2026-12-29",
+    "etapas": {
+      "claro: entrar pelo link do WhatsApp e responder": {
+        "cliques": 5,
+        "campos": 1,
+        "telas": 1
+      },
+      "claro: entrar e ver o mês": {
+        "cliques": 0,
+        "campos": 2,
+        "telas": 1
+      },
+      "claro: responder o pedido em Pedidos": {
+        "cliques": 3,
+        "campos": 1,
+        "telas": 1
+      },
+      "claro: ver o que pagar e a conta do DAS": {
+        "cliques": 2,
+        "campos": 0,
+        "telas": 1
+      },
+      "claro: perguntar ao escritório": {
+        "cliques": 2,
+        "campos": 1,
+        "telas": 1
+      },
+      "escuro: entrar pelo link do WhatsApp e responder": {
+        "cliques": 0,
+        "campos": 0,
+        "telas": 1
+      },
+      "escuro: entrar e ver o mês": {
+        "cliques": 0,
+        "campos": 2,
+        "telas": 1
+      },
+      "escuro: responder o pedido em Pedidos": {
+        "cliques": 2,
+        "campos": 0,
+        "telas": 1
+      },
+      "escuro: ver o que pagar e a conta do DAS": {
+        "cliques": 2,
+        "campos": 0,
+        "telas": 1
+      },
+      "escuro: perguntar ao escritório": {
+        "cliques": 1,
+        "campos": 0,
+        "telas": 1
+      }
+    }
+  }
+}

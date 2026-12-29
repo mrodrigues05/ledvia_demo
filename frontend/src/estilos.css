@@ -1707,6 +1707,12 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
   .app-cliente .topo-nav a { flex: 1; flex-direction: column; justify-content: center; gap: 2px; font-size: var(--letra-1); color: var(--texto-2); min-height: 50px; }
   .app-cliente .topo-nav a.ativo { color: var(--ligacao); text-decoration: none; }
   .app-cliente .principal { padding-bottom: 72px; }
+  /* cliente no celular: todo alvo de toque com pelo menos 44 px (cliente.cjs mede) */
+  .app-cliente .menu-usuario summary { min-height: 44px; display: flex; align-items: center; }
+  .app-cliente .telas a { display: inline-flex; flex-shrink: 0; min-width: 44px; justify-content: center; }
+  .app-cliente :is(.btn, .btn-sm) { min-height: 44px; }
+  .app-cliente .btn-icone { min-width: 44px; min-height: 44px; }
+  .app-cliente :is(a.link, button.link, .selo-link) { display: inline-flex; align-items: center; min-height: 44px; }
 }
 .proposta-linha { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; }
 .proposta-linha > input { margin-top: 16px; }

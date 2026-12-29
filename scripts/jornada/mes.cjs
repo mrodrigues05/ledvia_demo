@@ -6,6 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { DIST, SOCIA, subir, chamar, abrirNavegador } = require("../telas/servidor.cjs");
+const { medidor, relatar } = require("./medidas.cjs");
 const { montar, gerarXlsx, gerarOfx, lerXlsx, brl, REPETIDO, SEM_CONTA, DATA_ERRADA, SO_NO_BANCO } = require("./planilha.cjs");
 
 const FOTOS = path.resolve(process.env.FOTOS ?? fs.mkdtempSync(path.join(os.tmpdir(), "ledvia-jornada-")));
@@ -23,6 +24,7 @@ let passo = "subir o sistema";
 let atual = null;
 let cliques = 0, campos = 0;
 const telas = new Set();
+const med = medidor();
 
 /** O número da tela tem de ser o da planilha: senão a jornada para. */
 function numero(onde, oQue, esperado, veio) {
@@ -46,7 +48,7 @@ async function foto(pagina, nome) {
 
 /** As mãos de quem usa: clicar, escrever, escolher e ler, sempre pelo que está escrito na tela. */
 function pessoa(p) {
-  const anotar = () => telas.add(new URL(p.url()).pathname.replace(/^\/r\/.*/, "/r"));
+  const anotar = () => { const t = new URL(p.url()).pathname.replace(/^\/r\/.*/, "/r"); telas.add(t); med.tela(t); };
   let abertas = 0, ultima = Date.now();
   const deDados = (r) => new URL(r.url()).pathname.startsWith("/api/");
   const fim = (r) => { if (deDados(r)) { abertas--; ultima = Date.now(); } };
@@ -91,7 +93,9 @@ function pessoa(p) {
 async function etapa(nome, acao) {
   passo = nome;
   const inicio = Date.now(), antes = cliques;
+  med.inicio(nome, cliques, campos);
   await acao();
+  med.fim(cliques, campos);
   console.log(`ok  ${nome} (${((Date.now() - inicio) / 1000).toFixed(1)} s, ${cliques - antes} cliques)`);
 }
 
@@ -423,5 +427,6 @@ async function etapa(nome, acao) {
   console.log(`\nDefeitos já relatados que ainda acontecem: ${vivos.length} de ${defeitos.length}`);
   defeitos.forEach(([nome, vivo], i) => console.log(`  ${vivo ? "ainda" : "SUMIU"}  ${i + 1}. ${nome}`));
   if (process.env.ESTRITO && vivos.length) process.exitCode = 1;
+  relatar("mes", med.etapas, !process.exitCode);
   console.log(`\n${process.exitCode ? "FALHOU" : "Jornada completa"} em ${((Date.now() - inicio) / 1000).toFixed(0)} s · ${cliques} cliques, ${campos} campos, ${telas.size} telas (${[...telas].join(" ")}) · imagens em ${FOTOS}`);
 })().catch((e) => { console.error(e); process.exit(1); });

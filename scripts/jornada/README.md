@@ -52,3 +52,23 @@ No fim, cada situação diz se foi resolvida só pela tela, com quantos cliques 
 se os números bateram com a soma feita por fora. **Falha** quando um passo trava ou quando um número difere da conta por
 fora sem ser a consequência de um defeito anotado. Os defeitos aparecem com a imagem; com `ESTRITO=1`, derrubam.
 Quando um sumir, troque o `defeito(...)` por uma conferência que falha.
+
+# O lado do cliente
+
+`cliente.cjs` faz o que o cliente faz num celular (iPhone 13, 390 px), em tema claro e depois escuro, sobre a demonstração
+de `servidor.cjs` (outubro aprovado, um pedido enviado): entra pelo link do WhatsApp e responde um item com texto e outro
+com a foto do comprovante; entra com senha e vê o mês; responde em Pedidos; abre Pagar e a conta do DAS; pergunta a receita.
+
+   BACKEND=caminho FRONTEND_DIST=pasta node scripts/jornada/cliente.cjs
+
+- Em cada tela procura rolagem lateral, botão fora da tela, alvo de toque menor que 44 px (link no meio do texto não conta),
+  texto cortado ou que vaza do botão. Cada achado vira `defeito(...)` com as telas e a imagem `cliente-<tela>-<tema>.png`.
+- Os números (vendas, custos, lucro, DAS, contas vencidas, a resposta do Perguntar) são comparados com os do escritório.
+- Defeitos já corrigidos estão em `CORRIGIDOS`: se voltarem, a jornada falha. Leva cerca de 25 segundos.
+
+# Medidas
+
+`mes.cjs`, `erros.cjs` e `cliente.cjs` contam cliques, campos e telas de cada etapa e imprimem no fim a tabela
+"etapa | cliques | campos | telas" e a etapa que mais pesa (cliques + campos + telas). Quando a jornada vai até o fim,
+gravam em `medidas.json`, uma chave por robô, e avisam "PIOROU" se uma etapa pesa mais de 20% do que na medida anterior.
+Comite o `medidas.json` junto com a entrega, para a próxima comparar.
