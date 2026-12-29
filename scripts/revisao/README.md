@@ -68,3 +68,41 @@ canceladas"), 439 (o informado agora troca só a própria conta da folha) e 332 
 | Meses vazios no meio da janela contam e pagam INSS informado | 385 | `motor/src/comparar.rs`, `meses` | O sistema |
 | Transporte de cargas no Anexo I aponta vencedor; passageiros no III fica a confirmar | 396, 397 | `motor/src/comparar.rs`, "não combinam" | Duas leituras |
 | Salário zero informado dispensa RAT e terceiros | 441 | `motor/src/comparar.rs`, `precisa_encargos` | O sistema |
+
+# Revisão da DRE e do balancete (demanda R3)
+
+A DRE do mês e o balancete refeitos dos lançamentos brutos, só pelos itens 1 a 7 de `docs/piloto/regras-para-validar.md`.
+
+```
+BACKEND=caminho/do/backend python3 -I scripts/revisao/comparar_resultado.py      # cerca de 1 segundo
+```
+
+- `resultado.py`: a empresa fictícia (106 linhas, 11/2025 a 03/2026, semente fixa: vendas a prazo, pagas a mais e a menos,
+  transferência entre bancos, aporte, estornos, vendas e compras canceladas, despesa sem conta bancária e sem categoria) e a conta:
+  DRE por grupo, receita e despesa por tipo, resultado; partidas por conta, saldo anterior, débitos, créditos e saldo final,
+  com a virada do ano em Lucros ou prejuízos acumulados.
+- `comparar_resultado.py`: lança a planilha pela API (porta 4996), reclassifica as duas contas de estorno, gera o fechamento
+  de cada mês e compara ao centavo: grupo de cada conta, linhas da DRE, cada conta analítica do balancete, sintética = soma
+  das filhas, débitos = créditos e ativo = passivo + PL + resultado.
+
+## Diferenças em 29/12/2026
+
+DRE: 5 meses iguais ao centavo. Balancete: igual em tudo, menos 5 linhas, todas com uma causa:
+
+| Causa | Onde aparece | Quem parece certo |
+|---|---|---|
+| Juros e descontos da liquidação somados entre títulos: dois títulos da **mesma conta de resultado e do mesmo banco** no mês, um recebido a mais e outro a menos, viram só o saldo líquido. Juros recebidos some e Descontos concedidos fica menor; débitos e créditos do mês ficam R$ 21,23 menores | 11/2025 e o saldo anterior de 12/2025: Juros e acréscimos recebidos (0 em vez de 21,23) e Descontos concedidos (6,34 em vez de 27,57) | A conta: o item 2 fala de cada título. O resultado é o mesmo; o que muda é a linha |
+
+Caso mínimo (planilha, um cliente): `2025-11-10;2025-11-15;L4;Vendas;receita;5589,27;5561,70;Pago;Banco Alfa` e
+`2025-11-10;2025-11-13;L5;Vendas;receita;792,10;813,33;Pago;Banco Alfa` (colunas Data;Pagamento;Descrição;Categoria;Tipo;
+Valor;Valor pago;Situação;Conta). Esperado: D Descontos concedidos 27,57 e C Juros e acréscimos recebidos 21,23. O sistema dá só
+D Descontos concedidos 6,34. Com outra categoria ou outro banco num dos dois, sai certo. O mesmo vale no lado das despesas,
+pelo jeito; não foi isolado. O motor não foi mexido.
+
+Pergunta (não é erro de conta): o item 7 diz que a devolução de 100 "lançada em Vendas" dá receita bruta de 900. Na planilha,
+uma despesa na categoria Vendas vira outra conta, "Vendas" do lado das despesas, que cai em Despesas a classificar; a receita
+bruta fica 1.000 até o contador pôr essa conta em Receita bruta. Por isso o teste reclassifica as contas de estorno antes de
+comparar. Confirmar se o estorno deve ser reconhecido sozinho.
+
+Leituras nossas que bateram com o sistema: a DRE do fechamento não leva juros e descontos da liquidação (o balancete leva);
+transferências e aportes ficam fora da DRE e também dos totais "Receita do mês" e "Despesa do mês"; título cancelado não entra.
