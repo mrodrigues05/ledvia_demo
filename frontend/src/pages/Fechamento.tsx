@@ -325,6 +325,44 @@ function Conferencias({ f }: { f: TFechamento }) {
   );
 }
 
+/** O pacote que o contador revisa por cima: o Excel com tudo ligado por fórmula e o guia de leitura em PDF. */
+function PacoteRevisao({ f, cliente }: { f: TFechamento; cliente: Cliente }) {
+  const [baixando, setBaixando] = useState<"" | "zip" | "pdf">("");
+  const [erro, setErro] = useState<string | null>(null);
+  const previa = f.status !== "revisado";
+  async function baixar(formato: "zip" | "pdf") {
+    setBaixando(formato);
+    setErro(null);
+    try {
+      await api.exportarPacote(cliente.id, f.competencia, formato);
+    } catch (e) {
+      setErro(textoErro(e));
+    } finally {
+      setBaixando("");
+    }
+  }
+  return (
+    <section className="pacote nao-imprimir" aria-labelledby="pacote-titulo">
+      <div className="pacote-texto">
+        <h3 id="pacote-titulo">Pacote de revisão</h3>
+        <p className="suave">
+          Excel com impostos, conciliação, ajustes, pendências e checklist, tudo ligado por fórmula, e um guia em PDF do que olhar em cada aba.{" "}
+          {f.desatualizado ? "Gere o fechamento de novo para baixar." : previa ? "Sai marcado como prévia até você aprovar o mês." : "Mês aprovado: sai como número oficial."}
+        </p>
+      </div>
+      <div className="pacote-acoes">
+        <button type="button" className="btn btn-sec btn-sm" disabled={baixando !== "" || f.desatualizado} onClick={() => baixar("zip")}>
+          <Icone nome="planilha" tamanho={15} /> {baixando === "zip" ? "Baixando…" : "Baixar pacote de revisão"}
+        </button>
+        <button type="button" className="btn btn-link btn-sm" disabled={baixando !== "" || f.desatualizado} onClick={() => baixar("pdf")}>
+          {baixando === "pdf" ? "Baixando…" : "Só o guia em PDF"}
+        </button>
+      </div>
+      {erro && <CaixaErro mensagem={erro} />}
+    </section>
+  );
+}
+
 function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar }: { f: TFechamento; cliente: Cliente; seletor: ReactNode; proximo: ReactNode; gerando: boolean; aoGerar: () => void; aoAtualizar: (f: TFechamento) => void }) {
   const [copiado, setCopiado] = useState<"" | "ok" | "erro">("");
   const [editando, setEditando] = useState(false);
@@ -412,6 +450,7 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
         </div>
       </header>
       {erroBaixar && <CaixaErro mensagem={erroBaixar} />}
+      {!ehCliente && !LOCAL && !DEMO && <PacoteRevisao f={f} cliente={cliente} />}
       {!ehCliente && !LOCAL && !DEMO && <AvisoNotaCancelada cliente={cliente.id} f={f} />}
       <Revisao f={f} cliente={cliente} mudou={mudou} proximo={proximo} gerando={gerando} aoGerar={aoGerar} aoAtualizar={aoAtualizar} />
       {editando && (

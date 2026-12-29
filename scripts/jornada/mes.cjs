@@ -347,7 +347,9 @@ async function etapa(nome, acao) {
       numero("Excel", "receita", real(C.receita), valor("Receita"));
       numero("Excel", "despesa", real(C.saidas), valor("Despesa"));
       numero("Excel", "resultado", real(C.resultado), valor("Resultado"));
-      const lanc = linhas.slice(linhas.findIndex((l) => l[0] === "Data") + 1).filter((l) => typeof l[0] === "number");
+      // a aba Lançamentos: do cabeçalho até o total (o Excel do escritório tem outras abas com "Data")
+      const ini = linhas.findIndex((l) => l[0] === "Data" && l[1] === "Descrição") + 1;
+      const lanc = linhas.slice(ini, linhas.findIndex((l, i) => i >= ini && l[0] === "Total")).filter((l) => typeof l[0] === "number");
       numero("Excel", "lançamentos do mês", String(certa.linhas.filter((l) => l.comp === mes).length), String(lanc.length));
       const t = await pdf("fechamento.pdf");
       if (!t) return;

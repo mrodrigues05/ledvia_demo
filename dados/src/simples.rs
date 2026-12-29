@@ -111,6 +111,26 @@ impl Base {
         self.estimar_regra(competencia, folha_informada, competencia >= JANELA_NOVA_DESDE)
     }
 
+    /// Os meses da janela do RBT12 de `competencia` na mesma regra de [`Base::estimar`], com as
+    /// vendas e as devoluções de cada um em centavos (mês sem receita vem com zero). Só para mostrar
+    /// a conta: quem calcula é o motor.
+    pub fn meses_do_rbt12(&self, competencia: &str) -> Vec<(String, i64, i64)> {
+        let Some((ini, fim)) = janela_12m_regra(competencia, competencia >= JANELA_NOVA_DESDE) else { return Vec::new() };
+        let mut meses = Vec::new();
+        let mut m = ini;
+        while m <= fim && meses.len() < 12 {
+            meses.push((m.clone(), self.receitas.get(&m).copied().unwrap_or(0), self.devolucoes.get(&m).copied().unwrap_or(0)));
+            let Some(proximo) = motor::util::somar_meses(&m, 1) else { break };
+            m = proximo;
+        }
+        meses
+    }
+
+    /// (vendas, devoluções) do próprio mês, em centavos.
+    pub fn vendas_do_mes(&self, competencia: &str) -> (i64, i64) {
+        (self.receitas.get(competencia).copied().unwrap_or(0), self.devolucoes.get(competencia).copied().unwrap_or(0))
+    }
+
     /// [`Base::estimar`] com a regra dos 12 meses escolhida (`janela_nova` = a de 2027).
     pub fn estimar_regra(&self, competencia: &str, folha_informada: Option<f64>, janela_nova: bool) -> Result<EstimativaDas, ErroSimples> {
         let Some((ini12, fim12)) = janela_12m_regra(competencia, janela_nova) else {

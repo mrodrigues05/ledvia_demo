@@ -13,6 +13,10 @@ use crate::metricas::MetricasFechamento;
 use crate::util::{arred2, competencia_anterior, formatar_reais, intervalo_mes, parse_competencia, qtd};
 use motor::explicacao::{Explicacao, Severidade};
 
+mod guia;
+mod pacote;
+pub use pacote::{ABAS_GUIA, Pacote, Ponto, carregar as carregar_pacote};
+
 /// Aparece em todas as abas (e em todas as páginas impressas) do mês não aprovado.
 pub const PREVIA: &str = "Prévia, ainda não revisada pelo contador";
 
@@ -33,6 +37,8 @@ pub struct Relatorio {
     pub metricas: MetricasFechamento,
     pub explicacao: Explicacao,
     pub base: Base,
+    /// As abas do pacote de revisão (Como ler, Impostos, Conciliação...). `None` = só as quatro de antes.
+    pub pacote: Option<Pacote>,
 }
 
 /// O que não está gravado no fechamento e sai da base na hora.
@@ -109,6 +115,13 @@ pub fn nome_arquivo(cliente: &str, competencia: &str, previa: bool) -> String {
     let nome: String = crate::util::normalizar_texto(cliente).chars().filter(|c| c.is_ascii_alphanumeric() || *c == ' ').take(60).collect();
     let nome = nome.split_whitespace().collect::<Vec<_>>().join("-");
     format!("fechamento-{}-{competencia}{}.xlsx", if nome.is_empty() { "cliente" } else { &nome }, if previa { "-previa" } else { "" })
+}
+
+/// Nome do guia em PDF (`ext` = "pdf") ou do .zip do pacote (`ext` = "zip"), no mesmo padrão do Excel.
+pub fn nome_do_pacote(cliente: &str, competencia: &str, previa: bool, ext: &str) -> String {
+    let x = nome_arquivo(cliente, competencia, previa);
+    let resto = x.trim_start_matches("fechamento-").trim_end_matches(".xlsx");
+    if ext == "pdf" { format!("guia-de-leitura-{resto}.pdf") } else { format!("pacote-de-revisao-{resto}.{ext}") }
 }
 
 /// Texto que cabe numa célula: sem caracteres de controle e dentro do limite do Excel.
@@ -518,6 +531,29 @@ impl Relatorio {
         self.aba_resumo(&mut resumo, &e, linha_resultado)?;
         self.aba_mudou(&mut mudou, &e)?;
         self.aba_lancamentos(&mut lanc, &e, linha_resultado)?;
+        let mut abas = vec![resumo, dre];
+        if let Some(p) = &self.pacote {
+            let mut refs = pacote::Refs::default();
+            let mut novas: Vec<Worksheet> = Vec::new();
+            for nome in ["Como ler", "Impostos", "Conciliação", "Ajustes", "Pendências", "Checklist", "Obrigações"] {
+                let mut a = Worksheet::new();
+                a.set_name(nome)?;
+                novas.push(a);
+            }
+            refs.das = self.aba_impostos(&mut novas[1], &e, p)?;
+            self.aba_conciliacao(&mut novas[2], &e, p, &mut refs)?;
+            self.aba_ajustes(&mut novas[3], &e, p, linha_resultado, &mut refs)?;
+            self.aba_pendencias(&mut novas[4], &e, p, &mut refs)?;
+            self.aba_checklist(&mut novas[5], &e, p, &mut refs)?;
+            self.aba_obrigacoes(&mut novas[6], &e, p, &mut refs)?;
+            self.aba_como_ler(&mut novas[0], &e, linha_resultado, &refs)?;
+            let mut novas = novas.into_iter();
+            let como_ler = novas.next().expect("sete abas");
+            abas.insert(0, como_ler);
+            abas.extend(novas);
+        }
+        abas.push(mudou);
+        abas.push(lanc);
         let mut livro = Workbook::new();
         livro.set_properties(
             &DocProperties::new()
@@ -525,7 +561,7 @@ impl Relatorio {
                 .set_author(limpo(&self.escritorio))
                 .set_status(if self.previa() { PREVIA } else { "Revisado" }),
         );
-        for aba in [resumo, dre, mudou, lanc] {
+        for aba in abas {
             livro.push_worksheet(aba);
         }
         livro.save_to_buffer()
@@ -550,6 +586,7 @@ mod testes {
             metricas: crate::metricas::fechamento(pool, id, comp).await.unwrap(),
             explicacao: Explicacao { resumo_executivo: "=SOMA(1)".into(), destaques: vec![], alertas: vec![], perguntas_para_o_cliente: vec!["Qual foi o PIX?".into()], pendencias: vec![] },
             base: base(pool, id, comp).await.unwrap().unwrap(),
+            pacote: None,
         }
     }
 
