@@ -88,7 +88,7 @@ BACKEND=caminho/do/backend python3 -I scripts/revisao/comparar_resultado.py     
 ## Diferenças em 29/12/2026
 
 M5 (29/12/2026): as duas abaixo foram resolvidas. Juros e descontos saem título a título também no balancete pelo resumo
-(`agregado_contabil` guarda os pagos a menos à parte, migração 0077), e a devolução lançada em Vendas vai para as deduções.
+(`agregado_contabil` guarda os pagos a menos à parte, migração 0081), e a devolução lançada em Vendas vai para as deduções.
 `comparar_resultado.py`: 0 diferenças.
 
 DRE: 5 meses iguais ao centavo. Balancete: igual em tudo, menos 5 linhas, todas com uma causa:
