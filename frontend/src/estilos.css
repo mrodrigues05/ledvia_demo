@@ -1781,3 +1781,11 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
   .folha-tab small { display: block; color: var(--d-texto-2); font-size: var(--letra-1); }
   .folha-rodape { margin-top: 24px; color: var(--d-texto-2); font-size: var(--letra-1); }
 }
+
+/* quem é afetado pelas regras de 2027 */
+.afet-mudanca { margin: 0 0 8px; font-size: var(--letra-2); }
+.afet-nome { font-weight: 600; }
+.afet-sem-valor { color: var(--atencao); }
+.afet-motivo { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: var(--letra-2); color: var(--texto-2); }
+.afet-motivo > svg { flex: none; margin-top: 3px; }
+.afet-nenhum { margin: 0; color: var(--texto-3); font-size: var(--letra-2); }

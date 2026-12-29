@@ -8,7 +8,7 @@ export type Grupo = { rotulo: string; icone?: string; telas: Tela[] };
 export const ESCRITORIO: Grupo[] = [
   { rotulo: "Carteira", telas: [{ para: "/carteira", rotulo: "Clientes" }, { para: "/saude-dados", rotulo: "Saúde dos dados" }] },
   { rotulo: "Fechamentos", telas: [{ para: "/fila", rotulo: "Fila do mês" }, { para: "/agentes", rotulo: "Propostas e rotinas" }] },
-  { rotulo: "Oportunidades", telas: [{ para: "/oportunidades", rotulo: "Oportunidades" }] },
+  { rotulo: "Oportunidades", telas: [{ para: "/oportunidades", rotulo: "Oportunidades" }, { para: "/afetados", rotulo: "Quem é afetado" }] },
   {
     rotulo: "Escritório",
     telas: [
@@ -58,7 +58,7 @@ export const CLIENTE_FINAL: Grupo[] = [
   { rotulo: "Perguntar", icone: "assistente", telas: [{ para: "/assistente", rotulo: "Perguntar" }] },
 ];
 
-const SO_SERVIDOR = new Set(["/dia-a-dia", "/saude-dados", "/fila", "/pendencias", "/equipe", "/marca-relatorio", "/agentes", "/piloto", "/oportunidades", "/diagnostico", "/memoria", "/notas"]);
+const SO_SERVIDOR = new Set(["/dia-a-dia", "/saude-dados", "/fila", "/pendencias", "/equipe", "/marca-relatorio", "/agentes", "/piloto", "/oportunidades", "/afetados", "/diagnostico", "/memoria", "/notas"]);
 
 /** Tira o que o papel não vê e o que a versão no navegador não tem. */
 export function visiveis(grupos: Grupo[], socio: boolean, local: boolean): Grupo[] {

@@ -417,7 +417,13 @@ pub fn pct(v: f64, casas: usize) -> String {
 /// competência. De 01/2027 em diante, os 12 anteriores ao mês anterior (Res. CGSN 190/2026):
 /// janeiro de 2027 usa de dezembro de 2025 a novembro de 2026.
 pub fn janela_12m(competencia: &str) -> Option<(String, String)> {
-    let atraso = i32::from(competencia >= JANELA_NOVA_DESDE);
+    janela_12m_regra(competencia, competencia >= JANELA_NOVA_DESDE)
+}
+
+/// [`janela_12m`] com a regra escolhida: `nova` = a de 2027 (para no mês anterior), senão a antiga.
+/// A antiga em 2027 serve para mostrar quanto a mudança pesa (tela "Quem é afetado").
+pub fn janela_12m_regra(competencia: &str, nova: bool) -> Option<(String, String)> {
+    let atraso = i32::from(nova);
     Some((somar_meses(competencia, -12 - atraso)?, somar_meses(competencia, -1 - atraso)?))
 }
 
@@ -441,7 +447,12 @@ impl FolhaDas {
     /// Soma as despesas de folha (mês, categoria, centavos) da janela e do próprio mês. As
     /// categorias são as da janela ou, sem folha nela, as do mês.
     pub fn somar<'a>(competencia: &str, despesas: impl IntoIterator<Item = (&'a str, &'a str, i64)>) -> FolhaDas {
-        let (de, ate) = janela_12m(competencia).unwrap_or_default();
+        Self::somar_regra(competencia, competencia >= JANELA_NOVA_DESDE, despesas)
+    }
+
+    /// [`FolhaDas::somar`] com a janela da regra escolhida (ver [`janela_12m_regra`]).
+    pub fn somar_regra<'a>(competencia: &str, nova: bool, despesas: impl IntoIterator<Item = (&'a str, &'a str, i64)>) -> FolhaDas {
+        let (de, ate) = janela_12m_regra(competencia, nova).unwrap_or_default();
         let (mut janela, mut mes) = (BTreeMap::<&str, i64>::new(), BTreeMap::<&str, i64>::new());
         for (m, categoria, c) in despesas.into_iter().filter(|(_, n, _)| e_folha(n)) {
             if m >= de.as_str() && m <= ate.as_str() {
@@ -553,6 +564,12 @@ fn fator_r(base: Base, f: &FolhaDas, receita12_c: i64, receita_mes_c: i64, rbt12
 
 /// Estima o DAS do mês, passo a passo.
 pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
+    calcular_regra(i, i.competencia >= JANELA_NOVA_DESDE)
+}
+
+/// O DAS com a regra dos 12 meses escolhida: `janela_nova` = Res. CGSN 190/2026 (de 01/2027 em
+/// diante), senão a de até 12/2026. Os 12 meses dos insumos têm de ser os da mesma regra.
+pub fn calcular_regra(i: &InsumosDas, janela_nova: bool) -> Result<EstimativaDas, String> {
     let competencia = i.competencia;
     let Some(anexo) = i.anexo else {
         return Err("informe o anexo do Simples Nacional da empresa (I a V) nos dados tributários do cliente".into());
@@ -561,10 +578,12 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
     if i.regime.is_some_and(|r| r != "simples_nacional") {
         avisos.push(format!("O regime cadastrado é \"{}\", não Simples Nacional.", i.regime.unwrap_or_default()));
     }
-    let Some((ini12, fim12)) = janela_12m(competencia) else {
+    let Some((ini12, fim12)) = janela_12m_regra(competencia, janela_nova) else {
         return Err("competência inválida; use AAAA-MM".into());
     };
-    let regra_2027 = competencia >= JANELA_NOVA_DESDE;
+    let regra_2027 = janela_nova;
+    // as tabelas e a indústria seguem o ano, qualquer que seja a regra dos 12 meses
+    let ano_2027 = competencia >= JANELA_NOVA_DESDE;
     let real = |c: i64| brl(c as f64 / 100.0);
     let meses = i.receitas_12m_c;
     let mut passos = Vec::new();
@@ -577,6 +596,10 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
         let pulado = somar_meses(competencia, -1).unwrap_or_default();
         passos.push(format!("De 2027 em diante, os 12 meses param um mês antes: vão de {} a {}, e {} fica de fora.", mes_br(&ini12), mes_br(&fim12), mes_br(&pulado)));
         avisos.push("Regra nova de 2027 (Resolução CGSN 190/2026), lida em fontes secundárias: confira os 12 meses no PGDAS-D.".into());
+    } else if ano_2027 {
+        passos.push(format!("Conta sem a regra de 2027, como até 12/2026: os 12 meses vão de {} a {}.", mes_br(&ini12), mes_br(&fim12)));
+    }
+    if ano_2027 {
         avisos.push(AVISO_TABELA_2026.into());
     }
     let vendas12_c: i64 = meses.iter().map(|(_, c)| c).sum();
@@ -735,12 +758,12 @@ pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
         ));
     }
     // indústria no Anexo I: as fontes discordam do ano (regra 19); a conta segue no Anexo II
-    if regra_2027 && aplicado == "II" {
+    if ano_2027 && aplicado == "II" {
         avisos.push("Indústria (Anexo II) de 2027 em diante: as fontes discordam se ela passa para o Anexo I e desde quando (não conferido no texto oficial). A conta segue no Anexo II.".into());
     }
     // o que muda só para alguns casos: a 6ª faixa de 2027 e 2028 e a indústria (regra 19)
     // e a devolução, que abate o mês e o RBT12 (regra 44)
-    let mut regras_afetadas = if regra_2027 && (sexta_faixa_nova || aplicado == "II") { vec![19] } else { Vec::new() };
+    let mut regras_afetadas = if ano_2027 && (sexta_faixa_nova || aplicado == "II") { vec![19] } else { Vec::new() };
     if i.devolucao_mes_c > 0 || devolvido12_c > 0 {
         regras_afetadas.push(44);
     }

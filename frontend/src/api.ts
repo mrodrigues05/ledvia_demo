@@ -1511,6 +1511,30 @@ let abertas = 0;
 /** Há chamada de dados em andamento? O download adiantado das outras telas espera por ela. */
 export const redeOcupada = () => abertas > 0;
 
+/** O efeito de uma regra de 2027 num cliente (motor::afetados). A diferença é com − sem, em centavos. */
+export type EfeitoRegra = {
+  caso: string;
+  calculada: boolean;
+  com_centavos: number | null;
+  sem_centavos: number | null;
+  diferenca_centavos: number | null;
+  conta: string[];
+  motivo: string | null;
+  passos_com: string[];
+  passos_sem: string[];
+};
+export type RegraAfetados = {
+  regra: number;
+  caso: string;
+  titulo: string;
+  mudanca: string;
+  afetados: Afetado[];
+  soma_centavos: number;
+  nao_calculados: number;
+};
+export type Afetado = { cliente_id: number; nome: string; efeito: EfeitoRegra };
+export type PainelAfetados = { competencia: string; clientes_olhados: number; regras: RegraAfetados[] };
+
 async function req<T>(caminho: string, init?: RequestInit): Promise<T> {
   abertas++;
   try {
@@ -2413,6 +2437,7 @@ export const api = {
   envios: () => req<Envios>("/api/envios"),
   piloto: (de?: string, ate?: string) => req<PainelPiloto>(`/api/piloto${consulta({ de, ate })}`),
   oportunidades: () => req<ListaOportunidades>("/api/oportunidades"),
+  afetados: (competencia?: string) => req<PainelAfetados>(`/api/escritorio/afetados${consulta({ competencia })}`),
   diagnosticos: () => req<CarteiraDiagnostico>("/api/diagnosticos"),
   diagnostico: (id: number) => req<Diagnostico>(`/api/clientes/${id}/diagnostico`),
   decisaoReforma: () => req<DecisaoReforma>("/api/reforma/decisao"),

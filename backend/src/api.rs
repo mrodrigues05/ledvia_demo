@@ -239,6 +239,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/plano-contas", get(plano_contas))
         .route("/api/clientes/{id}/avisos", get(listar_avisos))
         .route("/api/carteira", get(carteira))
+        .route("/api/escritorio/afetados", get(afetados))
         .route("/api/avisos-do-mes", get(avisos_da_carteira))
         .route("/api/clientes/{id}/avisos-do-mes", get(avisos_do_mes))
         .route("/api/operacao", get(operacao))
@@ -1817,6 +1818,13 @@ fn descrever_replica(url: Option<String>) -> Value {
 async fn carteira(State(e): State<AppEstado>, Extension(u): Extension<Usuario>) -> Resultado<Vec<dados::carteira::LinhaCarteira>> {
     let ids = acesso::clientes_visiveis(&e.pool, &u).await?;
     Ok(Json(dados::carteira::carteira(&e.pool, &ids, dados::agenda::agora()).await?))
+}
+
+/// "Quem é afetado": por regra de 2027, os clientes visíveis e a diferença em R$ que o motor calcula.
+async fn afetados(State(e): State<AppEstado>, Extension(u): Extension<Usuario>, Query(f): Query<FiltroCompetencia>) -> Resultado<dados::afetados::Painel> {
+    let ids = acesso::clientes_visiveis(&e.pool, &u).await?;
+    let competencia = f.competencia.unwrap_or_else(|| dados::simples::JANELA_NOVA_DESDE.to_string());
+    Ok(Json(dados::afetados::painel(&e.pool, &ids, &competencia).await?))
 }
 
 /// O maior aviso do mês em curso de cada cliente visível. À parte da carteira, que não espera por ele.

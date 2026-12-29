@@ -22,6 +22,7 @@ pub mod diario;
 pub mod dominio;
 pub mod explicacao;
 pub mod fiscal;
+pub mod afetados;
 pub mod formulas;
 pub mod fpa;
 pub mod livro;
