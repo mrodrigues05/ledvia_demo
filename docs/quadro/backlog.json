@@ -632,9 +632,10 @@
    "id": "S1",
    "titulo": "Refazer a imagem da página de entrada com os valores novos",
    "area": "design",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "A imagem mostra centavos antigos da calculadora",
-   "pronto": "decisao-larga e texto alternativo com os valores de hoje"
+   "pronto": "decisao-larga e texto alternativo com os valores de hoje",
+   "entrega": "Imagens larga e estreita, clara e escura, refeitas pela demo com os valores de hoje; texto alternativo conferido"
   },
   {
    "id": "D11",
