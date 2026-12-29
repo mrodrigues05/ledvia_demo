@@ -654,6 +654,7 @@ impl Livro {
             linhas: &self.linhas_por_categoria(&de, comp),
             itens: &BTreeMap::new(),
             primeiro_mes: self.primeiro_mes(),
+            abertura: self.empresa.data_abertura.as_deref(),
             parametros: Default::default(),
         })
     }

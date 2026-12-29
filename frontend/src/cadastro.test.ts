@@ -19,6 +19,11 @@ describe("edição do cadastro", () => {
     expect(f[0]).toContain("a estimativa do DAS e o checklist, que não ficam guardados nele, passam a usar");
   });
 
+  it("data de abertura com meses aprovados", () => {
+    const f = textoEfeito({ muda_regime: false, muda_abertura: true, meses_aprovados: ["2026-10"], notas: null });
+    expect(f).toEqual(["Já aprovado: out/2026. O fechamento aprovado não muda, mas a estimativa do DAS e a comparação de regimes, que não ficam guardados nele, passam a usar o cadastro novo. Para refazer o fechamento, reabra o mês e gere de novo."]);
+  });
+
   it("regime e CNPJ juntos: enumera sem repetir o e", () => {
     const notas = { lidas: 1, mudam: 1, de_outras_antes: 0, de_outras_depois: 0, vendas_antes_centavos: 0, vendas_depois_centavos: 100, meses: ["2026-10"] };
     expect(textoEfeito({ muda_regime: true, meses_aprovados: ["2026-10"], notas })[1]).toContain("mas a estimativa do DAS, o checklist e a tela de notas, que não ficam guardados nele, passam a usar");
