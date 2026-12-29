@@ -846,3 +846,17 @@ todo. Uma por cliente, mês e conta (gravar de novo substitui). Só o escritóri
   `X-Hub-Signature-256` com `WHATSAPP_APP_SECRET`, senão 401). Texto, foto e documento vão para o pedido aberto mais
   recente do número (o 9 do celular é opcional), sem duplicar a mesma mensagem; o cliente recebe "Recebido" com o
   que ainda falta. Número sem pedido aberto: nada é guardado
+
+## Obrigações do mês e guias (L2)
+
+- `GET /api/obrigacoes?mes=AAAA-MM` (escritório): o calendário do mês de vencimento da carteira visível, com a
+  situação de cada guia (`a_gerar | enviada | aberta | paga`), `atrasada`, responsável, valor, `aberta_em`
+  e o atalho `whatsapp_url` (wa.me com o texto pronto; sem telefone, o WhatsApp pede o contato).
+- `PUT /api/clientes/{id}/obrigacoes/perfil` `{tem_folha, tem_parcelamento}`.
+- `PUT /api/clientes/{id}/obrigacoes/responsavel` `{chave, competencia, vencimento, responsavel_id}`.
+- `POST /api/clientes/{id}/guias` (multipart: `chave`, `competencia`, `vencimento`, `vencimento_guia?`, `valor?`,
+  `arquivo` PDF até 10 MB): publica no portal e põe um e-mail por acesso do cliente na caixa de saída.
+- `POST /api/clientes/{id}/guias/{guia}/paga` `{paga}`.
+- `GET /api/clientes/{id}/guias` (também o cliente): guias enviadas.
+- `GET /api/clientes/{id}/guias/{guia}/arquivo` (também o cliente): o PDF; aberto pelo cliente, grava `aberta_em`
+  (a primeira) e soma `aberturas`.

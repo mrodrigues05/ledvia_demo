@@ -1507,6 +1507,182 @@
    "vale_ate": null,
    "gatilho": "O contador preferir que o histórico vire a conta.",
    "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 54,
+   "titulo": "DAS do Simples: dia 20, prorroga",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/obrigacoes.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "LC 123/2006 (Planalto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm",
+     "tipo": "oficial"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "Lei ou resolução nova mudar o prazo, ou o contador fazer diferente.",
+   "motivo_sem_validade": "Prazo legal: muda só com lei ou resolução nova.",
+   "observacao": "Fonte citada de memória: o texto oficial não foi aberto nesta demanda (L2). Conferir o artigo e a regra de dia útil."
+  },
+  {
+   "numero": 55,
+   "titulo": "DAS do MEI dia 20 e DASN-SIMEI 31/05",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/obrigacoes.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "LC 123/2006 (Planalto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm",
+     "tipo": "oficial"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "Lei ou resolução nova mudar o prazo, ou o contador fazer diferente.",
+   "motivo_sem_validade": "Prazo legal: muda só com lei ou resolução nova.",
+   "observacao": "Fonte citada de memória: o texto oficial não foi aberto nesta demanda (L2). Conferir o artigo e a regra de dia útil."
+  },
+  {
+   "numero": 56,
+   "titulo": "DCTFWeb (guia da previdência): dia 20, antecipa",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/obrigacoes.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "Lei 8.212/1991 (Planalto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/l8212cons.htm",
+     "tipo": "oficial"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "Lei ou resolução nova mudar o prazo, ou o contador fazer diferente.",
+   "motivo_sem_validade": "Prazo legal: muda só com lei ou resolução nova.",
+   "observacao": "Fonte citada de memória: o texto oficial não foi aberto nesta demanda (L2). Conferir o artigo e a regra de dia útil."
+  },
+  {
+   "numero": 57,
+   "titulo": "FGTS Digital: dia 20, antecipa",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/obrigacoes.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "Lei 8.036/1990 (Planalto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/l8036consol.htm",
+     "tipo": "oficial"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "Lei ou resolução nova mudar o prazo, ou o contador fazer diferente.",
+   "motivo_sem_validade": "Prazo legal: muda só com lei ou resolução nova.",
+   "observacao": "Fonte citada de memória: o texto oficial não foi aberto nesta demanda (L2). Conferir o artigo e a regra de dia útil."
+  },
+  {
+   "numero": 58,
+   "titulo": "DEFIS até 31/03",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/obrigacoes.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "LC 123/2006 (Planalto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm",
+     "tipo": "oficial"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "Lei ou resolução nova mudar o prazo, ou o contador fazer diferente.",
+   "motivo_sem_validade": "Prazo legal: muda só com lei ou resolução nova.",
+   "observacao": "Fonte citada de memória: o texto oficial não foi aberto nesta demanda (L2). Conferir o artigo e a regra de dia útil."
+  },
+  {
+   "numero": 59,
+   "titulo": "PIS e Cofins do Presumido: dia 25, antecipa",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/obrigacoes.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "Lei 11.933/2009 (Planalto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2009/lei/l11933.htm",
+     "tipo": "oficial"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "Lei ou resolução nova mudar o prazo, ou o contador fazer diferente.",
+   "motivo_sem_validade": "Prazo legal: muda só com lei ou resolução nova.",
+   "observacao": "Fonte citada de memória: o texto oficial não foi aberto nesta demanda (L2). Conferir o artigo e a regra de dia útil."
+  },
+  {
+   "numero": 60,
+   "titulo": "IRPJ e CSLL do Presumido: último dia útil após o trimestre",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/obrigacoes.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "Lei 9.430/1996 (Planalto)",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/l9430.htm",
+     "tipo": "oficial"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "Lei ou resolução nova mudar o prazo, ou o contador fazer diferente.",
+   "motivo_sem_validade": "Prazo legal: muda só com lei ou resolução nova.",
+   "observacao": "Fonte citada de memória: o texto oficial não foi aberto nesta demanda (L2). Conferir o artigo e a regra de dia útil."
+  },
+  {
+   "numero": 61,
+   "titulo": "Parcelamento: último dia útil do mês",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/obrigacoes.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "Lei ou resolução nova mudar o prazo, ou o contador fazer diferente.",
+   "motivo_sem_validade": "Prazo legal: muda só com lei ou resolução nova.",
+   "observacao": "Regra geral dos parcelamentos da Receita e do Simples, sem fonte aberta. Conferir com o escritório."
+  },
+  {
+   "numero": 62,
+   "titulo": "Guia atrasada e Lucro Real fora do calendário",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/obrigacoes.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "nao_se_aplica",
+   "vale_ate": null,
+   "gatilho": "O contador preferir outro critério de atraso.",
+   "motivo_sem_validade": "Escolha nossa: não vence por lei."
   }
  ]
 }

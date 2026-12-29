@@ -188,6 +188,8 @@ pub(super) async fn montar(pool: &SqlitePool, armazem: &Armazem, cliente_id: i64
     .await?;
     let anexos: Vec<(i64, Option<String>)> =
         sqlx::query_as("SELECT id, anexo_nome FROM pedido_respostas WHERE cliente_id = ? AND anexo_bytes IS NOT NULL ORDER BY id").bind(cliente_id).fetch_all(&mut *tx).await?;
+    let guias: Vec<(i64, Option<String>)> =
+        sqlx::query_as("SELECT id, arquivo_nome FROM guias WHERE cliente_id = ? AND arquivo IS NOT NULL ORDER BY id").bind(cliente_id).fetch_all(&mut *tx).await?;
     // os arquivos podem demorar: não segura a leitura do banco enquanto isso
     tx.commit().await?;
 
@@ -216,6 +218,13 @@ pub(super) async fn montar(pool: &SqlitePool, armazem: &Armazem, cliente_id: i64
         let bytes: Option<Vec<u8>> = sqlx::query_scalar("SELECT anexo_bytes FROM pedido_respostas WHERE id = ?").bind(id).fetch_optional(pool).await?.flatten();
         if let Some(b) = bytes {
             pacote.abrir(&format!("anexos/{id}-{}", nome_seguro(nome.as_deref().unwrap_or("anexo"))))?;
+            pacote.zip.write_all(&b)?;
+        }
+    }
+    for (id, nome) in guias {
+        let bytes: Option<Vec<u8>> = sqlx::query_scalar("SELECT arquivo FROM guias WHERE id = ?").bind(id).fetch_optional(pool).await?.flatten();
+        if let Some(b) = bytes {
+            pacote.abrir(&format!("guias/{id}-{}", nome_seguro(nome.as_deref().unwrap_or("guia.pdf"))))?;
             pacote.zip.write_all(&b)?;
         }
     }

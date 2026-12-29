@@ -224,6 +224,8 @@ fn permitido(u: &Usuario, metodo: &Method, partes: &[&str]) -> Result<(), &'stat
         ["api", "clientes", _, "lancamentos", _, "origem"] if *metodo == Method::GET => Ok(()),
         ["api", "clientes", _, "simulacao"] if *metodo == Method::POST => Ok(()),
         ["api", "clientes", _, "pedidos"] if *metodo == Method::GET => Ok(()),
+        // guias enviadas pelo escritório: o cliente lista e abre (a abertura fica registrada)
+        ["api", "clientes", _, "guias"] | ["api", "clientes", _, "guias", _, "arquivo"] if *metodo == Method::GET => Ok(()),
         ["api", "clientes", _, "pedidos", _, "resposta"] if *metodo == Method::POST => Ok(()),
         ["api", "clientes", _, "orcamento"] if *metodo == Method::PUT => Ok(()),
         ["api", "clientes", _, "orcamento", "importar"] if *metodo == Method::POST => Ok(()),
@@ -638,6 +640,9 @@ mod testes {
         assert!(p("cliente", Method::GET, "/api/clientes/3/fpa"));
         assert!(p("cliente", Method::PUT, "/api/clientes/3/orcamento"));
         assert!(p("cliente", Method::POST, "/api/chat"));
+        assert!(p("cliente", Method::GET, "/api/clientes/3/guias/9/arquivo"));
+        assert!(!p("cliente", Method::POST, "/api/clientes/3/guias"));
+        assert!(!p("cliente", Method::GET, "/api/obrigacoes"));
         assert!(!p("cliente", Method::POST, "/api/clientes/3/fechamentos"));
         assert!(!p("cliente", Method::POST, "/api/fontes/9/sincronizar"));
         assert!(!p("cliente", Method::POST, "/api/fontes/9/aceitar-contrato"));

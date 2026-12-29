@@ -7,7 +7,7 @@ export type Grupo = { rotulo: string; icone?: string; telas: Tela[] };
 /** Nível do escritório: vale para a carteira inteira. */
 export const ESCRITORIO: Grupo[] = [
   { rotulo: "Carteira", telas: [{ para: "/carteira", rotulo: "Clientes" }, { para: "/saude-dados", rotulo: "Saúde dos dados" }] },
-  { rotulo: "Fechamentos", telas: [{ para: "/fila", rotulo: "Fila do mês" }, { para: "/agentes", rotulo: "Propostas e rotinas" }] },
+  { rotulo: "Fechamentos", telas: [{ para: "/fila", rotulo: "Fila do mês" }, { para: "/obrigacoes", rotulo: "Obrigações e guias" }, { para: "/agentes", rotulo: "Propostas e rotinas" }] },
   { rotulo: "Oportunidades", telas: [{ para: "/oportunidades", rotulo: "Oportunidades" }, { para: "/afetados", rotulo: "Quem é afetado" }] },
   {
     rotulo: "Escritório",
