@@ -1226,6 +1226,7 @@
    "titulo": "Devolução lançada em Vendas abate o DAS?",
    "tipo": "lei",
    "onde": [
+    "motor/src/comparar.rs",
     "motor/src/simples.rs"
    ],
    "fontes": [
