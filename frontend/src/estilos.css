@@ -1945,3 +1945,12 @@ a.kpi:hover .kpi-nota { color: var(--ligacao); }
 /* avisos rápidos (sonner) no tema do app */
 [data-sonner-toaster] { --normal-bg: var(--superficie); --normal-text: var(--texto); --normal-border: var(--borda); --border-radius: var(--raio); font-family: var(--sans); }
 [data-sonner-toast] { box-shadow: var(--sombra-alta); font-size: var(--letra-2); }
+
+/* ========== Seção: fechamento (Fechamento, Fila, Checklist, Contabilidade, Ajustes, Papéis) ========== */
+/* fim da seção fechamento */
+
+/* ========== Seção: análise (Painel, Oportunidades, Afetados, Dia a dia, FP&A, Cenários, Notas, Diagnóstico) ========== */
+/* fim da seção análise */
+
+/* ========== Seção: demais (Importar, Fontes, Saúde, Pendências, Responder, Conta, Equipe, Memória, Plano, Assistente, Agentes, Fórmulas, Piloto, Marca) ========== */
+/* fim da seção demais */
