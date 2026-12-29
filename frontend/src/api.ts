@@ -1908,6 +1908,8 @@ export interface InformadoRegimes {
   terceiros_pontos: number | null;
   salarios_mes_centavos: number | null;
   pro_labore_mes_centavos: number | null;
+  /** Desoneração da folha: alíquota antiga da CPRB em centésimos de ponto; 0 = não está; nulo = não informado (conta com 20%). */
+  cprb_pontos: number | null;
   suposicao: boolean;
 }
 
@@ -1943,7 +1945,7 @@ export interface PainelRegimes {
   informado: InformadoRegimes;
   /** O que está nos lançamentos, para mostrar no formulário. */
   achados: { salarios_mes_centavos: number | null; pro_labore_mes_centavos: number | null; contas_da_folha: string[]; iss_centavos: number | null; icms_centavos: number | null };
-  campos: ("iss" | "icms" | "ipi")[];
+  campos: ("iss" | "icms" | "ipi" | "desoneracao")[];
   comparacao: ComparacaoRegimes;
   opcao: { ate: string; vale_em: number; texto: string };
 }

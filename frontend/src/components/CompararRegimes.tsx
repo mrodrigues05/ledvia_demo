@@ -111,6 +111,9 @@ export function lerPontos(t: string): number | null | undefined {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : undefined;
 }
 
+/** Alíquotas antigas da CPRB (Lei 12.546/2011), em centésimos de ponto. */
+const CPRB = [100, 150, 200, 250, 300, 450];
+
 type CampoPct = "iss_pontos" | "icms_pontos" | "ipi_pontos" | "rat_pontos" | "terceiros_pontos";
 type CampoReais = "salarios_mes_centavos" | "pro_labore_mes_centavos";
 /** O valor salvo, como a pessoa digitaria: em R$ com os centavos, em % sem zeros à direita. */
@@ -181,6 +184,17 @@ function EditarComparacao({ id, d, aoSalvar, aoCancelar }: { id: number; d: Pain
               <option value="">Não informado</option>
               {ANEXOS.map(([v, r]) => <option key={v} value={v}>{r}</option>)}
             </select>
+          </label>
+        )}
+        {(d.campos.includes("desoneracao") || (base.cprb_pontos ?? null) !== null) && (
+          <label className="campo">
+            <span>Está na desoneração da folha (CPRB)?</span>
+            <select value={(base.cprb_pontos ?? null) === null ? "" : String(base.cprb_pontos)} onChange={(e) => setBase({ ...base, cprb_pontos: e.target.value === "" ? null : Number(e.target.value) })}>
+              <option value="">Não informado (a conta usa 20%)</option>
+              <option value="0">Não está</option>
+              {CPRB.map((v) => <option key={v} value={v}>Sim, com CPRB de {texto(v)}%</option>)}
+            </select>
+            <small className="suave">A alíquota antiga da CPRB. Só vale até 2027; nunca é deduzida da atividade.</small>
           </label>
         )}
         {campos.map((c) => (

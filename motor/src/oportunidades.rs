@@ -30,6 +30,8 @@ pub const INSS_PRO_LABORE: f64 = 0.11;
 /// Ressalva da economia que passa pelo pró-labore: o sócio paga imposto de renda sobre o aumento,
 /// e ele pode comer o ganho inteiro. A conta do IRPF é do contador.
 pub const ANTES_DO_IRPF: &str = "antes do imposto de renda do sócio";
+/// Lei 15.270/2025: só texto. A conta do fator R não distribui lucros, então não calcula a retenção.
+pub const LUCROS_ACIMA_DE_50_MIL: &str = "Também fica de fora a retenção de 10% sobre os lucros distribuídos: desde 2026, o sócio que recebe mais de R$ 50 mil de lucros da mesma empresa num mês tem 10% retidos na fonte (Lei 15.270/2025). Isso muda a troca entre lucro e pró-labore: o pró-labore paga INSS e IRPF, mas o lucro desse sócio pode pagar os 10%. Confira quanto cada sócio recebe de lucros antes de propor.";
 /// Menor economia ou risco anual que vale levar ao contador.
 pub const MINIMO_ANUAL: f64 = 1_000.0;
 /// Folga do fator R abaixo da qual o risco aparece (28% → 30%).
@@ -147,6 +149,7 @@ pub fn fator_r(empresa: &str, e: &EstimativaDas) -> Option<Oportunidade> {
         passos.push(format!("Economia líquida do INSS = ({} − {}) − {} = {} por ano, antes do imposto de renda do sócio.", brl(das_v), brl(das_iii), brl(inss), brl(liquida)));
         premissas.push("O INSS de 11% foi calculado sem o teto da contribuição (conservador).".into());
         premissas.push("Não inclui o IRPF do sócio sobre o pró-labore extra: conforme a faixa de cada um, ele pode consumir o ganho inteiro. Confira antes de propor.".into());
+        premissas.push(LUCROS_ACIMA_DE_50_MIL.into());
         premissas.push("O fator R é apurado mês a mês sobre a folha e a receita de 12 meses (de 2027 em diante, sem contar o mês anterior): a economia cheia aparece quando a folha acumulada chegar a 28%.".into());
         return Some(Oportunidade {
             tipo: "fator_r".into(),
@@ -163,7 +166,7 @@ pub fn fator_r(empresa: &str, e: &EstimativaDas) -> Option<Oportunidade> {
             ),
             passos,
             premissas,
-            acao: "Simular com os sócios o aumento do pró-labore (e o IRPF de cada um) e ajustar a folha a partir do próximo mês.".into(),
+            acao: "Simular com os sócios o aumento do pró-labore (com o IRPF de cada um e os 10% sobre lucros acima de R$ 50 mil por mês) e ajustar a folha a partir do próximo mês.".into(),
             mensagem_cliente: format!(
                 "Olá! Revisando os impostos da {empresa}, vimos que a folha (salários e pró-labore) está em {} do faturamento, abaixo dos 28% que levam o Simples para uma tabela mais barata. Se o pró-labore subir {} por mês, estimamos uma economia de {} por ano no DAS, já descontado o INSS e antes do imposto de renda do sócio, que pode reduzir esse ganho. Podemos conversar sobre isso?",
                 pct(razao, 2),
@@ -510,6 +513,8 @@ mod testes {
             assert!(t.contains("antes do imposto de renda do sócio"), "{t}");
         }
         assert_eq!(o.natureza, "economia_anual");
+        assert!(o.premissas.iter().any(|p| p.contains("Lei 15.270/2025") && p.contains("R$ 50 mil")), "{:?}", o.premissas);
+        assert!(o.acao.contains("10% sobre lucros"));
         let (_, _, _, v) = aliquota_efetiva("V", 1_200_000.0).unwrap();
         let (_, _, _, iii) = aliquota_efetiva("III", 1_200_000.0).unwrap();
         let aumento = 1_200_000.0 * 0.28 - 180_000.0;
