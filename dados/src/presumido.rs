@@ -12,9 +12,11 @@ pub async fn painel(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Re
     let Some((ano, _)) = crate::util::parse_competencia(competencia) else {
         return Err(ErroSimples::Invalido("competência inválida; use AAAA-MM".into()));
     };
-    let cfg: Option<(Option<String>, Option<String>)> =
-        sqlx::query_as("SELECT regime_tributario, atividades_presumido FROM clientes WHERE id = ?").bind(cliente_id).fetch_optional(pool).await?;
-    let Some((regime, atividades)) = cfg else { return Err(ErroSimples::Invalido("cliente não encontrado".into())) };
+    let cfg: Option<(Option<String>, Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT regime_tributario, atividades_presumido, comparacao_regimes FROM clientes WHERE id = ?").bind(cliente_id).fetch_optional(pool).await?;
+    let Some((regime, atividades, informado)) = cfg else { return Err(ErroSimples::Invalido("cliente não encontrado".into())) };
+    // a alíquota do ISS do município é a mesma informada para a comparação de regimes
+    let iss_pontos = crate::comparar::ler_informado(informado.as_deref()).iss_pontos;
     let atividades = ler_atividades(atividades.as_deref());
     let linhas = linhas(pool, cliente_id, &format!("{ano}-01"), competencia).await?;
     let primeiro = primeiro_mes(pool, cliente_id).await?;
@@ -26,6 +28,7 @@ pub async fn painel(pool: &SqlitePool, cliente_id: i64, competencia: &str) -> Re
         primeiro_mes: primeiro.as_deref(),
         hoje: &chrono::Local::now().format("%Y-%m-%d").to_string(),
         parametros: Default::default(),
+        iss_pontos,
     })
     .map_err(ErroSimples::Invalido)
 }

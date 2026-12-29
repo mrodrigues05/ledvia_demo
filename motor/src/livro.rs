@@ -90,6 +90,9 @@ pub struct Empresa {
     /// Data de abertura (AAAA-MM-DD), para o RBT12 do 1º ano de atividade.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data_abertura: Option<String>,
+    /// Atividade do MEI (DAS fixo).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub atividade_mei: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -640,6 +643,17 @@ impl Livro {
             primeiro_mes: self.primeiro_mes(),
             hoje,
             parametros: Default::default(),
+            iss_pontos: self.empresa.comparacao_regimes.iss_pontos,
+        })
+    }
+
+    /// DAS-MEI do mês, limite do ano e DASN-SIMEI.
+    pub fn mei(&self, comp: &str) -> Result<crate::mei::Painel, String> {
+        crate::mei::painel(&crate::mei::Insumos {
+            competencia: comp,
+            atividade: self.empresa.atividade_mei.as_deref().unwrap_or_default(),
+            abertura: self.empresa.data_abertura.as_deref(),
+            linhas: &self.linhas_por_categoria(&format!("{}-01", comp.get(..4).unwrap_or_default()), comp),
         })
     }
 

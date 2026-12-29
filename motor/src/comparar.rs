@@ -499,6 +499,8 @@ fn federais(i: &Insumos, meses: &[String]) -> Result<Federais, String> {
             primeiro_mes: i.primeiro_mes,
             hoje: i.hoje,
             parametros: i.parametros,
+            // o ISS entra na comparação pela conta dela, com a mesma alíquota
+            iss_pontos: None,
         })
     };
     // com 12 meses e o primeiro trimestre inteiro na base, o que falta numa ponta sobra na outra
@@ -943,7 +945,10 @@ pub fn painel(i: &Insumos) -> Result<Painel, String> {
     if i.atividades.len() > 1 {
         motivos.push("A empresa tem mais de uma atividade, e o DAS da receita sem nota usa um anexo só.".into());
     }
-    if tem && f.is_some() && ((s(ISS) > 0 && !tem_servico) || (s(ICMS) > 0 && !tem_mercadoria)) {
+    if i.atividades.iter().any(|x| x.atividade.starts_with("transporte_")) {
+        // LC 123/2006, art. 18, § 5º-E: Anexo III sem o ISS e com o ICMS do Anexo I; a conta do DAS não separa assim
+        motivos.push("Transporte no Simples vai para o Anexo III, sem o ISS e com o ICMS do Anexo I (LC 123, art. 18, § 5º-E). A conta do DAS não faz essa troca.".into());
+    } else if tem && f.is_some() && ((s(ISS) > 0 && !tem_servico) || (s(ICMS) > 0 && !tem_mercadoria)) {
         motivos.push("O anexo do Simples e a atividade do Presumido não combinam: um lado tem ISS e o outro, ICMS.".into());
     }
 

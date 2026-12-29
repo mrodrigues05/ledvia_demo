@@ -202,6 +202,9 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/fontes/{id}/aceitar-contrato", post(aceitar_contrato))
         .route("/api/fontes/{id}/agendamento", put(definir_agendamento))
         .route("/api/clientes/{id}/saude-fontes", get(saude_fontes))
+        .route("/api/clientes/{id}/notas-governo", get(crate::notas_gov::rota_estado))
+        .route("/api/clientes/{id}/notas-governo/certificado", post(crate::notas_gov::rota_enviar_certificado).delete(crate::notas_gov::rota_remover_certificado))
+        .route("/api/clientes/{id}/notas-governo/buscar", post(crate::notas_gov::rota_buscar))
         .route("/api/clientes/{id}/arquivos", get(crate::importar::arquivos_do_cliente).post(enviar_arquivo).layer(DefaultBodyLimit::max(MAX_ENVIO_NOTAS)))
         .route("/api/importar", post(crate::importar::rota))
         .route("/api/importar/previa", post(crate::importar::rota_previa))
@@ -319,6 +322,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/simples", get(simples))
         .route("/api/clientes/{id}/simples/separado", get(simples_separado))
         .route("/api/clientes/{id}/presumido", get(presumido))
+        .route("/api/clientes/{id}/mei", get(mei))
         .route("/api/clientes/{id}/comparar-regimes", get(comparar_regimes))
         .route("/api/clientes/{id}/reforma", get(reforma))
         .route("/api/clientes/{id}/tributacao", put(salvar_tributacao))
@@ -1426,6 +1430,13 @@ async fn presumido(
     Ok(Json(p))
 }
 
+/// DAS-MEI do mês, limite do ano e DASN-SIMEI.
+async fn mei(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroCompetencia>) -> Resultado<dados::mei::Painel> {
+    exigir_cliente(&e.pool, id).await?;
+    let competencia = competencia_ou_padrao(&e.pool, id, f.competencia).await?;
+    Ok(Json(dados::mei::painel(&e.pool, id, &competencia).await?))
+}
+
 /// Simples Nacional × Lucro Presumido nos últimos 12 meses fechados. Só o escritório.
 async fn comparar_regimes(State(e): State<AppEstado>, Path(id): Path<i64>, Query(f): Query<FiltroCompetencia>) -> Resultado<dados::comparar::Painel> {
     exigir_cliente(&e.pool, id).await?;
@@ -1472,10 +1483,16 @@ struct NovaTributacao {
     atividades_presumido: Option<Vec<dados::presumido::Parte>>,
     /// Comparação de regimes: pode vir junto com as atividades; o anexo e o fator R do cadastro não mudam.
     comparacao_regimes: Option<dados::comparar::Informado>,
+    /// MEI: quando vem (mesmo vazio, que apaga), só isto muda.
+    atividade_mei: Option<String>,
 }
 
 async fn salvar_tributacao(State(e): State<AppEstado>, Path(id): Path<i64>, Json(t): Json<NovaTributacao>) -> Result<StatusCode, ErroApi> {
     exigir_cliente(&e.pool, id).await?;
+    if let Some(a) = &t.atividade_mei {
+        dados::mei::configurar(&e.pool, id, Some(a)).await?;
+        return Ok(StatusCode::NO_CONTENT);
+    }
     if let Some(i) = &t.comparacao_regimes {
         dados::comparar::configurar(&e.pool, id, i, t.atividades_presumido.as_deref()).await?;
         return Ok(StatusCode::NO_CONTENT);

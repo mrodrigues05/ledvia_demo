@@ -749,7 +749,7 @@
    "id": "L1",
    "titulo": "Buscar notas no governo com o certificado do cliente",
    "area": "lacunas",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "O escritório para de pedir XML: notas de compra e venda chegam sozinhas todo dia",
    "pronto": "NF-e pela distribuição da SEFAZ e NFS-e pelo Ambiente Nacional; certificado A1 guardado criptografado, com registro de uso; testes com respostas gravadas"
   },
@@ -773,7 +773,7 @@
    "id": "L4",
    "titulo": "Terminar o Lucro Presumido e fazer o MEI",
    "area": "lacunas",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "A carteira inteira cabe na Ledvia, não só o Simples",
    "pronto": "Presumido completo com revisor sem diferenças; MEI com DAS fixo; regras na lista do contador"
   },

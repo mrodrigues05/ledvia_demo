@@ -153,6 +153,44 @@ export interface Fonte {
   ultimo_erro: string | null;
 }
 
+/** Notas direto do governo (certificado A1 do cliente). O certificado nunca volta: só titular, CNPJ e validade. */
+export interface CertificadoCliente {
+  titular: string;
+  documento: string;
+  valido_ate: string;
+  uf: string;
+  enviado_em: string;
+  dias_para_vencer: number;
+  vence_logo: boolean;
+  vencido: boolean;
+}
+export interface ServicoNotasGoverno {
+  servico: "nfe" | "nfse";
+  nome: string;
+  ultimo_nsu: string;
+  ultima_busca: string | null;
+  proxima_busca: string | null;
+  nao_antes_de: string | null;
+  notas_total: number;
+  notas_ultima: number;
+  resumos_total: number;
+  ultimo_erro: string | null;
+}
+export interface NotasGoverno {
+  certificado: CertificadoCliente | null;
+  servicos: ServicoNotasGoverno[];
+  resumos_pendentes: number;
+}
+export interface BuscaNotasGoverno {
+  servico: "nfe" | "nfse";
+  notas_novas: number;
+  resumos_novos: number;
+  documentos: number;
+  ingestao_id: number | null;
+  erro: string | null;
+  mensagem: string;
+}
+
 export interface SaudeFonte {
   fonte_id: number;
   nome: string;
@@ -1906,7 +1944,11 @@ export interface TributoTrimestral {
   imposto_centavos: number;
   adicional_centavos: number;
   ajuste_centavos: number;
+  /** Devido no trimestre, antes das retenções. */
   total_centavos: number;
+  retido_centavos: number;
+  /** total − retido, nunca abaixo de zero. */
+  a_pagar_centavos: number;
 }
 
 /** Estimativa do Lucro Presumido: do início do trimestre até a competência. */
@@ -1921,8 +1963,14 @@ export interface EstimativaPresumido {
   irpj: TributoTrimestral;
   csll: TributoTrimestral;
   /** `centavos` nulo = o motor não estima. */
-  meses: { competencia: string; receita_centavos: number; tributo: "PIS/Cofins" | "CBS"; centavos: number | null }[];
+  meses: { competencia: string; receita_centavos: number; tributo: "PIS/Cofins" | "CBS"; centavos: number | null; retido_centavos: number; a_pagar_centavos: number | null; iss_centavos: number | null }[];
+  /** Federais devidos, antes das retenções e sem o ISS. */
   total_centavos: number;
+  retido: { irpj_centavos: number; csll_centavos: number; pis_cofins_centavos: number; iss_centavos: number };
+  /** Nulo = sem serviço ou sem a alíquota do município. */
+  iss_centavos: number | null;
+  /** O que vai nas guias: federais menos o retido, mais o ISS. */
+  a_pagar_centavos: number;
   blocos: { titulo: string; passos: string[] }[];
   premissas: string[];
   avisos: string[];
@@ -1935,6 +1983,44 @@ export interface PainelPresumido {
   estimativa: EstimativaPresumido | null;
   /** O que já foi lançado no mesmo período; só para o escritório. */
   lancado: { irpj_csll_centavos: number; pis_cofins_cbs_centavos: number; contas: string[] } | null;
+}
+
+export interface AtividadeMei {
+  chave: string;
+  rotulo: string;
+  inss_pontos: number;
+  icms: boolean;
+  iss: boolean;
+}
+
+/** DAS-MEI do mês, limite do ano e DASN-SIMEI. */
+export interface EstimativaMei {
+  competencia: string;
+  atividade: string;
+  rotulo: string;
+  inss_centavos: number;
+  icms_centavos: number;
+  iss_centavos: number;
+  das_centavos: number;
+  salario_minimo_centavos: number;
+  vencimento: string;
+  receita_ano_centavos: number;
+  limite_centavos: number;
+  meses_no_limite: number;
+  situacao: "dentro" | "perto" | "ate20" | "acima20";
+  excesso_centavos: number;
+  das_excesso_centavos: number | null;
+  projecao_ano_centavos: number;
+  dasn: { ano: number; prazo: string; receita_centavos: number; das_do_ano_centavos: number; multa_um_mes_centavos: number };
+  blocos: { titulo: string; passos: string[] }[];
+  avisos: string[];
+  premissas: string[];
+}
+
+export interface PainelMei {
+  opcoes: AtividadeMei[];
+  atividade: string | null;
+  estimativa: EstimativaMei | null;
 }
 
 /** O que o escritório informa para comparar os regimes; nulo = não informado. Pontos: 500 = 5%. */
@@ -2258,6 +2344,16 @@ export const api = {
     return req<Ingestao>(`/api/clientes/${id}/arquivos`, { method: "POST", body: fd });
   },
   ingestoes: (id: number) => req<Ingestao[]>(`/api/clientes/${id}/ingestoes`),
+  notasGoverno: (id: number) => req<NotasGoverno>(`/api/clientes/${id}/notas-governo`),
+  enviarCertificado: (id: number, arquivo: File, senha: string, uf: string) => {
+    const fd = new FormData();
+    fd.append("arquivo", arquivo);
+    fd.append("senha", senha);
+    fd.append("uf", uf);
+    return req<CertificadoCliente>(`/api/clientes/${id}/notas-governo/certificado`, { method: "POST", body: fd });
+  },
+  removerCertificado: (id: number) => req<{ removido: boolean }>(`/api/clientes/${id}/notas-governo/certificado`, { method: "DELETE" }),
+  buscarNotasGoverno: (id: number) => req<BuscaNotasGoverno[]>(`/api/clientes/${id}/notas-governo/buscar`, { method: "POST" }),
   leituras: () => req<LeituraMemorizada[]>("/api/leituras"),
   esquecerLeitura: (id: number) => req<void>(`/api/leituras/${id}`, { method: "DELETE" }),
   arquivosDoCliente: (id: number) => req<ArquivoEnviado[]>(`/api/clientes/${id}/arquivos`),
@@ -2398,6 +2494,8 @@ export const api = {
   salvarTributacao: (id: number, anexo_simples: string | null, fator_r: boolean) =>
     req<void>(`/api/clientes/${id}/tributacao`, json("PUT", { anexo_simples, fator_r })),
   presumido: (id: number, competencia: string) => req<PainelPresumido>(`/api/clientes/${id}/presumido?competencia=${competencia}`),
+  mei: (id: number, competencia: string) => req<PainelMei>(`/api/clientes/${id}/mei?competencia=${competencia}`),
+  salvarAtividadeMei: (id: number, atividade_mei: string) => req<void>(`/api/clientes/${id}/tributacao`, json("PUT", { atividade_mei })),
   salvarAtividadesPresumido: (id: number, atividades_presumido: ParteAtividade[]) =>
     req<void>(`/api/clientes/${id}/tributacao`, json("PUT", { atividades_presumido })),
   compararRegimes: (id: number, competencia: string) => req<PainelRegimes>(`/api/clientes/${id}/comparar-regimes?competencia=${competencia}`),
