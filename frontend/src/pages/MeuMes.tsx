@@ -1,3 +1,4 @@
+import { ValorAnimado } from "../components/Valor";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type PontoSerie } from "../api";
@@ -72,7 +73,7 @@ export function MeuMes() {
       <div className="meu">
         <header>
           <p className="suave">{competenciaLonga(d.competencia)}{mes.previa(d.competencia) ? "" : " · revisado pelo seu contador"}</p>
-          <h1>{d.resultado < 0 ? "Prejuízo" : "Lucro"} de {moeda(Math.abs(d.resultado))}</h1>
+          <h1>{d.resultado < 0 ? "Prejuízo" : "Lucro"} de <ValorAnimado v={Math.abs(d.resultado)} /></h1>
           <p className="meu-frase">
             {pq && Math.abs(pq.variacao) >= 0.005
               ? `${mudouDesde(d.resultado, pq.variacao, competenciaLonga(pq.competencia_anterior))}${pesou ? ` O que mais pesou: ${pesou.titulo[0].toLowerCase()}${pesou.titulo.slice(1)}.` : ""}`
