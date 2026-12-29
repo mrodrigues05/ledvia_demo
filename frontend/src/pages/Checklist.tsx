@@ -5,6 +5,9 @@ import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competenciaLonga, data, moeda } from "../format";
 import { useAcesso } from "../components/Acesso";
+import { toast } from "sonner";
+import { NumeroAnimado, ValorAnimado } from "../components/Valor";
+import { Moeda } from "../components/MoedaTabela";
 import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Vazio, type Tom } from "../components/ui";
 
 const SITUACAO: Record<ItemChecklist["situacao"], { rotulo: string; tom: Tom }> = {
@@ -93,11 +96,11 @@ function PainelCarteira({ comp, aoCompetencia, aoAbrir }: { comp: string; aoComp
       <div className="tiles checklist-tiles tres">
         <div className="tile">
           <span className="tile-rotulo">Itens concluídos</span>
-          <span className="tile-valor">{feitos} de {total}</span>
+          <span className="tile-valor"><NumeroAnimado v={feitos} /> de {total}</span>
         </div>
         <div className="tile">
           <span className="tile-rotulo">Itens atrasados</span>
-          <span className={`tile-valor${atrasados ? " negativo" : ""}`}>{atrasados}</span>
+          <span className={`tile-valor${atrasados ? " negativo" : ""}`}><NumeroAnimado v={atrasados} /></span>
         </div>
         <div className="tile">
           <span className="tile-rotulo">Clientes prontos</span>
@@ -135,7 +138,7 @@ function PainelCarteira({ comp, aoCompetencia, aoAbrir }: { comp: string; aoComp
                       </span>
                     </td>
                     <td className="num">{c.progresso.atrasados ? <Badge tom="critico">{c.progresso.atrasados}</Badge> : "—"}</td>
-                    <td className="num" title={c.progresso.maior_pendente?.titulo}>{c.progresso.maior_pendente ? reais(c.progresso.maior_pendente.centavos) : "—"}</td>
+                    <td className="num" title={c.progresso.maior_pendente?.titulo}>{c.progresso.maior_pendente ? <Moeda v={c.progresso.maior_pendente.centavos / 100} /> : "—"}</td>
                     <td>{c.progresso.proximo_prazo ? data(c.progresso.proximo_prazo) : "—"}</td>
                     <td className="suave checklist-falta">
                       {c.pendentes.length === 0 ? "Pronto para fechar" : c.pendentes.slice(0, 2).join(" · ") + (c.pendentes.length > 2 ? ` · +${c.pendentes.length - 2}` : "")}
@@ -182,16 +185,16 @@ function PainelCliente({ cliente, comp, aoCompetencia }: { cliente: number; comp
       <div className="tiles checklist-tiles">
         <div className="tile">
           <span className="tile-rotulo">Concluídos</span>
-          <span className="tile-valor">{p.concluidos} de {p.total}</span>
+          <span className="tile-valor"><NumeroAnimado v={p.concluidos} /> de {p.total}</span>
           <Progresso p={p} />
         </div>
         <div className="tile">
           <span className="tile-rotulo">Atrasados</span>
-          <span className={`tile-valor${p.atrasados ? " negativo" : ""}`}>{p.atrasados}</span>
+          <span className={`tile-valor${p.atrasados ? " negativo" : ""}`}><NumeroAnimado v={p.atrasados} /></span>
         </div>
         <div className="tile">
           <span className="tile-rotulo">Maior item pendente</span>
-          <span className="tile-valor">{p.maior_pendente ? reais(p.maior_pendente.centavos) : "—"}</span>
+          <span className="tile-valor">{p.maior_pendente ? <ValorAnimado v={p.maior_pendente.centavos / 100} /> : "—"}</span>
           {p.maior_pendente && <span className="tile-delta">{p.maior_pendente.titulo}</span>}
         </div>
         <div className="tile">
@@ -408,6 +411,7 @@ function EditorModelo() {
       const d = await api.salvarModeloChecklist(lista);
       setItens(d.itens);
       setSalvo(true);
+      toast.success("Modelo do checklist salvo");
     } catch (e) {
       setErro(textoErro(e));
     }

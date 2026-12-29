@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
+import { Lock } from "lucide-react";
 
 const LOCAL = import.meta.env.VITE_LOCAL === "1";
 /** Telas que a versão no navegador não tem. */
@@ -21,6 +23,8 @@ import { useAcesso } from "../components/Acesso";
 import { AvisoCorrecao } from "../components/MesAprovado";
 import { DEMO } from "../demo/mock";
 import { PrecisaCliente } from "../components/PrecisaCliente";
+import { ValorAnimado } from "../components/Valor";
+import { Moeda } from "../components/MoedaTabela";
 import { Badge, CaixaErro, SeletorCompetencia, Skeleton, Spinner, Vazio, type Tom } from "../components/ui";
 
 const SEVERIDADE: Record<string, { tom: Tom; rotulo: string }> = {
@@ -135,7 +139,7 @@ function Revisao({ f, cliente, mudou, proximo, gerando, aoGerar, aoAtualizar }: 
   const [avisos, setAvisos] = useState<number | null>(null);
   const [emailLigado, setEmailLigado] = useState<boolean | null>(null);
 
-  async function executar(acao: () => Promise<TFechamento & { avisos_enfileirados?: number; email_ligado?: boolean }>) {
+  async function executar(acao: () => Promise<TFechamento & { avisos_enfileirados?: number; email_ligado?: boolean }>, sucesso: string) {
     setOcupado(true);
     setErro(null);
     try {
@@ -145,6 +149,7 @@ function Revisao({ f, cliente, mudou, proximo, gerando, aoGerar, aoAtualizar }: 
       aoAtualizar(f);
       setAbrindo(false);
       setNota("");
+      toast.success(sucesso);
     } catch (e) {
       // algo novo apareceu depois de abrir: mostra a lista de agora e pede a confirmação de novo
       const lista = e instanceof ErroApi ? (e.dados?.pendencias as PendenciasMes | undefined) : undefined;
@@ -206,7 +211,7 @@ function Revisao({ f, cliente, mudou, proximo, gerando, aoGerar, aoAtualizar }: 
           )}
         </div>
         {!ehCliente && (
-          <button type="button" className="btn btn-sec btn-sm nao-imprimir" disabled={ocupado} onClick={() => executar(() => api.reabrirFechamento(cliente.id, f.competencia))}>
+          <button type="button" className="btn btn-sec btn-sm nao-imprimir" disabled={ocupado} onClick={() => executar(() => api.reabrirFechamento(cliente.id, f.competencia), "Mês reaberto")}>
             Reabrir
           </button>
         )}
@@ -253,14 +258,14 @@ function Revisao({ f, cliente, mudou, proximo, gerando, aoGerar, aoAtualizar }: 
         </div>}
         {abrindo && <div className="acoes-linha">
           <button type="button" className="btn btn-sec btn-sm" onClick={() => setAbrindo(false)} disabled={ocupado}>Cancelar</button>
-          <button type="button" className="btn btn-pri btn-sm" disabled={ocupado || (comPendencia && !confirmado)} onClick={() => executar(() => api.revisarFechamento(cliente.id, f.competencia, nota, minutos ? Number(minutos) : null, comPendencia && confirmado, f.versao))}>
+          <button type="button" className="btn btn-pri btn-sm" disabled={ocupado || (comPendencia && !confirmado)} onClick={() => executar(() => api.revisarFechamento(cliente.id, f.competencia, nota, minutos ? Number(minutos) : null, comPendencia && confirmado, f.versao), "Mês aprovado: número oficial")}>
             {ocupado ? <Spinner rotulo="Salvando…" /> : comPendencia ? "Aprovar com pendências" : "Confirmar revisão"}
           </button>
         </div>}
       </div>
       {!abrindo && (
         <button type="button" className="btn btn-pri btn-sm" disabled={ocupado} onClick={abrir}>
-          {ocupado ? <Spinner rotulo="Conferindo…" /> : "Aprovar o mês"}
+          {ocupado ? <Spinner rotulo="Conferindo…" /> : <><Lock size={15} strokeWidth={2} aria-hidden className="icone" />Aprovar o mês</>}
         </button>
       )}
       {erro && <CaixaErro mensagem={erro} />}
@@ -383,9 +388,10 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
       <FolhaFechamento f={f} cliente={cliente} marca={marca} porQue={porQue} />
       <header className="pagina-cab">
         <div>
+          <p className="fech-sobre">Fechamento · {cliente.nome}</p>
           <h1>{maiuscula(competenciaLonga(f.competencia))}</h1>
-          <p className="suave">
-            <Situacao s={f.status} /> · {cliente.nome} · gerado em {dataHora(f.gerado_em)}
+          <p className="suave fech-sub">
+            <Situacao s={f.status} selo /> <span>gerado em {dataHora(f.gerado_em)}</span>
           </p>
         </div>
         <div className="rel-acoes nao-imprimir">
@@ -436,7 +442,7 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
                     <tr key={l.grupo}>
                       <td>{l.rotulo}</td>
                       <td className="num"><ValorComRecibo cliente={cliente.id} comp={f.competencia} grupo={l.grupo} rotulo={l.rotulo} valor={l.valor} /></td>
-                      <td className="num suave so-largo">{moeda(l.anterior)}</td>
+                      <td className="num suave so-largo"><Moeda v={l.anterior} /></td>
                       <td className="num"><Variacao v={l.variacao_pct} /></td>
                       <td className="num nao-imprimir so-largo"><ValorComRecibo cliente={cliente.id} comp={f.competencia} grupo={l.grupo} rotulo={l.rotulo} valor={l.valor} texto="Ver a conta" /></td>
                     </tr>
@@ -445,7 +451,7 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
                 <tfoot>
                   <tr>
                     <th scope="row">{ehCliente ? (m.resultado < 0 ? "Prejuízo" : "Lucro") : "Resultado"}</th>
-                    <td className={`num total-final${m.resultado < 0 ? " negativo" : ""}`}><span>{moeda(m.resultado)}</span></td>
+                    <td className={`num total-final${m.resultado < 0 ? " negativo" : ""}`}><span><ValorAnimado v={m.resultado} /></span></td>
                     <td className="so-largo" />
                     <td className="num menor suave">margem {pct(m.margem)}</td>
                     <td className="nao-imprimir so-largo" />
@@ -507,24 +513,24 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
           <section className="rel-secao">
               <h3>Caixa e vencidos</h3>
               <dl className="lista-def">
-                <div><dt>Entradas</dt><dd>{moeda(m.caixa.entradas)}</dd></div>
-                <div><dt>Saídas</dt><dd>{moeda(m.caixa.saidas)}</dd></div>
-                <div className="forte"><dt>Saldo do mês</dt><dd className={m.caixa.saldo < 0 ? "negativo" : undefined}>{moeda(m.caixa.saldo)}</dd></div>
-                <div><dt>A receber vencido <small className="suave">({qtd(m.a_receber_vencido.qtd, "título", "títulos")})</small></dt><dd>{moeda(m.a_receber_vencido.valor)}</dd></div>
-                <div><dt>A pagar vencido <small className="suave">({qtd(m.a_pagar_vencido.qtd, "título", "títulos")})</small></dt><dd>{moeda(m.a_pagar_vencido.valor)}</dd></div>
+                <div><dt>Entradas</dt><dd><Moeda v={m.caixa.entradas} /></dd></div>
+                <div><dt>Saídas</dt><dd><Moeda v={m.caixa.saidas} /></dd></div>
+                <div className="forte"><dt>Saldo do mês</dt><dd className={m.caixa.saldo < 0 ? "negativo" : undefined}><Moeda v={m.caixa.saldo} /></dd></div>
+                <div><dt>A receber vencido <small className="suave">({qtd(m.a_receber_vencido.qtd, "título", "títulos")})</small></dt><dd><Moeda v={m.a_receber_vencido.valor} /></dd></div>
+                <div><dt>A pagar vencido <small className="suave">({qtd(m.a_pagar_vencido.qtd, "título", "títulos")})</small></dt><dd><Moeda v={m.a_pagar_vencido.valor} /></dd></div>
               </dl>
             </section>
         </div>
       </div>
 
-      <div>
+      <div className="fech-apoio">
         <PonteResultado cliente={cliente.id} comp={f.competencia} aberta={ehCliente} />
         <details className="recolhe" open={ehCliente}>
           <summary><h3>Maiores despesas</h3></summary>
           {m.maiores_despesas.length === 0 ? (
             <p className="suave">Nenhuma despesa no mês.</p>
           ) : (
-            <table className="tabela">
+            <div className="tabela-rolagem"><table className="tabela">
               <thead>
                 <tr>
                   <th>Categoria</th>
@@ -536,12 +542,12 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
                 {m.maiores_despesas.map((d, i) => (
                   <tr key={i}>
                     <td>{d.categoria}</td>
-                    <td className="num">{moeda(d.valor)}</td>
+                    <td className="num"><Moeda v={d.valor} /></td>
                     <td className="num"><Variacao v={d.variacao_pct} /></td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </details>
         <details className="recolhe" open={ehCliente}>
@@ -549,7 +555,7 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
           {m.concentracao_receita.length === 0 ? (
             <p className="suave">Sem receita identificada por cliente.</p>
           ) : (
-            <table className="tabela">
+            <div className="tabela-rolagem"><table className="tabela">
               <thead>
                 <tr>
                   <th>Cliente</th>
@@ -561,7 +567,7 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
                 {m.concentracao_receita.map((c, i) => (
                   <tr key={i}>
                     <td>{c.contraparte}</td>
-                    <td className="num">{moeda(c.valor)}</td>
+                    <td className="num"><Moeda v={c.valor} /></td>
                     <td className="num">
                       <span className="barra-part" aria-hidden="true">
                         <span style={{ width: `${Math.min(100, Math.max(0, c.participacao * 100))}%` }} />
@@ -571,7 +577,7 @@ function Relatorio({ f, cliente, seletor, proximo, gerando, aoGerar, aoAtualizar
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </details>
         {!editando && e.destaques.length > 0 && (
@@ -614,6 +620,7 @@ function EditorExplicacao({ f, cliente, aoCancelar, aoSalvar }: { f: TFechamento
     setErro(null);
     try {
       aoSalvar(await api.editarExplicacao(cliente.id, f.competencia, e));
+      toast.success("Texto salvo");
     } catch (err) {
       setErro(textoErro(err));
       setSalvando(false);
@@ -740,6 +747,7 @@ export function Fechamento() {
       const f = await api.gerarFechamento(id, comp, semMovimento);
       lista.definir((d) => (d && d.id === id ? { id, l: [f, ...d.l.filter((x) => x.competencia !== f.competencia)] } : d));
       fila.recarregar();
+      toast.success(`Fechamento de ${competencia(f.competencia)} gerado`);
     } catch (e) {
       if (e instanceof ErroApi && e.dados?.sem_lancamento) setSemDados(e.message);
       else setErroGerar(textoErro(e));
@@ -803,8 +811,9 @@ export function Fechamento() {
         <>
           <header className="pagina-cab">
             <div>
+              <p className="fech-sobre">Fechamento · {cliente.nome}</p>
               <h1>{maiuscula(competenciaLonga(comp))}</h1>
-              <p className="suave">{!ehCliente && <><Situacao s="sem_fechamento" /> · </>}{cliente.nome}</p>
+              {!ehCliente && <p className="suave fech-sub"><Situacao s="sem_fechamento" selo /></p>}
             </div>
             <div className="rel-acoes">{seletor}</div>
           </header>

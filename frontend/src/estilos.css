@@ -1947,6 +1947,90 @@ a.kpi:hover .kpi-nota { color: var(--ligacao); }
 [data-sonner-toast] { box-shadow: var(--sombra-alta); font-size: var(--letra-2); }
 
 /* ========== Seção: fechamento (Fechamento, Fila, Checklist, Contabilidade, Ajustes, Papéis) ========== */
+/* cabeçalho: contexto em cima, o mês em destaque, a situação com ícone */
+.fech-sobre { margin: 0; font-size: var(--letra-2); color: var(--texto-3); }
+.pagina-cab .fech-sobre + h1 { margin-top: 4px; font-size: var(--letra-6); font-weight: 500; letter-spacing: -0.02em; }
+.fech-sub { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+/* centavos menores nas tabelas (o texto lido é o inteiro) */
+.centavos { font-size: 0.82em; color: var(--texto-2); }
+.negativo .centavos, .forte .centavos { color: inherit; }
+/* números do topo (fila) no mesmo cartão da carteira */
+.fech-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+/* tiles das telas do fechamento com o acabamento dos KPIs */
+.checklist-tiles .tile { padding: 16px 18px; gap: 6px; }
+.checklist-tiles .tile-rotulo { font-size: var(--letra-2); }
+.checklist-tiles .tile-valor { font-size: var(--letra-6); font-weight: 500; line-height: 1.1; letter-spacing: -0.02em; }
+.checklist-tiles .tile-valor.negativo { color: var(--critico); }
+
+/* Decidi / Supus / Olhe aqui: três blocos, ícone na cor, texto suave */
+.revisao.rascunho:has(.resumo-revisao) { background: var(--superficie); border: 1px solid var(--borda); box-shadow: var(--sombra); border-radius: var(--raio-2); padding: 16px; align-items: center; }
+.revisao .resumo-revisao { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.revisao .resumo-revisao > div { display: flex; flex-direction: column; gap: 6px; background: var(--fundo); border-radius: var(--raio); padding: 12px; font-size: var(--letra-2); line-height: 1.45; }
+.resumo-revisao dt { display: flex; align-items: center; gap: 8px; font-size: var(--letra-3); font-weight: 500; }
+.resumo-revisao dd { color: var(--texto-2); }
+.resumo-revisao dd a { color: var(--texto); }
+.fech-lado .lista-def dd { white-space: nowrap; }
+.rr-icone { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--raio); background: var(--superficie-2); color: var(--texto-2); flex-shrink: 0; }
+.rr-bom .rr-icone { background: var(--bom-suave); color: var(--bom); }
+.rr-atencao .rr-icone { background: var(--atencao-suave); color: var(--atencao); }
+.rr-atencao dd .num { color: var(--atencao); }
+.revisao.revisado { border-radius: var(--raio-2); padding: 14px 16px; }
+
+/* o fechamento em cartões brancos (na tela; a folha impressa é outra) */
+@media screen {
+  .fech-duas .rel-secao, .fech-apoio, .relatorio > .editor-explicacao { background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio-2); box-shadow: var(--sombra); padding: 18px 20px; min-width: 0; }
+  .fech-duas .rel-secao > h3 { font-size: var(--letra-4); font-weight: 600; margin-bottom: 12px; }
+  .fech-duas > .relatorio { gap: 18px; }
+  .fech-duas, .fech-lado { gap: 18px; }
+  .fech-dre { padding: 6px 8px 4px; }
+  .fech-dre .tabela thead th { padding-top: 12px; }
+  .fech-dre .tabela tbody td { padding-top: 11px; padding-bottom: 11px; }
+  .fech-dre .tabela tbody tr:last-child td { border-bottom: 0; }
+  .fech-dre .link { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--raio); }
+  .fech-dre .link::after { content: "›"; font-size: var(--letra-4); line-height: 1; }
+  .fech-dre .link:hover { background: var(--pri-suave); }
+  .fech-apoio { padding: 4px 20px; }
+  .fech-apoio > .recolhe:first-child, .fech-apoio > :first-child + .recolhe { border-top: 0; }
+  .fech-apoio > .recolhe:last-child { border-bottom: 0; }
+  .fila-lado { background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio-2); box-shadow: var(--sombra); padding: 12px 0 4px; }
+  .fila-lado h2 { padding: 0 14px 10px; }
+  .fila-lado li button { padding-left: 14px; }
+}
+
+/* "Ver a conta": total em destaque e lista limpa */
+.recibo-total { background: var(--fundo); border-radius: var(--raio); padding: 12px 14px; }
+.recibo-total > div { flex-wrap: wrap; }
+.recibo-total strong { font-size: var(--letra-6); font-weight: 500; letter-spacing: -0.02em; }
+.recibo-lista { border: 1px solid var(--borda); border-radius: var(--raio); }
+.recibo-lista .tabela thead th { position: sticky; top: 0; background: var(--superficie); }
+
+@media (max-width: 860px) {
+  .fech-kpis { gap: 10px; }
+  .fech-kpis .kpi { padding: 12px 14px; }
+  .fech-kpis .kpi-valor, .checklist-tiles .tile-valor { font-size: var(--letra-5); }
+  .fech-kpis .kpi-nota { display: none; }
+  .revisao .resumo-revisao { grid-template-columns: minmax(0, 1fr); }
+  .revisao .resumo-revisao > div { display: flex; }
+  .revisao .resumo-revisao :is(dt, dd) { display: flex; }
+  .revisao .resumo-revisao dd { display: block; }
+  .revisao.rascunho:has(.resumo-revisao) { padding: 12px; }
+  .revisao.rascunho:has(.resumo-revisao) > .btn { width: 100%; justify-content: center; min-height: 44px; }
+  .fech-duas .rel-secao, .relatorio > .editor-explicacao { padding: 14px; }
+  .fech-apoio { padding: 2px 14px; }
+  .pagina-cab .fech-sobre + h1 { font-size: var(--letra-5); }
+  /* fila: cada cliente vira um cartão (nome, situação e alertas, botão inteiro) */
+  .tabela-fila, .tabela-fila tbody { display: block; }
+  .tabela-fila thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tabela-fila tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 12px 0; border-bottom: 1px solid var(--borda); }
+  .tabela-fila tbody td, .tabela-fila tbody td:first-child, .tabela-fila tbody td:last-child { display: block; padding: 0; border: 0; min-width: 0; font-size: var(--letra-2); }
+  .tabela-fila tbody td:first-child { grid-column: 1 / -1; font-weight: 600; }
+  .tabela-fila tbody td:first-child .fila-pendencia { font-weight: 400; }
+  .tabela-fila tbody td:nth-child(4) { text-align: right; }
+  .tabela-fila .fila-alertas { flex-direction: row; justify-content: flex-end; flex-wrap: wrap; }
+  .tabela-fila tbody td:last-child { grid-column: 1 / -1; }
+  .tabela-fila tbody td:last-child .btn { width: 100%; min-height: 44px; justify-content: center; }
+  .tabela-fila tbody tr:last-child { border-bottom: 0; }
+}
 /* fim da seção fechamento */
 
 /* ========== Seção: análise (Painel, Oportunidades, Afetados, Dia a dia, FP&A, Cenários, Notas, Diagnóstico) ========== */

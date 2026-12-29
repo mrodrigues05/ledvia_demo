@@ -6,6 +6,9 @@ import { useAssincrono } from "../hooks";
 import { competenciaLonga, data, dataHora, moeda } from "../format";
 import { useAcesso } from "../components/Acesso";
 import { PrecisaCliente } from "../components/PrecisaCliente";
+import { toast } from "sonner";
+import { Moeda } from "../components/MoedaTabela";
+import { NumeroAnimado, ValorAnimado } from "../components/Valor";
 import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Vazio } from "../components/ui";
 
 const ESPECIE: Record<EspecieAjuste, string> = {
@@ -52,13 +55,14 @@ export function Ajustes() {
   const d = atual ?? r.dados;
   const id = cliente.id;
 
-  async function agir(chave: string, f: () => Promise<unknown>) {
+  async function agir(chave: string, f: () => Promise<unknown>, sucesso?: string) {
     setErro(null);
     setAviso(null);
     setOcupado(chave);
     try {
       await f();
       setVersao((v) => v + 1);
+      if (sucesso) toast.success(sucesso);
     } catch (e) {
       setErro(textoErro(e));
     } finally {
@@ -135,20 +139,20 @@ export function Ajustes() {
           <div className="tiles checklist-tiles">
             <div className="tile">
               <span className="tile-rotulo">Encontrados pelo agente</span>
-              <span className="tile-valor">{t.encontrados}</span>
+              <span className="tile-valor"><NumeroAnimado v={t.encontrados} /></span>
               <span className="tile-sub suave">{t.prontos === 1 ? "1 pronto" : `${t.prontos} prontos`} para propor</span>
             </div>
             <div className="tile">
               <span className="tile-rotulo">Aguardando aprovação</span>
-              <span className="tile-valor">{t.pendentes}</span>
+              <span className="tile-valor"><NumeroAnimado v={t.pendentes} /></span>
             </div>
             <div className="tile">
               <span className="tile-rotulo">Efeito no resultado a decidir</span>
-              <span className={`tile-valor${t.efeito_a_decidir < 0 ? " negativo" : ""}`}>{reais(t.efeito_a_decidir)}</span>
+              <span className={`tile-valor${t.efeito_a_decidir < 0 ? " negativo" : ""}`}><ValorAnimado v={t.efeito_a_decidir / 100} /></span>
             </div>
             <div className="tile">
               <span className="tile-rotulo">Aplicados no mês</span>
-              <span className="tile-valor">{t.aplicados}</span>
+              <span className="tile-valor"><NumeroAnimado v={t.aplicados} /></span>
               <span className="tile-sub suave">{reais(t.efeito_aplicado)} no resultado</span>
             </div>
           </div>
@@ -164,7 +168,7 @@ export function Ajustes() {
                   onClick={() =>
                     agir("todos", async () => {
                       for (const p of pendentes) await api.aprovarAcao(p.proposta!.id);
-                    })
+                    }, "Ajustes aprovados")
                   }
                 >
                   Aprovar os {pendentes.length} pendentes
@@ -247,7 +251,7 @@ export function Ajustes() {
                           <span className="ajuste-botoes">
                             {p?.estado === "pendente" ? (
                               <>
-                                <button type="button" className="btn btn-pri btn-sm" disabled={ocupado !== null} onClick={() => agir(it.chave, () => api.aprovarAcao(p.id))}>
+                                <button type="button" className="btn btn-pri btn-sm" disabled={ocupado !== null} onClick={() => agir(it.chave, () => api.aprovarAcao(p.id), "Ajuste aprovado")}>
                                   Aprovar
                                 </button>
                                 <button type="button" className="btn btn-sec btn-sm" disabled={ocupado !== null} onClick={() => agir(it.chave, () => api.recusarAcao(p.id))}>
@@ -306,7 +310,7 @@ export function Ajustes() {
                           <span className="ajuste-especie">{ESPECIE[a.especie]}</span>
                           {a.descricao}
                         </td>
-                        <td className={`num${a.centavos < 0 ? " negativo" : ""}`}>{a.centavos ? reais(a.centavos) : "—"}</td>
+                        <td className={`num${a.centavos < 0 ? " negativo" : ""}`}>{a.centavos ? <Moeda v={a.centavos / 100} /> : "—"}</td>
                         <td className="suave">
                           {a.aprovado_por} · {dataHora(a.aprovado_em)}
                           {a.desfeito_em && (

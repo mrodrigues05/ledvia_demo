@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import { ChevronRight, CircleCheck, CircleDashed, CircleDot } from "lucide-react";
 import { api, textoErro, type LoteFechamento } from "../api";
 import { useEstado } from "../estado";
 import { useAcesso } from "../components/Acesso";
 import { useAssincrono } from "../hooks";
-import { competencia, competenciaAnterior, dataHora, moeda, rotuloModelo, qtd } from "../format";
+import { competencia, competenciaAnterior, dataHora, rotuloModelo, qtd } from "../format";
 import { Situacao } from "../components/Situacao";
 import { Icone } from "../components/Icone";
+import { NumeroAnimado } from "../components/Valor";
+import { Moeda } from "../components/MoedaTabela";
 import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Spinner } from "../components/ui";
 
 /** Fila do mês: gerar todos os rascunhos de uma vez e revisar um a um. */
@@ -26,7 +30,10 @@ export function FilaFechamentos() {
       try {
         const l = await api.lote(lote.id);
         setLote(l);
-        if (l.concluido_em) fila.recarregar();
+        if (l.concluido_em) {
+          fila.recarregar();
+          toast.success(`${l.gerados} ${l.gerados === 1 ? "rascunho gerado" : "rascunhos gerados"}`);
+        }
       } catch (e) {
         setErro(textoErro(e));
       }
@@ -58,6 +65,7 @@ export function FilaFechamentos() {
     <div className="pagina">
       <header className="pagina-cab">
         <div>
+          <p className="fech-sobre">Fechamentos da carteira</p>
           <h1>Fechamentos · {competencia(comp)}</h1>
           <p className="suave">Gere os rascunhos de todos os clientes de uma vez e revise na ordem: o que tem problema aparece primeiro</p>
         </div>
@@ -83,10 +91,10 @@ export function FilaFechamentos() {
       )}
 
       {fila.dados && (
-        <div className="carteira-resumo">
-          <div className={n("sem_fechamento") ? "tom-atencao" : ""}><strong>{n("sem_fechamento")}</strong><span>não gerados</span></div>
-          <div className={n("rascunho") ? "tom-atencao" : ""}><strong>{n("rascunho")}</strong><span>para revisar</span></div>
-          <div><strong>{n("revisado")}</strong><span>revisados</span></div>
+        <div className="fech-kpis">
+          <div className={`kpi${n("sem_fechamento") ? " tom-critico" : ""}`}><span className="kpi-rotulo"><CircleDashed size={15} strokeWidth={2} aria-hidden className="icone" />Não gerados</span><strong className="kpi-valor"><NumeroAnimado v={n("sem_fechamento")} /></strong><span className="kpi-nota">falta gerar ou enviar os dados</span></div>
+          <div className={`kpi${n("rascunho") ? " tom-atencao" : ""}`}><span className="kpi-rotulo"><CircleDot size={15} strokeWidth={2} aria-hidden className="icone" />Para revisar</span><strong className="kpi-valor"><NumeroAnimado v={n("rascunho")} /></strong><span className="kpi-nota">esperando o seu aceite</span></div>
+          <div className="kpi tom-bom"><span className="kpi-rotulo"><CircleCheck size={15} strokeWidth={2} aria-hidden className="icone" />Revisados</span><strong className="kpi-valor"><NumeroAnimado v={n("revisado")} /></strong><span className="kpi-nota">de {qtd(itens.length, "cliente", "clientes")}</span></div>
         </div>
       )}
 
@@ -94,7 +102,7 @@ export function FilaFechamentos() {
         {fila.erro && <CaixaErro mensagem={fila.erro} aoTentar={fila.recarregar} />}
         {fila.carregando && !fila.dados && <Skeleton altura={120} />}
         {fila.dados && (
-          <table className="tabela tabela-fila">
+          <div className="tabela-rolagem"><table className="tabela tabela-fila">
             <thead><tr><th>Cliente</th><th>Situação</th><th>Conferência</th><th className="num">Alertas</th><th className="num">Edições</th><th /></tr></thead>
             <tbody>
               {itens.map((i) => {
@@ -102,11 +110,11 @@ export function FilaFechamentos() {
                   <tr key={i.cliente_id}>
                     <td>
                       {i.cliente}
-                      {(i.sem_grupo ?? 0) > 0 && <span className="fila-pendencia">{moeda(i.sem_grupo ?? 0)} sem grupo da DRE</span>}
+                      {(i.sem_grupo ?? 0) > 0 && <span className="fila-pendencia"><Moeda v={i.sem_grupo ?? 0} /> sem grupo da DRE</span>}
                       {i.sem_lancamento && <span className="fila-pendencia">Nenhum lançamento no mês</span>}
                     </td>
                     <td>
-                      <Situacao s={i.status} />
+                      <Situacao s={i.status} selo />
                       {i.gerado_em && <small className="suave bloco">{rotuloModelo(i.gerado_por ?? "")} · {dataHora(i.gerado_em)}{i.revisado_por ? ` · por ${i.revisado_por}` : ""}</small>}
                     </td>
                     <td>
@@ -123,12 +131,12 @@ export function FilaFechamentos() {
                       )}
                     </td>
                     <td className="num">{i.status === "sem_fechamento" ? "—" : i.edicoes}</td>
-                    <td className="num"><button type="button" className="btn btn-sec btn-sm" onClick={() => abrir(i.cliente_id)}>Abrir</button></td>
+                    <td className="num"><button type="button" className="btn btn-sec btn-sm" onClick={() => abrir(i.cliente_id)}>Abrir<ChevronRight size={14} strokeWidth={2} aria-hidden className="icone" /></button></td>
                   </tr>
                 );
               })}
             </tbody>
-          </table>
+          </table></div>
         )}
       </Cartao>
 
@@ -152,6 +160,7 @@ function ConfiguracaoAutomatica({ podeEditar }: { podeEditar: boolean }) {
       const c = await api.salvarConfiguracaoEscritorio({ dia_fechamento_auto: dia ? Number(dia) : null });
       conf.definir(() => c);
       setSalvo(true);
+      toast.success("Geração automática salva");
       setTimeout(() => setSalvo(false), 2000);
     } catch (e) {
       setErro(textoErro(e));
