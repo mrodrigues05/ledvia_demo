@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ErroApi, api, textoErro, type Cliente, type EfeitoCadastro } from "../api";
@@ -110,6 +111,7 @@ export function NovoCliente() {
       });
       await recarregarClientes();
       selecionar(c.id);
+      toast.success(`${c.nome} cadastrado`, { description: "Agora envie os dados do mês." });
       navegar("/fontes");
     } catch (err) {
       setErro(textoErro(err));
