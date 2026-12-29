@@ -7,6 +7,7 @@
 //
 // As telas saem das rotas de main.tsx e do menu (navegacao.ts): tela nova entra sozinha.
 // FOTOS=pasta guarda uma imagem de cada tela; SO=/resumo,/fila limita as telas.
+// ESCURO=1 abre tudo no modo escuro; RECIBOS=1 abre o primeiro "Ver a conta" de cada tela e confere que nada sai da tela.
 const fs = require("node:fs");
 const path = require("node:path");
 const { RAIZ, SOCIA, CLIENTE, subir, preparar, abrirNavegador } = require("./servidor.cjs");
@@ -128,9 +129,29 @@ async function telas() {
       } catch (e) { achados = [e.message.split("\n")[0]]; }
       vistas++;
       if (FOTOS) await aba.pagina.screenshot({ path: path.join(FOTOS, `${quem}-${largura}${nome.replace(/\W+/g, "-")}.png`), fullPage: true });
+      // RECIBOS=1: abre o primeiro "Ver a conta" da tela e confere a janela (cabe na tela, sem rolagem de lado)
+      if (process.env.RECIBOS && !achados.length) {
+        const p = aba.pagina;
+        const botao = p.getByRole("button", { name: /Ver a conta/ }).first();
+        if (await botao.count() && await botao.isVisible()) {
+          try {
+            await botao.click();
+            const janela = p.locator("dialog[open], [role=dialog]").first();
+            // há "Ver a conta" que abre janela e há o que abre a conta na própria página
+            const emJanela = await janela.waitFor({ timeout: 1500 }).then(() => true, () => false);
+            if (emJanela) {
+              const r = await janela.evaluate((e) => { const b = e.getBoundingClientRect(); return { sai: b.right > innerWidth + 1 || b.left < -1, larga: e.scrollWidth > e.clientWidth + 1 }; });
+              if (r.sai) achados.push("Ver a conta: a janela sai da tela");
+              if (r.larga) achados.push("Ver a conta: a janela rola para o lado");
+            } else if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) achados.push("Ver a conta: a página passa a rolar para o lado");
+            if (FOTOS) await p.screenshot({ path: path.join(FOTOS, `${quem}-${largura}${nome.replace(/\W+/g, "-")}-recibo.png`) });
+            await p.keyboard.press("Escape");
+          } catch (e) { achados.push(`Ver a conta: ${e.message.split("\n")[0]}`); }
+        }
+      }
       for (const a of achados) defeitos.push(`${quem}, ${largura} px, ${nome}: ${a}`);
     };
-    const abrir = (largura, token) => navegador.newContext({ viewport: { width: largura, height: largura < 600 ? 844 : 768 }, locale: "pt-BR", timezoneId: "America/Sao_Paulo",
+    const abrir = (largura, token) => navegador.newContext({ viewport: { width: largura, height: largura < 600 ? 844 : 768 }, locale: "pt-BR", timezoneId: "America/Sao_Paulo", ...(process.env.ESCURO && { colorScheme: "dark" }),
       ...(token && { storageState: { cookies: [], origins: [{ origin: servidor.base, localStorage: [{ name: "ledvia:sessao", value: token }, { name: "contabil-ia:cliente", value: String(dados.empresa.id) }] }] } }) });
 
     const percorrer = async (quem, largura) => {

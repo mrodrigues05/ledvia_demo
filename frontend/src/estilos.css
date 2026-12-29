@@ -2072,6 +2072,7 @@ a.kpi:hover .kpi-nota { color: var(--ligacao); }
   .pagina-analise .pagina-cab .acoes-linha { width: 100%; flex-wrap: wrap; }
   .analise-kpis .kpi-nota { display: block; }
 }
+.ese-cards strong { white-space: nowrap; }
 /* fim da seção análise */
 
 /* ========== Seção: demais (Importar, Fontes, Saúde, Pendências, Responder, Conta, Equipe, Memória, Plano, Assistente, Agentes, Fórmulas, Piloto, Marca) ========== */
