@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { api, type Fechamento, type Resumo } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
-import { competencia, diaMes, moeda } from "../format";
+import { competencia, diaMes, moeda as moedaBr } from "../format";
 import { useAcesso } from "./Acesso";
 import { Icone } from "./Icone";
 
@@ -59,6 +59,8 @@ export function AvisoPrevia({ comp }: { comp: string }) {
 /** Mês reaberto e aprovado de novo: "Corrigido em 10/12: de R$ X para R$ Y.", com o motivo se houver. */
 export function textoCorrecao(f: Fechamento): string | null {
   if (f.status !== "revisado" || !f.correcao) return null;
+  // espaço inseparável: no celular "R$" não fica numa linha e o número na outra
+  const moeda = (v: number) => moedaBr(v).replace(/ /g, "\u00a0");
   const { resultado_antes: antes } = f.correcao;
   const igual = Math.abs(antes - f.metricas.resultado) < 0.005;
   const conta = igual ? `reaberto e aprovado de novo com o mesmo resultado, ${moeda(antes)}` : `de ${moeda(antes)} para ${moeda(f.metricas.resultado)}`;

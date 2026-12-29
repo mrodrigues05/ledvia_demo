@@ -49,34 +49,38 @@ export function useAssincrono<T>(fn: (() => Promise<T>) | null, deps: unknown[])
  * (o cliente respondeu, por exemplo), chama `aoMudar`. A primeira leitura só guarda a marca.
  */
 export function useAtualizarSozinho(consulta: (() => Promise<string>) | null, aoMudar: () => void, deps: unknown[], ms = 30_000) {
-  const ultima = useRef<string | null>(null);
   const mudou = useRef(aoMudar);
   mudou.current = aoMudar;
   useEffect(() => {
     if (!consulta) return;
-    ultima.current = null;
-    let vivo = true;
-    const olhar = () => {
-      if (document.visibilityState !== "visible") return;
-      consulta().then(
-        (marca) => {
-          if (!vivo) return;
-          if (ultima.current !== null && marca !== ultima.current) mudou.current();
-          ultima.current = marca;
-        },
-        () => {},
-      );
-    };
-    olhar();
-    const t = window.setInterval(olhar, ms);
-    window.addEventListener("focus", olhar);
-    document.addEventListener("visibilitychange", olhar);
-    return () => {
-      vivo = false;
-      window.clearInterval(t);
-      window.removeEventListener("focus", olhar);
-      document.removeEventListener("visibilitychange", olhar);
-    };
+    return vigiar(consulta, () => mudou.current(), ms);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, ms]);
+}
+
+/** O laço de `useAtualizarSozinho`, fora do React (testável): devolve a função que para. */
+export function vigiar(consulta: () => Promise<string>, aoMudar: () => void, ms: number): () => void {
+  let ultima: string | null = null;
+  let vivo = true;
+  const olhar = () => {
+    if (document.visibilityState !== "visible") return;
+    consulta().then(
+      (marca) => {
+        if (!vivo) return;
+        if (ultima !== null && marca !== ultima) aoMudar();
+        ultima = marca;
+      },
+      () => {},
+    );
+  };
+  olhar();
+  const t = setInterval(olhar, ms);
+  window.addEventListener("focus", olhar);
+  document.addEventListener("visibilitychange", olhar);
+  return () => {
+    vivo = false;
+    clearInterval(t);
+    window.removeEventListener("focus", olhar);
+    document.removeEventListener("visibilitychange", olhar);
+  };
 }

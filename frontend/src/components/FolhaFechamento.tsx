@@ -4,7 +4,7 @@
 import { useEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Cliente, Fechamento, PorQueMudou } from "../api";
-import { cnpj, competencia, competenciaLonga, dataHora, moeda, pct, qtd, variacao } from "../format";
+import { cnpj, competencia, competenciaLonga, dataHora, moeda, moedaComSinal, pct, qtd, variacao } from "../format";
 
 const PREVIA = "Prévia, ainda não revisada pelo contador";
 const SEVERIDADE: Record<string, string> = { alta: "Alta", media: "Média", baixa: "Baixa" };
@@ -133,10 +133,16 @@ export function FolhaFechamento({ f, cliente, marca, porQue }: { f: Fechamento; 
           <Bloco titulo={`O que mudou em relação a ${competenciaLonga(antes)}`}>
             {!porQue ? (
               <p>As causas não carregaram. Abra o fechamento de novo antes de imprimir.</p>
+            ) : !previa && outroResultado ? (
+              // como na tela: dados novos depois da aprovação; vale o aprovado até reabrir
+              <>
+                <p>Resultado aprovado: {moeda(m.resultado)}, {moedaComSinal(m.resultado - porQue.resultado_anterior)} contra {moeda(porQue.resultado_anterior)} em {competencia(porQue.competencia_anterior)}.</p>
+                <p className="folha-previa">Há dados novos depois da aprovação. Para ver as causas com eles, reabra o mês e gere de novo; até lá vale o número aprovado.</p>
+              </>
             ) : (
               <>
                 <p>{porQue.resumo}</p>
-                {mudouDepois && <p className="folha-previa">Os lançamentos mudaram depois da aprovação: as causas usam os de agora{outroResultado ? ` e somam ${moeda(porQue.resultado_atual)}` : "; o resultado é o mesmo, mas algum valor está em outra linha da DRE"}.</p>}
+                {mudouDepois && <p className="folha-previa">Os lançamentos mudaram depois da aprovação: as causas usam os de agora; o resultado é o mesmo, mas algum valor está em outra linha da DRE.</p>}
                 {porQue.causas.length > 0 && (
                   <table className="folha-tab">
                     <thead><tr><th>Causa</th><th className="num">Efeito no resultado</th></tr></thead>
