@@ -45,17 +45,24 @@ pub fn regras() -> &'static [Regra] {
     LIDAS.get_or_init(|| serde_json::from_str::<Cadastro>(REGRAS_JSON).map(|c| c.regras).unwrap_or_default())
 }
 
+/// Regras cuja validade pende de uma mudança que só alcança alguns casos, e quais. A tela só põe o
+/// selo de regra vencida delas quando o resultado traz o número (`EstimativaDas::regras_afetadas`).
+/// Quando o vigia renovar a regra, ou a dúvida passar a valer para todos, ela sai daqui.
+pub const POR_RESULTADO: &[(u16, &str)] = &[(19, "a 6ª faixa (2027 e 2028) e a indústria (Anexo II) de 2027 em diante")];
+
 /// O que vai para a tela: o dia de hoje, as regras e quais regras cada fórmula usa.
 #[derive(Debug, Clone, Serialize)]
 pub struct Pacote {
     pub hoje: String,
     pub regras: &'static [Regra],
     pub formulas: BTreeMap<&'static str, &'static [u16]>,
+    /// Regra → os casos que ela alcança (ver `POR_RESULTADO`).
+    pub por_resultado: BTreeMap<u16, &'static str>,
 }
 
 pub fn pacote(hoje: &str) -> Pacote {
     let formulas = crate::formulas::FORMULAS.iter().filter(|f| !f.regras.is_empty()).map(|f| (f.id, f.regras)).collect();
-    Pacote { hoje: hoje.to_string(), regras: regras(), formulas }
+    Pacote { hoje: hoje.to_string(), regras: regras(), formulas, por_resultado: POR_RESULTADO.iter().copied().collect() }
 }
 
 #[cfg(test)]
@@ -86,5 +93,14 @@ mod testes {
             assert!(p.formulas.get(id).is_some_and(|r| !r.is_empty()), "{id} sem regra");
         }
         assert!(!p.formulas.contains_key("receita"), "fórmula sem regra não vai no pacote");
+        assert!(p.por_resultado[&19].contains("6ª faixa"));
+    }
+
+    #[test]
+    fn regra_por_resultado_existe_e_esta_no_das() {
+        for (n, _) in POR_RESULTADO {
+            assert!(regras().iter().any(|r| r.numero == *n), "regra {n} não está em docs/regras/regras.json");
+            assert!(crate::formulas::FORMULAS.iter().any(|f| f.id == "simples_das" && f.regras.contains(n)), "regra {n} fora do DAS");
+        }
     }
 }
