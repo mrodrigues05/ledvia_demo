@@ -85,6 +85,10 @@ jobs:
         if: ${{ !cancelled() && steps.montar.outcome == 'success' }}
         timeout-minutes: 4
         run: FOTOS="$FOTOS_RAIZ/erros" node scripts/jornada/erros.cjs
+      - name: Cliente no celular
+        if: ${{ !cancelled() && steps.montar.outcome == 'success' }}
+        timeout-minutes: 3
+        run: FOTOS="$FOTOS_RAIZ/cliente" node scripts/jornada/cliente.cjs
       - name: Percurso das telas
         if: ${{ !cancelled() && steps.montar.outcome == 'success' }}
         timeout-minutes: 4

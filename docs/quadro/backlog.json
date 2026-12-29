@@ -520,19 +520,21 @@
    "id": "T3",
    "titulo": "O lado do cliente, no celular",
    "area": "contador",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "O cliente responde sem precisar ligar para o escritório",
    "pronto": "Pedido respondido e mês visto em um celular",
-   "depende": "T1"
+   "depende": "T1",
+   "entrega": "Robô cliente.cjs no iPhone, claro e escuro: 6 de 6 números iguais ao escritório; 7 alvos de toque pequenos corrigidos"
   },
   {
    "id": "T4",
    "titulo": "Contar cliques e telas por fechamento",
    "area": "contador",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Dá um número para reduzir a cada versão",
    "pronto": "Cliques e telas por cliente, com o ponto que mais pesa",
-   "depende": "T1"
+   "depende": "T1",
+   "entrega": "Robôs contam cliques, campos e telas por etapa e avisam quando uma etapa piora mais de 20%"
   },
   {
    "id": "T5",
