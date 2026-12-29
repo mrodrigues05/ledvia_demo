@@ -1,0 +1,99 @@
+# Robôs que usam o sistema pela tela: jornada do mês (mes.cjs), o que costuma dar errado (erros.cjs) e o
+# percurso de todas as telas (percurso.cjs). Falha se um travar ou achar defeito (ESTRITO=1).
+# As imagens só sobem como artifact quando falha. Não usa segredo nenhum nem chama a IA.
+name: Jornada
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - "backend/**"
+      - "dados/**"
+      - "motor/**"
+      - "scripts/jornada/**"
+      - "scripts/telas/**"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - ".github/workflows/jornada.yml"
+  pull_request:
+    paths:
+      - "frontend/**"
+      - "backend/**"
+      - "dados/**"
+      - "motor/**"
+      - "scripts/jornada/**"
+      - "scripts/telas/**"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - ".github/workflows/jornada.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jornada-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_TERM_COLOR: always
+  RUST: "1.97"
+  PLAYWRIGHT: "1.63.0"
+  BACKEND: ${{ github.workspace }}/target/debug/backend
+  ESTRITO: "1"
+
+jobs:
+  jornada:
+    name: Robôs da tela
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST" --profile minimal --target wasm32-unknown-unknown && rustup default "$RUST"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Compila o servidor
+        run: cargo build -p backend --locked
+      - name: Compila o motor para o navegador
+        run: |
+          cargo build -p motor --target wasm32-unknown-unknown --profile wasm --locked
+          cp target/wasm32-unknown-unknown/wasm/motor.wasm frontend/public/motor.wasm
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Monta as telas e o navegador
+        id: montar
+        run: |
+          npm ci --prefix frontend
+          (cd frontend && npx vite build --logLevel warn)
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save "playwright@$PLAYWRIGHT"
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
+          echo "FOTOS_RAIZ=$RUNNER_TEMP/fotos" >> "$GITHUB_ENV"
+      # Os três rodam mesmo que um anterior falhe, desde que as telas tenham sido montadas.
+      - name: Jornada do mês
+        if: ${{ !cancelled() && steps.montar.outcome == 'success' }}
+        timeout-minutes: 3
+        run: FOTOS="$FOTOS_RAIZ/mes" node scripts/jornada/mes.cjs
+      - name: Quando dá errado
+        if: ${{ !cancelled() && steps.montar.outcome == 'success' }}
+        timeout-minutes: 4
+        run: FOTOS="$FOTOS_RAIZ/erros" node scripts/jornada/erros.cjs
+      - name: Percurso das telas
+        if: ${{ !cancelled() && steps.montar.outcome == 'success' }}
+        timeout-minutes: 4
+        run: FOTOS="$FOTOS_RAIZ/percurso" node scripts/telas/percurso.cjs
+      - name: Imagens da falha
+        if: ${{ failure() && steps.montar.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jornada-imagens
+          path: ${{ runner.temp }}/fotos
+          retention-days: 7
+          if-no-files-found: ignore
