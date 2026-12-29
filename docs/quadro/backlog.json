@@ -436,7 +436,7 @@
    "id": "V4",
    "titulo": "Quem é afetado, em reais",
    "area": "vigia",
-   "estado": "proximo",
+   "estado": "fazendo",
    "valor": "Transforma uma mudança de lei em lista de clientes para o contador procurar",
    "pronto": "Para cada mudança, os clientes afetados e a diferença calculada pelo motor",
    "depende": "V2"
@@ -520,7 +520,7 @@
    "id": "T3",
    "titulo": "O lado do cliente, no celular",
    "area": "contador",
-   "estado": "proximo",
+   "estado": "fazendo",
    "valor": "O cliente responde sem precisar ligar para o escritório",
    "pronto": "Pedido respondido e mês visto em um celular",
    "depende": "T1"
@@ -529,7 +529,7 @@
    "id": "T4",
    "titulo": "Contar cliques e telas por fechamento",
    "area": "contador",
-   "estado": "proximo",
+   "estado": "fazendo",
    "valor": "Dá um número para reduzir a cada versão",
    "pronto": "Cliques e telas por cliente, com o ponto que mais pesa",
    "depende": "T1"
@@ -538,10 +538,11 @@
    "id": "T5",
    "titulo": "A jornada roda a cada entrega",
    "area": "contador",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "Uma mudança não quebra o caminho principal sem ninguém ver",
    "pronto": "A jornada roda no GitHub em até 2 minutos",
-   "depende": "T1"
+   "depende": "T1",
+   "entrega": "Workflow jornada.yml roda mes, erros e percurso a cada mudança, com imagens quando falha"
   },
   {
    "id": "V6",
