@@ -1939,6 +1939,8 @@ export interface ComparacaoRegimes {
   premissas: string[];
   nao_entra: string[];
   avisos: string[];
+  /** Regras por resultado que a conta alcança (19, 44): o selo só delas vem daqui. */
+  regras_afetadas?: number[];
 }
 
 /** Simples Nacional × Lucro Presumido nos últimos 12 meses fechados (só o escritório). */

@@ -428,7 +428,7 @@ pub const FORMULAS: &[Formula] = &[
         formula: "diferença = (IRPJ + CSLL + PIS/Cofins ou CBS + INSS da empresa + ISS + ICMS + IPI do Presumido) − (DAS + o que o Simples paga fora dele)",
         detalhes: "Até 12 meses terminados e com lançamentos, sem projetar os que faltam. O DAS é a conta do Simples, com as receitas separadas quando há notas; os impostos federais do Presumido são a conta do Lucro Presumido. O trimestre que começa antes da janela entra pela diferença. ISS, ICMS, IPI, RAT e terceiros são informados pelo escritório (ISS e ICMS de quem já está no Presumido podem vir dos lançamentos). Faltando um dado, não há vencedor. Diferença menor que 10% do regime mais barato, menos de 6 meses, mais de uma atividade, suposição marcada ou resultado que muda com a CBS deixam a comparação a confirmar.",
         codigo: "motor/src/comparar.rs::painel",
-        regras: &[19, 41, 47, 49, 50],
+        regras: &[19, 41, 44, 47, 49, 50],
     },
     Formula {
         id: "inss_da_empresa",
