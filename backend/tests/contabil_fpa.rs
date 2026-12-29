@@ -144,8 +144,24 @@ async fn fechamento_revisado_e_o_numero_oficial() {
     assert_eq!(req(&app, "POST", &format!("{base}/fechamentos"), &socio, Some(json!({"competencia": "2026-11"}))).await.0, StatusCode::CONFLICT);
     let (_, r) = req(&app, "DELETE", &format!("{base}/fechamentos/2026-11/revisao"), &socio, None).await;
     assert_eq!(r["status"], "rascunho");
+    assert!(r.get("correcao").is_none(), "reaberto ainda não é correção: {r}");
     assert_eq!(req(&app, "POST", &format!("{base}/fechamentos"), &socio, Some(json!({"competencia": "2026-11"}))).await.0, StatusCode::OK);
     assert_eq!(req(&app, "POST", &format!("{base}/fechamentos/2030-01/revisao"), &socio, None).await.0, StatusCode::NOT_FOUND);
+
+    // aprovado de novo: escritório e cliente veem de quanto para quanto mudou, e o motivo
+    let aprovado_antes = lista[0]["metricas"]["resultado"].as_f64().unwrap();
+    let (s, r) = req(&app, "POST", &format!("{base}/fechamentos/2026-11/revisao"), &socio, Some(json!({"nota": "Receita reclassificada.", "confirmar_pendencias": true}))).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    let novo = r["metricas"]["resultado"].as_f64().unwrap();
+    assert!((novo - aprovado_antes).abs() > 0.01, "a reclassificação mudou o resultado");
+    let c = &r["correcao"];
+    assert_eq!(c["resultado_antes"].as_f64(), Some(aprovado_antes), "{r}");
+    assert!(c["reaberto_em"].is_string() && c["aprovado_antes_em"].is_string(), "{c}");
+    let (_, lista) = req(&app, "GET", &format!("{base}/fechamentos"), &cliente, None).await;
+    assert_eq!((lista[0]["correcao"]["resultado_antes"].as_f64(), lista[0]["nota_revisao"].as_str()), (Some(aprovado_antes), Some("Receita reclassificada.")));
+    // reaberto de novo e ainda não aprovado: o rascunho não carrega correção
+    let (_, r) = req(&app, "DELETE", &format!("{base}/fechamentos/2026-11/revisao"), &socio, None).await;
+    assert!(r.get("correcao").is_none(), "{r}");
 }
 
 /// Reclassifica a maior conta de receita como "fora da DRE": muda a base, não o fechamento revisado.
