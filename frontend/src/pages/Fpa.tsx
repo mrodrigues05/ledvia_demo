@@ -2,8 +2,10 @@ import { Benchmark } from "../components/Benchmark";
 import { Caixa13 } from "../components/Caixa13";
 import { useAcesso } from "../components/Acesso";
 import { LOCAL } from "../local/servidor";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
+import { ValorAnimado } from "../components/Valor";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import { api, textoErro, type LeituraFpa, type LinhaOrcamento, type PontoProjecao, type TomInsight } from "../api";
 import { useEstado, useIaLigada } from "../estado";
 import { useAssincrono } from "../hooks";
@@ -61,7 +63,7 @@ function Indicadores({ l, ehCliente }: { l: LeituraFpa; ehCliente: boolean }) {
     <div className="tiles fpa-tiles">
       <div className="tile">
         <span className="tile-rotulo">{ehCliente ? "Lucro ou prejuízo" : "Resultado do mês"}</span>
-        <span className="tile-valor">{moeda(t.resultado_realizado)}</span>
+        <span className={`tile-valor${t.resultado_realizado < 0 ? " negativo" : ""}`}><ValorAnimado v={t.resultado_realizado} /></span>
         <span className="tile-delta">
           {t.desvio_resultado >= 0 ? "+" : "−"}
           {moeda(Math.abs(t.desvio_resultado))} vs {base}
@@ -69,14 +71,14 @@ function Indicadores({ l, ehCliente }: { l: LeituraFpa; ehCliente: boolean }) {
       </div>
       <div className="tile">
         <span className="tile-rotulo">{ehCliente ? "Quanto vender para empatar" : "Ponto de equilíbrio"}</span>
-        <span className="tile-valor">{ind.ponto_equilibrio === null ? "—" : moeda(ind.ponto_equilibrio)}</span>
+        <span className="tile-valor"><ValorAnimado v={ind.ponto_equilibrio} /></span>
         <span className="tile-delta">
           {ind.folga_equilibrio === null ? "por mês, na média de 3 meses" : `média de 3 meses · folga de ${pct(ind.folga_equilibrio)}`}
         </span>
       </div>
       <div className="tile">
         <span className="tile-rotulo">Caixa em {ultimo ? competencia(ultimo.competencia) : "3 meses"}</span>
-        <span className={`tile-valor${(ultimo?.caixa ?? 0) < 0 ? " negativo" : ""}`}>{ultimo?.caixa == null ? "—" : moeda(ultimo.caixa)}</span>
+        <span className={`tile-valor${(ultimo?.caixa ?? 0) < 0 ? " negativo" : ""}`}><ValorAnimado v={ultimo?.caixa} /></span>
         <span className="tile-delta">{ind.caixa === null ? "sem extrato bancário" : `hoje ${moeda(ind.caixa)}`}</span>
       </div>
       <div className="tile">
@@ -144,39 +146,23 @@ function TabelaOrcamento({ l, id }: { l: LeituraFpa; id: number }) {
 // ---------------------------------------------------------------- projeção
 
 /** Barras de resultado: realizado (sólido) e projetado (contorno tracejado + faixa). */
+// recharts só desce quando a tela tem projeção: a primeira tela não espera por ele
+const GraficoRecharts = lazy(() => import("../components/GraficoProjecao"));
+
 function GraficoProjecao({ pontos }: { pontos: PontoProjecao[] }) {
-  const L = 560;
-  const A = 190;
-  const topo = 18;
-  const base = 22;
-  const alto = Math.max(...pontos.map((p) => p.resultado + p.faixa), 0);
-  const baixo = Math.min(...pontos.map((p) => p.resultado - p.faixa), 0);
-  const amp = alto - baixo || 1;
-  const y = (v: number) => topo + ((alto - v) / amp) * (A - topo - base);
-  const passo = L / pontos.length;
-  const larg = Math.min(34, passo * 0.56);
-  const zero = y(0);
   return (
     <figure className="fpa-grafico">
-      <svg viewBox={`0 0 ${L} ${A}`} role="img" aria-label="Resultado mensal realizado e projetado">
-        <line x1={0} x2={L} y1={zero} y2={zero} className="g-zero" />
-        {pontos.map((p, i) => {
-          const cx = passo * i + passo / 2;
-          const y0 = Math.min(zero, y(p.resultado));
-          const h = Math.max(Math.abs(y(p.resultado) - zero), 1.5);
-          return (
-            <g key={p.competencia}>
-              <title>
-                {`${competencia(p.competencia)} · ${p.projetado ? "projetado" : "realizado"}: ${moeda(p.resultado)}${p.projetado ? ` (± ${moeda(p.faixa)})` : ""}`}
-              </title>
-              <rect x={cx - passo / 2} y={0} width={passo} height={A} fill="transparent" />
-              {p.projetado && <line x1={cx} x2={cx} y1={y(p.resultado + p.faixa)} y2={y(p.resultado - p.faixa)} className="g-faixa" />}
-              <rect x={cx - larg / 2} y={y0} width={larg} height={h} rx={4} className={p.projetado ? "g-proj" : p.resultado < 0 ? "g-neg" : "g-real"} />
-              <text x={cx} y={A - 6} textAnchor="middle" className="g-eixo">{competencia(p.competencia)}</text>
-            </g>
-          );
-        })}
-      </svg>
+      <div className="analise-grafico-area" aria-hidden="true">
+        <Suspense fallback={null}><GraficoRecharts pontos={pontos} /></Suspense>
+      </div>
+      <table className="sr-only">
+        <caption>Resultado mensal realizado e projetado</caption>
+        <tbody>
+          {pontos.map((p) => (
+            <tr key={p.competencia}><th scope="row">{competencia(p.competencia)}</th><td>{p.projetado ? "projetado" : "realizado"}: {moeda(p.resultado)}{p.projetado ? ` (± ${moeda(p.faixa)})` : ""}</td></tr>
+          ))}
+        </tbody>
+      </table>
       <figcaption className="fpa-legenda">
         <span><i className="lg-real" /> Realizado</span>
         <span><i className="lg-proj" /> Projetado</span>
@@ -297,6 +283,7 @@ export function Fpa() {
       setAvisoImport({ ok: true, texto: `Orçamento importado: ${qtd(r.linhas, "linha", "linhas")} em ${qtd(r.meses.length, "mês", "meses")} (${r.meses.map(competencia).join(", ")}).` });
       setSalvo(null);
       res.recarregar();
+      toast.success("Orçamento importado");
     } catch (e) {
       setAvisoImport({ ok: false, texto: textoErro(e) });
     } finally {
@@ -309,9 +296,10 @@ export function Fpa() {
 
   const l = salvo && salvo.competencia === (comp || res.dados?.competencia) ? salvo : res.dados;
   return (
-    <div className="pagina">
+    <div className="pagina pagina-analise">
       <header className="pagina-cab">
         <div>
+          <p className="analise-sobre">{cliente.nome} · Planejamento</p>
           <h1>Planejamento</h1>
           <p className="suave">
             O que era esperado, o que aconteceu e o que vem nos próximos meses
@@ -319,7 +307,7 @@ export function Fpa() {
         </div>
         <div className="acoes-linha">
           <SeletorCompetencia valor={comp || l?.competencia || ""} aoMudar={(c) => { setSalvo(null); setComp(c); }} />
-          <button type="button" className="btn btn-sec" disabled={!l} onClick={() => setEditando(true)}>
+          <button type="button" className="btn btn-pri" disabled={!l} onClick={() => setEditando(true)}>
             Editar orçamento
           </button>
           <label className={`btn btn-sec${importando ? " desabilitado" : ""}`}>
@@ -416,6 +404,7 @@ export function Fpa() {
           aoSalvar={(x) => {
             setSalvo(x);
             setEditando(false);
+            toast.success("Orçamento salvo");
           }}
         />
       )}

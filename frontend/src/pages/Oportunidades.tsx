@@ -1,11 +1,13 @@
 // Oportunidades da carteira: dinheiro que o escritório pode levar a cada cliente.
 // O servidor encontra e calcula (motor::oportunidades); aqui só se mostra e decide.
-import { useState } from "react";
+import { useState, type ComponentType } from "react";
+import { ArrowRight, CalendarClock, PiggyBank, Receipt, SearchCheck, ShieldAlert, type LucideProps } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api, type Oportunidade, type TotaisOportunidades } from "../api";
 import { useAssincrono } from "../hooks";
 import { enumerar, moeda, qtd } from "../format";
 import { CaixaErro, Cartao, Skeleton, Vazio } from "../components/ui";
+import { ValorAnimado } from "../components/Valor";
 import { OportunidadeItem } from "../components/OportunidadeItem";
 import { DecisaoReforma } from "../components/DecisaoReforma";
 
@@ -23,20 +25,20 @@ function antesDoIrpf(t: TotaisOportunidades): string {
 
 function Totais({ t }: { t: TotaisOportunidades }) {
   const blocos = [
-    { rotulo: "Economia por ano", centavos: t.economia_anual_centavos + t.economia_potencial_centavos, nota: ["impostos e despesas acima do padrão", antesDoIrpf(t)].filter(Boolean).join(", ") },
-    { rotulo: "Imposto a recuperar", centavos: t.imposto_centavos, nota: "DAS possivelmente pago a mais" },
-    { rotulo: "Caixa a recuperar", centavos: t.caixa_centavos, nota: "títulos vencidos a receber" },
-    { rotulo: "Gastos a conferir", centavos: t.pontual_centavos, nota: "meses fora do padrão" },
-    { rotulo: "Risco a evitar", centavos: t.risco_centavos, nota: "se nada for feito" },
-  ].filter((b) => b.centavos > 0);
+    { I: PiggyBank, rotulo: "Economia por ano", centavos: t.economia_anual_centavos + t.economia_potencial_centavos, nota: ["impostos e despesas acima do padrão", antesDoIrpf(t)].filter(Boolean).join(", ") },
+    { I: Receipt, rotulo: "Imposto a recuperar", centavos: t.imposto_centavos, nota: "DAS possivelmente pago a mais" },
+    { I: CalendarClock, rotulo: "Caixa a recuperar", centavos: t.caixa_centavos, nota: "títulos vencidos a receber" },
+    { I: SearchCheck, rotulo: "Gastos a conferir", centavos: t.pontual_centavos, nota: "meses fora do padrão" },
+    { I: ShieldAlert, rotulo: "Risco a evitar", centavos: t.risco_centavos, nota: "se nada for feito" },
+  ].filter((b) => b.centavos > 0) as { I: ComponentType<LucideProps>; rotulo: string; centavos: number; nota: string }[];
   if (blocos.length === 0) return null;
   return (
-    <div className="tiles oport-tiles">
+    <div className="analise-kpis">
       {blocos.map((b) => (
-        <div className="tile" key={b.rotulo}>
-          <span className="tile-rotulo">{b.rotulo}</span>
-          <span className="tile-valor">{moeda(b.centavos / 100)}</span>
-          <span className="tile-delta">{b.nota}</span>
+        <div className={`kpi${b.I === ShieldAlert ? " tom-critico" : b.I === SearchCheck ? " tom-atencao" : " tom-bom"}`} key={b.rotulo}>
+          <span className="kpi-rotulo"><b.I size={15} strokeWidth={2} aria-hidden className="icone" />{b.rotulo}</span>
+          <strong className="kpi-valor"><ValorAnimado v={b.centavos / 100} /></strong>
+          <span className="kpi-nota">{b.nota}</span>
         </div>
       ))}
     </div>
@@ -59,14 +61,14 @@ export function Oportunidades() {
   const visiveis = itens.filter((o) => situacao(o) === filtro);
 
   return (
-    <div className="pagina">
+    <div className="pagina pagina-analise">
       <header className="pagina-cab">
         <div>
           {t && t.encontrado_centavos > 0 ? (
             <>
               <span className="oport-sobretitulo">Oportunidades</span>
               <h1 className="oport-manchete">
-                Encontramos <strong>{moeda(t.encontrado_centavos / 100)}</strong> na sua carteira
+                Encontramos <strong><ValorAnimado v={t.encontrado_centavos / 100} /></strong> na sua carteira
               </h1>
               <p className="suave">
                 {enumerar(
@@ -86,17 +88,18 @@ export function Oportunidades() {
             </>
           )}
         </div>
-        <Link to="/diagnostico" className="btn btn-sec btn-sm">
+        <Link to="/diagnostico" className="btn btn-pri">
           Diagnóstico por cliente
+          <ArrowRight size={16} strokeWidth={2} aria-hidden className="icone" />
         </Link>
       </header>
 
       {res.erro && <CaixaErro mensagem={res.erro} aoTentar={res.recarregar} />}
 
       {res.carregando && !res.dados ? (
-        <div className="tiles oport-tiles">
+        <div className="analise-kpis">
           {Array.from({ length: 4 }, (_, i) => (
-            <div className="tile" key={i}>
+            <div className="kpi" key={i}>
               <Skeleton altura={12} largura="50%" />
               <Skeleton altura={28} largura="80%" />
             </div>
@@ -127,7 +130,7 @@ export function Oportunidades() {
             {filtro === "abertas" && <p>O motor procura fator R, despesas acima do padrão, gastos fora do comum e recebíveis vencidos em todos os clientes.</p>}
           </Vazio>
         ) : (
-          <div className="oport-lista">
+          <div className="oport-lista oport-cartoes">
             {visiveis.map((o) => (
               <OportunidadeItem key={`${o.cliente_id}-${o.chave}`} o={o} aoMudar={trocar} />
             ))}

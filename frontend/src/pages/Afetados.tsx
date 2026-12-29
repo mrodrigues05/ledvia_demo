@@ -77,9 +77,10 @@ export function Afetados() {
   const res = useAssincrono(() => api.afetados(), []);
   const d = res.dados;
   return (
-    <div className="pagina">
+    <div className="pagina pagina-analise">
       <header className="pagina-cab">
         <div>
+          <p className="analise-sobre">Carteira · Reforma tributária</p>
           <h1>Quem é afetado pelas regras de 2027</h1>
           <p className="suave">
             Para cada regra que muda um valor, os clientes da carteira que ela alcança e a diferença no DAS

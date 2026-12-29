@@ -9,6 +9,7 @@ import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competencia, competenciaLonga, data, documentoFiscal, inteiro, moeda, qtd } from "../format";
 import { PrecisaCliente } from "../components/PrecisaCliente";
+import { ValorAnimado } from "../components/Valor";
 import { Badge, CaixaErro, Cartao, SeletorCompetencia, Skeleton, Vazio } from "../components/ui";
 
 const reais = (c: number) => moeda(c / 100);
@@ -85,9 +86,10 @@ export function Notas() {
   const semNotas = !!d && !!c && c.notas === 0 && !d.meses.length && !d.fora.length;
 
   return (
-    <div className="pagina">
+    <div className="pagina pagina-analise">
       <header className="pagina-cab">
         <div>
+          <p className="analise-sobre">{cliente.nome} · Notas fiscais</p>
           <h1>Notas fiscais</h1>
           <p className="suave">{cliente.nome}{comp && ` · ${competenciaLonga(comp)}`}</p>
         </div>
@@ -107,24 +109,24 @@ export function Notas() {
           <div className="tiles checklist-tiles">
             <div className="tile">
               <span className="tile-rotulo">Vendas nas notas</span>
-              <span className="tile-valor">{reais(c.notas_centavos)}</span>
+              <span className="tile-valor"><ValorAnimado v={c.notas_centavos / 100} /></span>
               <span className="tile-sub suave">{qtd(c.notas, "nota", "notas")}</span>
             </div>
             <div className="tile">
               <span className="tile-rotulo">Receita lançada</span>
-              <span className="tile-valor">{reais(c.receita_centavos)}</span>
+              <span className="tile-valor"><ValorAnimado v={c.receita_centavos / 100} /></span>
               <span className="tile-sub suave">{qtd(c.receitas, "lançamento", "lançamentos")}</span>
             </div>
             <div className="tile">
               <span className="tile-rotulo">Diferença</span>
-              <span className="tile-valor">{reais(c.diferenca_centavos)}</span>
+              <span className="tile-valor"><ValorAnimado v={c.diferenca_centavos / 100} /></span>
               <span className="tile-sub">
                 {c.conta.length === 0 ? <Badge tom="bom">Confere ao centavo</Badge> : <Badge tom="atencao">{causaDaDiferenca(c)}</Badge>}
               </span>
             </div>
             <div className="tile">
               <span className="tile-rotulo">Compras nas notas</span>
-              <span className="tile-valor">{reais(d.compras_centavos)}</span>
+              <span className="tile-valor"><ValorAnimado v={d.compras_centavos / 100} /></span>
               <span className="tile-sub suave">notas recebidas no mês</span>
             </div>
           </div>

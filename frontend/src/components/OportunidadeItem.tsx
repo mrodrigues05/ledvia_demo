@@ -1,10 +1,13 @@
 // Uma oportunidade: o valor calculado pelo motor, a conta passo a passo, o texto
 // para o cliente e a decisão do escritório. Nada aqui é calculado no navegador.
-import { useState } from "react";
+import { useState, type ComponentType } from "react";
+import { toast } from "sonner";
+import { CalendarClock, PiggyBank, Receipt, SearchCheck, ShieldAlert, TrendingDown, type LucideProps } from "lucide-react";
 import { api, textoErro, type NaturezaOportunidade, type Oportunidade } from "../api";
-import { competencia, data, moeda } from "../format";
+import { competencia, data } from "../format";
 import { Badge, type Tom } from "./ui";
 import { Icone } from "./Icone";
+import { ValorAnimado } from "./Valor";
 import { AvisosDaConta, SeloRegra } from "./AvisoRegra";
 
 /** Fórmula de cada tipo de oportunidade que depende de regra fiscal (motor/src/formulas.rs). */
@@ -19,12 +22,25 @@ export const NATUREZA: Record<NaturezaOportunidade, { rotulo: string; tom: Tom; 
   risco: { rotulo: "Risco", tom: "critico", legenda: "por ano, se acontecer" },
 };
 
+/** O ícone acompanha o rótulo do tipo: a cor não é o único sinal. */
+const ICONE: Record<NaturezaOportunidade, ComponentType<LucideProps>> = {
+  economia_anual: PiggyBank,
+  economia_potencial: TrendingDown,
+  gasto_pontual: SearchCheck,
+  imposto_a_recuperar: Receipt,
+  caixa_a_recuperar: CalendarClock,
+  risco: ShieldAlert,
+};
+
+const FEITO = { aceita: "Oportunidade levada ao cliente", descartada: "Oportunidade descartada", reabrir: "Oportunidade reaberta" } as const;
+
 export function OportunidadeItem({ o, aoMudar, compacto }: { o: Oportunidade; aoMudar?: (nova: Oportunidade) => void; compacto?: boolean }) {
   const [aberto, setAberto] = useState<"conta" | "mensagem" | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
   const n = NATUREZA[o.natureza];
+  const I = ICONE[o.natureza];
   const decisao = o.decisao?.decisao;
   const regras = FORMULA[o.tipo] ? [FORMULA[o.tipo] as string] : [];
 
@@ -33,6 +49,7 @@ export function OportunidadeItem({ o, aoMudar, compacto }: { o: Oportunidade; ao
     setErro(null);
     try {
       aoMudar?.(await api.decidirOportunidade(o.cliente_id, o.chave, d, o.competencia));
+      toast.success(FEITO[d]);
     } catch (e) {
       setErro(textoErro(e));
     } finally {
@@ -44,6 +61,7 @@ export function OportunidadeItem({ o, aoMudar, compacto }: { o: Oportunidade; ao
     try {
       await navigator.clipboard.writeText(o.mensagem_cliente);
       setCopiado(true);
+      toast.success("Mensagem copiada");
       setTimeout(() => setCopiado(false), 2000);
     } catch {
       setAberto("mensagem");
@@ -53,7 +71,8 @@ export function OportunidadeItem({ o, aoMudar, compacto }: { o: Oportunidade; ao
   return (
     <article className={`oport${decisao ? ` oport-${decisao}` : ""}`}>
       <div className="oport-valor">
-        <strong>{moeda(o.valor_centavos / 100)}</strong>
+        <span className={`oport-icone tom-${n.tom}`} aria-hidden="true"><I size={18} strokeWidth={2} /></span>
+        <strong><ValorAnimado v={o.valor_centavos / 100} /></strong>
         <span className="suave">{o.tipo === "falta_de_caixa" ? "a faltar nas próximas semanas" : n.legenda}{o.ressalva && `, ${o.ressalva}`}</span>
         <SeloRegra formulas={regras} competencia={o.competencia} />
       </div>

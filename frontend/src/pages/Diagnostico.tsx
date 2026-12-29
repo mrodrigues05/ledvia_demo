@@ -2,6 +2,8 @@
 // janela do Simples e as oportunidades em R$. O servidor monta tudo (valores, textos,
 // ordem do plano de ação, gráficos e a versão em texto); aqui só se mostra, imprime e copia.
 import { useState } from "react";
+import { toast } from "sonner";
+import { ValorAnimado } from "../components/Valor";
 import { Navigate } from "react-router-dom";
 import {
   api,
@@ -62,9 +64,10 @@ function Carteira({ aoAbrir }: { aoAbrir: (id: number) => void }) {
   const comAchado = c ? c.itens.filter((l) => l.destaques.length > 0).length : 0;
   const decisoes = c ? c.itens.filter((l) => l.reforma_indicacao && l.reforma_indicacao !== "ficar_no_das").length : 0;
   return (
-    <div className="pagina">
+    <div className="pagina pagina-analise">
       <header className="pagina-cab">
         <div>
+          <p className="analise-sobre">Carteira · Diagnóstico</p>
           <h1>Diagnóstico do cliente</h1>
           <p className="suave">
             Uma página por cliente, no nome do escritório: o que fazer, quanto vale e a conta de cada número. Escolha o cliente, revise e imprima, salve em PDF
@@ -82,7 +85,7 @@ function Carteira({ aoAbrir }: { aoAbrir: (id: number) => void }) {
           <section className="diag-faixa" aria-label="A carteira em números">
             <div>
               <span>Encontrado na carteira</span>
-              <strong>{reais(encontrado)}</strong>
+              <strong><ValorAnimado v={encontrado / 100} /></strong>
               <small>economia por ano e caixa a recuperar</small>
             </div>
             <div>
@@ -164,6 +167,7 @@ function DoCliente({ id, aoVoltar }: { id: number; aoVoltar: () => void }) {
     try {
       await navigator.clipboard.writeText(d.texto);
       setCopiado(true);
+      toast.success("Texto copiado");
       setTimeout(() => setCopiado(false), 2000);
     } catch {
       setTextoAberto(true);
@@ -185,7 +189,7 @@ function DoCliente({ id, aoVoltar }: { id: number; aoVoltar: () => void }) {
   }
 
   return (
-    <div className="pagina diag-pagina">
+    <div className="pagina pagina-analise diag-pagina">
       <header className="pagina-cab nao-imprimir">
         <div>
           <h1>Diagnóstico do cliente</h1>

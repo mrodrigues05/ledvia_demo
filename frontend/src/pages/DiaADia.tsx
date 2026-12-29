@@ -280,7 +280,7 @@ function Tela({ id, dono }: { id: number; dono: boolean }) {
   const buscados = useAssincrono(dono ? null : () => api.avisosDoMes(id), [id, dono]);
   const avisos = buscados.dados?.competencia === mes ? buscados.dados : null;
   return (
-    <div className="pagina">
+    <div className="pagina pagina-analise">
       <header className="pagina-cab">
         <h1 className="dia-titulo">Dia a dia{mes && ` · ${competencia(mes)}`} {r?.previa && <Badge tom="atencao">prévia</Badge>}</h1>
         <SeletorCompetencia valor={comp || mes} aoMudar={setComp} />
