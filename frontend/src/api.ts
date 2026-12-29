@@ -2011,6 +2011,8 @@ export interface RascunhoPedido {
   assunto: string;
   corpo: string;
   itens: ItemPedido[];
+  /** Perguntas que o fechamento sugere (já no texto). */
+  perguntas?: string[];
   resolvidas_pelo_escritorio: number;
 }
 
@@ -2580,4 +2582,9 @@ export interface Backup {
   replica_externa: boolean;
   destino: string | null;
   arquivos?: { destino: string; fora_do_servidor: boolean };
+}
+
+/** A consulta leve dos pedidos é do escritório: para o cliente, nenhuma (ele não tem acesso a /pedidos/versao). */
+export function consultaVersaoPedidos(id: number, ehCliente: boolean): (() => Promise<string>) | null {
+  return ehCliente ? null : () => api.versaoPedidos(id);
 }

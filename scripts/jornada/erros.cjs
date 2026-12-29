@@ -456,6 +456,13 @@ function situacao(nome, resolveu, cliquesGastos, numerosCertos, nota) {
       const porQue = /Por que o resultado mudou (.*?) O que aconteceu/.exec(aprovadoAntigo)?.[1] ?? "";
       corrigido(`fechamento aprovado, depois da planilha nova: a DRE mostra o resultado aprovado (${aprovadoDre}) e "Por que o resultado mudou", logo abaixo, não mostra o mesmo número com o aviso de dados novos ("${porQue}")`,
         aprovadoDre === novo || !porQue.startsWith(`Resultado aprovado: ${aprovadoDre}`) || porQue.includes(novo) || !/dados novos.*reabra o mês/.test(porQue));
+      // a versão para imprimir diz o mesmo que a tela
+      await s.p.emulateMedia({ media: "print" });
+      const folha = (await s.p.locator(".folha").innerText()).replace(/\s+/g, " ");
+      await foto(s.p, "8b-folha-impressa-depois-da-planilha");
+      await s.p.emulateMedia({ media: "screen" });
+      corrigido(`versão para imprimir do fechamento aprovado, depois da planilha nova: não mostra o resultado aprovado (${aprovadoDre}) com o aviso de reabrir`,
+        !folha.includes(`Resultado aprovado: ${aprovadoDre}`) || !/dados novos.*reabra o mês/.test(folha));
       await s.botao("Reabrir");
       await s.olhar("8c-reaberto");
       const reaberto = await s.ler();

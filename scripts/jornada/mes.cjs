@@ -229,7 +229,8 @@ async function etapa(nome, acao) {
       await s.menu("Fechamento", "Pendências");
       await s.botao("Montar pedido");
       await s.ver(/Nada para pedir|para o cliente/);
-      await defeito("sem extrato bancário, a pergunta que o próprio fechamento sugere (a luz quatro vezes maior) não entra no pedido ao cliente", !/luz|energia/i.test(await s.ler()), s.p);
+      corrigido("sem extrato bancário, a pergunta que o próprio fechamento sugere (a luz quatro vezes maior) não entra no pedido ao cliente", !/luz|energia/i.test(await s.p.getByLabel("Texto").inputValue()));
+      await foto(s.p, "05c-pedido-sem-extrato");
       await s.menu("Documentos");
       await s.enviar("extrato.ofx", gerarOfx(certa));
       await s.botao(/^Usar saldo inicial de R\$/);
