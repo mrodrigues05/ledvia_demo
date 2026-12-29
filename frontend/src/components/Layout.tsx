@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Falha } from "./Falha";
 import { useEstado } from "../estado";
@@ -8,9 +8,11 @@ import { CaixaErro, Modal, Spinner } from "./ui";
 import { EDITA_CADASTRO, EditarCliente } from "./NovoCliente";
 import { faltaNoCadastro } from "../cadastro";
 import { Assinatura } from "./Marca";
+import { BotaoBusca, BuscaRapida, useAtalhoBusca } from "./BuscaRapida";
+import { Toaster, toast } from "sonner";
 import { useAcesso } from "./Acesso";
 import { CLIENTE_FINAL, DO_CLIENTE, ESCRITORIO, grupoDe, visiveis, type Grupo } from "./navegacao";
-import { BookOpen, Building2, Calculator, ChartLine, FileCheck2, FolderOpen, Home, LayoutDashboard, MessageCircleQuestion, Receipt, Send, Sparkles, Users, type LucideIcon } from "lucide-react";
+import { BookOpen, Building2, Calculator, ChartLine, FileCheck2, FolderOpen, Home, LayoutDashboard, MessageCircleQuestion, Receipt, Search, Send, Sparkles, Users, type LucideIcon } from "lucide-react";
 
 /** Ícone de cada grupo do menu, pelo rótulo (o texto continua o mesmo). */
 const ICONE_GRUPO: Record<string, LucideIcon> = {
@@ -28,54 +30,6 @@ const DEMO = import.meta.env.VITE_DEMO === "1";
 const LOCAL = import.meta.env.VITE_LOCAL === "1";
 
 const PAPEL: Record<string, string> = { socio: "Sócio", analista: "Analista", cliente: "Cliente" };
-const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-
-/** Abre um cliente pelo nome, de qualquer tela. */
-function BuscaCliente({ aoAbrir }: { aoAbrir: (id: number) => void }) {
-  const { clientes } = useEstado();
-  const [q, setQ] = useState("");
-  const [aberta, setAberta] = useState(false);
-  const caixa = useRef<HTMLDivElement>(null);
-  const achados = clientes.filter((c) => semAcento(c.nome).includes(semAcento(q.trim())));
-  function abrir(id: number) {
-    setQ("");
-    setAberta(false);
-    (document.activeElement as HTMLElement | null)?.blur();
-    aoAbrir(id);
-  }
-  return (
-    <div
-      className="busca"
-      ref={caixa}
-      onBlur={(e) => !caixa.current?.contains(e.relatedTarget as Node | null) && setAberta(false)}
-      onKeyDown={(e) => e.key === "Escape" && setAberta(false)}
-    >
-      <input
-        type="search"
-        placeholder="Abrir cliente"
-        aria-label="Abrir cliente pelo nome"
-        value={q}
-        onFocus={() => setAberta(true)}
-        onChange={(e) => {
-          setQ(e.target.value);
-          setAberta(true);
-        }}
-        onKeyDown={(e) => e.key === "Enter" && achados[0] && abrir(achados[0].id)}
-      />
-      {aberta && (
-        <ul className="busca-lista">
-          {achados.length === 0 && <li className="suave">Nenhum cliente com esse nome</li>}
-          {achados.map((c) => (
-            <li key={c.id}>
-              <button type="button" onClick={() => abrir(c.id)}>{c.nome}</button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
 function MenuUsuario({ ehCliente }: { ehCliente: boolean }) {
   const { usuario, sair } = useAcesso();
   const { saude, erroSaude } = useEstado();
@@ -122,6 +76,8 @@ export function Layout() {
   // cadastro salvo: a página aberta busca os números de novo
   const [edicoes, setEdicoes] = useState(0);
   const [menuAberto, setMenuAberto] = useState(false);
+  const [busca, setBusca] = useState(false);
+  useAtalhoBusca(() => !ehCliente && setBusca((b) => !b));
   useEffect(() => setMenuAberto(false), [pathname]);
   // no celular as abas rolam de lado: a aberta precisa estar à vista, senão a pessoa não sabe onde está
   useEffect(() => {
@@ -139,6 +95,10 @@ export function Layout() {
   function abrirCliente(id: number) {
     selecionar(id);
     navegar(aba ? pathname : "/resumo");
+  }
+  function irPara(para: string) {
+    setBusca(false);
+    navegar(para);
   }
 
   // a Carteira busca os próprios números: não espera a lista de clientes para começar
@@ -184,6 +144,11 @@ export function Layout() {
       <header className="topo">
         <Link to={ehCliente ? "/" : "/carteira"} className="topo-marca"><Assinatura /></Link>
         {!ehCliente && (
+          <button type="button" className="btn-busca-movel" aria-label="Abrir cliente ou tela" onClick={() => setBusca(true)}>
+            <Search size={18} strokeWidth={1.75} aria-hidden className="icone" />
+          </button>
+        )}
+        {!ehCliente && (
           <button type="button" className="btn-menu" aria-expanded={menuAberto} aria-controls="menu-principal" onClick={() => setMenuAberto((a) => !a)}>
             <Icone nome={menuAberto ? "fechar" : "menu"} tamanho={18} />
             <span>{menuAberto ? "Fechar" : "Menu"}</span>
@@ -199,7 +164,7 @@ export function Layout() {
             ))}
           </nav>
           <div className="topo-direita">
-            {!ehCliente && <BuscaCliente aoAbrir={abrirCliente} />}
+            {!ehCliente && <BotaoBusca aoAbrir={() => setBusca(true)} />}
             {!ehCliente && <NavLink to="/assistente" className="topo-perguntar"><MessageCircleQuestion size={16} strokeWidth={1.75} aria-hidden className="icone" /> Perguntar</NavLink>}
             {ehCliente && cliente && <span className="topo-empresa">{cliente.nome}</span>}
             <MenuUsuario key={pathname} ehCliente={ehCliente} />
@@ -229,9 +194,22 @@ export function Layout() {
 
       {editando && cliente && (
         <Modal titulo="Editar cadastro" aoFechar={() => setEditando(false)}>
-          <EditarCliente cliente={cliente} aoSalvar={() => { setEditando(false); setEdicoes((n) => n + 1); }} />
+          <EditarCliente cliente={cliente} aoSalvar={() => { setEditando(false); setEdicoes((n) => n + 1); toast.success("Cadastro salvo"); }} />
         </Modal>
       )}
+
+      {busca && !ehCliente && (
+        <BuscaRapida
+          telas={principal}
+          aoFechar={() => setBusca(false)}
+          aoIrPara={irPara}
+          aoAbrirCliente={(id) => {
+            setBusca(false);
+            abrirCliente(id);
+          }}
+        />
+      )}
+      <Toaster position="bottom-right" theme="system" toastOptions={{ className: "aviso-toast" }} />
 
       <main className="principal">
         {saude && !saude.ia_configurada && !DEMO && !LOCAL && !ehCliente && (

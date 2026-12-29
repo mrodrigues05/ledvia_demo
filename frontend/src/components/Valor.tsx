@@ -13,3 +13,13 @@ export function ValorAnimado({ v }: { v: number | null | undefined }) {
     </span>
   );
 }
+
+/** Contagem que rola até o número novo. O texto para leitor de tela e testes é o número simples. */
+export function NumeroAnimado({ v }: { v: number }) {
+  return (
+    <span className="valor-animado">
+      <span className="valor-texto">{v}</span>
+      <NumberFlow value={v} locales="pt-BR" respectMotionPreference aria-hidden="true" />
+    </span>
+  );
+}
