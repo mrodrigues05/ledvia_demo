@@ -88,6 +88,130 @@ pub struct EmpresaPrevia {
     pub sugestao: Option<EmpresaSugerida>,
     /// Cliente existente sugerido (mesmo nome, ou o pedido). `None` = cliente novo.
     pub destino: Option<Destino>,
+    /// O título ou o nome do arquivo traz outro cliente do escritório, não o que estava aberto:
+    /// o destino sugerido passa a ser esse outro, com aviso em destaque.
+    #[serde(default)]
+    pub outro_cliente: Option<OutroCliente>,
+    /// O que este arquivo faz com o que já está no destino: novas, já estavam, mudaram de valor.
+    #[serde(default)]
+    pub comparacao: Option<Comparacao>,
+    /// Meses do arquivo que o destino já tem aprovados (o número aprovado só muda reabrindo).
+    #[serde(default)]
+    pub meses_aprovados: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OutroCliente {
+    pub cliente_id: i64,
+    pub nome: String,
+    /// O cliente que estava aberto quando o arquivo foi enviado.
+    pub aberto: String,
+    /// "título da planilha" | "nome do arquivo"
+    pub onde: String,
+    /// "nome" | "CNPJ"
+    pub pelo: String,
+}
+
+/// Uma linha que já estava na base com outro valor.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Mudanca {
+    pub data: String,
+    pub descricao: String,
+    pub antes: f64,
+    pub depois: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct Comparacao {
+    /// Linhas que não estavam na base.
+    pub novas: usize,
+    /// Linhas iguais às que já estavam (não mudam nada).
+    pub iguais: usize,
+    /// Linhas que já estavam com outro valor (a mesma data, tipo e descrição).
+    pub mudaram: usize,
+    /// Já gravadas nos meses deste arquivo e que não estão mais nele: saem ao gravar.
+    pub saem: usize,
+    /// Até 5 das que mudaram, antes → depois.
+    pub lista: Vec<Mudanca>,
+}
+
+/// Compara as linhas do arquivo com o que a mesma fonte (cliente + estrutura) já tem na base, pelo mesmo id
+/// de conteúdo que a gravação usa. Linha que sumiu e linha nova com a mesma data, tipo e descrição = valor mudou.
+pub async fn comparar(pool: &SqlitePool, cliente_id: i64, impressao: &str, lancamentos: &[motor::livro::Lancamento]) -> Result<Comparacao, sqlx::Error> {
+    let fonte: Option<i64> = sqlx::query_scalar("SELECT id FROM fontes WHERE cliente_id = ? AND tipo = 'planilha_lida' AND chave_estrutura = ? ORDER BY id LIMIT 1")
+        .bind(cliente_id)
+        .bind(impressao)
+        .fetch_optional(pool)
+        .await?;
+    let existentes: Vec<(String, String, String, Option<String>, f64)> = match fonte {
+        Some(f) => sqlx::query_as("SELECT id_externo, data_competencia, tipo, descricao, valor FROM lancamentos WHERE fonte_id = ?").bind(f).fetch_all(pool).await?,
+        None => vec![],
+    };
+    let pacote = Pacote { arquivo: String::new(), lancamentos: lancamentos.to_vec(), grupos: Default::default(), grupos_do_tipo: Default::default(), arquivo_id: None, leitura: None };
+    let registros = dados::fontes::planilha_lida::registros(&pacote).registros;
+    let ids: std::collections::HashSet<&str> = registros.iter().map(|r| r.id_externo.as_str()).collect();
+    let ja: std::collections::HashSet<&str> = existentes.iter().map(|x| x.0.as_str()).collect();
+    let comps: std::collections::HashSet<String> = lancamentos.iter().map(|l| l.data_competencia.chars().take(7).collect()).collect();
+    let mut saem: Vec<&(String, String, String, Option<String>, f64)> =
+        existentes.iter().filter(|x| comps.contains(&x.1.chars().take(7).collect::<String>()) && !ids.contains(x.0.as_str())).collect();
+    let desc = |d: &Option<String>| d.as_deref().map(normalizar_texto).unwrap_or_default();
+    let mut c = Comparacao::default();
+    for (r, l) in registros.iter().zip(lancamentos) {
+        if ja.contains(r.id_externo.as_str()) {
+            c.iguais += 1;
+        } else if let Some(i) = saem.iter().position(|x| x.1 == l.data_competencia && x.2 == l.tipo && desc(&x.3) == desc(&l.descricao)) {
+            let x = saem.remove(i);
+            c.mudaram += 1;
+            if c.lista.len() < 5 {
+                let descricao = l.descricao.clone().or_else(|| l.categoria.clone()).unwrap_or_else(|| "sem descrição".into());
+                c.lista.push(Mudanca { data: l.data_competencia.clone(), descricao, antes: x.4, depois: l.centavos as f64 / 100.0 });
+            }
+        } else {
+            c.novas += 1;
+        }
+    }
+    c.saem = saem.len();
+    Ok(c)
+}
+
+/// Meses que o cliente já tem aprovados, entre os pedidos.
+async fn meses_aprovados(pool: &SqlitePool, cliente_id: i64, comps: &[String]) -> Result<Vec<String>, sqlx::Error> {
+    let aprovados: Vec<String> = sqlx::query_scalar("SELECT competencia FROM fechamentos WHERE cliente_id = ? AND status = 'revisado' ORDER BY competencia").bind(cliente_id).fetch_all(pool).await?;
+    Ok(aprovados.into_iter().filter(|c| comps.contains(c)).collect())
+}
+
+/// Palavras do nome que identificam a empresa (sem "Ltda", "ME" e afins).
+fn nucleo_do_nome(nome: &str) -> String {
+    const SUFIXOS: [&str; 10] = ["ltda", "limitada", "me", "epp", "eireli", "mei", "sa", "s", "a", "cia"];
+    normalizar_texto(nome).split(' ').filter(|p| !SUFIXOS.contains(p)).collect::<Vec<_>>().join(" ")
+}
+
+/// O título da planilha ou o nome do arquivo traz o nome (ou o CNPJ) de OUTRO cliente do escritório, e não o
+/// do cliente aberto? `textos`: (onde, texto).
+fn achar_outro_cliente(textos: &[(&str, String)], clientes: &[(i64, String, Option<String>)], aberto: i64) -> Option<OutroCliente> {
+    let nome_aberto = clientes.iter().find(|c| c.0 == aberto).map(|c| c.1.clone())?;
+    let palavras: Vec<(&str, String, String)> =
+        textos.iter().map(|(onde, t)| (*onde, format!(" {} ", normalizar_texto(t)), t.chars().filter(|c| c.is_ascii_digit()).collect::<String>())).collect();
+    let tem_nome = |nome: &str| {
+        let n = nucleo_do_nome(nome);
+        (n.len() >= 5).then(|| palavras.iter().find(|(_, t, _)| t.contains(&format!(" {n} "))).map(|x| x.0)).flatten()
+    };
+    let tem_cnpj = |cnpj: &Option<String>| {
+        let d: String = cnpj.as_deref().unwrap_or_default().chars().filter(|c| c.is_ascii_digit()).collect();
+        (d.len() == 14).then(|| palavras.iter().find(|(_, _, ds)| ds.contains(&d)).map(|x| x.0)).flatten()
+    };
+    let aberto_cnpj = clientes.iter().find(|c| c.0 == aberto).and_then(|c| c.2.clone());
+    if tem_nome(&nome_aberto).is_some() || tem_cnpj(&aberto_cnpj).is_some() {
+        return None;
+    }
+    clientes.iter().filter(|c| c.0 != aberto).find_map(|(id, nome, cnpj)| {
+        let (onde, pelo) = match (tem_nome(nome), tem_cnpj(cnpj)) {
+            (Some(o), _) => (o, "nome"),
+            (None, Some(o)) => (o, "CNPJ"),
+            _ => return None,
+        };
+        Some(OutroCliente { cliente_id: *id, nome: nome.clone(), aberto: nome_aberto.clone(), onde: onde.into(), pelo: pelo.into() })
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -138,13 +262,15 @@ fn aplicar(arq: &planilha::Arquivo, m: &planilha::Mapeamento) -> Result<Leitura,
 }
 
 /// Mapeamento lembrado, com a empresa do arquivo inteiro vinda do título ou
-/// do nome DESTE arquivo (não do arquivo que originou a leitura).
-fn mapeamento_lembrado(v: &Value, regras: &planilha::Mapeamento) -> Option<planilha::Mapeamento> {
+/// do nome DESTE arquivo (não do arquivo que originou a leitura), e a primeira
+/// linha de cada tabela conferida pela posição do cabeçalho DESTE arquivo.
+fn mapeamento_lembrado(v: &Value, regras: &planilha::Mapeamento, arq: &planilha::Arquivo) -> Option<(planilha::Mapeamento, Vec<String>)> {
     let mut m: planilha::Mapeamento = serde_json::from_value(v.clone()).ok()?;
     if m.empresa.is_some() {
         m.empresa = regras.empresa.clone();
     }
-    Some(m)
+    let acertos = planilha::acertar_cabecalho(arq, &mut m);
+    Some((m, acertos))
 }
 
 /// Monta um livro por empresa e aplica as correções do contador (por nome de conta).
@@ -190,7 +316,7 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
     let mut duvidas: Vec<ia::planilha::Duvida> = Vec::new();
     let falha_regras = |err: String| ErroApi::requisicao(format!("não consegui ler a planilha: {err}"));
     let (mapeamento, leitura) = if let Some(m) = &lembrada
-        && let Some(map) = mapeamento_lembrado(&m.mapeamento, &regras)
+        && let Some((map, acertos)) = mapeamento_lembrado(&m.mapeamento, &regras, &arq)
         && let Ok(l) = aplicar(&arq, &map)
     {
         leitura_por = "memoria";
@@ -208,6 +334,9 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
             format!("estrutura já conhecida (lida antes em \"{}\", {como}); o motor aplicou a mesma leitura, sem chamar a IA", m.exemplo.clone().unwrap_or_default()),
         )
         .await;
+        for a in acertos {
+            prog.etapa("conferir o cabeçalho", "motor", a).await;
+        }
         (map, l)
     } else if let Some(ia) = &e.ia {
         prog.etapa("entender a estrutura", "ia", "estrutura nova: a IA está olhando uma amostra…").await;
@@ -251,7 +380,9 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
         prog.etapa("entender a estrutura", "regras", "IA não configurada no servidor; leitura por palavras-chave").await;
         (regras, l)
     };
-    let suspeitas = planilha::diagnosticar(&mapeamento, &leitura);
+    let mut suspeitas = planilha::diagnosticar(&mapeamento, &leitura);
+    // linha com cara de lançamento antes da primeira linha lida não some calada
+    suspeitas.extend(planilha::linhas_puladas(&arq, &mapeamento));
     if !suspeitas.is_empty() {
         prog.etapa("conferir a leitura", "aviso", format!("{} para conferir: {}", dados::util::qtd(suspeitas.len(), "ponto", "pontos"), suspeitas[0].mensagem)).await;
     }
@@ -357,14 +488,30 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
 
     // empresas e destino sugerido
     let uma_so = montagens.len() == 1;
-    let existentes: Vec<(i64, String)> = sqlx::query_as("SELECT id, nome FROM clientes WHERE escritorio_id = ?").bind(escritorio_id).fetch_all(&e.pool).await?;
+    let existentes: Vec<(i64, String, Option<String>)> = sqlx::query_as("SELECT id, nome, cnpj FROM clientes WHERE escritorio_id = ?").bind(escritorio_id).fetch_all(&e.pool).await?;
+    // o título: as primeiras linhas da primeira aba com dados
+    let titulo: String = arq.abas.iter().find(|a| a.linhas.len() >= 2).map(|a| a.linhas.iter().take(3).flatten().cloned().collect::<Vec<_>>().join(" ")).unwrap_or_default();
     let mut empresas = Vec::new();
     for m in &montagens {
+        let mut outro_cliente = None;
         let destino = match cliente_pedido.filter(|_| uma_so) {
-            Some(c) => cliente_do_escritorio(&e.pool, escritorio_id, c).await?.map(|nome| Destino { cliente_id: c, nome }),
-            None => existentes.iter().find(|(_, n)| normalizar_texto(n) == normalizar_texto(&m.empresa)).map(|(id, n)| Destino { cliente_id: *id, nome: n.clone() }),
+            Some(c) => {
+                outro_cliente = achar_outro_cliente(&[("nome do arquivo", nome.to_string()), ("título da planilha", format!("{titulo} {}", m.empresa))], &existentes, c);
+                match &outro_cliente {
+                    Some(o) => {
+                        prog.etapa("conferir o cliente", "aviso", format!("o {} traz o {} de {}, não de {}: o destino sugerido é {}", o.onde, o.pelo, o.nome, o.aberto, o.nome)).await;
+                        Some(Destino { cliente_id: o.cliente_id, nome: o.nome.clone() })
+                    }
+                    None => cliente_do_escritorio(&e.pool, escritorio_id, c).await?.map(|nome| Destino { cliente_id: c, nome }),
+                }
+            }
+            None => existentes.iter().find(|(_, n, _)| normalizar_texto(n) == normalizar_texto(&m.empresa)).map(|(id, n, _)| Destino { cliente_id: *id, nome: n.clone() }),
         };
         let comps = m.livro.competencias();
+        let (comparacao, aprovados) = match &destino {
+            Some(d) => (Some(comparar(&e.pool, d.cliente_id, &impressao, &m.livro.lancamentos).await?), meses_aprovados(&e.pool, d.cliente_id, &comps).await?),
+            None => (None, vec![]),
+        };
         empresas.push(EmpresaPrevia {
             nome: m.empresa.clone(),
             lancamentos: m.livro.lancamentos.len(),
@@ -375,6 +522,9 @@ pub async fn ler(e: &AppEstado, escritorio_id: i64, cliente_pedido: Option<i64>,
             ate: comps.last().cloned(),
             sugestao: empresas_ia.iter().find(|x| normalizar_texto(&x.nome) == normalizar_texto(&m.empresa)).cloned(),
             destino,
+            outro_cliente,
+            comparacao,
+            meses_aprovados: aprovados,
         });
     }
     prog.etapa("prévia pronta", "motor", format!("{} e {} para revisar antes de gravar", dados::util::qtd(empresas.len(), "empresa", "empresas"), dados::util::qtd(leitura.chaves.len(), "conta", "contas"))).await;
@@ -508,6 +658,9 @@ pub struct EmpresaImportada {
     pub fechamento: Option<Value>,
     /// Pares suspeitos de duplicidade com OUTRAS fontes, a decidir.
     pub duplicidades: i64,
+    /// Novas, já estavam e mudaram de valor, contadas antes de gravar.
+    #[serde(default)]
+    pub comparacao: Option<Comparacao>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -632,6 +785,7 @@ pub async fn gravar(e: &AppEstado, escritorio_id: i64, previa: &Previa, decisao:
             arquivo_id: Some(previa.arquivo_id),
             leitura: Some(json!({"impressao": previa.impressao, "leitura_id": previa.leitura_id})),
         };
+        let comparacao = comparar(&e.pool, cliente_id, &previa.impressao, &m.livro.lancamentos).await?;
         memoria_leitura::vincular_arquivo(&e.pool, previa.arquivo_id, cliente_id).await?;
         let corpo = serde_json::to_vec(&pacote).map_err(|err| ErroApi::interno(err.to_string()))?;
         let fonte = pipeline::fonte_por_estrutura(&e.pool, &e.cofre, cliente_id, "planilha_lida", &format!("Planilha: {}", previa.arquivo), &previa.impressao).await?;
@@ -649,7 +803,7 @@ pub async fn gravar(e: &AppEstado, escritorio_id: i64, previa: &Previa, decisao:
             None
         };
         let duplicidades = dados::duplicidades::contar(&e.pool, cliente_id).await?;
-        empresas.push(EmpresaImportada { cliente_id, nome: m.empresa, cliente_novo: novo, conferencia: m.conferencia, ingestao, fechamento, duplicidades });
+        empresas.push(EmpresaImportada { cliente_id, nome: m.empresa, cliente_novo: novo, conferencia: m.conferencia, ingestao, fechamento, duplicidades, comparacao: Some(comparacao) });
     }
     prog.etapa("concluído", "motor", format!("{}{}", dados::util::qtd(empresas.len(), "empresa gravada", "empresas gravadas"), if ignoradas.is_empty() { String::new() } else { format!(", {}", dados::util::qtd(ignoradas.len(), "ignorada", "ignoradas")) })).await;
     Ok(Importacao {
@@ -1219,4 +1373,47 @@ pub mod segundo_plano {
             }
         });
     }
+}
+
+// ---------- desfazer a importação de um arquivo ----------
+
+impl From<dados::desfazer::ErroDesfazer> for ErroApi {
+    fn from(e: dados::desfazer::ErroDesfazer) -> Self {
+        match e {
+            dados::desfazer::ErroDesfazer::Conflito(m) => ErroApi { status: StatusCode::CONFLICT, mensagem: m },
+            dados::desfazer::ErroDesfazer::NaoEncontrado => ErroApi::nao_encontrado("arquivo não encontrado neste cliente"),
+            dados::desfazer::ErroDesfazer::Banco(b) => b.into(),
+        }
+    }
+}
+
+/// `GET /api/clientes/:id/arquivos/:arquivo/desfazer`: o que sai se a importação for desfeita (nada muda).
+pub async fn previa_desfazer(State(e): State<AppEstado>, Path((id, arquivo)): Path<(i64, i64)>) -> Result<Json<dados::desfazer::PreviaDesfazer>, ErroApi> {
+    Ok(Json(dados::desfazer::previa(&e.pool, id, arquivo).await?))
+}
+
+/// `POST /api/clientes/:id/arquivos/:arquivo/desfazer` com a confirmação: tira o que veio do arquivo e
+/// registra na auditoria quantos lançamentos e quanto saiu.
+pub(crate) async fn desfazer(
+    State(e): State<AppEstado>,
+    Path((id, arquivo)): Path<(i64, i64)>,
+    Json(c): Json<dados::desfazer::Confirmacao>,
+) -> Result<(Extension<crate::acesso::DetalheAuditoria>, Json<dados::desfazer::Desfeito>), ErroApi> {
+    let r = dados::desfazer::desfazer(&e.pool, id, arquivo, &c).await?;
+    let p = &r.previa;
+    let reais = crate::piloto::reais;
+    let mut detalhe = format!(
+        "Desfez a importação de {}: {} (entradas {}, saídas {})",
+        p.arquivo,
+        dados::util::qtd(r.apagados as usize, "lançamento saiu", "lançamentos saíram"),
+        reais(p.entradas),
+        reais(p.saidas)
+    );
+    if !p.aprovados.is_empty() {
+        detalhe.push_str(&format!("; mês aprovado sem mudar até reabrir: {}", p.aprovados.join(", ")));
+    }
+    if r.editados_mantidos > 0 {
+        detalhe.push_str(&format!("; {} à mão", dados::util::qtd(r.editados_mantidos as usize, "ficou por ter sido editado", "ficaram por terem sido editados")));
+    }
+    Ok((Extension(crate::acesso::DetalheAuditoria(detalhe)), Json(r)))
 }

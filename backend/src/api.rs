@@ -223,6 +223,7 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/leituras", get(crate::importar::listar_leituras))
         .route("/api/leituras/{id}", delete(crate::importar::esquecer_leitura))
         .route("/api/arquivos-enviados/{id}/reler", post(crate::importar::reler))
+        .route("/api/clientes/{id}/arquivos/{arquivo}/desfazer", get(crate::importar::previa_desfazer).post(crate::importar::desfazer))
         .route("/api/clientes/{id}/duplicidades", get(listar_duplicidades).post(decidir_duplicidade))
         .route("/api/clientes/{id}/duplicidades/{decisao}", delete(desfazer_duplicidade))
         .route("/api/clientes/{id}/exclusoes-origem", get(listar_exclusoes))

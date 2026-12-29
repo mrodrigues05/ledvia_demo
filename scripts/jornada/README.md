@@ -44,8 +44,9 @@ As situações, na ordem em que rodam (o número é o do passo na saída):
 - **Mês aprovado**: novembro é aprovado e a cliente vê o lucro no celular (390 px).
 - **6. Nota cancelada**: chegam a NF-e da encomenda e, depois, o XML do cancelamento, com o mês já aprovado.
 - **7. Reabrir**: a planilha sem a venda cancelada; o mês é reaberto, gerado e aprovado de novo; a cliente vê o lucro novo.
-- **1. Outro cliente**: a planilha da mercearia é enviada com a padaria aberta, com o nome no título e sem ele, e gravada.
-  Fica por último porque, uma vez gravada, não sai mais.
+- **1. Outro cliente**: a planilha da mercearia é enviada com a padaria aberta, com o nome no título (a prévia avisa e propõe a
+  mercearia) e sem ele (gravada na padaria por engano). Depois, "Desfazer esta importação" em Fontes tira só o que veio
+  dela, com o mês aprovado avisado, e o painel volta ao número da padaria.
 
 No fim, cada situação diz se foi resolvida só pela tela, com quantos cliques (contando as idas ao painel para conferir) e
 se os números bateram com a soma feita por fora. **Falha** quando um passo trava ou quando um número difere da conta por

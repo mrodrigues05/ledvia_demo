@@ -887,6 +887,23 @@ body:has(.barra-demo) .principal { padding-bottom: 110px; }
 .imp-duvida label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .imp-duvidas .btn { justify-self: start; }
 
+/* avisos da prévia: outro cliente, mês aprovado, o que muda na base; e o desfazer de um arquivo */
+.imp-aviso { display: grid; gap: 6px; margin: 8px 0; padding: 12px 14px; border-radius: var(--raio); background: var(--atencao-suave); border: 1px solid var(--borda); }
+.imp-aviso p, .imp-aviso ul { margin: 0; }
+.imp-aviso-forte { background: var(--critico-suave); border-color: var(--critico); }
+.imp-aviso-forte strong:first-child { color: var(--critico); }
+.imp-comparacao { margin: 6px 0 0; }
+.imp-mudancas { margin: 4px 0 0; padding-left: 18px; }
+.desfazer { display: grid; gap: 10px; margin-top: 8px; padding: 12px 14px; border-radius: var(--raio); border: 1px solid var(--critico); background: var(--superficie-2); }
+.desfazer p, .desfazer ul { margin: 0; }
+.desfazer ul { padding-left: 18px; }
+.fontes-lista .desfazer li { display: list-item; padding: 2px 0; border: 0; }
+.desfazer label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.desfazer .num { font-variant-numeric: tabular-nums; }
+.fontes-lista li.com-desfazer { flex-wrap: wrap; }
+.fontes-lista li.com-desfazer > .desfazer { flex-basis: 100%; }
+.arquivo-acoes { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
 /* propostas de ação da IA (aprovação do contador) */
 .propostas { display: grid; gap: 10px; margin: 8px 0; }
 .proposta { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--borda); border-radius: var(--raio); background: var(--superficie); }
