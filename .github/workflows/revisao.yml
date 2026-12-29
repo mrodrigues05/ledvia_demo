@@ -74,7 +74,5 @@ jobs:
       - name: DRE e balancete
         continue-on-error: true
         run: python3 -I scripts/revisao/comparar_resultado.py
-      # TIRAR o continue-on-error quando a transferência entre contas próprias sair do caixa (README da R4).
       - name: Caixa de 13 semanas
-        continue-on-error: true
         run: python3 -I scripts/revisao/comparar_caixa.py
