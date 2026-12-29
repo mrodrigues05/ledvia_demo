@@ -81,11 +81,15 @@ BACKEND=caminho/do/backend python3 -I scripts/revisao/comparar_resultado.py     
   transferência entre bancos, aporte, estornos, vendas e compras canceladas, despesa sem conta bancária e sem categoria) e a conta:
   DRE por grupo, receita e despesa por tipo, resultado; partidas por conta, saldo anterior, débitos, créditos e saldo final,
   com a virada do ano em Lucros ou prejuízos acumulados.
-- `comparar_resultado.py`: lança a planilha pela API (porta 4996), reclassifica as duas contas de estorno, gera o fechamento
+- `comparar_resultado.py`: lança a planilha pela API (porta 4996), reclassifica o reembolso lançado no Aluguel (a devolução em Vendas vai sozinha para as deduções, M5), gera o fechamento
   de cada mês e compara ao centavo: grupo de cada conta, linhas da DRE, cada conta analítica do balancete, sintética = soma
   das filhas, débitos = créditos e ativo = passivo + PL + resultado.
 
 ## Diferenças em 29/12/2026
+
+M5 (29/12/2026): as duas abaixo foram resolvidas. Juros e descontos saem título a título também no balancete pelo resumo
+(`agregado_contabil` guarda os pagos a menos à parte, migração 0081), e a devolução lançada em Vendas vai para as deduções.
+`comparar_resultado.py`: 0 diferenças.
 
 DRE: 5 meses iguais ao centavo. Balancete: igual em tudo, menos 5 linhas, todas com uma causa:
 
@@ -109,8 +113,45 @@ transferências e aportes ficam fora da DRE e também dos totais "Receita do mê
 
 # No GitHub Actions (demanda R5)
 
-`.github/workflows/revisao.yml` compila o servidor (debug, com cache) e roda os três a cada push na main e PR que mexa
+`.github/workflows/revisao.yml` compila o servidor (debug, com cache) e roda os quatro a cada push na main e PR que mexa
 em `motor/`, `dados/`, `backend/` ou `scripts/revisao/`. O DAS precisa dar 371 iguais. O Presumido roda com `HOJE`
 fixo (29/12/2026 e 15/01/2028) por `ci_presumido.sh`: passa diferença de centavos e as maiores da tabela acima, e falha
 em qualquer outra; ao corrigir um caso, tire o id da lista no workflow. DRE e balancete estão com `continue-on-error`
 até as 5 linhas conhecidas serem corrigidas.
+
+# Revisão do caixa de 13 semanas (demanda R4)
+
+O caixa das próximas 13 semanas refeito dos dados brutos, pela regra escrita no começo de `motor/src/caixa.rs` e nas
+`hipoteses` da tela (a conta não copia o código), e comparado semana a semana ao centavo: início e fim, saldo inicial,
+entradas, saídas, saldo final, saldo de partida, pior momento (semana e valor), 1ª semana negativa, falta e duvidosos.
+
+```
+BACKEND=caminho/do/backend python3 -I scripts/revisao/comparar_caixa.py      # cerca de 1 segundo
+```
+
+- `caixa.py`: a empresa fictícia e a conta. Duas contas bancárias por OFX com saldo inicial, data base 28/12/2026 (último
+  dia do extrato; por isso o relógio não importa e `HOJE` não é preciso), vendas de balcão lançadas por quinzena (espalhadas
+  por dia), aluguel, energia e folha mensais, insumos e serviços frequentes, cliente que atrasa 3 dias, a receber vencido há 10
+  e há 48 dias, título depois do horizonte, aluguel em aberto que cobre o mensal de janeiro, e transferência de R$ 5.000,00
+  de Alfa para Beta todo dia 17 (no extrato e na planilha, os dois lados).
+- `comparar_caixa.py`: lança três empresas pela API (porta 4992): a completa, a mesma sem as transferências e a mínima.
+  No GitHub Actions roda com `continue-on-error` até a transferência sair do caixa.
+
+## Diferenças em 29/12/2026
+
+Sem as transferências: igual em tudo, inclusive o pior momento (semana 10, R$ -5.164,92). Com elas, 44 e 43 diferenças, uma causa:
+
+| Causa | Onde aparece | Quem parece certo |
+|---|---|---|
+| A transferência entre contas próprias entra no caixa. O lado da saída vira conta mensal (−R$ 5.000,00 no dia 17) e o lado da entrada, sem cliente e uma vez por mês, vira "receita lançada somada", espalhada a R$ 166,67 por dia. O total das 13 semanas sobe R$ 166,67 e cada semana sai torta | Completa: pior momento R$ -3.498,25 em vez de R$ -5.164,92 (a falta parece R$ 1.666,67 menor) e 1ª semana negativa 8 em vez de 7. Mínima: saldo que não muda (R$ 14.769,55) vira serra de R$ 13.269,55 a R$ 17.936,22. A tela ainda mostra "Transferência entre contas" como hipótese de venda | A conta: transferência não muda o caixa total |
+
+Caso mínimo: contas Alfa (saldo inicial 12.000,00) e Beta (3.000,00) por OFX até 28/12/2026, com 5.000,00 saindo de Alfa e
+entrando em Beta em 17/10, 17/11 e 17/12, e a planilha `Data;Vencimento;Pagamento;Descrição;Categoria;Tipo;Valor;Situação;Cliente`
+com, em cada um desses dias, `2026-12-17;;2026-12-17;Transf. Alfa para Beta;Transferência entre contas;despesa;5000,00;Pago;` e a
+mesma linha com `receita`. Esperado: saldo de R$ 14.769,55 nas 13 semanas. O sistema dá +R$ 1.166,67 por semana e −R$ 5.000,00
+nas semanas 3, 8 e 12. Onde: `dados/src/caixa.rs` (`entrada`) passa ao motor os pagos e os abertos sem tirar a transferência,
+e `motor/src/caixa.rs` (`prever`) não a separa. O motor não foi mexido.
+
+Leituras nossas que bateram com o sistema: semana a partir do dia seguinte ao extrato; atraso pela mediana do cliente; vencido
+a receber há até 30 dias na 1ª semana e há mais, fora; pagar vencido na 1ª semana; mensal no dia mediano, coberto por título
+a até 10 dias; frequente pela média dos 90 dias a partir do prazo típico; receita somada arredondada no acumulado.
