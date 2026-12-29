@@ -490,10 +490,11 @@
    "id": "R5",
    "titulo": "Conferência automática a cada mudança no motor",
    "area": "revisor",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "Erro de conta não chega ao projeto principal",
    "pronto": "As contas refeitas rodam junto com os testes do GitHub",
-   "depende": "R1"
+   "depende": "R1",
+   "entrega": "Workflow revisao.yml roda DAS (371), Presumido (442, só diferenças conhecidas) e DRE/balancete a cada mudança no cálculo"
   },
   {
    "id": "T1",
