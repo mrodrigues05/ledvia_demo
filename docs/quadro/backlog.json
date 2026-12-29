@@ -727,9 +727,10 @@
    "id": "M6",
    "titulo": "Comparação de regimes com a data de abertura",
    "area": "motores",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "Empresa no 1º ano pode ter comparação diferente da estimativa do DAS",
-   "pronto": "comparar.rs usa a mesma data; trocar a data avisa meses aprovados"
+   "pronto": "comparar.rs usa a mesma data; trocar a data avisa meses aprovados",
+   "entrega": "Comparação de regimes usa a data de abertura e dá o mesmo DAS da estimativa; trocar a data com mês aprovado pede confirmação"
   },
   {
    "id": "M7",
