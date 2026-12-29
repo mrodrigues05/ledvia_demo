@@ -5,10 +5,17 @@ use sqlx::SqlitePool;
 
 pub use motor::caixa::*;
 
-/// (tipo, centavos, vencimento, contraparte, categoria, descricao)
-type LinhaAberto = (String, i64, String, Option<String>, String, Option<String>);
-/// (tipo, centavos, competencia, vencimento, pagamento, contraparte, categoria)
-type LinhaPago = (String, i64, String, Option<String>, String, Option<String>, String);
+/// (tipo, centavos, vencimento, contraparte, categoria, descricao, transferencia)
+type LinhaAberto = (String, i64, String, Option<String>, String, Option<String>, bool);
+/// (tipo, centavos, competencia, vencimento, pagamento, contraparte, categoria, transferencia)
+type LinhaPago = (String, i64, String, Option<String>, String, Option<String>, String, bool);
+
+/// Transferência entre contas da empresa (mesma regra de `metricas::caixa`): o motor a deixa fora da previsão.
+macro_rules! transferencia {
+    () => {
+        "CASE WHEN c.grupo_dre = 'nao_operacional' AND c.nome LIKE '%transfer%' THEN json('true') ELSE json('false') END"
+    };
+}
 
 /// Último dia com extrato; sem extrato, o último pagamento lançado.
 async fn data_base(pool: &SqlitePool, cliente_id: i64) -> Result<Option<(String, bool)>, sqlx::Error> {
@@ -49,22 +56,26 @@ pub async fn entrada(pool: &SqlitePool, cliente_id: i64) -> Result<Option<Entrad
     let base = base.chars().take(10).collect::<String>();
     let saldo_centavos = if com_extrato { saldo(pool, cliente_id, &base).await? } else { None };
     // em lote (um JSON só): um cliente grande tem dezenas de milhares de títulos
-    let abertos: Vec<LinhaAberto> = crate::util::de_json_em_lote(sqlx::query_scalar(
+    let abertos: Vec<LinhaAberto> = crate::util::de_json_em_lote(sqlx::query_scalar(concat!(
         "SELECT json_group_array(json_array(l.tipo, CAST(ROUND(l.valor * 100) AS INTEGER), COALESCE(l.data_vencimento, l.data_competencia),
-                p.nome, COALESCE(c.nome, 'Sem categoria'), l.descricao))
+                p.nome, COALESCE(c.nome, 'Sem categoria'), l.descricao, ",
+        transferencia!(),
+        "))
          FROM lancamentos l LEFT JOIN categorias c ON c.id = l.categoria_id LEFT JOIN contrapartes p ON p.id = l.contraparte_id
-         WHERE l.cliente_id = ? AND l.status = 'aberto'",
-    )
+         WHERE l.cliente_id = ? AND l.status = 'aberto'"
+    ))
     .bind(cliente_id)
     .fetch_one(pool)
     .await?)?;
-    let pagos: Vec<LinhaPago> = crate::util::de_json_em_lote(sqlx::query_scalar(
+    let pagos: Vec<LinhaPago> = crate::util::de_json_em_lote(sqlx::query_scalar(concat!(
         "SELECT json_group_array(json_array(l.tipo, CAST(ROUND(COALESCE(l.valor_pago, l.valor) * 100) AS INTEGER), l.data_competencia,
-                l.data_vencimento, l.data_pagamento, p.nome, COALESCE(c.nome, 'Sem categoria')))
+                l.data_vencimento, l.data_pagamento, p.nome, COALESCE(c.nome, 'Sem categoria'), ",
+        transferencia!(),
+        "))
          FROM lancamentos l LEFT JOIN categorias c ON c.id = l.categoria_id LEFT JOIN contrapartes p ON p.id = l.contraparte_id
          WHERE l.cliente_id = ? AND l.status = 'quitado' AND l.data_pagamento IS NOT NULL
-           AND l.data_pagamento > date(?, '-90 days') AND l.data_pagamento <= ?",
-    )
+           AND l.data_pagamento > date(?, '-90 days') AND l.data_pagamento <= ?"
+    ))
     .bind(cliente_id)
     .bind(&base)
     .bind(format!("{base}T99"))
@@ -75,11 +86,19 @@ pub async fn entrada(pool: &SqlitePool, cliente_id: i64) -> Result<Option<Entrad
         saldo_centavos,
         abertos: abertos
             .into_iter()
-            .map(|(tipo, centavos, vencimento, contraparte, categoria, descricao)| TituloAberto { tipo, centavos, vencimento, contraparte, categoria, descricao })
+            .map(|(tipo, centavos, vencimento, contraparte, categoria, descricao, transferencia)| TituloAberto {
+                tipo,
+                centavos,
+                vencimento,
+                contraparte,
+                categoria,
+                descricao,
+                transferencia,
+            })
             .collect(),
         pagos: pagos
             .into_iter()
-            .map(|(tipo, centavos, competencia, vencimento, pagamento, contraparte, categoria)| TituloPago {
+            .map(|(tipo, centavos, competencia, vencimento, pagamento, contraparte, categoria, transferencia)| TituloPago {
                 tipo,
                 centavos,
                 competencia,
@@ -87,6 +106,7 @@ pub async fn entrada(pool: &SqlitePool, cliente_id: i64) -> Result<Option<Entrad
                 pagamento,
                 contraparte,
                 categoria,
+                transferencia,
             })
             .collect(),
     }))
@@ -121,5 +141,53 @@ mod testes {
         assert!(p.alavancas[0].contains("cobre a falta inteira"), "{:?}", p.alavancas);
         let p = previsao(&pool, clientes[2].id).await.unwrap().unwrap();
         assert_eq!(p.falta, 0.0, "{}", p.resumo);
+    }
+
+    /// Os dois lados de uma transferência entre contas, pagos e em aberto, não mudam a previsão.
+    #[tokio::test]
+    async fn transferencia_entre_contas_fica_fora_do_caixa() {
+        let (pool, _d) = crate::pipeline::testes::banco().await;
+        let cofre = crate::cofre::Cofre::com_chave(&[3; 32]);
+        let c = crate::demo::carregar_demo(&pool, &cofre).await.unwrap()[2].id;
+        let antes = previsao(&pool, c).await.unwrap().unwrap();
+        let base = entrada(&pool, c).await.unwrap().unwrap().data_base;
+        let fonte: i64 = sqlx::query_scalar("SELECT id FROM fontes WHERE cliente_id = ? LIMIT 1").bind(c).fetch_one(&pool).await.unwrap();
+        for tipo in ["despesa", "receita"] {
+            let cat: i64 = sqlx::query_scalar(
+                "INSERT INTO categorias (cliente_id, nome, tipo, grupo_dre, grupo_dre_manual, fonte_id, id_externo)
+                 VALUES (?, 'Transferência entre contas', ?, 'nao_operacional', 1, ?, ?) RETURNING id",
+            )
+            .bind(c)
+            .bind(tipo)
+            .bind(fonte)
+            .bind(format!("cat-transf-{tipo}"))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            for (i, dias) in [-70, -40, -10, 20].into_iter().enumerate() {
+                let status = if dias > 0 { "aberto" } else { "quitado" };
+                sqlx::query(
+                    "INSERT INTO lancamentos (cliente_id, tipo, descricao, valor, data_competencia, data_vencimento, data_pagamento, status, categoria_id, fonte_id, id_externo)
+                     VALUES (?1, ?2, 'Transf. Alfa para Beta', 5000, date(?3, ?4), date(?3, ?4), CASE WHEN ?5 = 'quitado' THEN date(?3, ?4) END, ?5, ?6, ?7, ?8)",
+                )
+                .bind(c)
+                .bind(tipo)
+                .bind(&base)
+                .bind(format!("{dias} days"))
+                .bind(status)
+                .bind(cat)
+                .bind(fonte)
+                .bind(format!("transf-{tipo}-{i}"))
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+        }
+        let e = entrada(&pool, c).await.unwrap().unwrap();
+        assert_eq!(e.pagos.iter().filter(|p| p.transferencia).count(), 6);
+        assert_eq!(e.abertos.iter().filter(|t| t.transferencia).count(), 2);
+        let depois = prever(&e).unwrap();
+        assert_eq!(depois.semanas, antes.semanas);
+        assert_eq!(depois.hipoteses, antes.hipoteses);
     }
 }

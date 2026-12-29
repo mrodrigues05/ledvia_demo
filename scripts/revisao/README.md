@@ -135,9 +135,13 @@ BACKEND=caminho/do/backend python3 -I scripts/revisao/comparar_caixa.py      # c
   e há 48 dias, título depois do horizonte, aluguel em aberto que cobre o mensal de janeiro, e transferência de R$ 5.000,00
   de Alfa para Beta todo dia 17 (no extrato e na planilha, os dois lados).
 - `comparar_caixa.py`: lança três empresas pela API (porta 4992): a completa, a mesma sem as transferências e a mínima.
-  No GitHub Actions roda com `continue-on-error` até a transferência sair do caixa.
+  No GitHub Actions o passo cobra o resultado (sem `continue-on-error`).
 
 ## Diferenças em 29/12/2026
+
+**Corrigido (M7):** a transferência (os dois lados, pagos e em aberto; conta fora da DRE com "transfer" no nome) sai da
+previsão no motor (`prever`, campo `transferencia`); `dados` e o navegador marcam. As três empresas dão 0 diferenças.
+Histórico abaixo.
 
 Sem as transferências: igual em tudo, inclusive o pior momento (semana 10, R$ -5.164,92). Com elas, 44 e 43 diferenças, uma causa:
 

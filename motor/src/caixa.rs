@@ -22,6 +22,8 @@
 //!   e não cai inteiro num dia só, o que criaria uma falta de caixa que não existe.
 //!   A hipótese aparece na tela (`hipoteses`).
 //! - Contas que não aparecem nos 3 períodos ficam de fora (irregulares).
+//! - **Transferência entre contas da empresa** (os dois lados, pagos e em
+//!   aberto) fica de fora: o dinheiro só muda de conta, o caixa total não muda.
 //!
 //! A IA explica e sugere a partir daqui; não refaz a conta.
 
@@ -55,6 +57,9 @@ pub struct TituloAberto {
     pub contraparte: Option<String>,
     pub categoria: String,
     pub descricao: Option<String>,
+    /// Transferência entre contas da própria empresa: fica fora da previsão.
+    #[serde(default)]
+    pub transferencia: bool,
 }
 
 /// Título já quitado: o histórico de onde saem atrasos e recorrências.
@@ -67,6 +72,9 @@ pub struct TituloPago {
     pub pagamento: String,
     pub contraparte: Option<String>,
     pub categoria: String,
+    /// Transferência entre contas da própria empresa: fica fora da previsão.
+    #[serde(default)]
+    pub transferencia: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -186,6 +194,20 @@ fn negociavel(descricao: &str) -> bool {
 /// Previsão das próximas 13 semanas a partir da data base.
 pub fn prever(e: &EntradaCaixa) -> Option<PrevisaoCaixa> {
     let base = data(&e.data_base)?;
+    // transferência entre contas da empresa não entra nem sai do caixa total
+    let qtd_transf = e.abertos.iter().filter(|t| t.transferencia).count() + e.pagos.iter().filter(|p| p.transferencia).count();
+    let sem_transf;
+    let e = if qtd_transf == 0 {
+        e
+    } else {
+        sem_transf = EntradaCaixa {
+            data_base: e.data_base.clone(),
+            saldo_centavos: e.saldo_centavos,
+            abertos: e.abertos.iter().filter(|t| !t.transferencia).cloned().collect(),
+            pagos: e.pagos.iter().filter(|p| !p.transferencia).cloned().collect(),
+        };
+        &sem_transf
+    };
     let inicio = base + Duration::days(1);
     let fim_horizonte = base + Duration::days(7 * SEMANAS);
     let semana_de = |d: NaiveDate| -> Option<i64> {
@@ -228,6 +250,12 @@ pub fn prever(e: &EntradaCaixa) -> Option<PrevisaoCaixa> {
         ));
     } else {
         premissas.push("A receber: no vencimento (os clientes pagaram em dia nos últimos 90 dias).".into());
+    }
+    if qtd_transf > 0 {
+        premissas.push(format!(
+            "Transferência entre contas da empresa fica de fora ({}): o dinheiro só muda de conta, o caixa total não muda.",
+            qtd(qtd_transf as i64, "lançamento", "lançamentos")
+        ));
     }
 
     // ---- títulos em aberto
@@ -590,11 +618,12 @@ mod testes {
             pagamento: pag.into(),
             contraparte: quem.map(String::from),
             categoria: cat.into(),
+            transferencia: false,
         }
     }
 
     fn aberto(tipo: &str, reais: i64, venc: &str, quem: Option<&str>, cat: &str) -> TituloAberto {
-        TituloAberto { tipo: tipo.into(), centavos: reais * 100, vencimento: venc.into(), contraparte: quem.map(String::from), categoria: cat.into(), descricao: None }
+        TituloAberto { tipo: tipo.into(), centavos: reais * 100, vencimento: venc.into(), contraparte: quem.map(String::from), categoria: cat.into(), descricao: None, transferencia: false }
     }
 
     fn entrada() -> EntradaCaixa {
@@ -705,6 +734,29 @@ mod testes {
         // a receita de contrato, de um cliente só, uma vez por mês, continua no dia em que costuma entrar
         let p = prever(&entrada()).unwrap();
         assert!(p.hipoteses.is_empty() && p.semanas.iter().flat_map(|w| &w.itens).all(|i| i.origem != "espalhada"));
+    }
+
+    #[test]
+    fn transferencia_entre_contas_nao_muda_o_caixa() {
+        let sem = prever(&entrada()).unwrap();
+        let mut e = entrada();
+        for m in ["2026-09-17", "2026-10-17", "2026-11-17"] {
+            for tipo in ["despesa", "receita"] {
+                let mut t = pago(tipo, 5000, m, m, m, None, "Transferência entre contas");
+                t.transferencia = true;
+                e.pagos.push(t);
+            }
+        }
+        for tipo in ["despesa", "receita"] {
+            let mut t = aberto(tipo, 5000, "2026-12-17", None, "Transferência entre contas");
+            t.transferencia = true;
+            e.abertos.push(t);
+        }
+        let p = prever(&e).unwrap();
+        // sem a separação: saída mensal de R$ 5.000,00 no dia 17 e entrada "somada" espalhada por dia
+        assert_eq!(p.semanas, sem.semanas);
+        assert_eq!((p.falta, p.primeira_negativa, p.hipoteses.clone()), (sem.falta, sem.primeira_negativa, sem.hipoteses.clone()));
+        assert!(p.premissas.iter().any(|x| x.starts_with("Transferência entre contas da empresa fica de fora (8 lançamentos)")), "{:?}", p.premissas);
     }
 
     #[test]

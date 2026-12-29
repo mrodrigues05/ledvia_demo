@@ -735,9 +735,10 @@
    "id": "M7",
    "titulo": "Transferência entre contas próprias fora do caixa de 13 semanas",
    "area": "motores",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Pior momento errado: R$ 3.498,25 em vez de R$ 5.164,92, e a 1ª semana negativa um semana depois",
-   "pronto": "comparar_caixa.py sem diferenças"
+   "pronto": "comparar_caixa.py sem diferenças",
+   "entrega": "Transferência entre contas próprias fica fora do caixa; pior momento certo; revisor do caixa com 0 diferenças"
   }
  ]
 }

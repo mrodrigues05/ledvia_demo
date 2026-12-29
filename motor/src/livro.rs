@@ -294,6 +294,11 @@ impl Livro {
         b
     }
 
+    /// Transferência entre contas da empresa: conta fora do resultado com "transferência" no nome.
+    fn transferencia(&self, l: &Lancamento) -> bool {
+        !self.operacional(l) && l.categoria.as_deref().is_some_and(|c| crate::util::normalizar_texto(c).contains("transfer"))
+    }
+
     /// (entradas, saídas, transferido entre contas): entradas e saídas do mês, sem a transferência entre contas da empresa. Desconta dos dois lados
     /// só o que aparece nos dois (a menor das pontas): o saldo não muda e ponta sem par continua contando.
     fn caixa_c(&self, comp: &str) -> (i64, i64, i64) {
@@ -305,7 +310,7 @@ impl Livro {
                 continue;
             }
             let v = l.centavos_pagos.unwrap_or(l.centavos);
-            let transferencia = !self.operacional(l) && l.categoria.as_deref().is_some_and(|c| crate::util::normalizar_texto(c).contains("transfer"));
+            let transferencia = self.transferencia(l);
             if l.tipo == "receita" {
                 e += v;
                 te += if transferencia { v } else { 0 };
@@ -714,6 +719,7 @@ impl Livro {
                     contraparte: l.contraparte.clone(),
                     categoria: cat(l),
                     descricao: l.descricao.clone(),
+                    transferencia: self.transferencia(l),
                 })
                 .collect(),
             pagos: quitados()
@@ -727,6 +733,7 @@ impl Livro {
                         pagamento: p,
                         contraparte: l.contraparte.clone(),
                         categoria: cat(l),
+                        transferencia: self.transferencia(l),
                     })
                 })
                 .collect(),
