@@ -1,5 +1,5 @@
 {
- "atualizado": "2026-12-29",
+ "atualizado": "2026-12-30",
  "itens": [
   {
    "id": "U1",
@@ -560,7 +560,7 @@
    "id": "V7",
    "titulo": "Conferir as 53 regras no texto oficial",
    "area": "vigia",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "Saber se a nossa leitura da lei está certa antes do contador",
    "pronto": "Cada regra com artigo e link oficial (Senado, normas da Receita) e veredito: igual, diferente (corrigido com teste) ou lei não deixa claro",
    "depende": "Liberar os sites do governo na rede deste ambiente"
@@ -821,7 +821,7 @@
    "id": "X1",
    "titulo": "Pacote de revisão do contador: Excel completo com fórmulas + guia de leitura em PDF",
    "area": "entrega",
-   "estado": "proximo",
+   "estado": "feito",
    "valor": "O contador só revisa por cima: tudo pronto, cada número com a fórmula viva na planilha",
    "pronto": "Excel com abas Resumo, DRE, Impostos (DAS com RBT12, faixa, alíquota efetiva em fórmula), Conciliação, Ajustes, Lançamentos, Pendências e Checklist, todas ligadas por fórmula e batendo com a tela ao centavo; PDF de guia de leitura com o que olhar em cada aba e os pontos de atenção do mês; teste que abre o Excel e confere as fórmulas"
   }
