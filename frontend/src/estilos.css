@@ -68,7 +68,7 @@
   --letra-7: 44px;  /* só a capa do diagnóstico */
   --sans: "Geist Variable", "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  color-scheme: light dark;
+  color-scheme: light;  /* o produto é claro; o escuro só vale com data-tema="escuro" */
   font-family: var(--sans);
   font-variant-numeric: tabular-nums;  /* números alinhados em coluna */
   font-feature-settings: "ss01", "cv11";
@@ -79,9 +79,11 @@
   -webkit-font-smoothing: antialiased;
 }
 
-/* Escuro quente: o mesmo sistema, de noite. A lima continua sendo a ação, com texto escuro. */
+/* Escuro quente: o mesmo sistema, de noite. Desligado por escolha do fundador (Claro quente sempre);
+   volta só se a página puser data-tema="escuro" no <html>. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root[data-tema="escuro"] {
+    color-scheme: dark;
     --fundo: #141210;
     --superficie: #1C1A17;
     --superficie-2: #25221E;

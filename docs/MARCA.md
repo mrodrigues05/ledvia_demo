@@ -42,7 +42,7 @@ Os tokens ficam em `frontend/src/estilos.css`, em três camadas: primitivos, pap
 
 Topo e abas do cliente são claros (`--topo` branco); o item ativo ganha fundo suave e o ícone fica verde. A lima nunca leva texto branco nem vira cor de texto sobre claro.
 
-O tema escuro é a versão quente do mesmo sistema (cinzas amarronzados, a lima continua sendo a ação), escolhida e não invertida. O contraste AA dos dois temas é conferido por teste.
+O tema escuro é a versão quente do mesmo sistema (cinzas amarronzados, a lima continua sendo a ação), escolhida e não invertida. O contraste AA dos dois temas é conferido por teste. **Hoje o produto abre sempre no claro** (escolha do fundador, 30/12/2026); o escuro só vale com `data-tema="escuro"` no `<html>`.
 
 Variação (↑ ↓) é neutra: custo que subiu junto com a venda não é problema. O que é problema aparece em Alertas.
 
