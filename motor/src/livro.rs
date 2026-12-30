@@ -598,6 +598,18 @@ impl Livro {
             ),
         });
         let primeira = self.receita_bruta_meses("", comp).first().map(|(m, _)| m.clone());
+        // os meses lidos antes da competência, como no servidor: da janela até o mês anterior
+        let anteriores = {
+            let antes = crate::util::somar_meses(comp, -1).unwrap_or_default();
+            let mut m: BTreeMap<String, (i64, i64)> = BTreeMap::new();
+            for (mes, c) in self.receita_bruta_meses(&ini12, &antes) {
+                m.entry(mes).or_default().0 = c;
+            }
+            for (mes, c) in self.devolucoes_meses(&ini12, &antes) {
+                m.entry(mes).or_default().1 = c;
+            }
+            m.into_iter().map(|(mes, (v, d))| (mes, v, d)).collect::<Vec<_>>()
+        };
         crate::simples::calcular(&InsumosDas {
             competencia: comp,
             anexo: self.empresa.anexo_simples.as_deref(),
@@ -606,6 +618,7 @@ impl Livro {
             receita_mes_c,
             devolucoes_12m_c: &devolucoes,
             devolucao_mes_c,
+            meses_anteriores_c: &anteriores,
             primeira_receita: primeira.as_deref(),
             abertura: self.empresa.data_abertura.as_deref(),
             folha,

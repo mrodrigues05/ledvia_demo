@@ -28,6 +28,13 @@ pub const LIMITE_ANO: i64 = 8_100_000;
 pub const LIMITE_ANO_TAC: i64 = 25_160_000;
 const ICMS: i64 = 100;
 const ISS: i64 = 500;
+/// CBS e IBS do DAS-MEI de 2027 em diante, em milésimos de real: R$ 0,994 + R$ 0,006 = R$ 1,00 (Res. CGSN
+/// 140/2018, art. 101, IV, e Anexo XIII, na redação da Res. CGSN 190/2026, lidos no DOU em 29/12/2026).
+pub const CBS_MEI_MILESIMOS: i64 = 994;
+pub const IBS_MEI_MILESIMOS: i64 = 6;
+/// Primeira competência com a CBS e o IBS no DAS-MEI. Leitura nossa, a confirmar: o art. 101, IV, vale
+/// para todo o ano de 2027, embora a CBS e o IBS das outras empresas comecem em 1º/03/2027 (acordo no STF).
+pub const CBS_MEI_DESDE: &str = "2027-01";
 /// Multa mínima da DASN-SIMEI entregue com atraso.
 const MULTA_MINIMA: i64 = 5_000;
 /// Alíquota do Simples usada só para estimar o DAS do excesso até 20% (primeira faixa), em centésimos de ponto.
@@ -72,6 +79,12 @@ pub fn salario_minimo(ano: i32) -> (i64, bool) {
             (*v, false)
         }
     }
+}
+
+/// CBS + IBS do DAS-MEI da competência (AAAA-MM), em centavos: R$ 1,00 de 2027 em diante, para toda
+/// atividade (o inciso IV do art. 101 não depende dela). As duas partes somam um real exato.
+pub fn cbs_ibs(competencia: &str) -> i64 {
+    if competencia >= CBS_MEI_DESDE { (CBS_MEI_MILESIMOS + IBS_MEI_MILESIMOS) / 10 } else { 0 }
 }
 
 /// O DAS-MEI do mês: (INSS, ICMS, ISS).
@@ -139,6 +152,8 @@ pub struct Estimativa {
     pub inss_centavos: i64,
     pub icms_centavos: i64,
     pub iss_centavos: i64,
+    /// CBS + IBS (R$ 1,00 de 2027 em diante; zero antes).
+    pub cbs_ibs_centavos: i64,
     pub das_centavos: i64,
     pub salario_minimo_centavos: i64,
     /// AAAA-MM-DD: dia 20 do mês seguinte.
@@ -179,7 +194,8 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
     let tac = a.chave == "transportador_cargas";
     let (sm, sm_conhecido) = salario_minimo(ano);
     let (inss, icms, iss) = das(a, ano);
-    let total = inss + icms + iss;
+    let cbs_ibs = cbs_ibs(i.competencia);
+    let total = inss + icms + iss + cbs_ibs;
     let mut avisos = Vec::new();
     if !sm_conhecido {
         avisos.push(format!("O salário mínimo de {ano} ainda não está na conta: usamos {}. O DAS muda quando o novo valor sair.", r(sm)));
@@ -193,8 +209,15 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
     if iss > 0 {
         passos.push(format!("ISS (serviços): {}.", r(iss)));
     }
+    if cbs_ibs > 0 {
+        passos.push(format!(
+            "CBS de R$ 0,994 + IBS de R$ 0,006 = {}, para toda atividade, de 2027 em diante (Res. CGSN 140/2018, art. 101, IV, e Anexo XIII, na redação da Res. CGSN 190/2026).",
+            r(cbs_ibs)
+        ));
+        avisos.push("CBS e IBS no DAS-MEI (a confirmar): a conta põe o R$ 1,00 desde janeiro de 2027, pela Res. CGSN 190/2026. A CBS e o IBS das outras empresas começam em 1º/03/2027 (acordo no STF); se o do MEI também começar em março, o DAS de janeiro e fevereiro de 2027 fica R$ 1,00 menor. Como a guia arredonda cada parte (R$ 0,994 e R$ 0,006) não foi lido; o total de R$ 1,00 é exato.".into());
+    }
     let vencimento = somar_meses(i.competencia, 1).map(|m| format!("{m}-20")).unwrap_or_default();
-    passos.push(format!("DAS-MEI de {}: {} = {}. Vence em 20/{}. O valor é fixo: não depende da receita do mês.", mes_extenso(i.competencia), [inss, icms, iss].iter().filter(|v| **v > 0).map(|v| r(*v)).collect::<Vec<_>>().join(" + "), r(total), vencimento.get(5..7).unwrap_or_default().to_string() + "/" + vencimento.get(..4).unwrap_or_default()));
+    passos.push(format!("DAS-MEI de {}: {} = {}. Vence em 20/{}. O valor é fixo: não depende da receita do mês.", mes_extenso(i.competencia), [inss, icms, iss, cbs_ibs].iter().filter(|v| **v > 0).map(|v| r(*v)).collect::<Vec<_>>().join(" + "), r(total), vencimento.get(5..7).unwrap_or_default().to_string() + "/" + vencimento.get(..4).unwrap_or_default()));
     let mut blocos = vec![Bloco { titulo: "DAS-MEI do mês".into(), passos }];
 
     // ── limite do ano ──
@@ -259,7 +282,7 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
         "Estimativa para planejar, a confirmar pelo contador. A guia oficial sai do PGMEI.".to_string(),
         "Receita = receita bruta lançada menos devoluções. O limite conta tudo o que a empresa faturou, com ou sem nota.".into(),
         "O MEI pode ter um empregado, com salário mínimo ou o piso da categoria; os encargos dele não estão nesta conta.".into(),
-        "Reforma tributária: o MEI segue no DAS fixo em 2027; a parte de CBS e IBS dentro dele ainda depende de regulamento (a confirmar).".into(),
+        "Reforma tributária: o MEI segue no DAS fixo; de 2027 em diante ele soma R$ 1,00 de CBS e IBS (Res. CGSN 190/2026; o mês de início está a confirmar).".into(),
     ];
     Ok(Estimativa {
         competencia: i.competencia.into(),
@@ -268,6 +291,7 @@ pub fn calcular(i: &Insumos) -> Result<Estimativa, String> {
         inss_centavos: inss,
         icms_centavos: icms,
         iss_centavos: iss,
+        cbs_ibs_centavos: cbs_ibs,
         das_centavos: total,
         salario_minimo_centavos: sm,
         vencimento,
@@ -323,6 +347,28 @@ mod testes {
         // 2025: salário mínimo de R$ 1.518,00
         assert_eq!(conta("2025-12", "servicos", None, &[]).das_centavos, 7_590 + 500);
         assert_eq!(conta("2026-12", "servicos", None, &[]).vencimento, "2027-01-20");
+    }
+
+    /// De 2027 em diante o DAS-MEI soma CBS de R$ 0,994 e IBS de R$ 0,006 (Res. CGSN 140/2018, art. 101,
+    /// IV, e Anexo XIII, na redação da Res. CGSN 190/2026): R$ 1,00 a mais para toda atividade.
+    #[test]
+    fn cbs_e_ibs_somam_um_real_de_2027_em_diante() {
+        assert_eq!(cbs_ibs("2026-12"), 0);
+        assert_eq!(cbs_ibs("2027-01"), 100);
+        assert_eq!(cbs_ibs("2030-06"), 100);
+        // serviços em 01/2027, ainda com o salário mínimo de 2026: 81,05 + 5,00 + 1,00 = 87,05
+        let c = conta("2027-01", "servicos", None, &[]);
+        assert_eq!((c.cbs_ibs_centavos, c.das_centavos), (100, 8_705));
+        assert!(c.blocos[0].passos.iter().any(|p| p.contains("CBS de R$ 0,994 + IBS de R$ 0,006 = R$ 1,00") && p.contains("art. 101, IV")), "{:?}", c.blocos[0].passos);
+        assert!(c.avisos.iter().any(|a| a.contains("a confirmar") && a.contains("1º/03/2027")));
+        // caminhoneiro: 194,52 + 1,00 de ICMS + 1,00 de CBS e IBS
+        assert_eq!(conta("2027-05", "transportador_cargas", None, &[]).das_centavos, 19_652);
+        // dezembro de 2026 não muda
+        let c = conta("2026-12", "servicos", None, &[]);
+        assert_eq!((c.cbs_ibs_centavos, c.das_centavos), (0, 8_605));
+        assert!(!c.avisos.iter().any(|a| a.contains("CBS")));
+        // a DASN de 2027 soma o R$ 1,00 dos 12 meses
+        assert_eq!(conta("2027-03", "servicos", None, &[]).dasn.das_do_ano_centavos, 8_705 * 12);
     }
 
     #[test]

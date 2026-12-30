@@ -177,7 +177,7 @@
   "fator_r": false,
   "competencia": "2026-11",
   "lancamentos": [["2025-11", "venda", "Vendas", 29114754], ["2025-12", "venda", "Vendas", 40524590], ["2026-01", "venda", "Vendas", 55081967], ["2026-02", "venda", "Vendas", 26754098], ["2026-03", "venda", "Vendas", 38163934], ["2026-04", "venda", "Vendas", 42885245], ["2026-05", "venda", "Vendas", 42491803], ["2026-06", "venda", "Vendas", 48393442], ["2026-07", "venda", "Vendas", 48786885], ["2026-08", "venda", "Vendas", 31475409], ["2026-09", "venda", "Vendas", 52721311], ["2026-10", "venda", "Vendas", 23606563], ["2026-11", "venda", "Vendas", 10557046]],
-  "esperado": {"simples": {"recusado": true}}
+  "esperado": {"simples": {"rbt12_centavos": 480000001, "meses_base": 12, "anexo_aplicado": "I", "faixa": 6, "receita_centavos": 10557046, "das_centavos": 1174471}}
  },
  {
   "id": "019",
@@ -186,7 +186,7 @@
   "anexo": "I",
   "fator_r": false,
   "competencia": "2026-11",
-  "obs": "Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.",
+  "obs": "Item 19: acima de R$ 4,8 milhões, com o ano em curso também acima, não há estimativa e o sistema recusa dizendo o limite; com o ano dentro do limite, vale a última faixa (Res. CGSN 140, art. 22, § 5º; V8).",
   "lancamentos": [["2025-11", "venda", "Vendas", 57148794], ["2025-12", "venda", "Vendas", 34289276], ["2026-01", "venda", "Vendas", 52119700], ["2026-02", "venda", "Vendas", 30631753], ["2026-03", "venda", "Vendas", 58977556], ["2026-04", "venda", "Vendas", 29717373], ["2026-05", "venda", "Vendas", 44347464], ["2026-06", "venda", "Vendas", 34289276], ["2026-07", "venda", "Vendas", 49376558], ["2026-08", "venda", "Vendas", 35203657], ["2026-09", "venda", "Vendas", 61263507], ["2026-10", "venda", "Vendas", 62635086], ["2026-11", "venda", "Vendas", 22728568]],
   "esperado": {"simples": {"recusado": true}}
  },
@@ -197,7 +197,7 @@
   "anexo": "I",
   "fator_r": false,
   "competencia": "2026-11",
-  "obs": "Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.",
+  "obs": "Item 19: acima de R$ 4,8 milhões, com o ano em curso também acima, não há estimativa e o sistema recusa dizendo o limite; com o ano dentro do limite, vale a última faixa (Res. CGSN 140, art. 22, § 5º; V8).",
   "lancamentos": [["2025-11", "venda", "Vendas", 61071428], ["2025-12", "venda", "Vendas", 42321428], ["2026-01", "venda", "Vendas", 51428571], ["2026-02", "venda", "Vendas", 39107142], ["2026-03", "venda", "Vendas", 35357142], ["2026-04", "venda", "Vendas", 53571428], ["2026-05", "venda", "Vendas", 40178571], ["2026-06", "venda", "Vendas", 69642857], ["2026-07", "venda", "Vendas", 68035714], ["2026-08", "venda", "Vendas", 47142857], ["2026-09", "venda", "Vendas", 41785714], ["2026-10", "venda", "Vendas", 50357149], ["2026-11", "venda", "Vendas", 25353543]],
   "esperado": {"simples": {"recusado": true}}
  },
@@ -379,7 +379,7 @@
   "fator_r": false,
   "competencia": "2026-11",
   "lancamentos": [["2025-11", "venda", "Vendas", 30503089], ["2025-12", "venda", "Vendas", 55075022], ["2026-01", "venda", "Vendas", 34739629], ["2026-02", "venda", "Vendas", 44483671], ["2026-03", "venda", "Vendas", 41518093], ["2026-04", "venda", "Vendas", 38976169], ["2026-05", "venda", "Vendas", 41094439], ["2026-06", "venda", "Vendas", 55922330], ["2026-07", "venda", "Vendas", 36434245], ["2026-08", "venda", "Vendas", 28808473], ["2026-09", "venda", "Vendas", 40670785], ["2026-10", "venda", "Vendas", 31774056], ["2026-11", "venda", "Vendas", 39159716]],
-  "esperado": {"simples": {"recusado": true}}
+  "esperado": {"simples": {"rbt12_centavos": 480000001, "meses_base": 12, "anexo_aplicado": "II", "faixa": 6, "receita_centavos": 39159716, "das_centavos": 5873957}}
  },
  {
   "id": "039",
@@ -388,9 +388,9 @@
   "anexo": "II",
   "fator_r": false,
   "competencia": "2026-11",
-  "obs": "Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.",
+  "obs": "Item 19: acima de R$ 4,8 milhões, com o ano em curso também acima, não há estimativa e o sistema recusa dizendo o limite; com o ano dentro do limite, vale a última faixa (Res. CGSN 140, art. 22, § 5º; V8).",
   "lancamentos": [["2025-11", "venda", "Vendas", 32982171], ["2025-12", "venda", "Vendas", 57495948], ["2026-01", "venda", "Vendas", 59724473], ["2026-02", "venda", "Vendas", 57050243], ["2026-03", "venda", "Vendas", 28970826], ["2026-04", "venda", "Vendas", 44124797], ["2026-05", "venda", "Vendas", 53484602], ["2026-06", "venda", "Vendas", 45016207], ["2026-07", "venda", "Vendas", 32982171], ["2026-08", "venda", "Vendas", 39667747], ["2026-09", "venda", "Vendas", 61061588], ["2026-10", "venda", "Vendas", 37439227], ["2026-11", "venda", "Vendas", 11719195]],
-  "esperado": {"simples": {"recusado": true}}
+  "esperado": {"simples": {"rbt12_centavos": 550000000, "meses_base": 12, "anexo_aplicado": "II", "faixa": 6, "receita_centavos": 11719195, "das_centavos": 1981609}}
  },
  {
   "id": "040",
@@ -399,7 +399,7 @@
   "anexo": "II",
   "fator_r": false,
   "competencia": "2026-11",
-  "obs": "Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.",
+  "obs": "Item 19: acima de R$ 4,8 milhões, com o ano em curso também acima, não há estimativa e o sistema recusa dizendo o limite; com o ano dentro do limite, vale a última faixa (Res. CGSN 140, art. 22, § 5º; V8).",
   "lancamentos": [["2025-11", "venda", "Vendas", 62337662], ["2025-12", "venda", "Vendas", 36210848], ["2026-01", "venda", "Vendas", 31168831], ["2026-02", "venda", "Vendas", 55462184], ["2026-03", "venda", "Vendas", 43086325], ["2026-04", "venda", "Vendas", 48586707], ["2026-05", "venda", "Vendas", 33002291], ["2026-06", "venda", "Vendas", 57754010], ["2026-07", "venda", "Vendas", 60504201], ["2026-08", "venda", "Vendas", 48586707], ["2026-09", "venda", "Vendas", 62337662], ["2026-10", "venda", "Vendas", 60962573], ["2026-11", "venda", "Vendas", 5900322]],
   "esperado": {"simples": {"recusado": true}}
  },
@@ -581,7 +581,7 @@
   "fator_r": false,
   "competencia": "2026-11",
   "lancamentos": [["2025-11", "venda", "Vendas", 30413223], ["2025-12", "venda", "Vendas", 36584022], ["2026-01", "venda", "Vendas", 47162534], ["2026-02", "venda", "Vendas", 27768595], ["2026-03", "venda", "Vendas", 43195592], ["2026-04", "venda", "Vendas", 47162534], ["2026-05", "venda", "Vendas", 33498622], ["2026-06", "venda", "Vendas", 32176308], ["2026-07", "venda", "Vendas", 46280991], ["2026-08", "venda", "Vendas", 39669421], ["2026-09", "venda", "Vendas", 46721763], ["2026-10", "venda", "Vendas", 49366396], ["2026-11", "venda", "Vendas", 376006]],
-  "esperado": {"simples": {"recusado": true}}
+  "esperado": {"simples": {"rbt12_centavos": 480000001, "meses_base": 12, "anexo_aplicado": "III", "faixa": 6, "receita_centavos": 376006, "das_centavos": 73321}}
  },
  {
   "id": "059",
@@ -590,7 +590,7 @@
   "anexo": "III",
   "fator_r": false,
   "competencia": "2026-11",
-  "obs": "Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.",
+  "obs": "Item 19: acima de R$ 4,8 milhões, com o ano em curso também acima, não há estimativa e o sistema recusa dizendo o limite; com o ano dentro do limite, vale a última faixa (Res. CGSN 140, art. 22, § 5º; V8).",
   "lancamentos": [["2025-11", "venda", "Vendas", 28085106], ["2025-12", "venda", "Vendas", 65531914], ["2026-01", "venda", "Vendas", 52893617], ["2026-02", "venda", "Vendas", 33702127], ["2026-03", "venda", "Vendas", 41659574], ["2026-04", "venda", "Vendas", 48680851], ["2026-05", "venda", "Vendas", 37914893], ["2026-06", "venda", "Vendas", 55702127], ["2026-07", "venda", "Vendas", 36042553], ["2026-08", "venda", "Vendas", 57106382], ["2026-09", "venda", "Vendas", 57574468], ["2026-10", "venda", "Vendas", 35106388], ["2026-11", "venda", "Vendas", 39378150]],
   "esperado": {"simples": {"recusado": true}}
  },
@@ -601,7 +601,7 @@
   "anexo": "III",
   "fator_r": false,
   "competencia": "2026-11",
-  "obs": "Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.",
+  "obs": "Item 19: acima de R$ 4,8 milhões, com o ano em curso também acima, não há estimativa e o sistema recusa dizendo o limite; com o ano dentro do limite, vale a última faixa (Res. CGSN 140, art. 22, § 5º; V8).",
   "lancamentos": [["2025-11", "venda", "Vendas", 52445870], ["2025-12", "venda", "Vendas", 63031275], ["2026-01", "venda", "Vendas", 38011227], ["2026-02", "venda", "Vendas", 51002405], ["2026-03", "venda", "Vendas", 40417000], ["2026-04", "venda", "Vendas", 58219727], ["2026-05", "venda", "Vendas", 47634322], ["2026-06", "venda", "Vendas", 55813953], ["2026-07", "venda", "Vendas", 60625501], ["2026-08", "venda", "Vendas", 38011227], ["2026-09", "venda", "Vendas", 44747393], ["2026-10", "venda", "Vendas", 50040101], ["2026-11", "venda", "Vendas", 30795178]],
   "esperado": {"simples": {"recusado": true}}
  },
@@ -783,7 +783,7 @@
   "fator_r": false,
   "competencia": "2026-11",
   "lancamentos": [["2025-11", "venda", "Vendas", 55277547], ["2025-12", "venda", "Vendas", 34995857], ["2026-01", "venda", "Vendas", 36984258], ["2026-02", "venda", "Vendas", 54482187], ["2026-03", "venda", "Vendas", 33802816], ["2026-04", "venda", "Vendas", 33802816], ["2026-05", "venda", "Vendas", 55675227], ["2026-06", "venda", "Vendas", 50107705], ["2026-07", "venda", "Vendas", 25849212], ["2026-08", "venda", "Vendas", 25451532], ["2026-09", "venda", "Vendas", 44540182], ["2026-10", "venda", "Vendas", 29030662], ["2026-11", "venda", "Vendas", 31285537]],
-  "esperado": {"simples": {"recusado": true}}
+  "esperado": {"simples": {"rbt12_centavos": 480000001, "meses_base": 12, "anexo_aplicado": "IV", "faixa": 6, "receita_centavos": 31285537, "das_centavos": 4927472}}
  },
  {
   "id": "079",
@@ -792,9 +792,9 @@
   "anexo": "IV",
   "fator_r": false,
   "competencia": "2026-11",
-  "obs": "Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.",
+  "obs": "Item 19: acima de R$ 4,8 milhões, com o ano em curso também acima, não há estimativa e o sistema recusa dizendo o limite; com o ano dentro do limite, vale a última faixa (Res. CGSN 140, art. 22, § 5º; V8).",
   "lancamentos": [["2025-11", "venda", "Vendas", 61775362], ["2025-12", "venda", "Vendas", 32382246], ["2026-01", "venda", "Vendas", 52807971], ["2026-02", "venda", "Vendas", 46331521], ["2026-03", "venda", "Vendas", 45335144], ["2026-04", "venda", "Vendas", 33876811], ["2026-05", "venda", "Vendas", 49320652], ["2026-06", "venda", "Vendas", 62273550], ["2026-07", "venda", "Vendas", 54302536], ["2026-08", "venda", "Vendas", 35371376], ["2026-09", "venda", "Vendas", 32382246], ["2026-10", "venda", "Vendas", 43840585], ["2026-11", "venda", "Vendas", 14883569]],
-  "esperado": {"simples": {"recusado": true}}
+  "esperado": {"simples": {"rbt12_centavos": 550000000, "meses_base": 12, "anexo_aplicado": "IV", "faixa": 6, "receita_centavos": 14883569, "das_centavos": 2670924}}
  },
  {
   "id": "080",
@@ -803,7 +803,7 @@
   "anexo": "IV",
   "fator_r": false,
   "competencia": "2026-11",
-  "obs": "Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.",
+  "obs": "Item 19: acima de R$ 4,8 milhões, com o ano em curso também acima, não há estimativa e o sistema recusa dizendo o limite; com o ano dentro do limite, vale a última faixa (Res. CGSN 140, art. 22, § 5º; V8).",
   "lancamentos": [["2025-11", "venda", "Vendas", 64089521], ["2025-12", "venda", "Vendas", 44557477], ["2026-01", "venda", "Vendas", 67141403], ["2026-02", "venda", "Vendas", 56154628], ["2026-03", "venda", "Vendas", 38453713], ["2026-04", "venda", "Vendas", 41505595], ["2026-05", "venda", "Vendas", 37843336], ["2026-06", "venda", "Vendas", 55544252], ["2026-07", "venda", "Vendas", 64089521], ["2026-08", "venda", "Vendas", 38453713], ["2026-09", "venda", "Vendas", 37232960], ["2026-10", "venda", "Vendas", 54933882], ["2026-11", "venda", "Vendas", 7170643]],
   "esperado": {"simples": {"recusado": true}}
  },
@@ -985,7 +985,7 @@
   "fator_r": false,
   "competencia": "2026-11",
   "lancamentos": [["2025-11", "venda", "Vendas", 53425366], ["2025-12", "venda", "Vendas", 34374460], ["2026-01", "venda", "Vendas", 43899913], ["2026-02", "venda", "Vendas", 33546160], ["2026-03", "venda", "Vendas", 42243313], ["2026-04", "venda", "Vendas", 25677308], ["2026-05", "venda", "Vendas", 51354616], ["2026-06", "venda", "Vendas", 31889560], ["2026-07", "venda", "Vendas", 53839516], ["2026-08", "venda", "Vendas", 26919758], ["2026-09", "venda", "Vendas", 32303710], ["2026-10", "venda", "Vendas", 50526321], ["2026-11", "venda", "Vendas", 30842822]],
-  "esperado": {"simples": {"recusado": true}}
+  "esperado": {"simples": {"rbt12_centavos": 480000001, "meses_base": 12, "anexo_aplicado": "V", "faixa": 6, "receita_centavos": 30842822, "das_centavos": 5937243}}
  },
  {
   "id": "099",
@@ -994,7 +994,7 @@
   "anexo": "V",
   "fator_r": false,
   "competencia": "2026-11",
-  "obs": "Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.",
+  "obs": "Item 19: acima de R$ 4,8 milhões, com o ano em curso também acima, não há estimativa e o sistema recusa dizendo o limite; com o ano dentro do limite, vale a última faixa (Res. CGSN 140, art. 22, § 5º; V8).",
   "lancamentos": [["2025-11", "venda", "Vendas", 30874097], ["2025-12", "venda", "Vendas", 52927024], ["2026-01", "venda", "Vendas", 56896551], ["2026-02", "venda", "Vendas", 38372093], ["2026-03", "venda", "Vendas", 35725741], ["2026-04", "venda", "Vendas", 44546912], ["2026-05", "venda", "Vendas", 40136327], ["2026-06", "venda", "Vendas", 53809141], ["2026-07", "venda", "Vendas", 35284683], ["2026-08", "venda", "Vendas", 45870088], ["2026-09", "venda", "Vendas", 61307137], ["2026-10", "venda", "Vendas", 54250206], ["2026-11", "venda", "Vendas", 22301996]],
   "esperado": {"simples": {"recusado": true}}
  },
@@ -1005,7 +1005,7 @@
   "anexo": "V",
   "fator_r": false,
   "competencia": "2026-11",
-  "obs": "Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.",
+  "obs": "Item 19: acima de R$ 4,8 milhões, com o ano em curso também acima, não há estimativa e o sistema recusa dizendo o limite; com o ano dentro do limite, vale a última faixa (Res. CGSN 140, art. 22, § 5º; V8).",
   "lancamentos": [["2025-11", "venda", "Vendas", 64166001], ["2025-12", "venda", "Vendas", 35434956], ["2026-01", "venda", "Vendas", 43575419], ["2026-02", "venda", "Vendas", 61771747], ["2026-03", "venda", "Vendas", 47406225], ["2026-04", "venda", "Vendas", 31125299], ["2026-05", "venda", "Vendas", 55546688], ["2026-06", "venda", "Vendas", 33040702], ["2026-07", "venda", "Vendas", 57462091], ["2026-08", "venda", "Vendas", 63687150], ["2026-09", "venda", "Vendas", 58419792], ["2026-10", "venda", "Vendas", 48363931], ["2026-11", "venda", "Vendas", 39419496]],
   "esperado": {"simples": {"recusado": true}}
  },
@@ -1649,7 +1649,7 @@
   "competencia": "2026-11",
   "obs": "Pela Res. CGSN 140, art. 17, a sobra de R$ 5.000,00 abateria a base deste mês. O item 19 não fala.",
   "lancamentos": [["2025-11", "venda", "Vendas", 2966895], ["2025-12", "venda", "Vendas", 3576168], ["2026-01", "venda", "Vendas", 2807954], ["2026-02", "venda", "Vendas", 3655639], ["2026-03", "venda", "Vendas", 3629149], ["2026-04", "venda", "Vendas", 1880799], ["2026-05", "venda", "Vendas", 3125836], ["2026-06", "venda", "Vendas", 2807954], ["2026-07", "venda", "Vendas", 3629149], ["2026-08", "venda", "Vendas", 3390737], ["2026-09", "venda", "Vendas", 2304642], ["2026-10", "venda", "Vendas", 1000000], ["2026-10", "devolucao", "Devolução de vendas", 1500000], ["2026-11", "venda", "Vendas", 3000000]],
-  "esperado": {"simples": {"rbt12_centavos": 33274922, "meses_base": 12, "anexo_aplicado": "I", "faixa": 2, "receita_centavos": 3000000, "das_centavos": 165446}}
+  "esperado": {"simples": {"rbt12_centavos": 33274922, "meses_base": 12, "anexo_aplicado": "I", "faixa": 2, "receita_centavos": 2500000, "das_centavos": 137872}}
  },
  {
   "id": "162",
@@ -4005,5 +4005,185 @@
   "abertura": "2020-01",
   "lancamentos": [["2029-01", "venda", "Vendas", 35000000], ["2028-12", "venda", "Vendas", 35000000], ["2028-11", "venda", "Vendas", 35000000], ["2028-10", "venda", "Vendas", 35000000], ["2028-09", "venda", "Vendas", 35000000], ["2028-08", "venda", "Vendas", 35000000], ["2028-07", "venda", "Vendas", 35000000], ["2028-06", "venda", "Vendas", 35000000], ["2028-05", "venda", "Vendas", 35000000], ["2028-04", "venda", "Vendas", 35000000], ["2028-03", "venda", "Vendas", 35000000], ["2028-02", "venda", "Vendas", 35000000], ["2028-01", "venda", "Vendas", 35000000], ["2027-12", "venda", "Vendas", 35000000]],
   "esperado": {"simples": {"rbt12_centavos": 420000000, "meses_base": 12, "anexo_aplicado": "III", "faixa": 6, "receita_centavos": 35000000, "das_centavos": 6150000}}
+ },
+ {
+  "id": "380",
+  "grupo": "acima do teto, ano dentro",
+  "nome": "Anexo I, RBT12 de R$ 5,4 milhões, competência 2026-01",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2026-01",
+  "abertura": "2020-01",
+  "obs": "2026-12: o ano passa de R$ 4,8 milhões e o sistema recusa. Nos outros, última faixa.",
+  "lancamentos": [["2026-01", "venda", "Vendas", 45000000], ["2025-12", "venda", "Vendas", 45000000], ["2025-11", "venda", "Vendas", 45000000], ["2025-10", "venda", "Vendas", 45000000], ["2025-09", "venda", "Vendas", 45000000], ["2025-08", "venda", "Vendas", 45000000], ["2025-07", "venda", "Vendas", 45000000], ["2025-06", "venda", "Vendas", 45000000], ["2025-05", "venda", "Vendas", 45000000], ["2025-04", "venda", "Vendas", 45000000], ["2025-03", "venda", "Vendas", 45000000], ["2025-02", "venda", "Vendas", 45000000], ["2025-01", "venda", "Vendas", 45000000], ["2024-12", "venda", "Vendas", 45000000]],
+  "esperado": {"simples": {"rbt12_centavos": 540000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 6, "receita_centavos": 45000000, "das_centavos": 5400000}}
+ },
+ {
+  "id": "381",
+  "grupo": "acima do teto, ano dentro",
+  "nome": "Anexo III, RBT12 de R$ 5,4 milhões, competência 2026-01",
+  "anexo": "III",
+  "fator_r": false,
+  "competencia": "2026-01",
+  "abertura": "2020-01",
+  "obs": "2026-12: o ano passa de R$ 4,8 milhões e o sistema recusa. Nos outros, última faixa.",
+  "lancamentos": [["2026-01", "venda", "Vendas", 45000000], ["2025-12", "venda", "Vendas", 45000000], ["2025-11", "venda", "Vendas", 45000000], ["2025-10", "venda", "Vendas", 45000000], ["2025-09", "venda", "Vendas", 45000000], ["2025-08", "venda", "Vendas", 45000000], ["2025-07", "venda", "Vendas", 45000000], ["2025-06", "venda", "Vendas", 45000000], ["2025-05", "venda", "Vendas", 45000000], ["2025-04", "venda", "Vendas", 45000000], ["2025-03", "venda", "Vendas", 45000000], ["2025-02", "venda", "Vendas", 45000000], ["2025-01", "venda", "Vendas", 45000000], ["2024-12", "venda", "Vendas", 45000000]],
+  "esperado": {"simples": {"rbt12_centavos": 540000000, "meses_base": 12, "anexo_aplicado": "III", "faixa": 6, "receita_centavos": 45000000, "das_centavos": 9450000}}
+ },
+ {
+  "id": "382",
+  "grupo": "acima do teto, ano dentro",
+  "nome": "Anexo I, RBT12 de R$ 5,4 milhões, competência 2026-03",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2026-03",
+  "abertura": "2020-01",
+  "obs": "2026-12: o ano passa de R$ 4,8 milhões e o sistema recusa. Nos outros, última faixa.",
+  "lancamentos": [["2026-03", "venda", "Vendas", 45000000], ["2026-02", "venda", "Vendas", 45000000], ["2026-01", "venda", "Vendas", 45000000], ["2025-12", "venda", "Vendas", 45000000], ["2025-11", "venda", "Vendas", 45000000], ["2025-10", "venda", "Vendas", 45000000], ["2025-09", "venda", "Vendas", 45000000], ["2025-08", "venda", "Vendas", 45000000], ["2025-07", "venda", "Vendas", 45000000], ["2025-06", "venda", "Vendas", 45000000], ["2025-05", "venda", "Vendas", 45000000], ["2025-04", "venda", "Vendas", 45000000], ["2025-03", "venda", "Vendas", 45000000], ["2025-02", "venda", "Vendas", 45000000]],
+  "esperado": {"simples": {"rbt12_centavos": 540000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 6, "receita_centavos": 45000000, "das_centavos": 5400000}}
+ },
+ {
+  "id": "383",
+  "grupo": "acima do teto, ano dentro",
+  "nome": "Anexo III, RBT12 de R$ 5,4 milhões, competência 2026-03",
+  "anexo": "III",
+  "fator_r": false,
+  "competencia": "2026-03",
+  "abertura": "2020-01",
+  "obs": "2026-12: o ano passa de R$ 4,8 milhões e o sistema recusa. Nos outros, última faixa.",
+  "lancamentos": [["2026-03", "venda", "Vendas", 45000000], ["2026-02", "venda", "Vendas", 45000000], ["2026-01", "venda", "Vendas", 45000000], ["2025-12", "venda", "Vendas", 45000000], ["2025-11", "venda", "Vendas", 45000000], ["2025-10", "venda", "Vendas", 45000000], ["2025-09", "venda", "Vendas", 45000000], ["2025-08", "venda", "Vendas", 45000000], ["2025-07", "venda", "Vendas", 45000000], ["2025-06", "venda", "Vendas", 45000000], ["2025-05", "venda", "Vendas", 45000000], ["2025-04", "venda", "Vendas", 45000000], ["2025-03", "venda", "Vendas", 45000000], ["2025-02", "venda", "Vendas", 45000000]],
+  "esperado": {"simples": {"rbt12_centavos": 540000000, "meses_base": 12, "anexo_aplicado": "III", "faixa": 6, "receita_centavos": 45000000, "das_centavos": 9450000}}
+ },
+ {
+  "id": "384",
+  "grupo": "acima do teto, ano dentro",
+  "nome": "Anexo I, RBT12 de R$ 5,4 milhões, competência 2026-12",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2026-12",
+  "abertura": "2020-01",
+  "obs": "2026-12: o ano passa de R$ 4,8 milhões e o sistema recusa. Nos outros, última faixa.",
+  "lancamentos": [["2026-12", "venda", "Vendas", 45000000], ["2026-11", "venda", "Vendas", 45000000], ["2026-10", "venda", "Vendas", 45000000], ["2026-09", "venda", "Vendas", 45000000], ["2026-08", "venda", "Vendas", 45000000], ["2026-07", "venda", "Vendas", 45000000], ["2026-06", "venda", "Vendas", 45000000], ["2026-05", "venda", "Vendas", 45000000], ["2026-04", "venda", "Vendas", 45000000], ["2026-03", "venda", "Vendas", 45000000], ["2026-02", "venda", "Vendas", 45000000], ["2026-01", "venda", "Vendas", 45000000], ["2025-12", "venda", "Vendas", 45000000], ["2025-11", "venda", "Vendas", 45000000]],
+  "esperado": {"simples": {"recusado": true}}
+ },
+ {
+  "id": "385",
+  "grupo": "acima do teto, ano dentro",
+  "nome": "Anexo III, RBT12 de R$ 5,4 milhões, competência 2026-12",
+  "anexo": "III",
+  "fator_r": false,
+  "competencia": "2026-12",
+  "abertura": "2020-01",
+  "obs": "2026-12: o ano passa de R$ 4,8 milhões e o sistema recusa. Nos outros, última faixa.",
+  "lancamentos": [["2026-12", "venda", "Vendas", 45000000], ["2026-11", "venda", "Vendas", 45000000], ["2026-10", "venda", "Vendas", 45000000], ["2026-09", "venda", "Vendas", 45000000], ["2026-08", "venda", "Vendas", 45000000], ["2026-07", "venda", "Vendas", 45000000], ["2026-06", "venda", "Vendas", 45000000], ["2026-05", "venda", "Vendas", 45000000], ["2026-04", "venda", "Vendas", 45000000], ["2026-03", "venda", "Vendas", 45000000], ["2026-02", "venda", "Vendas", 45000000], ["2026-01", "venda", "Vendas", 45000000], ["2025-12", "venda", "Vendas", 45000000], ["2025-11", "venda", "Vendas", 45000000]],
+  "esperado": {"simples": {"recusado": true}}
+ },
+ {
+  "id": "386",
+  "grupo": "acima do teto, ano dentro",
+  "nome": "Anexo I, RBT12 de R$ 5,4 milhões, competência 2027-03",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2027-03",
+  "abertura": "2020-01",
+  "obs": "2026-12: o ano passa de R$ 4,8 milhões e o sistema recusa. Nos outros, última faixa.",
+  "lancamentos": [["2027-03", "venda", "Vendas", 45000000], ["2027-02", "venda", "Vendas", 45000000], ["2027-01", "venda", "Vendas", 45000000], ["2026-12", "venda", "Vendas", 45000000], ["2026-11", "venda", "Vendas", 45000000], ["2026-10", "venda", "Vendas", 45000000], ["2026-09", "venda", "Vendas", 45000000], ["2026-08", "venda", "Vendas", 45000000], ["2026-07", "venda", "Vendas", 45000000], ["2026-06", "venda", "Vendas", 45000000], ["2026-05", "venda", "Vendas", 45000000], ["2026-04", "venda", "Vendas", 45000000], ["2026-03", "venda", "Vendas", 45000000], ["2026-02", "venda", "Vendas", 45000000]],
+  "esperado": {"simples": {"rbt12_centavos": 540000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 6, "receita_centavos": 45000000, "das_centavos": 5355000}}
+ },
+ {
+  "id": "387",
+  "grupo": "acima do teto, ano dentro",
+  "nome": "Anexo III, RBT12 de R$ 5,4 milhões, competência 2027-03",
+  "anexo": "III",
+  "fator_r": false,
+  "competencia": "2027-03",
+  "abertura": "2020-01",
+  "obs": "2026-12: o ano passa de R$ 4,8 milhões e o sistema recusa. Nos outros, última faixa.",
+  "lancamentos": [["2027-03", "venda", "Vendas", 45000000], ["2027-02", "venda", "Vendas", 45000000], ["2027-01", "venda", "Vendas", 45000000], ["2026-12", "venda", "Vendas", 45000000], ["2026-11", "venda", "Vendas", 45000000], ["2026-10", "venda", "Vendas", 45000000], ["2026-09", "venda", "Vendas", 45000000], ["2026-08", "venda", "Vendas", 45000000], ["2026-07", "venda", "Vendas", 45000000], ["2026-06", "venda", "Vendas", 45000000], ["2026-05", "venda", "Vendas", 45000000], ["2026-04", "venda", "Vendas", 45000000], ["2026-03", "venda", "Vendas", 45000000], ["2026-02", "venda", "Vendas", 45000000]],
+  "esperado": {"simples": {"rbt12_centavos": 540000000, "meses_base": 12, "anexo_aplicado": "III", "faixa": 6, "receita_centavos": 45000000, "das_centavos": 9405000}}
+ },
+ {
+  "id": "388",
+  "grupo": "saldo de devolução",
+  "nome": "Anexo I, outubro com R$ 30 mil de devolução e R$ 10 mil de venda",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2026-11",
+  "lancamentos": [["2026-09", "venda", "Vendas", 8000000], ["2026-08", "venda", "Vendas", 8000000], ["2026-07", "venda", "Vendas", 8000000], ["2026-06", "venda", "Vendas", 8000000], ["2026-05", "venda", "Vendas", 8000000], ["2026-04", "venda", "Vendas", 8000000], ["2026-03", "venda", "Vendas", 8000000], ["2026-02", "venda", "Vendas", 8000000], ["2026-01", "venda", "Vendas", 8000000], ["2025-12", "venda", "Vendas", 8000000], ["2025-11", "venda", "Vendas", 8000000], ["2026-10", "venda", "Vendas", 1000000], ["2026-10", "devolucao", "Devolução de vendas", 3000000], ["2026-11", "venda", "Vendas", 10000000]],
+  "esperado": {"simples": {"rbt12_centavos": 86000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 8000000, "das_centavos": 646698}}
+ },
+ {
+  "id": "389",
+  "grupo": "saldo de devolução",
+  "nome": "Anexo I, saldo de agosto que se arrasta até novembro",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2026-11",
+  "lancamentos": [["2026-07", "venda", "Vendas", 8000000], ["2026-06", "venda", "Vendas", 8000000], ["2026-05", "venda", "Vendas", 8000000], ["2026-04", "venda", "Vendas", 8000000], ["2026-03", "venda", "Vendas", 8000000], ["2026-02", "venda", "Vendas", 8000000], ["2026-01", "venda", "Vendas", 8000000], ["2025-12", "venda", "Vendas", 8000000], ["2025-11", "venda", "Vendas", 8000000], ["2026-08", "devolucao", "Devolução de vendas", 5000000], ["2026-09", "venda", "Vendas", 2000000], ["2026-10", "venda", "Vendas", 1000000], ["2026-11", "venda", "Vendas", 10000000]],
+  "esperado": {"simples": {"rbt12_centavos": 70000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 3, "receita_centavos": 8000000, "das_centavos": 601600}}
+ },
+ {
+  "id": "390",
+  "grupo": "saldo de devolução",
+  "nome": "Anexo I, saldo maior que a venda do mês",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2026-11",
+  "lancamentos": [["2026-09", "venda", "Vendas", 8000000], ["2026-08", "venda", "Vendas", 8000000], ["2026-07", "venda", "Vendas", 8000000], ["2026-06", "venda", "Vendas", 8000000], ["2026-05", "venda", "Vendas", 8000000], ["2026-04", "venda", "Vendas", 8000000], ["2026-03", "venda", "Vendas", 8000000], ["2026-02", "venda", "Vendas", 8000000], ["2026-01", "venda", "Vendas", 8000000], ["2025-12", "venda", "Vendas", 8000000], ["2025-11", "venda", "Vendas", 8000000], ["2026-10", "venda", "Vendas", 1000000], ["2026-10", "devolucao", "Devolução de vendas", 9000000], ["2026-11", "venda", "Vendas", 3000000]],
+  "esperado": {"simples": {"rbt12_centavos": 80000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 0, "das_centavos": 0}}
+ },
+ {
+  "id": "391",
+  "grupo": "saldo de devolução",
+  "nome": "Anexo III, outubro com R$ 30 mil de devolução e R$ 10 mil de venda",
+  "anexo": "III",
+  "fator_r": false,
+  "competencia": "2026-11",
+  "lancamentos": [["2026-09", "venda", "Vendas", 8000000], ["2026-08", "venda", "Vendas", 8000000], ["2026-07", "venda", "Vendas", 8000000], ["2026-06", "venda", "Vendas", 8000000], ["2026-05", "venda", "Vendas", 8000000], ["2026-04", "venda", "Vendas", 8000000], ["2026-03", "venda", "Vendas", 8000000], ["2026-02", "venda", "Vendas", 8000000], ["2026-01", "venda", "Vendas", 8000000], ["2025-12", "venda", "Vendas", 8000000], ["2025-11", "venda", "Vendas", 8000000], ["2026-10", "venda", "Vendas", 1000000], ["2026-10", "devolucao", "Devolução de vendas", 3000000], ["2026-11", "venda", "Vendas", 10000000]],
+  "esperado": {"simples": {"rbt12_centavos": 86000000, "meses_base": 12, "anexo_aplicado": "III", "faixa": 4, "receita_centavos": 8000000, "das_centavos": 948465}}
+ },
+ {
+  "id": "392",
+  "grupo": "saldo de devolução",
+  "nome": "Anexo III, saldo de agosto que se arrasta até novembro",
+  "anexo": "III",
+  "fator_r": false,
+  "competencia": "2026-11",
+  "lancamentos": [["2026-07", "venda", "Vendas", 8000000], ["2026-06", "venda", "Vendas", 8000000], ["2026-05", "venda", "Vendas", 8000000], ["2026-04", "venda", "Vendas", 8000000], ["2026-03", "venda", "Vendas", 8000000], ["2026-02", "venda", "Vendas", 8000000], ["2026-01", "venda", "Vendas", 8000000], ["2025-12", "venda", "Vendas", 8000000], ["2025-11", "venda", "Vendas", 8000000], ["2026-08", "devolucao", "Devolução de vendas", 5000000], ["2026-09", "venda", "Vendas", 2000000], ["2026-10", "venda", "Vendas", 1000000], ["2026-11", "venda", "Vendas", 10000000]],
+  "esperado": {"simples": {"rbt12_centavos": 70000000, "meses_base": 12, "anexo_aplicado": "III", "faixa": 3, "receita_centavos": 8000000, "das_centavos": 878400}}
+ },
+ {
+  "id": "393",
+  "grupo": "saldo de devolução",
+  "nome": "Anexo III, saldo maior que a venda do mês",
+  "anexo": "III",
+  "fator_r": false,
+  "competencia": "2026-11",
+  "lancamentos": [["2026-09", "venda", "Vendas", 8000000], ["2026-08", "venda", "Vendas", 8000000], ["2026-07", "venda", "Vendas", 8000000], ["2026-06", "venda", "Vendas", 8000000], ["2026-05", "venda", "Vendas", 8000000], ["2026-04", "venda", "Vendas", 8000000], ["2026-03", "venda", "Vendas", 8000000], ["2026-02", "venda", "Vendas", 8000000], ["2026-01", "venda", "Vendas", 8000000], ["2025-12", "venda", "Vendas", 8000000], ["2025-11", "venda", "Vendas", 8000000], ["2026-10", "venda", "Vendas", 1000000], ["2026-10", "devolucao", "Devolução de vendas", 9000000], ["2026-11", "venda", "Vendas", 3000000]],
+  "esperado": {"simples": {"rbt12_centavos": 80000000, "meses_base": 12, "anexo_aplicado": "III", "faixa": 4, "receita_centavos": 0, "das_centavos": 0}}
+ },
+ {
+  "id": "394",
+  "grupo": "devolução 2027 de venda 2026",
+  "nome": "Anexo I, devolução de R$ 5 mil em 03/2027",
+  "anexo": "I",
+  "fator_r": false,
+  "competencia": "2027-03",
+  "abertura": "2020-01",
+  "lancamentos": [["2027-02", "venda", "Vendas", 8000000], ["2027-01", "venda", "Vendas", 8000000], ["2026-12", "venda", "Vendas", 8000000], ["2026-11", "venda", "Vendas", 8000000], ["2026-10", "venda", "Vendas", 8000000], ["2026-09", "venda", "Vendas", 8000000], ["2026-08", "venda", "Vendas", 8000000], ["2026-07", "venda", "Vendas", 8000000], ["2026-06", "venda", "Vendas", 8000000], ["2026-05", "venda", "Vendas", 8000000], ["2026-04", "venda", "Vendas", 8000000], ["2026-03", "venda", "Vendas", 8000000], ["2026-02", "venda", "Vendas", 8000000], ["2027-03", "venda", "Vendas", 10000000], ["2027-03", "devolucao", "Devolução de vendas", 500000]],
+  "esperado": {"simples": {"rbt12_centavos": 96000000, "meses_base": 12, "anexo_aplicado": "I", "faixa": 4, "receita_centavos": 9500000, "das_centavos": 793844}},
+  "aviso": "Olhe aqui"
+ },
+ {
+  "id": "395",
+  "grupo": "devolução 2027 de venda 2026",
+  "nome": "Anexo III, devolução de R$ 5 mil em 03/2027",
+  "anexo": "III",
+  "fator_r": false,
+  "competencia": "2027-03",
+  "abertura": "2020-01",
+  "lancamentos": [["2027-02", "venda", "Vendas", 8000000], ["2027-01", "venda", "Vendas", 8000000], ["2026-12", "venda", "Vendas", 8000000], ["2026-11", "venda", "Vendas", 8000000], ["2026-10", "venda", "Vendas", 8000000], ["2026-09", "venda", "Vendas", 8000000], ["2026-08", "venda", "Vendas", 8000000], ["2026-07", "venda", "Vendas", 8000000], ["2026-06", "venda", "Vendas", 8000000], ["2026-05", "venda", "Vendas", 8000000], ["2026-04", "venda", "Vendas", 8000000], ["2026-03", "venda", "Vendas", 8000000], ["2026-02", "venda", "Vendas", 8000000], ["2027-03", "venda", "Vendas", 10000000], ["2027-03", "devolucao", "Devolução de vendas", 500000]],
+  "esperado": {"simples": {"rbt12_centavos": 96000000, "meses_base": 12, "anexo_aplicado": "III", "faixa": 4, "receita_centavos": 9500000, "das_centavos": 1167313}},
+  "aviso": "Olhe aqui"
  }
 ]

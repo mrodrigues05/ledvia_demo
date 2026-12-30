@@ -23,6 +23,16 @@ As tabelas de `das.py` foram conferidas número a número na compilação da LC 
 aplicar isso e entraram 8 casos (372 a 379, grupo "6ª faixa 2027"), com 2026-12 e 2029-01 de controle. Os 371 casos
 antigos não mudaram.
 
+## V8 (30/12/2026): divergências da V7 corrigidas
+
+`das.py` mudou só pelo texto que a V7 leu (Res. CGSN 140/2018): o saldo de devolução maior que a venda abate os
+meses seguintes (art. 17, II) e o RBT12 acima de R$ 4,8 milhões usa a última faixa quando a receita do ano até o mês
+está dentro do limite (art. 22, § 5º); com o ano acima, continua a recusa. Mudaram 8 esperados antigos: 7 "um
+centavo acima da faixa 6" ou "acima do teto" com o ano dentro do limite (018, 038, 039, 058, 078, 079 e 098) e o 161
+(mês seguinte ao da devolução maior que a venda). Entraram 16 casos (380 a 395): ano dentro e fora do limite, saldo
+de devolução e a devolução de 2027 com venda de 2026, que não muda a conta e pede o aviso "Olhe aqui" (`comparar.py`
+confere o aviso quando o caso traz `"aviso"`). Resultado: 395 casos, 395 iguais.
+
 ## Resultado em 28/12/2026, depois da correção do motor (M1)
 
 371 casos, 371 iguais em tudo. Antes da correção eram 350 casos com 140 diferenças: alíquota efetiva arredondada em 6

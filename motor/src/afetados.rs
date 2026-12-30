@@ -271,6 +271,7 @@ mod testes {
             receita_mes_c: mes_c,
             devolucoes_12m_c: &[],
             devolucao_mes_c: 0,
+            meses_anteriores_c: &[],
             primeira_receita: Some("2020-01"),
             abertura: None,
             folha: None,

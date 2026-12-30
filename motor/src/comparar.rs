@@ -368,6 +368,16 @@ impl Contexto<'_> {
         let no_mes = |v: Vec<(String, i64)>| v.first().map_or(0, |(_, c)| *c);
         // as linhas começam bem antes da janela: bastam para saber se a empresa já vendia
         let primeira = receitas("", comp).first().map(|(m, _)| m.clone());
+        // da janela até o mês anterior, como na conta do DAS do mês
+        let antes = somar_meses(comp, -1).unwrap_or_default();
+        let mut anteriores: BTreeMap<String, (i64, i64)> = BTreeMap::new();
+        for (m, c) in receitas(&de, &antes) {
+            anteriores.entry(m).or_default().0 = c;
+        }
+        for (m, c) in devolucoes(&de, &antes) {
+            anteriores.entry(m).or_default().1 = c;
+        }
+        let anteriores: Vec<(String, i64, i64)> = anteriores.into_iter().map(|(m, (v, d))| (m, v, d)).collect();
         let folha = self.fator_r.then(|| {
             // o que o escritório informa troca só a conta dele; o resto da folha lançada continua
             let (salarios, pro_labore) = (self.i.informado.salarios_mes_centavos, self.i.informado.pro_labore_mes_centavos);
@@ -392,6 +402,7 @@ impl Contexto<'_> {
             receita_mes_c: no_mes(receitas(comp, comp)),
             devolucoes_12m_c: &devolucoes(&de, &ate),
             devolucao_mes_c: no_mes(devolucoes(comp, comp)),
+            meses_anteriores_c: &anteriores,
             primeira_receita: primeira.as_deref(),
             abertura: self.i.abertura,
             folha,

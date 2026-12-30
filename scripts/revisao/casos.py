@@ -65,7 +65,7 @@ for anexo in "I II III IV V".split():
         ini = lim
     for rbt in (550_000_000, 600_000_001):
         caso("acima do teto", f"Anexo {anexo}, RBT12 de {rbt} centavos", anexo, historico(rbt) + [venda(qualquer())],
-             obs="Item 19: acima de R$ 4,8 milhões não há estimativa. O sistema tem de recusar e dizer o limite.")
+             obs="Item 19: acima de R$ 4,8 milhões, com o ano em curso também acima, não há estimativa e o sistema recusa dizendo o limite; com o ano dentro do limite, vale a última faixa (Res. CGSN 140, art. 22, § 5º; V8).")
 
 # 2. Fator R em volta de 28%
 for anexo in ("V", "III"):
@@ -232,6 +232,30 @@ for pa in ("2026-12", "2027-01", "2028-12", "2029-01"):
     for anexo in ("I", "III"):
         caso("6ª faixa 2027", f"Anexo {anexo}, R$ 350 mil por mês, competência {pa}", anexo,
              [venda(35_000_000, somar_meses(pa, -i)) for i in range(0, 14)], pa=pa, abertura="2020-01")
+
+
+# V8 (30/12/2026): divergências da V7 corrigidas, a partir do texto lido (Res. CGSN 140/2018)
+# RBT12 acima de R$ 4,8 milhões com o ano em curso dentro do limite: última faixa (art. 22, § 5º)
+for pa in ("2026-01", "2026-03", "2026-12", "2027-03"):
+    for anexo in ("I", "III"):
+        caso("acima do teto, ano dentro", f"Anexo {anexo}, RBT12 de R$ 5,4 milhões, competência {pa}", anexo,
+             [venda(45_000_000, somar_meses(pa, -i)) for i in range(0, 14)], pa=pa, abertura="2020-01",
+             obs="2026-12: o ano passa de R$ 4,8 milhões e o sistema recusa. Nos outros, última faixa.")
+# devolução maior que a venda: o saldo abate os meses seguintes (art. 17, II)
+for anexo in ("I", "III"):
+    base = [venda(8_000_000, somar_meses(PA, -i)) for i in range(1, 13)]
+    caso("saldo de devolução", f"Anexo {anexo}, outubro com R$ 30 mil de devolução e R$ 10 mil de venda", anexo,
+         [l for l in base if l[0] != "2026-10"] + [venda(1_000_000, "2026-10"), ["2026-10", "devolucao", "Devolução de vendas", 3_000_000], venda(10_000_000)])
+    caso("saldo de devolução", f"Anexo {anexo}, saldo de agosto que se arrasta até novembro", anexo,
+         [l for l in base if l[0] not in ("2026-08", "2026-09", "2026-10")] + [["2026-08", "devolucao", "Devolução de vendas", 5_000_000],
+          venda(2_000_000, "2026-09"), venda(1_000_000, "2026-10"), venda(10_000_000)])
+    caso("saldo de devolução", f"Anexo {anexo}, saldo maior que a venda do mês", anexo,
+         [l for l in base if l[0] != "2026-10"] + [venda(1_000_000, "2026-10"), ["2026-10", "devolucao", "Devolução de vendas", 9_000_000], venda(3_000_000)])
+# devolução em 2027 com venda em 2026 (art. 144-C, § 2º): a conta não muda e o sistema pede a decisão
+for anexo in ("I", "III"):
+    linhas = [venda(8_000_000, somar_meses("2027-03", -i)) for i in range(1, 14)] + [venda(10_000_000, "2027-03"), ["2027-03", "devolucao", "Devolução de vendas", 500_000]]
+    caso("devolução 2027 de venda 2026", f"Anexo {anexo}, devolução de R$ 5 mil em 03/2027", anexo, linhas, pa="2027-03", abertura="2020-01")
+    casos[-1]["aviso"] = "Olhe aqui"
 
 
 def escrever(caminho):

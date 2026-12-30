@@ -126,6 +126,14 @@ impl Base {
         meses
     }
 
+    /// (mês, vendas, devoluções) de cada mês de `de` até antes de `competencia`, em ordem: o saldo de
+    /// devolução, o ano em curso e a venda de 2026 saem daqui, no motor. `de` é o começo da janela, como
+    /// no navegador, para a conta não mudar com o tanto de meses lidos.
+    pub fn meses_anteriores(&self, de: &str, competencia: &str) -> Vec<(String, i64, i64)> {
+        let meses: std::collections::BTreeSet<&String> = self.receitas.keys().chain(self.devolucoes.keys()).filter(|m| m.as_str() >= de && m.as_str() < competencia).collect();
+        meses.into_iter().map(|m| (m.clone(), self.receitas.get(m).copied().unwrap_or(0), self.devolucoes.get(m).copied().unwrap_or(0))).collect()
+    }
+
     /// (vendas, devoluções) do próprio mês, em centavos.
     pub fn vendas_do_mes(&self, competencia: &str) -> (i64, i64) {
         (self.receitas.get(competencia).copied().unwrap_or(0), self.devolucoes.get(competencia).copied().unwrap_or(0))
@@ -138,6 +146,7 @@ impl Base {
         };
         let nos_12m = |v: &BTreeMap<String, i64>| -> Vec<(String, i64)> { v.range(ini12.clone()..=fim12.clone()).map(|(m, c)| (m.clone(), *c)).collect() };
         let (meses, devolucoes) = (nos_12m(&self.receitas), nos_12m(&self.devolucoes));
+        let anteriores = self.meses_anteriores(&ini12, competencia);
         let folha = self.sujeito_fator_r.then(|| match folha_informada {
             Some(f) => FolhaDas::informada(f),
             None => FolhaDas::somar_regra(competencia, janela_nova, self.folha.iter().map(|(m, n, c)| (m.as_str(), n.as_str(), *c))),
@@ -151,6 +160,7 @@ impl Base {
             receita_mes_c: self.receitas.get(competencia).copied().unwrap_or(0),
             devolucoes_12m_c: &devolucoes,
             devolucao_mes_c: self.devolucoes.get(competencia).copied().unwrap_or(0),
+            meses_anteriores_c: &anteriores,
             primeira_receita: self.primeira_receita.as_deref(),
             abertura: self.abertura.as_deref(),
             folha,

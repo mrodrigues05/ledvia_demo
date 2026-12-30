@@ -574,7 +574,7 @@ mod testes {
     fn est(anexo: &str, comp: &str, receita_mes_c: i64) -> EstimativaDas {
         let (a, m) = crate::util::parse_competencia(comp).unwrap();
         let meses: Vec<(String, i64)> = (1..=12).map(|k| (crate::util::somar_meses(&format!("{a:04}-{m:02}"), -k).unwrap(), if k == 1 { 8_333_337 } else { 8_333_333 })).collect();
-        calcular(&InsumosDas { competencia: comp, anexo: Some(anexo), regime: Some("simples_nacional"), receitas_12m_c: &meses, receita_mes_c, devolucoes_12m_c: &[], devolucao_mes_c: 0, primeira_receita: None, abertura: None, folha: None }).unwrap()
+        calcular(&InsumosDas { competencia: comp, anexo: Some(anexo), regime: Some("simples_nacional"), receitas_12m_c: &meses, receita_mes_c, devolucoes_12m_c: &[], devolucao_mes_c: 0, meses_anteriores_c: &[], primeira_receita: None, abertura: None, folha: None }).unwrap()
     }
 
     fn v(cfop: &str, ncm: &str, icms: &str, pis: &str, reais: i64) -> VendaItem {

@@ -228,19 +228,25 @@ pub struct Aliquota {
 impl Aliquota {
     /// `rbt12` em centavos. `None` se o anexo não existe ou se passa do limite do Simples.
     pub fn nova(anexo: &str, rbt12: Fracao) -> Option<Aliquota> {
-        Self::com_corte(anexo, rbt12, false)
+        Self::com_corte(anexo, rbt12, false, false)
     }
 
     /// A alíquota da tabela que vale na competência (AAAA-MM). Em 2027 e 2028 a 6ª faixa dos cinco
     /// anexos tem a nominal 0,1 ponto menor, com a mesma parcela a deduzir (Res. CGSN 140/2018,
     /// Anexos I a V, na redação da Res. CGSN 196/2026, "Vigência: 1º/1/2027 a 31/12/2028").
     pub fn na_competencia(anexo: &str, rbt12: Fracao, competencia: &str) -> Option<Aliquota> {
-        Self::com_corte(anexo, rbt12, sexta_faixa_menor(competencia))
+        Self::com_corte(anexo, rbt12, sexta_faixa_menor(competencia), false)
     }
 
-    fn com_corte(anexo: &str, rbt12: Fracao, sexta_menor: bool) -> Option<Aliquota> {
+    /// A última faixa do anexo, com o RBT12 que for: para o RBT12 acima de R$ 4,8 milhões com a receita
+    /// do ano em curso dentro do limite (Res. CGSN 140/2018, art. 22, § 5º, como lido em 29/12/2026).
+    pub fn ultima_faixa(anexo: &str, rbt12: Fracao, competencia: &str) -> Option<Aliquota> {
+        Self::com_corte(anexo, rbt12, sexta_faixa_menor(competencia), true)
+    }
+
+    fn com_corte(anexo: &str, rbt12: Fracao, sexta_menor: bool, ultima: bool) -> Option<Aliquota> {
         let t = tabela(anexo)?;
-        let i = t.iter().position(|(lim, ..)| rbt12.num <= (lim * 100.0).round() as i128 * rbt12.den)?;
+        let i = if ultima { t.len() - 1 } else { t.iter().position(|(lim, ..)| rbt12.num <= (lim * 100.0).round() as i128 * rbt12.den)? };
         let (_, mut nominal, parcela) = t[i];
         if sexta_menor && i == 5 {
             nominal = ((nominal * 1000.0).round() - 1.0) / 1000.0;
@@ -382,6 +388,10 @@ pub struct EstimativaDas {
     /// Devoluções de venda lançadas no mês.
     #[serde(default)]
     pub devolucoes_mes: f64,
+    /// Saldo de devolução de meses anteriores que passou das vendas e abate este mês (Res. CGSN
+    /// 140/2018, art. 17, II). Receita do mês = vendas − devoluções − este saldo, nunca abaixo de zero.
+    #[serde(default)]
+    pub saldo_devolucao_anterior: f64,
     pub das_estimado: f64,
     pub fator_r: Option<FatorR>,
     /// A conta inteira, em português, com os números.
@@ -404,8 +414,11 @@ impl EstimativaDas {
     }
 
     /// Alíquota de um anexo com o RBT12 desta estimativa.
+    /// Acima de R$ 4,8 milhões só há estimativa quando o ano em curso está dentro do limite, e aí
+    /// vale a última faixa.
     pub fn aliquota(&self, anexo: &str) -> Option<Aliquota> {
-        Aliquota::na_competencia(anexo, self.rbt12_em_centavos(), &self.competencia)
+        let rbt12 = self.rbt12_em_centavos();
+        Aliquota::na_competencia(anexo, rbt12, &self.competencia).or_else(|| Aliquota::ultima_faixa(anexo, rbt12, &self.competencia))
     }
 
     /// A alíquota efetiva aplicada, com todas as casas (a do campo tem 6, para mostrar).
@@ -499,6 +512,11 @@ pub struct InsumosDas<'a> {
     /// Devoluções de venda (positivas) na janela e no mês, em centavos.
     pub devolucoes_12m_c: &'a [(String, i64)],
     pub devolucao_mes_c: i64,
+    /// Meses antes da competência, em ordem: (mês, vendas, devoluções) em centavos. Dão o saldo de
+    /// devolução que passou da venda (Res. CGSN 140/2018, art. 17, II), a receita do ano em curso
+    /// (última faixa com RBT12 acima de R$ 4,8 milhões) e o aviso da devolução de 2027 sobre venda de
+    /// 2026 (art. 144-C, § 2º). Vazio: a conta não vê nada disso.
+    pub meses_anteriores_c: &'a [(String, i64, i64)],
     /// O primeiro mês com receita bruta em toda a base: se já havia receita no começo da janela, a
     /// empresa não está em início de atividade e o RBT12 é a soma, mesmo com meses vazios.
     pub primeira_receita: Option<&'a str>,
@@ -582,6 +600,39 @@ fn fator_r(base: Base, f: &FolhaDas, receita12_c: i64, receita_mes_c: i64, rbt12
     (FatorR { folha_12m: folha_12m_c as f64 / 100.0, razao, centesimos, categorias_folha: f.categorias.clone(), informada: f.informada }, texto)
 }
 
+/// Saldo de devolução que passou das vendas nos meses antes da competência e ainda não foi abatido
+/// (Res. CGSN 140/2018, art. 17, II): (centavos, meses em que a devolução passou da venda).
+fn saldo_de_devolucao(meses: &[(String, i64, i64)], competencia: &str) -> (i64, Vec<String>) {
+    let mut ordem: Vec<&(String, i64, i64)> = meses.iter().filter(|(m, ..)| m.as_str() < competencia).collect();
+    ordem.sort_by(|a, b| a.0.cmp(&b.0));
+    let (mut saldo, mut origem) = (0i64, Vec::new());
+    for (m, v, d) in ordem {
+        let sobra = d + saldo - v;
+        if sobra > 0 {
+            if d > v {
+                origem.push(m.clone());
+            }
+            saldo = sobra;
+        } else {
+            saldo = 0;
+            origem.clear();
+        }
+    }
+    (saldo, origem)
+}
+
+/// Receita do ano da competência até ela (vendas − devoluções), em centavos. `None` quando a conta não
+/// recebeu os meses anteriores e a competência não é janeiro.
+fn receita_do_ano(i: &InsumosDas, competencia: &str) -> Option<i64> {
+    let ano = competencia.get(..4)?;
+    let janeiro = competencia.get(5..7) == Some("01");
+    if i.meses_anteriores_c.is_empty() && !janeiro {
+        return None;
+    }
+    let antes: i64 = i.meses_anteriores_c.iter().filter(|(m, ..)| m.starts_with(ano) && m.as_str() < competencia).map(|(_, v, d)| v - d).sum();
+    Some(antes + i.receita_mes_c - i.devolucao_mes_c)
+}
+
 /// Estima o DAS do mês, passo a passo.
 pub fn calcular(i: &InsumosDas) -> Result<EstimativaDas, String> {
     calcular_regra(i, i.competencia >= JANELA_NOVA_DESDE)
@@ -605,12 +656,30 @@ pub fn calcular_regra(i: &InsumosDas, janela_nova: bool) -> Result<EstimativaDas
     // as tabelas e a indústria seguem o ano, qualquer que seja a regra dos 12 meses
     let ano_2027 = competencia >= JANELA_NOVA_DESDE;
     let real = |c: i64| brl(c as f64 / 100.0);
-    let meses = i.receitas_12m_c;
     let mut passos = Vec::new();
-    // a devolução abate a receita no mês em que acontece (Res. CGSN 140/2018, art. 17)
-    let receita_mes_c = (i.receita_mes_c - i.devolucao_mes_c).max(0);
-    if i.devolucao_mes_c > i.receita_mes_c {
-        avisos.push(format!("As devoluções do mês ({}) passaram das vendas ({}): a sobra abate os meses seguintes e não entrou nesta conta.", real(i.devolucao_mes_c), real(i.receita_mes_c)));
+    let meses = i.receitas_12m_c;
+    // a devolução abate a receita no mês em que acontece e, se passa da venda, o saldo abate os
+    // meses seguintes (Res. CGSN 140/2018, art. 17, II)
+    let (saldo_ant_c, origem_saldo) = saldo_de_devolucao(i.meses_anteriores_c, competencia);
+    let receita_mes_c = (i.receita_mes_c - i.devolucao_mes_c - saldo_ant_c).max(0);
+    let sobra_c = (i.devolucao_mes_c + saldo_ant_c - i.receita_mes_c).max(0);
+    if sobra_c > 0 {
+        avisos.push(format!(
+            "As devoluções{} ({}) passaram das vendas do mês ({}): a sobra de {} abate os meses seguintes (Res. CGSN 140/2018, art. 17, II).",
+            if saldo_ant_c > 0 { " do mês e o saldo de meses anteriores" } else { " do mês" },
+            real(i.devolucao_mes_c + saldo_ant_c),
+            real(i.receita_mes_c),
+            real(sobra_c)
+        ));
+    }
+    // devolução em 2027 de venda de 2026: o lançamento não diz de qual venda é, e a regra manda ajustar
+    // o período da venda (art. 144-C, § 2º). A conta não muda: só aponta para o contador decidir.
+    if competencia.starts_with("2027") && i.devolucao_mes_c > 0 && i.meses_anteriores_c.iter().any(|(m, v, _)| m.starts_with("2026") && *v > 0) {
+        avisos.push(format!(
+            "Olhe aqui: devolução de venda de {} em {}, e a empresa vendeu em 2026. Se ela desfaz venda de 2026, a Res. CGSN 140/2018, art. 144-C, § 2º (redação da Res. CGSN 196/2026), manda ajustar o período da venda, e não este mês. O lançamento não diz de qual venda é: a conta abateu neste mês, como foi lançado. Decida e, se for de 2026, retifique o PGDAS-D do mês da venda.",
+            real(i.devolucao_mes_c),
+            mes_br(competencia)
+        ));
     }
     if regra_2027 {
         let pulado = somar_meses(competencia, -1).unwrap_or_default();
@@ -731,7 +800,23 @@ pub fn calcular_regra(i: &InsumosDas, janela_nova: bool) -> Result<EstimativaDas
             avisos.push("A conta supõe empresa no primeiro ou no segundo mês de atividade. Se ela é mais antiga, lance a receita dos meses anteriores.".into());
         }
     }
-    if rbt12.num > (LIMITE_SIMPLES * 100.0) as i128 * rbt12.den {
+    // RBT12 acima do limite com o ano em curso dentro dele: última faixa (Res. CGSN 140/2018, art. 22,
+    // § 5º). Sem os meses anteriores, o ano só é conhecido em janeiro.
+    let acima = rbt12.num > (LIMITE_SIMPLES * 100.0) as i128 * rbt12.den;
+    let ano_c = receita_do_ano(i, competencia);
+    let ultima = acima && ano_c.is_some_and(|a| a <= (LIMITE_SIMPLES * 100.0) as i64);
+    if ultima {
+        passos.push(format!(
+            "O RBT12 ({}) passa de {}, mas a receita de {} até {} ({}) está dentro do limite: a conta usa a última faixa do anexo (Res. CGSN 140/2018, art. 22, § 5º).",
+            brl(rbt12_reais),
+            brl(LIMITE_SIMPLES),
+            &competencia[..4],
+            mes_br(competencia),
+            real(ano_c.unwrap_or_default())
+        ));
+        avisos.push("RBT12 acima de R$ 4,8 milhões com o ano dentro do limite: a conta usou a última faixa. Confira no PGDAS-D e acompanhe a receita do ano, que não pode passar do limite.".into());
+    }
+    if acima && !ultima {
         // não usar a palavra que as telas procuram para pedir os dados tributários
         return Err(format!(
             "A receita de 12 meses (RBT12) é de {} e passa do limite do Simples Nacional, de {}. Acima do limite a Ledvia não estima o DAS: a empresa pode ter de sair do Simples. Confira o enquadramento e a apuração no PGDAS-D.",
@@ -763,7 +848,8 @@ pub fn calcular_regra(i: &InsumosDas, janela_nova: bool) -> Result<EstimativaDas
         fator = Some(r);
     }
 
-    let Some(aliquota) = Aliquota::na_competencia(&aplicado, rbt12, competencia) else {
+    let aliquota = if ultima { Aliquota::ultima_faixa(&aplicado, rbt12, competencia) } else { Aliquota::na_competencia(&aplicado, rbt12, competencia) };
+    let Some(aliquota) = aliquota else {
         return Err(format!("anexo inválido: {aplicado}"));
     };
     let Aliquota { faixa, nominal, parcela, .. } = aliquota;
@@ -784,7 +870,7 @@ pub fn calcular_regra(i: &InsumosDas, janela_nova: bool) -> Result<EstimativaDas
     // o que muda só para alguns casos: a 6ª faixa de 2027 e 2028 e a indústria (regra 19)
     // e a devolução, que abate o mês e o RBT12 (regra 44)
     let mut regras_afetadas = if ano_2027 && (sexta_faixa_nova || aplicado == "II") { vec![19] } else { Vec::new() };
-    if i.devolucao_mes_c > 0 || devolvido12_c > 0 {
+    if i.devolucao_mes_c > 0 || devolvido12_c > 0 || saldo_ant_c > 0 {
         regras_afetadas.push(44);
     }
     passos.push(format!("Anexo {aplicado}, faixa {faixa}: alíquota nominal {} e parcela a deduzir {}.", pct(nominal, 2), brl(parcela)));
@@ -800,7 +886,17 @@ pub fn calcular_regra(i: &InsumosDas, janela_nova: bool) -> Result<EstimativaDas
     }
     let receita_mes = receita_mes_c as f64 / 100.0;
     let das = aliquota.sobre(receita_mes_c) as f64 / 100.0;
-    if i.devolucao_mes_c > 0 {
+    if saldo_ant_c > 0 {
+        let meses: Vec<String> = origem_saldo.iter().map(|m| mes_br(m)).collect();
+        passos.push(format!(
+            "Saldo de devolução de meses anteriores: em {} as devoluções passaram das vendas, e o que ainda não foi abatido ({}) abate a receita de {} (Res. CGSN 140/2018, art. 17, II).",
+            meses.join(", "),
+            real(saldo_ant_c),
+            mes_br(competencia)
+        ));
+        let dev = if i.devolucao_mes_c > 0 { format!(" − devoluções de {}", real(i.devolucao_mes_c)) } else { String::new() };
+        passos.push(format!("Receita de {}: vendas de {}{dev} − saldo de devolução de meses anteriores de {} = {}.", mes_br(competencia), real(i.receita_mes_c), real(saldo_ant_c), brl(receita_mes)));
+    } else if i.devolucao_mes_c > 0 {
         passos.push(format!("Receita de {}: vendas de {} − devoluções de {} = {}.", mes_br(competencia), real(i.receita_mes_c), real(i.devolucao_mes_c), brl(receita_mes)));
     }
     passos.push(format!("DAS estimado = receita bruta de {} ({}) × {} = {}.", mes_br(competencia), brl(receita_mes), pct(efetiva, 4), brl(das)));
@@ -821,6 +917,7 @@ pub fn calcular_regra(i: &InsumosDas, janela_nova: bool) -> Result<EstimativaDas
         aliquota_efetiva: efetiva,
         receita_mes,
         devolucoes_mes: i.devolucao_mes_c as f64 / 100.0,
+        saldo_devolucao_anterior: saldo_ant_c as f64 / 100.0,
         das_estimado: das,
         fator_r: fator,
         passos,
@@ -887,7 +984,7 @@ mod testes {
     #[test]
     fn devolucao_abate_o_mes_e_o_rbt12() {
         let vendas: Vec<(String, i64)> = (1..=12).map(|k| (somar_meses("2026-11", -k).unwrap(), if k == 1 { 8_333_337 } else { 8_333_333 })).collect();
-        let base = InsumosDas { competencia: "2026-11", anexo: Some("I"), regime: Some("simples_nacional"), receitas_12m_c: &vendas, receita_mes_c: 10_000_000, devolucoes_12m_c: &[], devolucao_mes_c: 500_000, primeira_receita: None, abertura: None, folha: None };
+        let base = InsumosDas { competencia: "2026-11", anexo: Some("I"), regime: Some("simples_nacional"), receitas_12m_c: &vendas, receita_mes_c: 10_000_000, devolucoes_12m_c: &[], devolucao_mes_c: 500_000, meses_anteriores_c: &[], primeira_receita: None, abertura: None, folha: None };
         // RBT12 de R$ 1.000.000, venda de R$ 100.000 e devolução de R$ 5.000: 95.000 × 8,45%
         let e = calcular(&base).unwrap();
         assert_eq!((e.receita_mes, e.devolucoes_mes, e.das_estimado), (95_000.0, 5_000.0, 8_027.5));
@@ -923,6 +1020,7 @@ mod testes {
             receita_mes_c: 5_000_000,
             devolucoes_12m_c: &[],
             devolucao_mes_c: 0,
+            meses_anteriores_c: &[],
             primeira_receita: None,
             abertura: None,
             folha: Some(FolhaDas { janela_c: folha, categorias: vec!["Salários".into()], ..Default::default() }),
@@ -938,7 +1036,7 @@ mod testes {
     }
 
     fn com<'a>(comp: &'a str, anexo: &'a str, meses: &'a [(String, i64)], mes_c: i64, folha: Option<FolhaDas>) -> InsumosDas<'a> {
-        InsumosDas { competencia: comp, anexo: Some(anexo), regime: Some("simples_nacional"), receitas_12m_c: meses, receita_mes_c: mes_c, devolucoes_12m_c: &[], devolucao_mes_c: 0, primeira_receita: None, abertura: None, folha }
+        InsumosDas { competencia: comp, anexo: Some(anexo), regime: Some("simples_nacional"), receitas_12m_c: meses, receita_mes_c: mes_c, devolucoes_12m_c: &[], devolucao_mes_c: 0, meses_anteriores_c: &[], primeira_receita: None, abertura: None, folha }
     }
 
     fn folha(janela_c: i64, mes_c: i64) -> Option<FolhaDas> {
@@ -1075,7 +1173,7 @@ mod testes {
     #[test]
     fn devolucao_poe_a_regra_44_no_resultado() {
         let vendas: Vec<(String, i64)> = (1..=12).map(|m| (format!("2025-{m:02}"), 8_333_333)).collect();
-        let base = InsumosDas { competencia: "2026-01", anexo: Some("I"), regime: Some("simples_nacional"), receitas_12m_c: &vendas, receita_mes_c: 10_000_000, devolucoes_12m_c: &[], devolucao_mes_c: 0, primeira_receita: None, abertura: None, folha: None };
+        let base = InsumosDas { competencia: "2026-01", anexo: Some("I"), regime: Some("simples_nacional"), receitas_12m_c: &vendas, receita_mes_c: 10_000_000, devolucoes_12m_c: &[], devolucao_mes_c: 0, meses_anteriores_c: &[], primeira_receita: None, abertura: None, folha: None };
         let sem = calcular(&base).unwrap();
         assert!(sem.regras_afetadas.is_empty());
         let no_mes = calcular(&InsumosDas { devolucao_mes_c: 500_000, ..base.clone() }).unwrap();
@@ -1180,5 +1278,77 @@ mod testes {
         // a tela troca o erro pelo formulário quando lê "anexo"
         assert!(!e.to_lowercase().contains("anexo"), "{e}");
         assert!(calcular(&com("2026-11", "I", &historico("2026-11", 12, 40_000_000), 100, None)).is_ok());
+    }
+
+    /// RBT12 acima de R$ 4,8 milhões com o ano em curso dentro do limite: última faixa, em vez de recusar
+    /// (Res. CGSN 140/2018, art. 22, § 5º, como lido em 29/12/2026).
+    #[test]
+    fn rbt12_acima_do_limite_com_o_ano_dentro_usa_a_ultima_faixa() {
+        // 12 meses de R$ 450 mil (RBT12 de R$ 5,4 milhões); 2026 até março soma R$ 1,35 milhão
+        let janela = historico("2026-03", 12, 45_000_000);
+        let ano: Vec<(String, i64, i64)> = ["2026-01", "2026-02"].iter().map(|m| (m.to_string(), 45_000_000, 0)).collect();
+        let e = calcular(&InsumosDas { meses_anteriores_c: &ano, ..com("2026-03", "I", &janela, 45_000_000, None) }).unwrap();
+        // (5.400.000 × 19% − 378.000) ÷ 5.400.000 = 12%; 450.000 × 12% = 54.000,00
+        assert_eq!((e.faixa, e.aliquota_efetiva, e.das_estimado), (6, 0.12, 54_000.0));
+        assert!(e.passos.iter().any(|p| p.contains("última faixa") && p.contains("art. 22, § 5º") && p.contains("R$ 1.350.000,00")), "{:?}", e.passos);
+        assert_eq!(e.aliquota("I").map(|a| a.faixa), Some(6));
+        // 2027: a 6ª faixa tem a nominal 0,1 ponto menor: 11,9% e R$ 53.550,00
+        let janela = historico("2027-03", 12, 45_000_000);
+        let ano: Vec<(String, i64, i64)> = ["2027-01", "2027-02"].iter().map(|m| (m.to_string(), 45_000_000, 0)).collect();
+        let e = calcular(&InsumosDas { meses_anteriores_c: &ano, ..com("2027-03", "I", &janela, 45_000_000, None) }).unwrap();
+        assert_eq!((e.faixa, e.das_estimado), (6, 53_550.0));
+        // sem os meses do ano a conta não sabe se o ano está dentro: recusa, como antes
+        let janela = historico("2026-03", 12, 45_000_000);
+        assert!(calcular(&com("2026-03", "I", &janela, 45_000_000, None)).unwrap_err().contains("passa do limite"));
+        // em janeiro o ano é o próprio mês
+        let janela = historico("2026-01", 12, 45_000_000);
+        assert_eq!(calcular(&com("2026-01", "I", &janela, 45_000_000, None)).unwrap().faixa, 6);
+        // o ano já passou do limite: recusa
+        let janela = historico("2026-12", 12, 45_000_000);
+        let ano: Vec<(String, i64, i64)> = (1..=11).map(|k| (format!("2026-{k:02}"), 45_000_000, 0)).collect();
+        assert!(calcular(&InsumosDas { meses_anteriores_c: &ano, ..com("2026-12", "I", &janela, 45_000_000, None) }).unwrap_err().contains("passa do limite"));
+    }
+
+    /// Devolução maior que a venda: o saldo abate os meses seguintes (Res. CGSN 140/2018, art. 17, II).
+    #[test]
+    fn saldo_de_devolucao_abate_o_mes_seguinte() {
+        let vendas: Vec<(String, i64)> = (1..=12).map(|k| (somar_meses("2026-11", -k).unwrap(), if k == 1 { 8_333_337 } else { 8_333_333 })).collect();
+        // outubro: vendas de R$ 10 mil e devoluções de R$ 30 mil, sobram R$ 20 mil
+        let antes = [("2026-09".to_string(), 8_333_333, 0), ("2026-10".to_string(), 1_000_000, 3_000_000)];
+        let base = InsumosDas { meses_anteriores_c: &antes, ..com("2026-11", "I", &vendas, 10_000_000, None) };
+        let e = calcular(&base).unwrap();
+        // novembro: 100.000 − 20.000 = 80.000 × 8,45% = 6.760,00 (sem o saldo seriam 8.450,00)
+        assert_eq!((e.receita_mes, e.saldo_devolucao_anterior, e.das_estimado), (80_000.0, 20_000.0, 6_760.0));
+        assert!(e.passos.iter().any(|p| p.contains("em 10/2026 as devoluções passaram das vendas") && p.contains("R$ 20.000,00") && p.contains("art. 17, II")), "{:?}", e.passos);
+        assert!(e.passos.iter().any(|p| p.contains("vendas de R$ 100.000,00 − saldo de devolução de meses anteriores de R$ 20.000,00 = R$ 80.000,00")), "{:?}", e.passos);
+        assert!(e.regras_afetadas.contains(&44));
+        // o saldo passa da venda de novembro: zera o mês e o resto vai para dezembro, com aviso
+        let e = calcular(&InsumosDas { receita_mes_c: 1_500_000, ..base.clone() }).unwrap();
+        assert_eq!((e.receita_mes, e.das_estimado), (0.0, 0.0));
+        assert!(e.avisos.iter().any(|a| a.contains("a sobra de R$ 5.000,00 abate os meses seguintes")), "{:?}", e.avisos);
+        // venda de outubro que cobre a devolução: não há saldo
+        let antes = [("2026-10".to_string(), 3_000_000, 3_000_000)];
+        assert_eq!(calcular(&InsumosDas { meses_anteriores_c: &antes, ..base }).unwrap().das_estimado, 8_450.0);
+        // a sobra se arrasta por mais de um mês até ser abatida
+        let antes = [("2026-08".to_string(), 0, 5_000_000), ("2026-09".to_string(), 2_000_000, 0), ("2026-10".to_string(), 1_000_000, 0)];
+        assert_eq!(saldo_de_devolucao(&antes, "2026-11"), (2_000_000, vec!["2026-08".to_string()]));
+    }
+
+    /// Devolução em 2027 com venda em 2026: o lançamento não diz de qual venda é. A conta não muda e
+    /// aponta para o contador (Res. CGSN 140/2018, art. 144-C, § 2º, na redação da Res. CGSN 196/2026).
+    #[test]
+    fn devolucao_de_2027_com_venda_de_2026_pede_decisao_sem_mudar_a_conta() {
+        let janela = historico("2027-03", 12, 8_333_333);
+        let antes = [("2026-12".to_string(), 8_333_333, 0), ("2027-01".to_string(), 8_333_333, 0)];
+        let base = InsumosDas { devolucao_mes_c: 500_000, ..com("2027-03", "I", &janela, 10_000_000, None) };
+        let sem = calcular(&base).unwrap();
+        let e = calcular(&InsumosDas { meses_anteriores_c: &antes, ..base.clone() }).unwrap();
+        assert_eq!((e.receita_mes, e.das_estimado), (sem.receita_mes, sem.das_estimado));
+        assert!(e.avisos.iter().any(|a| a.starts_with("Olhe aqui") && a.contains("R$ 5.000,00") && a.contains("art. 144-C, § 2º")), "{:?}", e.avisos);
+        assert!(!sem.avisos.iter().any(|a| a.starts_with("Olhe aqui")));
+        // sem devolução no mês, ou em 2028, não há o que decidir
+        assert!(!calcular(&InsumosDas { devolucao_mes_c: 0, meses_anteriores_c: &antes, ..base.clone() }).unwrap().avisos.iter().any(|a| a.starts_with("Olhe aqui")));
+        let janela = historico("2028-03", 12, 8_333_333);
+        assert!(!calcular(&InsumosDas { competencia: "2028-03", receitas_12m_c: &janela, meses_anteriores_c: &antes, ..base }).unwrap().avisos.iter().any(|a| a.starts_with("Olhe aqui")));
     }
 }
