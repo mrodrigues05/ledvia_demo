@@ -198,7 +198,7 @@ async fn conferir(pool: &SqlitePool, id: i64, ls: &[L], comp: &str, hoje: NaiveD
 
     // ---- Excel
     let explicacao = motor::explicacao::explicacao_por_regras("=1+1 & <b>\"", &m);
-    let rel = Relatorio { escritorio: "Escritório \"A\" <b>".into(), logo: None, cliente: "=1+1 & <b>\"".into(), cnpj: None, revisado: None, metricas: m.clone(), explicacao, base: b };
+    let rel = Relatorio { escritorio: "Escritório \"A\" <b>".into(), logo: None, cliente: "=1+1 & <b>\"".into(), cnpj: None, revisado: None, metricas: m.clone(), explicacao, base: b, pacote: None };
     let mut x = abrir(rel.xlsx().unwrap());
     let dre = x.worksheet_range("DRE").unwrap();
     let (mut a, mut z, mut fim_a, mut fim_z) = (0, 0, 0, 0);

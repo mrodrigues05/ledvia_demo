@@ -39,9 +39,14 @@ async fn req(app: &Router, metodo: &str, uri: &str, token: Option<&str>, corpo: 
     serde_json::from_slice(&b).unwrap_or_default()
 }
 
-fn conferir(xlsx: Vec<u8>, f: &Value, porque: &Value, previa: bool) {
+/// `completo`: o Excel do escritório, com as abas do pacote de revisão.
+fn conferir(xlsx: Vec<u8>, f: &Value, porque: &Value, previa: bool, completo: bool) {
     let mut livro: Xlsx<_> = open_workbook_from_rs(Cursor::new(xlsx)).unwrap();
-    assert_eq!(livro.sheet_names(), ["Resumo", "DRE", "O que mudou", "Lançamentos"]);
+    if completo {
+        assert_eq!(livro.sheet_names(), ["Como ler", "Resumo", "DRE", "Impostos", "Conciliação", "Ajustes", "Pendências", "Checklist", "Obrigações", "O que mudou", "Lançamentos"]);
+    } else {
+        assert_eq!(livro.sheet_names(), ["Resumo", "DRE", "O que mudou", "Lançamentos"]);
+    }
     for (nome, aba) in livro.worksheets() {
         assert_eq!(aba.used_cells().any(|(_, _, d)| matches!(d, Data::String(s) if s == PREVIA)), previa, "{nome}");
     }
@@ -113,7 +118,25 @@ async fn excel_igual_a_api_e_so_para_quem_pode() {
     assert_eq!(s, StatusCode::OK);
     assert!(nome.contains("-2026-11-previa.xlsx"), "{nome}");
     let f = req(&app, "GET", &base, Some(&ana), None).await[0].clone();
-    conferir(xlsx, &f, &porque, true);
+    conferir(xlsx, &f, &porque, true, true);
+    // o pacote de revisão: .zip com os dois, ou cada um separado; só o escritório baixa
+    let pacote = format!("{base}/2026-11/pacote/exportar");
+    let (s, nome, zip) = bruto(&app, "GET", &pacote, Some(&ana), None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(nome.contains("pacote-de-revisao-") && nome.ends_with("-2026-11-previa.zip\""), "{nome}");
+    assert!(zip.starts_with(b"PK"));
+    let (s, nome, pdf) = bruto(&app, "GET", &format!("{pacote}?formato=pdf"), Some(&ana), None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(nome.contains("guia-de-leitura-") && pdf.starts_with(b"%PDF"), "{nome}");
+    let (s, _, xlsx) = bruto(&app, "GET", &format!("{pacote}?formato=xlsx"), Some(&ana), None).await;
+    assert_eq!(s, StatusCode::OK);
+    conferir(xlsx, &f, &porque, true, true);
+    assert_eq!(bruto(&app, "GET", &format!("{pacote}?formato=doc"), Some(&ana), None).await.0, StatusCode::BAD_REQUEST);
+    for (quem, t) in [("cliente da empresa", &carla), ("outro escritório", &bruno)] {
+        let (s, _, corpo) = bruto(&app, "GET", &pacote, Some(t), None).await;
+        assert!(matches!(s, StatusCode::FORBIDDEN | StatusCode::NOT_FOUND), "{quem}: {s}");
+        assert!(!corpo.starts_with(b"PK"), "{quem}");
+    }
     for (quem, t) in [("cliente do rascunho", &carla), ("outro cliente", &davi), ("outro escritório", &bruno)] {
         let (s, _, corpo) = bruto(&app, "GET", &uri, Some(t), None).await;
         assert_eq!(s, StatusCode::NOT_FOUND, "{quem}");
@@ -133,7 +156,7 @@ async fn excel_igual_a_api_e_so_para_quem_pode() {
         let (s, nome, xlsx) = bruto(&app, "GET", &uri, Some(t), None).await;
         assert_eq!(s, StatusCode::OK);
         assert!(nome.contains("-2026-11.xlsx"), "{nome}");
-        conferir(xlsx, &f, &porque, false);
+        conferir(xlsx, &f, &porque, false, t == &ana);
     }
     for t in [&davi, &bruno] {
         assert_eq!(bruto(&app, "GET", &uri, Some(t), None).await.0, StatusCode::NOT_FOUND);

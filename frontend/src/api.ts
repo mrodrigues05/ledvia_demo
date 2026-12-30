@@ -2608,6 +2608,20 @@ export const api = {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   },
+  /** Pacote de revisão do contador: .zip com o Excel e o guia em PDF, ou um dos dois. */
+  exportarPacote: async (id: number, competencia: string, formato: "zip" | "xlsx" | "pdf") => {
+    const headers = new Headers();
+    const t = token();
+    if (t) headers.set("Authorization", `Bearer ${t}`);
+    const res = await fetch(`/api/clientes/${id}/fechamentos/${competencia}/pacote/exportar?formato=${formato}`, { headers });
+    if (!res.ok) throw new ErroApi(await mensagemDeErro(res), res.status);
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? `pacote-de-revisao-${competencia}.${formato}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
   exportarPiloto: async (de?: string, ate?: string) => {
     const headers = new Headers();
     const t = token();
