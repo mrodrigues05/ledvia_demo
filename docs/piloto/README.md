@@ -16,6 +16,7 @@ critérios e veredito); este kit é o lado das pessoas.
 | [Entrada no piloto](entrada.md) | o fundador e o sócio | dia 0 e semana 1 |
 | [Primeiro dia](primeiro-dia.md): do cadastro ao primeiro mês aprovado, passo a passo | o sócio e a equipe | dia 0 |
 | [Regras para o contador validar](regras-para-validar.md) | o contador responsável do escritório | semanas 1 e 2 |
+| [Kit do contador](kit-do-contador.md): planilha para marcar e PDF de uma página, gerados das regras (`cargo run -p dados --bin kit_contador -- gerar pasta`); `... -- ler planilha.xlsx` lista o que voltou como Diferente ou Não sei | o contador responsável do escritório | semanas 1 e 2, antes das regras |
 | [Acompanhamento](acompanhamento.md) | o fundador e o sócio | toda semana e no dia 30 |
 
 ## Ordem
@@ -24,7 +25,7 @@ critérios e veredito); este kit é o lado das pessoas.
    e-mail, chave da IA e minutas revisadas pelo advogado.
 2. Primeira conversa com o roteiro, usando a demo. Sair com clientes, data e mês zero.
 3. Enviar a proposta, o termo e o DPA no mesmo dia.
-4. Dia 0 e semana 1 com a lista de entrada; o contador recebe as regras para validar.
+4. Dia 0 e semana 1 com a lista de entrada; o contador recebe o kit do contador (planilha e PDF).
 5. Conversa semanal e tabela de divergências até o dia 30.
 6. Dia 30: veredito da página Piloto, fechamentos a mais com a mesma equipe (em R$ de
    honorários), R$ encontrados e a conversa de preço.

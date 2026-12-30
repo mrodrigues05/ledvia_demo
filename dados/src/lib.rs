@@ -14,6 +14,7 @@ pub mod causas;
 pub use motor::classificar;
 pub mod cofre;
 pub mod comparar;
+pub mod kit_contador;
 pub mod conferencia;
 pub mod contrato;
 pub mod demo;

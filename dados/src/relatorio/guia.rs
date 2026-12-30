@@ -16,23 +16,23 @@ const SEMI: &[u8] = include_bytes!("../../fontes/geist/Geist-SemiBold.ttf");
 pub const RODAPE: &str = "Números calculados pelo código; a IA só escreve o texto";
 
 /// A4 em pontos e as margens.
-const LARG: f32 = 595.0;
-const ALT: f32 = 842.0;
-const MARGEM: f32 = 56.0;
-const TOPO: f32 = ALT - 64.0;
+pub(crate) const LARG: f32 = 595.0;
+pub(crate) const ALT: f32 = 842.0;
+pub(crate) const MARGEM: f32 = 56.0;
+pub(crate) const TOPO: f32 = ALT - 64.0;
 const BASE: f32 = 70.0;
 
-type Cor = (f32, f32, f32);
+pub(crate) type Cor = (f32, f32, f32);
 const fn cor(hex: u32) -> Cor {
     (((hex >> 16) & 0xFF) as f32 / 255.0, ((hex >> 8) & 0xFF) as f32 / 255.0, (hex & 0xFF) as f32 / 255.0)
 }
-const TEXTO: Cor = cor(0x0C0A08);
-const TEXTO_2: Cor = cor(0x47423B);
-const LIGACAO: Cor = cor(0x2F6A12);
-const LIMA: Cor = cor(0xB8F26A);
-const BORDA: Cor = cor(0xE7E4DE);
-const ATENCAO: Cor = cor(0x8A5A00);
-const ATENCAO_FUNDO: Cor = cor(0xFDF3DC);
+pub(crate) const TEXTO: Cor = cor(0x0C0A08);
+pub(crate) const TEXTO_2: Cor = cor(0x47423B);
+pub(crate) const LIGACAO: Cor = cor(0x2F6A12);
+pub(crate) const LIMA: Cor = cor(0xB8F26A);
+pub(crate) const BORDA: Cor = cor(0xE7E4DE);
+pub(crate) const ATENCAO: Cor = cor(0x8A5A00);
+pub(crate) const ATENCAO_FUNDO: Cor = cor(0xFDF3DC);
 const CRITICO: Cor = cor(0xB42318);
 
 /// Caractere → byte da WinAnsiEncoding (a das fontes simples do PDF). O resto vira "?".
@@ -98,7 +98,7 @@ fn de_winansi(b: u8) -> Option<char> {
     })
 }
 
-struct Fonte {
+pub(crate) struct Fonte {
     nome: &'static [u8],
     bytes: &'static [u8],
     /// Largura de cada byte (32 a 255), em milésimos do tamanho.
@@ -135,13 +135,13 @@ impl Fonte {
         }
     }
 
-    fn largura(&self, t: &str, tamanho: f32) -> f32 {
+    pub(crate) fn largura(&self, t: &str, tamanho: f32) -> f32 {
         winansi(t).iter().map(|b| if *b >= 32 { self.larguras[(*b - 32) as usize] } else { 0.0 }).sum::<f32>() * tamanho / 1000.0
     }
 }
 
 /// Quebra o texto em linhas que cabem em `largura`.
-fn quebrar(f: &Fonte, t: &str, tamanho: f32, largura: f32) -> Vec<String> {
+pub(crate) fn quebrar(f: &Fonte, t: &str, tamanho: f32, largura: f32) -> Vec<String> {
     let mut linhas = Vec::new();
     for par in t.split('\n') {
         let mut atual = String::new();
@@ -159,20 +159,20 @@ fn quebrar(f: &Fonte, t: &str, tamanho: f32, largura: f32) -> Vec<String> {
     linhas
 }
 
-struct Doc {
-    fontes: [Fonte; 2],
+pub(crate) struct Doc {
+    pub(crate) fontes: [Fonte; 2],
     paginas: Vec<Content>,
-    y: f32,
+    pub(crate) y: f32,
 }
 
 impl Doc {
-    fn novo() -> Doc {
+    pub(crate) fn novo() -> Doc {
         let mut d = Doc { fontes: [Fonte::nova(b"Geist-Regular", REGULAR), Fonte::nova(b"Geist-SemiBold", SEMI)], paginas: Vec::new(), y: TOPO };
         d.pagina();
         d
     }
 
-    fn pagina(&mut self) {
+    pub(crate) fn pagina(&mut self) {
         self.paginas.push(Content::new());
         self.y = TOPO;
     }
@@ -182,13 +182,13 @@ impl Doc {
     }
 
     /// Começa outra página se `altura` não cabe na atual.
-    fn caber(&mut self, altura: f32) {
+    pub(crate) fn caber(&mut self, altura: f32) {
         if self.y - altura < BASE {
             self.pagina();
         }
     }
 
-    fn escrever(&mut self, x: f32, y: f32, tamanho: f32, negrito: bool, cor: Cor, t: &str) {
+    pub(crate) fn escrever(&mut self, x: f32, y: f32, tamanho: f32, negrito: bool, cor: Cor, t: &str) {
         let fonte = if negrito { Name(b"F2") } else { Name(b"F1") };
         let bytes = winansi(t);
         let c = self.c();
@@ -201,19 +201,19 @@ impl Doc {
     }
 
     /// Texto alinhado à direita em `x`.
-    fn direita(&mut self, x: f32, y: f32, tamanho: f32, negrito: bool, cor: Cor, t: &str) {
+    pub(crate) fn direita(&mut self, x: f32, y: f32, tamanho: f32, negrito: bool, cor: Cor, t: &str) {
         let w = self.fontes[negrito as usize].largura(t, tamanho);
         self.escrever(x - w, y, tamanho, negrito, cor, t);
     }
 
-    fn caixa(&mut self, x: f32, y: f32, w: f32, h: f32, cor: Cor) {
+    pub(crate) fn caixa(&mut self, x: f32, y: f32, w: f32, h: f32, cor: Cor) {
         let c = self.c();
         c.set_fill_rgb(cor.0, cor.1, cor.2);
         c.rect(x, y, w, h);
         c.fill_nonzero();
     }
 
-    fn fio(&mut self, y: f32) {
+    pub(crate) fn fio(&mut self, y: f32) {
         let c = self.c();
         c.set_stroke_rgb(BORDA.0, BORDA.1, BORDA.2);
         c.set_line_width(0.6);
@@ -223,7 +223,7 @@ impl Doc {
     }
 
     /// Parágrafo quebrado em linhas a partir de `x`, descendo `y`.
-    fn paragrafo(&mut self, x: f32, largura: f32, tamanho: f32, negrito: bool, cor: Cor, t: &str) {
+    pub(crate) fn paragrafo(&mut self, x: f32, largura: f32, tamanho: f32, negrito: bool, cor: Cor, t: &str) {
         let linhas = quebrar(&self.fontes[negrito as usize], t, tamanho, largura);
         for l in linhas {
             self.caber(tamanho * 1.45);
@@ -233,7 +233,7 @@ impl Doc {
         }
     }
 
-    fn titulo(&mut self, t: &str) {
+    pub(crate) fn titulo(&mut self, t: &str) {
         self.caber(60.0);
         self.y -= 26.0;
         let y = self.y;
@@ -243,7 +243,7 @@ impl Doc {
     }
 
     /// Fecha o documento: faixa de prévia no topo, rodapé e número da página em todas.
-    fn terminar(mut self, titulo: &str, autor: &str, previa: bool) -> Vec<u8> {
+    pub(crate) fn terminar(mut self, titulo: &str, autor: &str, previa: bool) -> Vec<u8> {
         let n = self.paginas.len();
         let fontes = std::mem::take(&mut self.paginas);
         let mut paginas = Vec::with_capacity(n);

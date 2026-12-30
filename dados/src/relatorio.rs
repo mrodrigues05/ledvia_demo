@@ -13,7 +13,7 @@ use crate::metricas::MetricasFechamento;
 use crate::util::{arred2, competencia_anterior, formatar_reais, intervalo_mes, parse_competencia, qtd};
 use motor::explicacao::{Explicacao, Severidade};
 
-mod guia;
+pub(crate) mod guia;
 mod pacote;
 pub use pacote::{ABAS_GUIA, Pacote, Ponto, carregar as carregar_pacote};
 
