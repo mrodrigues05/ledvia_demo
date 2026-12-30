@@ -2001,6 +2001,8 @@ export interface EstimativaMei {
   inss_centavos: number;
   icms_centavos: number;
   iss_centavos: number;
+  /** CBS + IBS: R$ 1,00 de 2027 em diante (Res. CGSN 190/2026); zero antes. */
+  cbs_ibs_centavos: number;
   das_centavos: number;
   salario_minimo_centavos: number;
   vencimento: string;

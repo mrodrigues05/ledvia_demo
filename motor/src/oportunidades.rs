@@ -497,6 +497,7 @@ mod testes {
             receita_mes_c: 0,
             devolucoes_12m_c: &[],
             devolucao_mes_c: 0,
+            meses_anteriores_c: &[],
             primeira_receita: None,
             abertura: None,
             folha: Some(FolhaDas { janela_c: folha_c, ..Default::default() }),

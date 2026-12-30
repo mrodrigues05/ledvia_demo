@@ -331,7 +331,7 @@ impl Relatorio {
         a.write_string_with_format(c0, 3, "Como sai", &e.cab_recuo)?;
         let r = |k: u32| c0 + 1 + k; // linha 0-based do passo k
         let b = |k: u32| format!("B{}", r(k) + 1);
-        let (n, rbt, faixa, nom, parc, ef, vendas, dev, base, das) = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9);
+        let (n, rbt, faixa, nom, parc, ef, vendas, dev, saldo, base, das) = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
         let tab0 = r(das) + 3; // primeira linha da tabela do anexo
         let (lim, noms, parcs) = (format!("$B${}:$B${}", tab0 + 1, tab0 + 6), format!("$C${}:$C${}", tab0 + 1, tab0 + 6), format!("$D${}:$D${}", tab0 + 1, tab0 + 6));
         let pct2 = e.dinheiro.clone().set_num_format("0.00%");
@@ -349,9 +349,16 @@ impl Relatorio {
         a.write_number_with_format(r(n), 1, meses_base as f64, &inteiro)?;
         texto(a, r(n), 0, "Meses na conta do RBT12", &e.texto)?;
         texto(a, r(n), 3, "12 = empresa com mais de um ano; menos = início de atividade", &e.recuo)?;
-        let passos: [(u32, &str, String, f64, &Format, String); 9] = [
+        let passos: [(u32, &str, String, f64, &Format, String); 10] = [
             (rbt, "RBT12 (receita de 12 meses)", conta_rbt, x.rbt12, dinheiro, nota_rbt),
-            (faixa, "Faixa", format!("=COUNTIF({lim},\"<\"&{})+1", b(rbt)), x.faixa as f64, &inteiro, "A primeira faixa cujo limite cobre o RBT12 (tabela abaixo)".into()),
+            (
+                faixa,
+                "Faixa",
+                format!("=MIN(COUNTIF({lim},\"<\"&{})+1,6)", b(rbt)),
+                x.faixa as f64,
+                &inteiro,
+                "A primeira faixa cujo limite cobre o RBT12 (tabela abaixo); acima de R$ 4,8 milhões, com o ano dentro do limite, a última (Res. CGSN 140/2018, art. 22, § 5º)".into(),
+            ),
             (nom, "Alíquota nominal", format!("=INDEX({noms},{})", b(faixa)), x.aliquota_nominal, &pct2, "Da tabela do anexo, na faixa".into()),
             (parc, "Parcela a deduzir", format!("=INDEX({parcs},{})", b(faixa)), x.parcela_deduzir, dinheiro, "Da tabela do anexo, na faixa".into()),
             (
@@ -371,7 +378,15 @@ impl Relatorio {
                 if vendas_dre.is_some() { "Receita bruta da aba DRE".into() } else { "Receita bruta do mês na base do imposto".into() },
             ),
             (dev, "Devoluções de venda do mês", String::new(), d.devolucoes_mes as f64 / 100.0, dinheiro, "Abatem a receita do mês (Res. CGSN 140/2018, art. 17)".into()),
-            (base, "Receita do mês (base do DAS)", format!("=MAX(ROUND({}-{},2),0)", b(vendas), b(dev)), x.receita_mes, dinheiro, "Vendas menos devoluções".into()),
+            (
+                saldo,
+                "Saldo de devolução de meses anteriores",
+                String::new(),
+                x.saldo_devolucao_anterior,
+                dinheiro,
+                "Devolução que passou das vendas em meses anteriores e ainda não foi abatida (Res. CGSN 140/2018, art. 17, II)".into(),
+            ),
+            (base, "Receita do mês (base do DAS)", format!("=MAX(ROUND({}-{}-{},2),0)", b(vendas), b(dev), b(saldo)), x.receita_mes, dinheiro, "Vendas menos devoluções menos o saldo de meses anteriores".into()),
             (das, "DAS estimado", format!("=ROUND({}*{},2)", b(base), b(ef)), x.das_estimado, &e.total_dinheiro, "Receita do mês × alíquota efetiva, arredondado ao centavo".into()),
         ];
         let total_recuo = e.total.clone().set_align(FormatAlign::Left).set_indent(1);
@@ -887,14 +902,14 @@ mod testes {
         let (ini, tot) = (6, achar("Soma da janela"));
         let (vendas12, dev12): (f64, f64) = ((ini..tot).map(|i| num(i, 1)).sum(), (ini..tot).map(|i| num(i, 2)).sum());
         let n = num(achar("Meses na conta"), 1);
-        let base = (arred(num(achar("Vendas do mês"), 1) - num(achar("Devoluções de venda"), 1))).max(0.0);
+        let base = (arred(num(achar("Vendas do mês"), 1) - num(achar("Devoluções de venda"), 1) - num(achar("Saldo de devolução"), 1))).max(0.0);
         let rbt = match n as i64 {
             12 => arred(vendas12 - dev12).max(0.0),
             1..=11 => (vendas12 - dev12).max(0.0) / n * 12.0,
             _ => num(achar("RBT12"), 1),
         };
         let t0 = achar("1ª faixa");
-        let faixa = (0..6).filter(|k| num(t0 + k, 1) < rbt).count() + 1;
+        let faixa = ((0..6).filter(|k| num(t0 + k, 1) < rbt).count() + 1).min(6);
         let (nom, parc) = (num(t0 + faixa as u32 - 1, 2), num(t0 + faixa as u32 - 1, 3));
         let ef = if rbt <= 0.0 { nom } else { (rbt * nom - parc) / rbt };
         (arred(base * ef), faixa, rbt)

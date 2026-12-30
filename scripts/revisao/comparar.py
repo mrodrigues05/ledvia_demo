@@ -215,6 +215,9 @@ def main():
                 # acima de R$ 4,8 milhões o certo é recusar, dizendo o limite
                 recusa = "recusado" in c["esperado"]["simples"] and "passa do limite" in str(e)
                 veio, bruto, d = {}, {}, [] if recusa else [("erro", "", str(e))]
+            # o aviso que o caso pede (V8: "Olhe aqui" da devolução de 2027 sobre venda de 2026)
+            if c.get("aviso") and bruto and not any(a.startswith(c["aviso"]) for a in bruto["simples"].get("avisos", [])):
+                d.append(("simples.avisos", c["aviso"], "sem o aviso"))
             iguais_das += not any(k in ("erro", "simples.das_centavos", "separado.separado_centavos") for k, _, _ in d)
             if d:
                 bate_lei = "esperado_lei" in c and veio and not diferencas(c["esperado_lei"], veio)

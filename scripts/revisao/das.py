@@ -64,8 +64,23 @@ def soma(linhas, mes, natureza):
 
 
 def receita(linhas, mes):
-    """Vendas menos devoluções de venda do mês. Pode ficar negativa (a regra não diz o que fazer)."""
+    """Vendas menos devoluções de venda do mês. Pode ficar negativa: o que passa abate os meses seguintes
+    (saldo_devolucao)."""
     return soma(linhas, mes, "venda") - soma(linhas, mes, "devolucao")
+
+
+def saldo_devolucao(linhas, pa):
+    """Res. CGSN 140/2018, art. 17, II (V8, 30/12/2026): a devolução maior que a venda do mês deixa um
+    saldo, que abate a receita dos meses seguintes até acabar. Saldo que entra em `pa`."""
+    saldo = 0
+    for m in sorted({l[0] for l in linhas if l[0] < pa}):
+        saldo = max(0, saldo - receita(linhas, m))
+    return saldo
+
+
+def receita_do_ano(linhas, pa):
+    """Receita do ano-calendário de `pa`, de janeiro até `pa`, com as devoluções."""
+    return sum(receita(linhas, m) for m in {l[0] for l in linhas} | {pa} if m[:4] == pa[:4] and m <= pa)
 
 
 def janela(pa):
@@ -161,11 +176,13 @@ def reparticao(anexo, rbt, pa=""):
 def das_simples(caso, leitura="regra"):
     linhas, pa = caso["lancamentos"], caso["competencia"]
     rbt, meses = rbt12(linhas, pa, leitura, caso.get("abertura"))
-    if rbt > LIMITES[5]:  # item 19: acima de R$ 4,8 milhões não há estimativa
+    # RBT12 acima de R$ 4,8 milhões: com o ano em curso dentro do limite vale a última faixa (Res. CGSN
+    # 140/2018, art. 22, § 5º, lido em 29/12/2026; V8). Com o ano acima, a empresa sai do Simples: recusa.
+    if rbt > LIMITES[5] and receita_do_ano(linhas, pa) > LIMITES[5]:
         return {"recusado": True}
     anexo, r = anexo_aplicado(caso["anexo"], caso["fator_r"], linhas, pa)
-    i, ef = efetiva(anexo, rbt, pa)
-    base = max(0, receita(linhas, pa))
+    i, ef = efetiva(anexo, rbt, pa)  # acima do limite, faixa_de já dá a última
+    base = max(0, receita(linhas, pa) - saldo_devolucao(linhas, pa))
     return {"rbt12_centavos": arredondar(rbt), "meses_base": meses, "anexo_aplicado": anexo, "faixa": i + 1,
             "receita_centavos": base, "das_centavos": arredondar(base * ef),
             **({"fator_r": f"{float(r):.6f}"} if r is not None else {})}
