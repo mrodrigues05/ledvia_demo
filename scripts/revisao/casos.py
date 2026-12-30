@@ -227,6 +227,12 @@ for pa in (PA, "2027-03"):
          velha + [venda(10_000_000, somar_meses(pa, -i)) for i in range(1, 9)] + [venda(10_000_000, pa)], pa=pa)
     caso("mês vazio", f"empresa antiga, 12 meses vazios, fator R sem folha, competência {pa}", "V", velha + [venda(2_000_000, pa)], pa=pa, fator_r=True)
 
+# V7 (29/12/2026): 6ª faixa de 2027 e 2028 com a nominal 0,1 ponto menor (Res. CGSN 196/2026, lida no DOU)
+for pa in ("2026-12", "2027-01", "2028-12", "2029-01"):
+    for anexo in ("I", "III"):
+        caso("6ª faixa 2027", f"Anexo {anexo}, R$ 350 mil por mês, competência {pa}", anexo,
+             [venda(35_000_000, somar_meses(pa, -i)) for i in range(0, 14)], pa=pa, abertura="2020-01")
+
 
 def escrever(caminho):
     def linha(c):
