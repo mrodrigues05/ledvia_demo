@@ -864,6 +864,14 @@
    "estado": "proximo",
    "valor": "Fechar o que a revisão, o red team e o blue team acharam antes de ir para o ar",
    "pronto": "Cada gargalo corrigido com teste; relatórios guardados fora do repositório"
+  },
+  {
+   "id": "X2",
+   "titulo": "Qualquer arquivo contábil entra e roda, testado na demo",
+   "area": "produto",
+   "estado": "fazendo",
+   "valor": "O contador manda o que tiver, do jeito que estiver, e não digita nada",
+   "pronto": "Tipo reconhecido pelo conteúdo; lê e confere, ou vira pendência dizendo o que é; demo lê no navegador"
   }
  ]
 }
