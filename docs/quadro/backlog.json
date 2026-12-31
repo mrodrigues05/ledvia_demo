@@ -845,7 +845,7 @@
    "id": "SEG3",
    "titulo": "Blue team: detectar, responder e recuperar",
    "area": "seguranca",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Ver um ataque, reagir em minutos e não perder dados",
    "pronto": "Plano de incidente, 10 regras de alerta, backup e checagem de bibliotecas no GitHub"
   },
@@ -856,6 +856,14 @@
    "estado": "feito",
    "valor": "O contador valida as 71 regras em menos de 1 hora",
    "pronto": "Planilha com exemplos em R$ do motor, carta de 1 página e leitura das respostas"
+  },
+  {
+   "id": "SEG4",
+   "titulo": "Corrigir os gargalos de segurança encontrados",
+   "area": "seguranca",
+   "estado": "proximo",
+   "valor": "Fechar o que a revisão, o red team e o blue team acharam antes de ir para o ar",
+   "pronto": "Cada gargalo corrigido com teste; relatórios guardados fora do repositório"
   }
  ]
 }
