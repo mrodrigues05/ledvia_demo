@@ -1,5 +1,5 @@
 {
- "atualizado": "2026-12-30",
+ "atualizado": "2026-12-31",
  "itens": [
   {
    "id": "U1",
@@ -695,7 +695,7 @@
    "id": "M4",
    "titulo": "Devolução em 2027 de venda de 2026",
    "area": "motor",
-   "estado": "proximo",
+   "estado": "espera",
    "valor": "Pela Res. CGSN 196, ajusta o período de 2026, não o mês atual",
    "pronto": "Devolução ajusta o período da venda, com aviso",
    "depende": "Texto oficial da Res. CGSN 196"
@@ -781,7 +781,7 @@
    "id": "L5",
    "titulo": "Extrato por e-mail encaminhado",
    "area": "lacunas",
-   "estado": "espera",
+   "estado": "fazendo",
    "valor": "Extrato chega sem o cliente entrar no portal, sem pagar agregador",
    "pronto": "Endereço de recebimento por cliente; lê OFX/PDF anexo"
   },
@@ -789,7 +789,7 @@
    "id": "L6",
    "titulo": "Memória do PGDAS e rascunho da DEFIS",
    "area": "lacunas",
-   "estado": "espera",
+   "estado": "fazendo",
    "valor": "Escritório só confere e transmite",
    "pronto": "Arquivo com os valores por campo, a partir do motor"
   },
@@ -797,7 +797,7 @@
    "id": "L7",
    "titulo": "Importar o resumo da folha",
    "area": "lacunas",
-   "estado": "espera",
+   "estado": "fazendo",
    "valor": "Fechamento completo sem fazer folha",
    "pronto": "Leitura do resumo do sistema de folha do escritório"
   },
@@ -805,7 +805,7 @@
    "id": "L8",
    "titulo": "Honorários e cobrança do escritório",
    "area": "lacunas",
-   "estado": "espera",
+   "estado": "fazendo",
    "valor": "O escritório recebe dos clientes pela Ledvia",
    "pronto": "Cadastro de honorários e link de Pix; depois do piloto"
   },
@@ -813,7 +813,7 @@
    "id": "L9",
    "titulo": "Migração da carteira do Domínio",
    "area": "lacunas",
-   "estado": "espera",
+   "estado": "fazendo",
    "valor": "Escritório começa no primeiro dia sem digitar clientes",
    "pronto": "Importa a lista de clientes exportada do Domínio"
   },
@@ -826,12 +826,36 @@
    "pronto": "Excel com abas Resumo, DRE, Impostos (DAS com RBT12, faixa, alíquota efetiva em fórmula), Conciliação, Ajustes, Lançamentos, Pendências e Checklist, todas ligadas por fórmula e batendo com a tela ao centavo; PDF de guia de leitura com o que olhar em cada aba e os pontos de atenção do mês; teste que abre o Excel e confere as fórmulas"
   },
   {
-   "id": "S1",
+   "id": "SEG1",
    "titulo": "Revisão de segurança de ponta a ponta (agente de cibersegurança)",
    "area": "seguranca",
-   "estado": "proximo",
+   "estado": "fazendo",
    "valor": "Dado fiscal e certificado A1 de clientes exigem que nenhum escritório veja o de outro e que nada vaze",
    "pronto": "Achados classificados por gravidade, os graves e médios corrigidos com teste, dependências auditadas, relatório em docs/seguranca/"
+  },
+  {
+   "id": "SEG2",
+   "titulo": "Red team: atacar uma cópia local para provar o que dá para explorar",
+   "area": "seguranca",
+   "estado": "fazendo",
+   "valor": "Saber o que um atacante consegue hoje antes de ir para o ar",
+   "pronto": "Relatório com os 5 maiores gargalos, achados provados e suspeitas"
+  },
+  {
+   "id": "SEG3",
+   "titulo": "Blue team: detectar, responder e recuperar",
+   "area": "seguranca",
+   "estado": "fazendo",
+   "valor": "Ver um ataque, reagir em minutos e não perder dados",
+   "pronto": "Plano de incidente, 10 regras de alerta, backup e checagem de bibliotecas no GitHub"
+  },
+  {
+   "id": "E6",
+   "titulo": "Kit do contador",
+   "area": "produto",
+   "estado": "feito",
+   "valor": "O contador valida as 71 regras em menos de 1 hora",
+   "pronto": "Planilha com exemplos em R$ do motor, carta de 1 página e leitura das respostas"
   }
  ]
 }
