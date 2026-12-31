@@ -824,6 +824,14 @@
    "estado": "feito",
    "valor": "O contador só revisa por cima: tudo pronto, cada número com a fórmula viva na planilha",
    "pronto": "Excel com abas Resumo, DRE, Impostos (DAS com RBT12, faixa, alíquota efetiva em fórmula), Conciliação, Ajustes, Lançamentos, Pendências e Checklist, todas ligadas por fórmula e batendo com a tela ao centavo; PDF de guia de leitura com o que olhar em cada aba e os pontos de atenção do mês; teste que abre o Excel e confere as fórmulas"
+  },
+  {
+   "id": "S1",
+   "titulo": "Revisão de segurança de ponta a ponta (agente de cibersegurança)",
+   "area": "seguranca",
+   "estado": "proximo",
+   "valor": "Dado fiscal e certificado A1 de clientes exigem que nenhum escritório veja o de outro e que nada vaze",
+   "pronto": "Achados classificados por gravidade, os graves e médios corrigidos com teste, dependências auditadas, relatório em docs/seguranca/"
   }
  ]
 }
