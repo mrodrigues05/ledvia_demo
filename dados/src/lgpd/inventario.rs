@@ -66,6 +66,9 @@ pub const TABELAS: &[Tabela] = &[
     t("duplicidades", DELA, Apaga),
     t("conferencias_dados", DELA, Apaga),
     t("arquivo_clientes", DELA, Apaga),
+    // migração da carteira (L9): o que cada importação fez na empresa (os valores de antes e depois
+    // são da própria empresa, inclusive o contato do responsável, que é dado pessoal)
+    t("carteira_importacao_clientes", DELA, Apaga),
     // trabalho do escritório sobre a empresa
     t("fechamentos", DELA, Apaga),
     t("fechamento_reaberturas", DELA, Apaga),
@@ -112,6 +115,9 @@ pub const TABELAS: &[Tabela] = &[
     t("arquivos_enviados", Exporta("id IN (SELECT arquivo_id FROM arquivo_clientes WHERE cliente_id = ?1)"), Limpa("apaga os arquivos que trazem dados da empresa, inclusive os que também trazem os de outra")),
     t("importacoes", NaoExporta("registro da leitura da planilha, que pode trazer outras empresas; o que entrou sai nas outras tabelas"), Limpa("apaga as que leram dados da empresa")),
     t("leituras_memorizadas", DO_ESCRITORIO, Limpa("tira a empresa das sugestões; o desenho da planilha fica")),
+    // migração da carteira: a estrutura do arquivo (colunas e nomes de regime) e o lote (arquivo, quem, contagens)
+    t("carteira_leituras", DO_ESCRITORIO, Limpa("só texto que cite a empresa (nome do arquivo de exemplo); o desenho do arquivo fica")),
+    t("carteira_importacoes", DO_ESCRITORIO, Limpa("só texto que cite a empresa (nome do arquivo); o lote e as contagens ficam")),
     t("classes_memorizadas", DO_ESCRITORIO, Limpa("apaga a conta que leva o nome da empresa")),
     t("rotinas", DO_ESCRITORIO, Limpa("tira a empresa do plano; sem nenhuma outra, a rotina sai")),
     t("rotina_execucoes", DO_ESCRITORIO, Limpa("só texto que cite a empresa")),

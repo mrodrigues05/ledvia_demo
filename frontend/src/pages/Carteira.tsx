@@ -14,6 +14,7 @@ import { EDITA_CADASTRO, EditarCliente, NovoCliente } from "../components/NovoCl
 import { faltaCurta, faltaNoCadastro } from "../cadastro";
 import { LOCAL } from "../local/servidor";
 import { Cartao, CaixaErro, Modal, Skeleton, Vazio } from "../components/ui";
+import { PendenciasCadastro } from "../components/PendenciasCadastro";
 
 /** Mês sem nenhum número: gerar daria um fechamento zerado. */
 const semNumeros = (l: LinhaCarteira) => l.receita === 0 && l.resultado === 0 && l.a_receber_vencido === 0 && l.a_pagar_vencido === 0;
@@ -78,6 +79,9 @@ export function Carteira() {
   const proximo = linhas.find((l) => l.fechamento === "rascunho") ?? linhas.find((l) => l.fechamento === null && !semNumeros(l));
   const [novo, setNovo] = useState(false);
   const [editando, setEditando] = useState<Cliente | null>(null);
+  // cadastro a completar (anexo, fator R, CNAE…): a lista que a migração da carteira deixa
+  const pendentes = useAssincrono(podeEditar && !LOCAL ? () => api.cadastroPendente() : null, [clientes.length]);
+  const [verPendentes, setVerPendentes] = useState(false);
   const meses = new Set(linhas.map((l) => l.competencia));
 
   function abrir(id: number, para: string) {
@@ -100,8 +104,14 @@ export function Carteira() {
           <p className="carteira-sobre">{usuario.escritorio} · Carteira{mes && ` · fechamento de ${competenciaLonga(mes)}`}</p>
           <h1 className="carteira-saudacao">{saudacao()}, {usuario.nome.split(" ")[0]}.</h1>
           {!pronta && <p className="suave">Carregando a carteira…</p>}
+          {pronta && !!pendentes.dados?.length && (
+            <button type="button" className="link l9-pendentes" onClick={() => setVerPendentes(true)}>
+              {qtd(pendentes.dados.length, "cliente com cadastro a completar", "clientes com cadastro a completar")}
+            </button>
+          )}
         </div>
         <div className="acoes-linha">
+          {podeEditar && <Link to="/importar-carteira" className="btn btn-sec">Importar carteira</Link>}
           <button type="button" className="btn btn-sec" onClick={() => setNovo(true)}>Novo cliente</button>
           {proximo && (
             <button type="button" className="btn btn-pri" onClick={() => abrir(proximo.cliente_id, `/fechamento?competencia=${proximo.competencia}`)}>
@@ -208,7 +218,8 @@ export function Carteira() {
         {avisos.erro && " Os avisos do mês em curso não carregaram agora."}
       </p>
       {novo && <Modal titulo="Novo cliente" aoFechar={() => setNovo(false)}><NovoCliente /></Modal>}
-      {editando && <Modal titulo="Editar cadastro" aoFechar={() => setEditando(null)}><EditarCliente cliente={editando} aoSalvar={() => { setEditando(null); res.recarregar(); toast.success("Cadastro salvo"); }} /></Modal>}
+      {verPendentes && pendentes.dados && <Modal titulo="Cadastro a completar" aoFechar={() => setVerPendentes(false)}><PendenciasCadastro lista={pendentes.dados} /></Modal>}
+      {editando && <Modal titulo="Editar cadastro" aoFechar={() => setEditando(null)}><EditarCliente cliente={editando} aoSalvar={() => { setEditando(null); res.recarregar(); pendentes.recarregar(); toast.success("Cadastro salvo"); }} /></Modal>}
     </div>
   );
 }

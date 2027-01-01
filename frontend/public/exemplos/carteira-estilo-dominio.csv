@@ -1,0 +1,19 @@
+Relação de Empresas;;;;;;;;;;
+Emitido em 30/12/2026 - dados fictícios para demonstração;;;;;;;;;;
+;;;;;;;;;;
+Código;Razão Social;Nome Fantasia;CNPJ/CPF;Inscrição Estadual;Inscrição Municipal;Município;UF;Regime de Tributação;Início das Atividades;Situação
+1;Padaria Grão Dourado Ltda;Grão Dourado;90.100.001/0001-09;123.456.789.110;;Campinas;SP;Simples Nacional;15/03/2019;Ativa
+2;Oficina Roda Firme Ltda;Roda Firme;90.100.002/0001-45;234.567.891.112;;Sorocaba;SP;Lucro Presumido;02/08/2015;Ativa
+3;Clínica Bem Cuidar Ltda;Bem Cuidar;90.100.003/0001-90;ISENTO;3.456.789-0;Ribeirão Preto;SP;Simples Nacional;10/01/2024;Ativa
+4;Mercadinho Boa Praça Ltda;Boa Praça;90.100.004/0001-34;345.678.912.113;;Belo Horizonte;MG;Lucro Real;20/05/2010;Ativa
+5;Ana Lima Doces;Doces da Ana;90.100.005/0001-89;;;Curitiba;PR;Simples Nacional - MEI;01/07/2023;Ativa
+6;Estúdio Nova Forma Ltda;Nova Forma;12.ABC.345/0001-88;;4.567.891-2;Porto Alegre;RS;Simples Nacional;03/09/2026;Ativa
+7;Transportes Estrada Boa Ltda;Estrada Boa;90.100.007/0001-79;456.789.123.114;;Goiânia;GO;Lucro Presumido;11/11/2012;Ativa
+8;Associação Amigos do Bairro;;90.100.008/0001-12;;;Campinas;SP;Imune;05/04/2000;Ativa
+9;Confecções Fio de Ouro Ltda;Fio de Ouro;90.100.009/0001-67;567.891.234.115;;Blumenau;SC;Simples Nacional;18/02/2016;Baixada
+Código;Razão Social;Nome Fantasia;CNPJ/CPF;Inscrição Estadual;Inscrição Municipal;Município;UF;Regime de Tributação;Início das Atividades;Situação
+10;Papelaria Ponto Certo Ltda;Ponto Certo;90.100.010/0001-91;678.912.345.116;;Santos;SP;Simples Nacional;22/06/2021;Ativa
+11;Construtora Base Sólida Ltda;Base Sólida;90.100.011/0001-36;789.123.456.117;;Salvador;BA;Lucro Real;30/09/2008;Ativa
+12;Pet Shop Patinha Feliz Ltda;Patinha Feliz;90.100.012/0001-80;891.234.567.118;;Recife;PE;Simples Nacional;14/12/2020;Ativa
+;;;;;;;;;;
+Total de empresas: 12;;;;;;;;;;

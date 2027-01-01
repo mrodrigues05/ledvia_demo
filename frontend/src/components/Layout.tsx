@@ -62,7 +62,7 @@ function Telas({ grupo }: { grupo: Grupo | undefined }) {
 }
 
 /** Telas do escritório que já servem antes do primeiro cliente (convidar a equipe, ligar o segundo fator…). */
-const SEM_CLIENTE = new Set(["/equipe", "/marca-relatorio", "/conta", "/piloto", "/memoria", "/formulas"]);
+const SEM_CLIENTE = new Set(["/equipe", "/marca-relatorio", "/conta", "/piloto", "/memoria", "/formulas", "/importar-carteira"]);
 
 export function Layout() {
   const { clientes, carregandoClientes, erroClientes, recarregarClientes, cliente, selecionar, saude } = useEstado();

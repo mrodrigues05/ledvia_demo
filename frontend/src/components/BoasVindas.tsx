@@ -47,7 +47,15 @@ export function BoasVindas() {
         )}
       </div>
 
-      <Cartao titulo="Cadastre o primeiro cliente">
+      <Cartao titulo="Traga a carteira do sistema anterior">
+        <p className="suave">
+          A lista de clientes que o Domínio, o Questor, o Alterdata ou o Contmatic exportam, ou a planilha do escritório: todos entram de uma vez,
+          com a conferência antes de gravar e a lista do que falta em cada cadastro.
+        </p>
+        <Link to="/importar-carteira" className="btn btn-pri">Importar carteira</Link>
+      </Cartao>
+
+      <Cartao titulo="Ou cadastre um cliente">
         <NovoCliente />
       </Cartao>
 
