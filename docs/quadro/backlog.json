@@ -781,7 +781,7 @@
    "id": "L5",
    "titulo": "Extrato por e-mail encaminhado",
    "area": "lacunas",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Extrato chega sem o cliente entrar no portal, sem pagar agregador",
    "pronto": "Endereço de recebimento por cliente; lê OFX/PDF anexo"
   },
@@ -789,7 +789,7 @@
    "id": "L6",
    "titulo": "Memória do PGDAS e rascunho da DEFIS",
    "area": "lacunas",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Escritório só confere e transmite",
    "pronto": "Arquivo com os valores por campo, a partir do motor"
   },
@@ -797,7 +797,7 @@
    "id": "L7",
    "titulo": "Importar o resumo da folha",
    "area": "lacunas",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Fechamento completo sem fazer folha",
    "pronto": "Leitura do resumo do sistema de folha do escritório"
   },
@@ -805,7 +805,7 @@
    "id": "L8",
    "titulo": "Honorários e cobrança do escritório",
    "area": "lacunas",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "O escritório recebe dos clientes pela Ledvia",
    "pronto": "Cadastro de honorários e link de Pix; depois do piloto"
   },
