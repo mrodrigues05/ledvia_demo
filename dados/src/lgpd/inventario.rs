@@ -99,6 +99,12 @@ pub const TABELAS: &[Tabela] = &[
     t("certificados_cliente", ACESSO, Apaga),
     t("notas_governo", CONTROLE, Apaga),
     t("notas_governo_resumos", DELA, Apaga),
+    // extrato por e-mail (L5): o endereço é a credencial de entrada; mensagens e remetentes são da empresa
+    t("email_entrada_enderecos", ACESSO, Apaga),
+    t("email_entrada_remetentes", DELA, Apaga),
+    t("email_entrada_mensagens", DELA, Apaga),
+    // resumo da folha importado (L7)
+    t("folhas_importadas", DELA, Apaga),
     // do escritório inteiro, com trechos de várias empresas
     t("conversas", DELA, Limpa("apaga as da empresa e todas as conversas do escritório todo")),
     t(

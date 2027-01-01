@@ -996,6 +996,26 @@ async fn preparar(e: &AppEstado, u: &Usuario, envio: &Envio) -> Result<(i64, Opt
     Ok((id, cliente_id, arquivo_id))
 }
 
+/// Planilha que chegou sem ninguém na tela (extrato por e-mail): guarda o original, cria o
+/// registro em nome de quem enviou e começa a MESMA leitura em segundo plano. A revisão e a
+/// confirmação são as de sempre, na tela de Fontes do cliente. Devolve o id da importação.
+pub(crate) async fn previa_sem_tela(e: &AppEstado, escritorio_id: i64, cliente_id: i64, nome: &str, bytes: Vec<u8>, por: &str) -> Result<i64, ErroApi> {
+    let impressao = planilha::ler(nome, &bytes).map(|a| planilha::impressao(&a)).unwrap_or_default();
+    let arquivo_id = memoria_leitura::guardar_arquivo(&e.pool, &e.armazem, escritorio_id, nome, &bytes, &impressao, Some(por)).await?;
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO importacoes (escritorio_id, cliente_id, restrito_cliente, usuario, arquivo_id, nome, estado) VALUES (?, ?, 0, ?, ?, ?, 'lendo') RETURNING id",
+    )
+    .bind(escritorio_id)
+    .bind(cliente_id)
+    .bind(por)
+    .bind(arquivo_id)
+    .bind(nome)
+    .fetch_one(&e.pool)
+    .await?;
+    segundo_plano::ler(e.clone(), id, escritorio_id, Some(cliente_id), arquivo_id, nome.to_string(), bytes);
+    Ok(id)
+}
+
 /// `POST /api/importar/previa` (multipart `arquivo`, opcional `cliente_id`):
 /// guarda o arquivo e devolve na hora (202) o registro em `lendo`; a leitura
 /// roda em segundo plano e as etapas aparecem em `GET /api/importacoes/:id`.

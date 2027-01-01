@@ -281,6 +281,19 @@ fictício. Conferir na primeira chamada de homologação (`NOTAS_GOV_AMBIENTE=ho
   aceita os dois), se 404 quer dizer "nenhum documento" e qual intervalo o ADN pede (usamos 1 hora, como na NF-e).
 - **NFS-e, cobertura:** só aparecem notas de municípios que mandam a NFS-e ao Ambiente Nacional. A tela avisa.
 
+### Demanda L7 (01/01/2027): resumo da folha importado
+
+O escritório envia o resumo mensal da folha (CSV ou XLSX do sistema de folha) em Fontes. O código lê, confere e lança;
+nada é calculado pela IA e não há cálculo de folha aqui: só o que o arquivo traz. Todas **a confirmar** com um
+contador, sem leitura do texto oficial nesta demanda. (`motor/src/resumo_folha.rs`, `dados/src/folha.rs`)
+
+| # | Regra de hoje | Confere? Como fazemos aqui |
+|---|---|---|
+| 72 | **Lançamento da folha:** os proventos (salário bruto) entram a débito em **4.2 Despesas operacionais › Salários e ordenados**, repartidos em títulos por quem recebe: líquido dos funcionários, INSS descontado, IRRF descontado e outros descontos (adiantamento, vale-transporte, faltas, pensão: um título "conferir o destino"). O **INSS da empresa** e o **FGTS** viram despesa (4.2 › INSS patronal sobre a folha; 4.2 › FGTS sobre a folha), só com a coluna no arquivo. Tudo a crédito em **2.1.1.01 Fornecedores e contas a pagar**; contas separadas de "salários a pagar" e "encargos a recolher" ainda não existem. | |
+| 73 | **Vencimentos da folha:** salário líquido (e outros descontos) no **5º dia útil** do mês seguinte, **contando o sábado**, sem domingo e feriado nacional (CLT, art. 459, § 1º; IN SIT 1/1989). INSS descontado, IRRF descontado e INSS da empresa na **DCTFWeb**, dia 20, antecipa (regra 65). FGTS no **FGTS Digital**, dia 20, antecipa (regra 66). | |
+| 74 | **Folha do fator R com a folha importada:** proventos + INSS da empresa + FGTS do mês (LC 123/2006, art. 18, § 24: folha de salários com os encargos). Provisões de férias e 13º só entram no diário se o arquivo trouxer a coluna, sem vencimento, e ficam **fora** da folha do fator R. Pró-labore não vem nesse arquivo. Se a folha também veio do extrato ou de outra planilha, a tela avisa para não contar duas vezes. | |
+| 75 | **Leitura do arquivo:** coluna só "INSS" = desconto do empregado; "INSS empresa" ou "patronal" = encargo; colunas de base e de alíquota são ignoradas. A linha "Total" tem de bater com a soma dos funcionários, e proventos − descontos = líquido em cada um; folha que não fecha **não é lançada**. A estrutura escolhida pelo escritório fica lembrada para o mesmo formato de arquivo. | |
+
 ## Conferido no texto oficial em 29/12/2026 (demanda V7)
 
 Cada regra de lei foi comparada com o texto aberto nesta data. **Igual**: o código faz o que o texto diz.

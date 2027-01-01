@@ -307,11 +307,12 @@ pub fn folha_minima_c(receita_centavos: i64) -> i64 {
 
 /// Categorias de despesa que contam como folha no fator R (salários, pró-labore, encargos
 /// sociais, férias, 13º, FGTS, INSS patronal). Juros e multa nunca são folha, e "encargos" só
-/// conta sozinho ou quando o nome diz que é de pessoal ("Encargos financeiros" não é).
+/// conta sozinho ou quando o nome diz que é de pessoal ("Encargos financeiros" não é). Provisão
+/// (de férias, de 13º) também não: o fator R soma o que foi pago (regra L7, a confirmar).
 pub fn e_folha(nome_categoria: &str) -> bool {
     let n = format!(" {} ", normalizar_texto(nome_categoria));
     let tem = |chaves: &[&str]| chaves.iter().any(|k| n.contains(k));
-    if tem(&[" juros", " multa"]) {
+    if tem(&[" juros", " multa", " provis"]) {
         return false;
     }
     if tem(&[" salari", " folha", " pro labore", " prolabore", " fgts", " inss", " ferias", " 13 ", " decimo terceiro", " ordenado"]) {
@@ -1006,7 +1007,7 @@ mod testes {
         for sim in ["Encargos sociais", "Encargos", "Encargos trabalhistas", "Folha e encargos", "Encargos sobre salários", "INSS patronal"] {
             assert!(e_folha(sim), "{sim}");
         }
-        for nao in ["Juros e encargos", "Encargos financeiros", "Encargos bancários", "Encargos de mora", "Encargos sobre empréstimo", "Juros sobre FGTS em atraso"] {
+        for nao in ["Juros e encargos", "Encargos financeiros", "Encargos bancários", "Encargos de mora", "Encargos sobre empréstimo", "Juros sobre FGTS em atraso", "Provisão de férias", "Provisão de 13º salário"] {
             assert!(!e_folha(nao), "{nao}");
         }
         // RBT12 de R$ 600.000: salários de R$ 150.000 dão 25% (Anexo V). Com os R$ 20.000 de juros, daria 28,33% (Anexo III)

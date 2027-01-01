@@ -161,6 +161,7 @@ fn valor_fixo(tabela: &str, coluna: &str, cliente: i64, marca: &str, sha: &str) 
         ("arquivos_enviados", "armazenado") => "externo".into(),
         ("arquivos_enviados", "sha256") => sha.into(),
         ("movimentos_bancarios", "origem") => "banco".into(),
+        ("email_entrada_mensagens", "situacao") => "quarentena".into(),
         ("rotinas", "plano") => serde_json::json!({"nome": marca, "clientes": [cliente, 999_999]}).to_string(),
         ("leituras_memorizadas", "empresas") => serde_json::json!([{"nome": marca}, {"nome": "Outra qualquer"}]).to_string(),
         _ => return None,

@@ -679,3 +679,74 @@ async fn excluir_empresa_que_veio_numa_planilha_com_outra() {
 async fn get_dono(app: &Router, uri: String) -> Value {
     get(app, &uri).await
 }
+
+async fn post_json(app: &Router, uri: &str, corpo: Value) -> (StatusCode, Value) {
+    let req = Request::builder().method("POST").uri(uri).header("content-type", "application/json").body(Body::from(corpo.to_string())).unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let s = resp.status();
+    (s, serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap_or(Value::Null))
+}
+
+/// Resumo da folha (L7) pela API: prévia (nada grava), troca de coluna, lançamento com as contas
+/// mostradas, fator R alimentado e mês aprovado protegido. Dados fictícios.
+#[tokio::test]
+async fn resumo_da_folha_pela_api() {
+    const FOLHA: &str = "Resumo da folha 11/2026\nFuncionário;Total de proventos;INSS;IRRF;Total de descontos;Líquido;FGTS;INSS empresa\nAna Fictícia;3.500,00;315,00;45,20;660,20;2.839,80;280,00;700,00\nBruno Fictício;2.000,00;160,00;0,00;160,00;1.840,00;160,00;400,00\nTotal;5.500,00;475,00;45,20;820,20;4.679,80;440,00;1.100,00\n";
+    let (app, estado, _d) = app_com_estado(None).await;
+    let (s, c) = post_json(&app, "/api/clientes", json!({"nome": "Clínica Fictícia", "regime_tributario": "simples_nacional"})).await;
+    assert_eq!(s, StatusCode::CREATED, "{c}");
+    let id = c["id"].as_i64().unwrap();
+    let base = format!("/api/clientes/{id}/folha");
+
+    // prévia: só a competência e o arquivo; nada entra na base
+    let f = "frnt";
+    let mut corpo = format!("--{f}\r\nContent-Disposition: form-data; name=\"competencia\"\r\n\r\n2026-11\r\n--{f}\r\nContent-Disposition: form-data; name=\"arquivo\"; filename=\"folha-novembro.csv\"\r\nContent-Type: text/csv\r\n\r\n").into_bytes();
+    corpo.extend_from_slice(FOLHA.as_bytes());
+    corpo.extend_from_slice(format!("\r\n--{f}--\r\n").as_bytes());
+    let req = Request::builder().method("POST").uri(format!("{base}/previa")).header("content-type", format!("multipart/form-data; boundary={f}")).body(Body::from(corpo)).unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let p: Value = serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(p["pode_lancar"], true, "{p}");
+    assert_eq!(p["competencia_no_arquivo"], "2026-11");
+    assert_eq!(p["funcionarios"].as_array().unwrap().len(), 2);
+    assert_eq!(p["total_titulos"], 550_000 + 110_000 + 44_000);
+    // cada título com a conta mostrada: débito na despesa, crédito na obrigação
+    let salarios = p["titulos"].as_array().unwrap().iter().find(|t| t["categoria"] == "Salários e ordenados").unwrap_or_else(|| panic!("{p}"));
+    assert_eq!(salarios["debito"], "4.2 Despesas operacionais › Salários e ordenados");
+    assert_eq!(salarios["credito"], "2.1.1.01 Fornecedores e contas a pagar");
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM lancamentos WHERE cliente_id = ?").bind(id).fetch_one(&estado.pool).await.unwrap();
+    assert_eq!(n, 0, "a prévia não grava");
+    let arquivo_id = p["arquivo_id"].as_i64().unwrap();
+
+    // o escritório tira o FGTS: a prévia refaz as contas do arquivo guardado
+    let mut m = p["mapeamento"].clone();
+    m["colunas"].as_object_mut().unwrap().remove("fgts");
+    let (s, r) = post_json(&app, &format!("{base}/reler"), json!({"arquivo_id": arquivo_id, "competencia": "2026-11", "mapeamento": m})).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert_eq!(r["estrutura"], "escolhida");
+    assert_eq!(r["total_titulos"], 550_000 + 110_000);
+
+    // lança com a estrutura das regras; a tela não manda número nenhum
+    let (s, l) = post_json(&app, &format!("{base}/lancar"), json!({"arquivo_id": arquivo_id, "competencia": "2026-11"})).await;
+    assert_eq!(s, StatusCode::OK, "{l}");
+    assert_eq!(l["ingestao"]["status"], "sucesso", "{l}");
+    assert_eq!(l["folha"]["titulos"].as_array().unwrap().len(), 6);
+    let soma: f64 = sqlx::query_scalar("SELECT SUM(valor) FROM lancamentos WHERE cliente_id = ?").bind(id).fetch_one(&estado.pool).await.unwrap();
+    assert_eq!((soma * 100.0).round() as i64, 704_000);
+    let lista = get(&app, &base).await;
+    assert_eq!(lista.as_array().unwrap().len(), 1);
+    assert_eq!(lista[0]["competencia"], "2026-11");
+    // o diário mostra a folha na conta de despesa
+    let diario = get(&app, &format!("/api/clientes/{id}/contabil/diario?de=2026-11&ate=2026-11")).await;
+    assert!(diario.to_string().contains("Salários e ordenados"), "{diario}");
+    // fica na auditoria, com o resumo em R$
+    let detalhe: String = sqlx::query_scalar("SELECT detalhe FROM auditoria WHERE caminho = ? ORDER BY id DESC LIMIT 1").bind(format!("{base}/lancar")).fetch_one(&estado.pool).await.unwrap();
+    assert!(detalhe.contains("folha de") && detalhe.contains("6 títulos") && detalhe.contains("R$ 5.500,00"), "{detalhe}");
+
+    // competência inválida e arquivo de outro escritório não passam
+    let (s, _) = post_json(&app, &format!("{base}/reler"), json!({"arquivo_id": arquivo_id, "competencia": "11/2026"})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = post_json(&app, &format!("{base}/reler"), json!({"arquivo_id": 999_999, "competencia": "2026-11"})).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
