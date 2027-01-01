@@ -709,6 +709,7 @@ async fn todas_as_rotas_recusam_quem_nao_e_dono() {
                             (_, "*resto") => Some(Err("qualquer".into())),
                             ("papeis", "conta") => Some(Err("1.1.1.01".into())),
                             ("fontes", "id") => Some(Ok(alvo("fontes", true))),
+                            ("importacoes", "id") if caminho.starts_with("/api/carteira/") => Some(Ok(alvo("carteira_importacoes", false))),
                             ("importacoes", "id") => Some(Ok(alvo("importacoes", false))),
                             ("preparos", "id") => Some(Ok(alvo("preparos", false))),
                             ("rotinas", "id") => Some(Ok(alvo("rotinas", false))),
@@ -732,6 +733,10 @@ async fn todas_as_rotas_recusam_quem_nao_e_dono() {
                             (_, "guia") => Some(Ok(alvo("guias", true))),
                             (_, "pedido") => Some(Ok(alvo("pedidos_pendencia", true))),
                             (_, "resposta") => Some(Ok(alvo("pedido_respostas", true))),
+                            ("cobrancas", "cobranca") => Some(Ok(alvo("cobrancas", true))),
+                            (_, "extra") => Some(Ok(alvo("honorarios_extras", true))),
+                            (_, "mensagem") => Some(Ok(alvo("email_entrada_mensagens", true))),
+                            (_, "remetente") => Some(Ok(alvo("email_entrada_remetentes", true))),
                             outro => panic!("parâmetro sem alvo no teste: {outro:?} em {caminho}; diga a que tabela ele aponta"),
                         };
                         match tabela {
@@ -740,7 +745,7 @@ async fn todas_as_rotas_recusam_quem_nao_e_dono() {
                             Some(Ok((t, por_cliente))) => {
                                 let filtro = match (t, por_cliente) {
                                     (_, true) => at.vitima_cliente.clone(),
-                                    ("usuarios" | "rotinas" | "preparos" | "piloto_linha_de_base" | "lotes_fechamento" | "leituras_memorizadas" | "arquivos_enviados", false) => at.vitima_escritorio.clone(),
+                                    ("usuarios" | "rotinas" | "preparos" | "piloto_linha_de_base" | "lotes_fechamento" | "leituras_memorizadas" | "arquivos_enviados" | "carteira_importacoes", false) => at.vitima_escritorio.clone(),
                                     ("importacoes", false) => format!("{} OR {}", at.vitima_escritorio, at.vitima_cliente),
                                     ("tokens_api", false) => format!("usuario_id IN (SELECT id FROM usuarios WHERE {})", at.vitima_escritorio),
                                     ("papeis_itens", false) => format!("papel_id IN (SELECT id FROM papeis_trabalho WHERE {})", at.vitima_cliente),
