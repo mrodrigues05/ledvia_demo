@@ -10,6 +10,8 @@ import { Duplicidades } from "../components/Duplicidades";
 import { ConferenciaDados } from "../components/ConferenciaDados";
 import { ArquivosDoCliente, LeiturasLembradas } from "../components/MemoriaLeitura";
 import { NotasGoverno } from "../components/NotasGoverno";
+import { ExtratoPorEmail } from "../components/ExtratoPorEmail";
+import { ResumoFolha } from "../components/ResumoFolha";
 import { Badge, CaixaErro, Cartao, Modal, Skeleton, Spinner, Vazio } from "../components/ui";
 
 const ICONE_TIPO: Record<string, string> = {
@@ -278,6 +280,8 @@ export function Fontes() {
 
       <ImportarPlanilha key={`imp-${id}`} clienteId={id} aoImportar={atualizar} />
       {!ehCliente && <NotasGoverno key={`gov-${id}`} clienteId={id} aoBuscar={atualizar} />}
+      {!ehCliente && <ExtratoPorEmail key={`email-${id}`} clienteId={id} aoReceber={atualizar} />}
+      {!ehCliente && <ResumoFolha key={`folha-${id}`} clienteId={id} aoLancar={atualizar} />}
       {!ehCliente && <ConferenciaDados key={`conf-${id}-${ingestoes.dados?.[0]?.id ?? 0}`} clienteId={id} semDados={ingestoes.dados?.length === 0} />}
       {!ehCliente && <Duplicidades key={`dup-${id}-${ingestoes.dados?.[0]?.id ?? 0}`} clienteId={id} />}
       {!ehCliente && <div className="grade-2">

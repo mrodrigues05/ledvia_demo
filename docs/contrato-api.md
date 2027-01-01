@@ -888,3 +888,30 @@ todo. Uma por cliente, mês e conta (gravar de novo substitui). Só o escritóri
 - `GET /api/clientes/{id}/guias` (também o cliente): guias enviadas.
 - `GET /api/clientes/{id}/guias/{guia}/arquivo` (também o cliente): o PDF; aberto pelo cliente, grava `aberta_em`
   (a primeira) e soma `aberturas`.
+
+## Extrato por e-mail encaminhado (L5)
+
+Como ligar o provedor de e-mail: `docs/email-extrato.md`.
+
+- `POST /api/publico/email/extrato` (sem login): a mensagem crua (MIME) no corpo, até 40 MB, com o segredo
+  `EMAIL_ENTRADA_SEGREDO` (24 caracteres ou mais) em `X-Ledvia-Segredo` ou `Authorization: Bearer`. Sem a variável: 503;
+  segredo errado: 401; destinatário (`X-Ledvia-Destinatario` ou `To`/`Cc`, `extrato+<token>@…`) de cliente nenhum: 404.
+  → `{mensagem_id, situacao: importada|quarentena|sem_anexo|repetida, motivo, anexos: [{nome, situacao, motivo}]}`.
+  Anexo: `importado` (OFX pelo pipeline), `em_revisao` (CSV/XLSX na leitura de planilha), `pendencia` (PDF no
+  checklist), `repetido`, `recusado`, `erro`; na quarentena, `aguardando`. Cada entrega vai para a auditoria (`EMAIL`).
+- `GET /api/clientes/{id}/email-entrada` (escritório) → `{ligado, dominio_configurado, endereco, parte_local, remetentes,
+  mensagens, limites}` · `POST .../email-entrada/trocar` (o endereço antigo para de receber).
+- `POST .../email-entrada/remetentes` `{email}` · `DELETE .../email-entrada/remetentes/{id}`.
+- `POST .../email-entrada/mensagens/{m}/aprovar` `{lembrar_remetente?}` (importa os anexos da quarentena pelo mesmo
+  caminho) · `POST .../mensagens/{m}/recusar`. Mensagem já decidida: 409.
+
+## Resumo da folha (L7)
+
+- `POST /api/clientes/{id}/folha/previa` (multipart `competencia` AAAA-MM, `arquivo` CSV ou XLSX até 10 MB): nada grava.
+  → `{arquivo_id, nome, competencia, competencia_no_arquivo, mapeamento, cabecalho, estrutura: memoria|regras|escolhida,
+  funcionarios, total_do_arquivo, descartes, conferencias, totais, titulos, total_titulos, avisos, pode_lancar,
+  ja_lancada}`. Valores em centavos; cada título com `debito`, `credito`, `vencimento`, `conta` e `regra`.
+- `POST .../folha/reler` `{arquivo_id, competencia, mapeamento?}` → a mesma prévia, do arquivo guardado.
+- `POST .../folha/lancar` `{arquivo_id, competencia, mapeamento?}` → `{folha, ingestao}`: refaz as contas do arquivo,
+  só com a folha conferida; lançar de novo o mês substitui. Mês aprovado: 400.
+- `GET /api/clientes/{id}/folha` → as folhas lançadas.

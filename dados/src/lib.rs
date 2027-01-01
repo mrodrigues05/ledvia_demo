@@ -23,6 +23,8 @@ pub mod diario;
 pub mod dominio;
 pub mod duplicidades;
 pub mod emails;
+pub mod email_entrada;
+pub mod folha;
 pub mod exclusoes;
 pub mod agenda;
 pub mod ajustes;

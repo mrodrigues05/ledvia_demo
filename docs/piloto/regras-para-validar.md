@@ -295,6 +295,19 @@ só carrega com JavaScript), então os nomes dos campos estão **a confirmar**.
 | 74 | **DEFIS:** entrega até **31/03** do ano seguinte; em **situação especial** (extinção, fusão, cisão, incorporação), até 30/06 se o evento for no primeiro quadrimestre, senão até o último dia do mês seguinte ao evento (Res. CGSN 140/2018, art. 72, §§ 1º e 2º). Os nomes e a ordem dos quadros seguem o que conhecemos do programa da DEFIS: **confirmar** no manual. No **rascunho**, a Ledvia preenche só o que tem (receita e devoluções por mês, folha, DAS e IRPJ no DAS da memória, resultado do ano, distribuição lançada). **Ganho de capital, estoque inicial e final, saldo de caixa e banco, doações, número de empregados, dados por estabelecimento** e mudanças no quadro societário ficam "preencher no escritório". Mês não aprovado deixa a DEFIS inteira como prévia. | |
 | 75 | **Lucro isento dos sócios na DEFIS:** sem escrituração contábil, o limite isento é a receita × presunção do IRPJ (**8%** comércio e indústria, **32%** serviços; Lei 9.249/1995, art. 15) **menos o IRPJ** pago no DAS; com escrituração, vale o lucro contábil (Res. CGSN 140/2018, art. 145, §§ 1º e 2º). A Ledvia mostra os dois números e o que já foi lançado como distribuição; o escritório decide qual usar. Serviço com presunção de 16% (transporte) ainda entra como 32%: **confirmar**. | |
 
+### Demanda L7 (01/01/2027): resumo da folha importado
+
+O escritório envia o resumo mensal da folha (CSV ou XLSX do sistema de folha) em Fontes. O código lê, confere e lança;
+nada é calculado pela IA e não há cálculo de folha aqui: só o que o arquivo traz. Todas **a confirmar** com um
+contador, sem leitura do texto oficial nesta demanda. (`motor/src/resumo_folha.rs`, `dados/src/folha.rs`)
+
+| # | Regra de hoje | Confere? Como fazemos aqui |
+|---|---|---|
+| 76 | **Lançamento da folha:** os proventos (salário bruto) entram a débito em **4.2 Despesas operacionais › Salários e ordenados**, repartidos em títulos por quem recebe: líquido dos funcionários, INSS descontado, IRRF descontado e outros descontos (adiantamento, vale-transporte, faltas, pensão: um título "conferir o destino"). O **INSS da empresa** e o **FGTS** viram despesa (4.2 › INSS patronal sobre a folha; 4.2 › FGTS sobre a folha), só com a coluna no arquivo. Tudo a crédito em **2.1.1.01 Fornecedores e contas a pagar**; contas separadas de "salários a pagar" e "encargos a recolher" ainda não existem. | |
+| 77 | **Vencimentos da folha:** salário líquido (e outros descontos) no **5º dia útil** do mês seguinte, **contando o sábado**, sem domingo e feriado nacional (CLT, art. 459, § 1º; IN SIT 1/1989). INSS descontado, IRRF descontado e INSS da empresa na **DCTFWeb**, dia 20, antecipa (regra 65). FGTS no **FGTS Digital**, dia 20, antecipa (regra 66). | |
+| 78 | **Folha do fator R com a folha importada:** proventos + INSS da empresa + FGTS do mês (LC 123/2006, art. 18, § 24: folha de salários com os encargos). Provisões de férias e 13º só entram no diário se o arquivo trouxer a coluna, sem vencimento, e ficam **fora** da folha do fator R. Pró-labore não vem nesse arquivo. Se a folha também veio do extrato ou de outra planilha, a tela avisa para não contar duas vezes. | |
+| 79 | **Leitura do arquivo:** coluna só "INSS" = desconto do empregado; "INSS empresa" ou "patronal" = encargo; colunas de base e de alíquota são ignoradas. A linha "Total" tem de bater com a soma dos funcionários, e proventos − descontos = líquido em cada um; folha que não fecha **não é lançada**. A estrutura escolhida pelo escritório fica lembrada para o mesmo formato de arquivo. | |
+
 ## Conferido no texto oficial em 29/12/2026 (demanda V7)
 
 Cada regra de lei foi comparada com o texto aberto nesta data. **Igual**: o código faz o que o texto diz.

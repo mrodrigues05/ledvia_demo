@@ -367,6 +367,17 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/publico/pedidos/{token}/respostas", post(crate::whatsapp::rota_publico_responder))
         .route("/api/publico/erros-tela", post(crate::observabilidade::rota_erro_tela).layer(DefaultBodyLimit::max(16 * 1024)))
         .route("/api/publico/whatsapp", get(crate::whatsapp::rota_verificar).post(crate::whatsapp::rota_webhook))
+        .route("/api/publico/email/extrato", post(crate::email_entrada::rota_entrada).layer(DefaultBodyLimit::max(dados::email_entrada::MAX_MENSAGEM)))
+        .route("/api/clientes/{id}/email-entrada", get(crate::email_entrada::rota_obter))
+        .route("/api/clientes/{id}/email-entrada/trocar", post(crate::email_entrada::rota_trocar))
+        .route("/api/clientes/{id}/email-entrada/remetentes", post(crate::email_entrada::rota_aprovar_remetente))
+        .route("/api/clientes/{id}/email-entrada/remetentes/{remetente}", delete(crate::email_entrada::rota_remover_remetente))
+        .route("/api/clientes/{id}/email-entrada/mensagens/{mensagem}/aprovar", post(crate::email_entrada::rota_aprovar))
+        .route("/api/clientes/{id}/email-entrada/mensagens/{mensagem}/recusar", post(crate::email_entrada::rota_recusar))
+        .route("/api/clientes/{id}/folha", get(crate::folha::rota_listar))
+        .route("/api/clientes/{id}/folha/previa", post(crate::folha::rota_previa).layer(DefaultBodyLimit::max(dados::folha::MAX_ARQUIVO + 64 * 1024)))
+        .route("/api/clientes/{id}/folha/reler", post(crate::folha::rota_reler))
+        .route("/api/clientes/{id}/folha/lancar", post(crate::folha::rota_lancar))
         .route("/api/chat", post(chat))
         .route("/api/configuracao-inicial", post(acesso::configuracao_inicial))
         .route("/api/login", post(acesso::login))
@@ -752,18 +763,24 @@ async fn enviar_arquivo(
     if arquivos.len() > 1 && tipo != "nfe_xml" {
         return Err(ErroApi::requisicao("vários arquivos num envio só valem para notas fiscais; envie os outros um por vez"));
     }
-    let plugin = fontes::plugin(&tipo).ok_or_else(|| ErroApi::requisicao(format!("tipo de fonte desconhecido: {tipo}")))?;
-    if plugin.modo != "arquivo" {
-        return Err(ErroApi::requisicao(format!("{} é uma fonte de API, não de arquivo", plugin.nome)));
-    }
-    let fonte = pipeline::fonte_de_arquivo(&e.pool, &e.cofre, id, &tipo, plugin.nome).await?;
     let entrada = if arquivos.len() == 1 {
         let (nome, bytes) = arquivos.remove(0);
         Entrada::Arquivo { nome, bytes }
     } else {
         Entrada::Arquivos { arquivos }
     };
-    Ok(Json(pipeline::ingerir(&e.pool, &e.cofre, fonte.id, entrada).await?))
+    Ok(Json(ingerir_arquivo(&e, id, &tipo, entrada).await?))
+}
+
+/// Arquivo de layout fixo do cliente (extrato OFX, XML de nota) pelo caminho de sempre: a fonte de
+/// arquivo do tipo e o pipeline. É o mesmo do envio pela tela e do extrato que chega por e-mail.
+pub(crate) async fn ingerir_arquivo(e: &AppEstado, cliente_id: i64, tipo: &str, entrada: Entrada) -> Result<pipeline::Ingestao, ErroApi> {
+    let plugin = fontes::plugin(tipo).ok_or_else(|| ErroApi::requisicao(format!("tipo de fonte desconhecido: {tipo}")))?;
+    if plugin.modo != "arquivo" {
+        return Err(ErroApi::requisicao(format!("{} é uma fonte de API, não de arquivo", plugin.nome)));
+    }
+    let fonte = pipeline::fonte_de_arquivo(&e.pool, &e.cofre, cliente_id, tipo, plugin.nome).await?;
+    Ok(pipeline::ingerir(&e.pool, &e.cofre, fonte.id, entrada).await?)
 }
 
 /// Notas fiscais × receita lançada no mês (padrão: a última competência com movimento).

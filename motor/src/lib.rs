@@ -36,6 +36,7 @@ pub mod reforma;
 pub mod regras;
 pub mod regras_ia;
 pub mod respostas;
+pub mod resumo_folha;
 pub mod segregacao;
 pub mod simples;
 pub mod oportunidades;

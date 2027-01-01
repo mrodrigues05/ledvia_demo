@@ -2274,6 +2274,64 @@
    "motivo_sem_validade": "Regra de lei: muda só com lei ou resolução nova.",
    "observacao": "L6: Res. 140, art. 145, §§ 1º e 2º, lido no DOU. Presunção de 16% (transporte) e de 1,6% (combustível) ainda não entra.",
    "pesquisada_em": "2026-12-31"
+  },
+  {
+   "numero": 76,
+   "titulo": "Folha: salário bruto repartido por quem recebe; INSS da empresa e FGTS como despesa",
+   "tipo": "contabil",
+   "onde": [
+    "motor/src/resumo_folha.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "O contador usar contas separadas de salários a pagar e de encargos a recolher, ou outra conta para os descontos.",
+   "motivo_sem_validade": "Escolha contábil: muda com o plano de contas do escritório."
+  },
+  {
+   "numero": 77,
+   "titulo": "Folha: salário no 5º dia útil contando sábado; DCTFWeb e FGTS no dia 20",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/resumo_folha.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "Lei ou norma nova mudar o prazo do salário ou das guias da folha.",
+   "motivo_sem_validade": "Prazo legal: muda só com lei ou norma nova."
+  },
+  {
+   "numero": 78,
+   "titulo": "Folha importada no fator R: proventos + INSS da empresa + FGTS; provisão fora",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/resumo_folha.rs",
+    "motor/src/simples.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "Resolução do CGSN ou o contador mudar o que entra na folha do fator R.",
+   "motivo_sem_validade": "Definição legal: muda só com lei ou resolução nova."
+  },
+  {
+   "numero": 79,
+   "titulo": "Folha: leitura das colunas e conferência antes de lançar",
+   "tipo": "arquivo",
+   "onde": [
+    "motor/src/resumo_folha.rs",
+    "dados/src/folha.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "Sistema de folha com outro leiaute ou o contador aceitar folha que não fecha.",
+   "motivo_sem_validade": "Leitura de arquivo: muda com o formato do sistema de folha."
   }
  ]
 }

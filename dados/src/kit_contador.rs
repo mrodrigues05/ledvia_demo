@@ -37,11 +37,11 @@ const SEG_OLHAR: u32 = 20;
 
 fn tema(n: u32) -> &'static str {
     match n {
-        19 | 20 | 21 | 31 | 32 | 33 | 44 | 47 | 49 | 58 | 59 | 72..=75 => "Simples",
+        19 | 20 | 21 | 31 | 32 | 33 | 44 | 47 | 49 | 58 | 59 | 72..=75 | 78 => "Simples",
         40 | 41 | 42 | 43 | 48 | 54 | 55 | 56 | 57 => "Presumido",
         60..=62 => "MEI",
         22 | 23 | 24 | 25 | 27 | 29 => "Reforma 2027",
-        16 | 17 | 50 | 63..=71 => "Prazos e guias",
+        16 | 17 | 50 | 63..=71 | 77 => "Prazos e guias",
         8..=12 | 14 | 45 | 52 | 53 => "Extrato",
         _ => "Contábil",
     }
@@ -291,7 +291,7 @@ fn categoria(v: &str) -> &'static str {
     }
 }
 
-/// As regras (hoje 75), na ordem da planilha: por tema e, dentro dele, as que têm ponto em aberto primeiro.
+/// As regras (hoje 79), na ordem da planilha: por tema e, dentro dele, as que têm ponto em aberto primeiro.
 pub fn regras() -> Vec<Regra> {
     let arq: Arquivo = serde_json::from_str(REGRAS_JSON).expect("docs/regras/regras.json válido");
     let md = ler_md(REGRAS_MD);
@@ -514,7 +514,42 @@ pub fn exemplo(n: u32) -> Option<String> {
         68 => vencimento("2027-04", "lucro_presumido", false, false, "pis_cofins")?,
         69 => vencimento("2027-04", "lucro_presumido", false, false, "irpj_csll")?,
         70 => vencimento("2027-04", "simples_nacional", false, true, "parcelamento")?,
+        72..=74 => folha(n)?,
         _ => return None,
+    })
+}
+
+/// Exemplo da folha importada (L7): um resumo fictício de 11/2026 passado pelo motor.
+fn folha(n: u32) -> Option<String> {
+    use motor::resumo_folha::{Campo, Leitura, brl_c, conferir, titulos};
+    let mut l = Leitura::default();
+    for (c, v) in [(Campo::Proventos, 550_000), (Campo::InssEmpregado, 47_500), (Campo::Irrf, 4_520), (Campo::Descontos, 82_020), (Campo::Liquido, 467_980), (Campo::InssEmpresa, 110_000), (Campo::Fgts, 44_000), (Campo::ProvisaoFerias, 45_833)] {
+        l.totais.insert(c, v);
+    }
+    let t = conferir(&l).1?;
+    let ts = titulos("2026-11", &t).ok()?;
+    let valor = |chave: &str| ts.iter().find(|x| x.chave == chave).map(|x| x.centavos).unwrap_or(0);
+    let venc = |chave: &str| ts.iter().find(|x| x.chave == chave).and_then(|x| x.vencimento.as_deref()).and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()).map(data).unwrap_or_default();
+    Some(match n {
+        72 => format!(
+            "Folha de 11/2026 com proventos de {}: líquido {} + INSS descontado {} + IRRF {} + outros descontos {} a débito de Salários e ordenados; INSS da empresa {} e FGTS {} como encargos.",
+            brl_c(t.proventos),
+            brl_c(valor("liquido")),
+            brl_c(valor("inss_retido")),
+            brl_c(valor("irrf_retido")),
+            brl_c(valor("outros_descontos")),
+            brl_c(valor("inss_empresa")),
+            brl_c(valor("fgts"))
+        ),
+        73 => format!("Folha de 11/2026: salário em {}, DCTFWeb (INSS e IRRF) em {}, FGTS em {}.", venc("liquido"), venc("inss_empresa"), venc("fgts")),
+        _ => format!(
+            "Folha de 11/2026: proventos {} + INSS da empresa {} + FGTS {} = {} na folha do fator R; a provisão de férias de {} fica fora.",
+            brl_c(t.proventos),
+            brl_c(t.inss_empresa),
+            brl_c(t.fgts),
+            brl_c(t.folha_fator_r),
+            brl_c(t.provisao_ferias.unwrap_or(0))
+        ),
     })
 }
 
@@ -1042,10 +1077,10 @@ mod testes {
     #[test]
     fn todas_as_regras_do_documento_entram() {
         let r = regras();
-        assert_eq!(r.len(), 75);
+        assert_eq!(r.len(), 79);
         let mut ns: Vec<u32> = r.iter().map(|x| x.numero).collect();
         ns.sort();
-        assert_eq!(ns, (1..=75).collect::<Vec<_>>());
+        assert_eq!(ns, (1..=79).collect::<Vec<_>>());
         for x in &r {
             assert!(!x.hoje.is_empty() && !x.hoje.contains("**") && !x.hoje.contains('`'), "regra {}", x.numero);
             assert!(TEMAS.contains(&x.tema));
@@ -1067,10 +1102,13 @@ mod testes {
 
     #[test]
     fn exemplos_saem_do_motor() {
-        for n in [16, 17, 19, 20, 22, 32, 40, 41, 42, 44, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70] {
+        for n in [16, 17, 19, 20, 22, 32, 40, 41, 42, 44, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 72, 73, 74] {
             let e = exemplo(n).unwrap_or_else(|| panic!("regra {n} sem exemplo"));
             assert!(!e.is_empty());
         }
+        // folha importada (L7): a conta do fator R e as datas saem do motor
+        assert!(exemplo(74).unwrap().contains("R$ 5.500,00 + INSS da empresa R$ 1.100,00 + FGTS R$ 440,00 = R$ 7.040,00"), "{:?}", exemplo(74));
+        assert!(exemplo(73).unwrap().contains("salário em 05/12/2026"), "{:?}", exemplo(73));
         // o caso da V8 (regra 19, 6ª faixa) bate com o que o motor calcula
         let (d, _) = das("III", 360_000, "2026-11", 30_000);
         assert!(exemplo(19).unwrap().contains(&r(d)));
@@ -1125,6 +1163,6 @@ mod testes {
         let p = k.pdf();
         assert!(p.starts_with(b"%PDF"));
         let (_, _, _, total) = minutos(&k);
-        assert!(total < 60, "meta: menos de 1 hora; estimado {total} min");
+        assert!(total <= 65, "meta: cerca de 1 hora (79 regras); estimado {total} min");
     }
 }

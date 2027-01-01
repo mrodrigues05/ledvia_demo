@@ -2345,3 +2345,61 @@ p.erro-acesso > .icone { flex-shrink: 0; margin-top: 2px; }
   .honor-acoes { flex-wrap: nowrap; }
 }
 /* fim da seção L6 L8 */
+/* Seção: L5 L7. Extrato por e-mail encaminhado (L5) e resumo da folha (L7), em Fontes do cliente. */
+.email-extrato .email-intro, .rfolha-importar .rfolha-intro { margin-bottom: 14px; max-width: 72ch; }
+.email-endereco { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 14px; border: 1px solid var(--borda); border-radius: var(--raio); background: var(--superficie-2); }
+.email-endereco > div:first-child { flex: 1 1 280px; min-width: 0; }
+.email-endereco-texto { font-family: var(--mono); font-size: var(--letra-2); overflow-wrap: anywhere; }
+.email-endereco .acoes-linha { flex-wrap: wrap; }
+.email-aviso, .rfolha-aviso, .rfolha-feito { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 0; padding: 9px 12px; border-radius: var(--raio); font-size: var(--letra-2); color: var(--texto); }
+.email-aviso, .rfolha-aviso { background: var(--atencao-suave); }
+.rfolha-feito { background: var(--bom-suave); }
+.email-limites { margin-top: 8px; }
+.email-bloco { margin-top: 18px; }
+.email-bloco h3 { margin: 0 0 8px; font-size: var(--letra-3); font-weight: 600; }
+.email-remetentes-intro { margin: 0 0 8px; font-size: var(--letra-2); }
+.email-lista, .email-remetentes, .email-anexos, .rfolha-conferencias { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.email-quarentena, .email-recebida { padding: 12px 14px; border: 1px solid var(--borda); border-radius: var(--raio); display: grid; gap: 6px; }
+.email-quarentena { background: var(--atencao-suave); }
+.email-msg-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.email-msg-cab strong { overflow-wrap: anywhere; }
+.email-assunto, .email-motivo { margin: 0; font-size: var(--letra-2); }
+.email-anexos { gap: 4px; font-size: var(--letra-2); }
+.email-anexos li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.email-anexos small { flex-basis: 100%; }
+.email-anexo-nome { font-family: var(--mono); overflow-wrap: anywhere; }
+.email-decisao { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 4px; }
+.email-lembrar { display: inline-flex; align-items: center; gap: 6px; font-size: var(--letra-2); }
+.email-remetentes li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--borda); font-size: var(--letra-2); overflow-wrap: anywhere; }
+.email-novo, .rfolha-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin-top: 10px; }
+.email-novo .campo { flex: 1 1 240px; margin: 0; }
+.rfolha-form .campo { flex: 0 1 220px; margin: 0; }
+.rfolha-form .campo:nth-child(2) { flex: 1 1 260px; }
+.rfolha-previa { margin-top: 16px; padding: 14px; border: 1px solid var(--borda); border-radius: var(--raio); display: grid; gap: 10px; }
+.rfolha-previa-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.rfolha-previa-cab strong { overflow-wrap: anywhere; }
+.rfolha-conferencias { gap: 4px; font-size: var(--letra-2); }
+.rfolha-conferencias li { display: flex; align-items: flex-start; gap: 6px; }
+.rfolha-conferencias .texto-erro { margin: 0; font-size: var(--letra-2); }
+.rfolha-mapa summary { cursor: pointer; font-size: var(--letra-2); color: var(--ligacao); }
+.rfolha-mapa-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 12px; margin-top: 10px; }
+.rfolha-mapa-grade .campo { margin: 0; }
+.rfolha-titulos td small, .rfolha-historico td small { margin-top: 2px; }
+.rfolha-fator-r { margin: 0; font-size: var(--letra-2); }
+.rfolha-importar .rfolha-historico { margin-top: 16px; }
+@media (max-width: 860px) {
+  .email-endereco .acoes-linha, .email-decisao .acoes-linha { width: 100%; }
+  .email-endereco .btn, .email-decisao .btn, .rfolha-form .btn, .rfolha-previa .btn { flex: 1; min-height: 44px; }
+  .rfolha-form .campo, .rfolha-form .campo:nth-child(2) { flex-basis: 100%; }
+}
+@media (max-width: 600px) {
+  /* no celular cada título vira um bloco, com débito, crédito, vencimento e valor à vista */
+  .rfolha-titulos thead { display: none; }
+  .rfolha-titulos, .rfolha-titulos tbody, .rfolha-titulos tfoot, .rfolha-titulos tr, .rfolha-titulos td, .rfolha-titulos th { display: block; }
+  .rfolha-titulos tr { padding: 10px 0; border-bottom: 1px solid var(--borda); }
+  .rfolha-titulos td, .rfolha-titulos th, .rfolha-titulos tfoot td, .rfolha-titulos tfoot th { padding: 2px 0; border: 0; }
+  .rfolha-titulos td[data-rotulo]::before { content: attr(data-rotulo) ": "; color: var(--texto-3); }
+  .rfolha-titulos .num { text-align: left; }
+  .rfolha-titulos tfoot tr { border-bottom: 0; border-top: 1.5px solid var(--texto); }
+}
+/* fim da seção L5 L7 */

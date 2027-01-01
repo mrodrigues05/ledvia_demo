@@ -10,6 +10,8 @@ pub mod carteira_importar;
 pub mod contas;
 pub mod diagnostico;
 pub mod dominio;
+pub mod email_entrada;
+pub mod folha;
 pub mod ia;
 pub mod importar;
 pub mod marca;

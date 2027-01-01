@@ -179,6 +179,101 @@ export interface ServicoNotasGoverno {
   resumos_total: number;
   ultimo_erro: string | null;
 }
+export type SituacaoAnexoEmail = "recusado" | "aguardando" | "importado" | "em_revisao" | "pendencia" | "repetido" | "erro" | "descartado";
+export interface AnexoEmail {
+  nome: string;
+  tipo: "ofx" | "csv" | "xlsx" | "pdf" | null;
+  tamanho: number;
+  situacao: SituacaoAnexoEmail;
+  motivo: string | null;
+  ingestao_id: number | null;
+  importacao_id: number | null;
+  checklist_item_id: number | null;
+}
+export interface MensagemEmail {
+  id: number;
+  remetente: string | null;
+  assunto: string | null;
+  situacao: "importada" | "quarentena" | "aprovada" | "recusada" | "sem_anexo";
+  motivo: string | null;
+  anexos: AnexoEmail[];
+  recebida_em: string;
+  decidida_por: string | null;
+  decidida_em: string | null;
+}
+/** Extrato por e-mail encaminhado (L5): o endereço do cliente, quem pode mandar e o que chegou. */
+export interface EmailEntrada {
+  ligado: boolean;
+  dominio_configurado: boolean;
+  endereco: string | null;
+  parte_local: string;
+  remetentes: { id: number; email: string; aprovado_por: string | null; criado_em: string }[];
+  mensagens: MensagemEmail[];
+  limites: { anexo_mb: number; anexos: number; tipos: string[] };
+}
+export type CampoFolha = "funcionario" | "proventos" | "descontos" | "inss_empregado" | "irrf" | "liquido" | "inss_empresa" | "fgts" | "provisao_ferias" | "provisao13";
+export interface MapeamentoFolha {
+  aba: string;
+  formato: "colunas" | "rotulos";
+  cabecalho: number;
+  colunas: Partial<Record<CampoFolha, number>>;
+}
+/** Valores em centavos, como o motor devolve. */
+export interface TotaisFolha {
+  proventos: number;
+  inss_empregado: number;
+  irrf: number;
+  outros_descontos: number;
+  liquido: number;
+  inss_empresa: number;
+  fgts: number;
+  provisao_ferias: number | null;
+  provisao_13: number | null;
+  folha_fator_r: number;
+}
+export interface TituloFolha {
+  chave: string;
+  descricao: string;
+  categoria: string;
+  contraparte: string;
+  centavos: number;
+  data_competencia: string;
+  vencimento: string | null;
+  debito: string;
+  credito: string;
+  conta: string;
+  regra: string;
+}
+export interface FolhaImportada {
+  id: number;
+  competencia: string;
+  nome: string;
+  funcionarios: number;
+  totais: TotaisFolha;
+  titulos: TituloFolha[];
+  ingestao_id: number | null;
+  gravada_por: string | null;
+  gravada_em: string;
+}
+export interface PreviaFolha {
+  arquivo_id: number;
+  nome: string;
+  competencia: string;
+  competencia_no_arquivo: string | null;
+  mapeamento: MapeamentoFolha;
+  cabecalho: string[];
+  estrutura: "memoria" | "regras" | "escolhida";
+  funcionarios: { nome: string; local: string; valores: Partial<Record<CampoFolha, number>> }[];
+  total_do_arquivo: { nome: string; local: string; valores: Partial<Record<CampoFolha, number>> } | null;
+  descartes: [string, string][];
+  conferencias: { ok: boolean; texto: string }[];
+  totais: TotaisFolha | null;
+  titulos: TituloFolha[];
+  total_titulos: number;
+  avisos: string[];
+  pode_lancar: boolean;
+  ja_lancada: FolhaImportada | null;
+}
 export interface NotasGoverno {
   certificado: CertificadoCliente | null;
   servicos: ServicoNotasGoverno[];
@@ -2452,6 +2547,23 @@ export const api = {
   },
   removerCertificado: (id: number) => req<{ removido: boolean }>(`/api/clientes/${id}/notas-governo/certificado`, { method: "DELETE" }),
   buscarNotasGoverno: (id: number) => req<BuscaNotasGoverno[]>(`/api/clientes/${id}/notas-governo/buscar`, { method: "POST" }),
+  emailEntrada: (id: number) => req<EmailEntrada>(`/api/clientes/${id}/email-entrada`),
+  trocarEmailEntrada: (id: number) => req<EmailEntrada>(`/api/clientes/${id}/email-entrada/trocar`, { method: "POST" }),
+  aprovarRemetente: (id: number, email: string) => req<EmailEntrada>(`/api/clientes/${id}/email-entrada/remetentes`, json("POST", { email })),
+  removerRemetente: (id: number, remetente: number) => req<EmailEntrada>(`/api/clientes/${id}/email-entrada/remetentes/${remetente}`, { method: "DELETE" }),
+  aprovarMensagemEmail: (id: number, mensagem: number, lembrar_remetente: boolean) =>
+    req<MensagemEmail>(`/api/clientes/${id}/email-entrada/mensagens/${mensagem}/aprovar`, json("POST", { lembrar_remetente })),
+  recusarMensagemEmail: (id: number, mensagem: number) => req<MensagemEmail>(`/api/clientes/${id}/email-entrada/mensagens/${mensagem}/recusar`, { method: "POST" }),
+  folhas: (id: number) => req<FolhaImportada[]>(`/api/clientes/${id}/folha`),
+  previaFolha: (id: number, arquivo: File, competencia: string) => {
+    const fd = new FormData();
+    fd.append("competencia", competencia);
+    fd.append("arquivo", arquivo);
+    return req<PreviaFolha>(`/api/clientes/${id}/folha/previa`, { method: "POST", body: fd });
+  },
+  relerFolha: (id: number, p: { arquivo_id: number; competencia: string; mapeamento?: MapeamentoFolha }) => req<PreviaFolha>(`/api/clientes/${id}/folha/reler`, json("POST", p)),
+  lancarFolha: (id: number, p: { arquivo_id: number; competencia: string; mapeamento?: MapeamentoFolha }) =>
+    req<{ folha: FolhaImportada; ingestao: Ingestao }>(`/api/clientes/${id}/folha/lancar`, json("POST", p)),
   leituras: () => req<LeituraMemorizada[]>("/api/leituras"),
   esquecerLeitura: (id: number) => req<void>(`/api/leituras/${id}`, { method: "DELETE" }),
   arquivosDoCliente: (id: number) => req<ArquivoEnviado[]>(`/api/clientes/${id}/arquivos`),
