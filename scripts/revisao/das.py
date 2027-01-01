@@ -8,6 +8,10 @@ Conferência das tabelas (V7, 29/12/2026): alíquotas, parcelas e repartição d
 conferidas número a número na compilação da LC 123/2006 aberta no Senado
 (legis.senado.leg.br/norma/572878). Em 2027 e 2028 a 6ª faixa dos cinco anexos tem a nominal
 0,1 ponto menor, com a mesma parcela (Res. CGSN 196/2026, lida no Diário Oficial).
+
+V9 (31/12/2026): as tabelas de hoje relidas célula por célula (iguais) e a partilha de 2027 e 2028
+digitada do Diário Oficial (Res. CGSN 196/2026; Anexo V na redação da 199/2026) em PARTILHA_2027,
+usada na fatia de CBS + IBS da simulação da reforma (item 22).
 """
 from fractions import Fraction as F
 
@@ -44,6 +48,30 @@ _T = {
 }
 PARTILHA = {a: [dict(zip(nomes.split(), map(pct, linha.split()))) for linha in faixas] for a, (nomes, faixas) in _T.items()}
 for _a, _faixas in PARTILHA.items():
+    for _f in _faixas:
+        assert sum(_f.values()) == 1, (_a, _f)
+
+
+# Partilha de 2027 e 2028 (item 22): Res. CGSN 140/2018, Anexos I a V, "Para os anos-calendário 2027 e
+# 2028", na redação da Res. CGSN 196/2026 (o V na da 199/2026), como está no Diário Oficial. Traço = 0: na
+# 6ª faixa o ICMS, o ISS e o IBS não estão na partilha.
+_T27 = {
+    "I": ("IRPJ CSLL CBS CPP ICMS IBS", [
+        "5.5 3.5 15.33 41.5 34 0.17", "5.5 3.5 15.33 41.5 34 0.17", "5.5 3.5 15.33 42 33.5 0.17",
+        "5.5 3.5 15.33 42 33.5 0.17", "5.5 3.5 15.33 42 33.5 0.17", "13.58 10.06 34.02 42.34 0 0"]),
+    "II": ("IRPJ CSLL CBS CPP IPI ICMS IBS", ["5.5 3.5 13.85 37.5 7.5 32 0.15"] * 5 + ["8.53 7.53 25.22 23.59 35.13 0 0"]),
+    "III": ("IRPJ CSLL CBS CPP ISS IBS", [
+        "4 3.5 15.43 43.4 33.5 0.17", "4 3.5 16.91 43.4 32 0.19", "4 3.5 16.41 43.4 32.5 0.19",
+        "4 3.5 16.41 43.4 32.5 0.19", "4 3.5 15.43 43.4 33.5 0.17", "35.09 15.04 19.29 30.58 0 0"]),
+    "IV": ("IRPJ CSLL CBS ISS IBS", [
+        "18.8 15.2 21.26 44.5 0.24", "19.8 15.2 24.73 40 0.27", "20.8 15.2 23.74 40 0.26",
+        "17.8 19.2 22.75 40 0.25", "18.8 19.2 21.76 40 0.24", "53.71 21.59 24.7 0 0"]),
+    "V": ("IRPJ CSLL CBS CPP ISS IBS", [
+        "25 15 16.96 28.85 14 0.19", "23 15 16.96 27.85 17 0.19", "24 15 17.95 23.85 19 0.2",
+        "21 15 18.94 23.85 21 0.21", "23 12.5 16.96 23.85 23.5 0.19", "35.1 15.54 19.78 29.58 0 0"]),
+}
+PARTILHA_2027 = {a: [dict(zip(nomes.split(), map(pct, linha.split()))) for linha in faixas] for a, (nomes, faixas) in _T27.items()}
+for _a, _faixas in PARTILHA_2027.items():
     for _f in _faixas:
         assert sum(_f.values()) == 1, (_a, _f)
 
@@ -146,7 +174,9 @@ def faixa_de(rbt):
 def efetiva(anexo, rbt, pa=""):
     i = faixa_de(rbt)
     nominal, deduzir = ALIQUOTAS[anexo][i]
-    if i == 5 and "2027-01" <= pa <= "2028-12":  # Res. CGSN 196/2026: 6ª faixa 0,1 ponto menor
+    # Res. CGSN 196/2026: 6ª faixa 0,1 ponto menor em 2027 e 2028; a Res. CGSN 200/2026 (art. 1º, § 1º, III)
+    # suspende janeiro e fevereiro de 2027, que seguem a tabela de 2026 (V9)
+    if i == 5 and "2027-03" <= pa <= "2028-12":
         nominal = str(F(nominal) - F(1, 10))
     if rbt <= 0:
         return i, pct(nominal)
@@ -249,8 +279,29 @@ def das_separado(caso, leitura="regra", por_tributo=False):
     return {"cheio_centavos": cheio, "fora_centavos": saiu, "separado_centavos": cheio - saiu, "por_tributo": dict(sorted(por.items()))}
 
 
+def reforma(caso):
+    """Item 22: simulação de 2027 (a tela só simula 2027), com 100% das vendas a empresas. DAS de 12 meses =
+    RBT12 × efetiva da tabela de 2027; a parte de CBS + IBS dentro dele = RBT12 × efetiva × (CBS + IBS) da
+    partilha de 2027; com o ISS acima de 5% da receita, o ISS fica em 5% e a sobra vai em proporção aos
+    outros (nota da 5ª faixa dos Anexos III e IV: "(alíquota efetiva - 5%) x" a fatia de cada um)."""
+    linhas, pa = caso["lancamentos"], caso["competencia"]
+    rbt, _ = rbt12(linhas, pa, "regra", caso.get("abertura"))
+    rbt = F(arredondar(rbt))  # a simulação parte do RBT12 já em centavos
+    anexo, _ = anexo_aplicado(caso["anexo"], caso["fator_r"], linhas, pa)
+    i, ef = efetiva(anexo, rbt, "2027-03")  # a tabela de março de 2027 (Res. CGSN 200/2026)
+    p = PARTILHA_2027[anexo][i]
+    fatia, iss = p.get("CBS", F(0)) + p.get("IBS", F(0)), p.get("ISS", F(0))
+    if iss * ef > pct("5"):
+        parte = rbt * (ef - pct("5")) * fatia / (1 - iss)
+    else:
+        parte = rbt * ef * fatia
+    return {"faixa": i + 1, "das12_centavos": arredondar(rbt * ef), "no_das_centavos": arredondar(parte)}
+
+
 def calcular(caso, leitura="regra"):
     r = {"simples": das_simples(caso, leitura)}
+    if caso.get("reforma") and "recusado" not in r["simples"]:
+        r["reforma"] = reforma(caso)
     if caso.get("notas") and "recusado" not in r["simples"]:
         r["separado"] = das_separado(caso, leitura)
     return r

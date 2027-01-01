@@ -11,13 +11,16 @@
 //!   partilha do DAS, o lugar de PIS e Cofins.
 //!
 //! Aproximações (todas aparecem nas premissas):
-//! - a fatia de CBS+IBS no DAS é a soma das fatias de Cofins e PIS/Pasep da
-//!   partilha atual (LC 123/2006, Anexos I a V); nas faixas conferidas
-//!   (Anexo I e Anexo III, faixa 1) a soma bate com os anexos da LC 214;
+//! - em 2027 e 2028 a fatia de CBS+IBS no DAS é a da partilha da Res. CGSN 196/2026 (Anexos I a V da
+//!   Res. CGSN 140/2018; o V na redação da 199/2026), lida célula por célula em 31/12/2026: da 1ª à 5ª
+//!   faixa é igual à soma de Cofins e PIS/Pasep de hoje; na 6ª faixa é só a CBS, menor, e o IBS não
+//!   entra. Com o ISS no teto de 5% (5ª faixa dos Anexos III e IV) a fatia sobe na proporção, como na
+//!   nota dos anexos. Fora de 2027 e 2028, a soma de Cofins e PIS/Pasep de hoje (de 2029 em diante o
+//!   IBS cresce no lugar do ICMS e do ISS: a tela só simula 2027);
 //! - o crédito por fora é a alíquota sobre as compras com crédito (custos e
 //!   despesas sem folha, impostos e despesas financeiras), sem tratar
 //!   fornecedores do Simples, que transferem crédito menor;
-//! - não trata o teto de 5% do ISS na faixa 5 nem a redistribuição da faixa 6.
+//! - não trata o sublimite de R$ 3,6 milhões: na 6ª faixa o ICMS, o ISS e o IBS ficam fora da conta.
 //!
 //! Alíquotas são parâmetros. A referência da CBS de 2027 (10,5%) foi fixada pelo
 //! Senado em dez/2026 (Resolução 61/2026, segundo a imprensa especializada;
@@ -28,31 +31,29 @@ use serde::{Deserialize, Serialize};
 
 use crate::simples::{Aliquota, Fracao, arred, brl, pct};
 
-/// Fatia de Cofins + PIS/Pasep na partilha do DAS, por anexo e faixa (LC 123/2006,
-/// redação da LC 155/2016). Conferir com os Anexos XVIII a XXII da LC 214/2025.
+/// Fatia de Cofins + PIS/Pasep na partilha do DAS de hoje, por anexo e faixa (LC 123/2006, redação da
+/// LC 155/2016). Para 2027 e 2028, ver [`fatia_cbs_ibs_no_ano`].
 pub fn fatia_cbs_ibs(anexo: &str, faixa: usize) -> Option<f64> {
     let p = crate::simples::reparticao(anexo, faixa)?;
     Some(arred(p[crate::simples::COFINS] + p[crate::simples::PIS], 6))
 }
 
-/// Divisão da fatia de CBS+IBS do DAS de 2027 e 2028 entre CBS e IBS, onde o texto foi lido (Res. CGSN
-/// 140/2018, Anexos I a V, na redação da Res. CGSN 196/2026, lida no DOU em 29/12/2026): (CBS, IBS) em
-/// frações do DAS. A soma é sempre a de Cofins + PIS/Pasep de 2026 ([`fatia_cbs_ibs`]): os outros
-/// tributos da partilha conferiram número a número e cada faixa soma 100%.
-/// - Anexo I, 1ª a 5ª faixa: CBS 15,33% e IBS 0,17% (lidos);
-/// - Anexo I, 6ª faixa: CBS 34,02% (lida); o IBS, 0,38%, é o que falta para 100%;
-/// - Anexo III, 1ª faixa: CBS 15,43% e IBS 0,17%.
-///
-/// Nas outras células a divisão não foi lida: `None`, e a tela mostra só a soma.
+/// Fatia de CBS + IBS na partilha do DAS do ano, sem o teto do ISS: em 2027 e 2028, a da Res. CGSN
+/// 196/2026 ([`cbs_e_ibs_2027`]); nos outros anos, [`fatia_cbs_ibs`].
+pub fn fatia_cbs_ibs_no_ano(anexo: &str, faixa: usize, ano: i32) -> Option<f64> {
+    match cbs_e_ibs_2027(anexo, faixa).filter(|_| (2027..=2028).contains(&ano)) {
+        Some((cbs, ibs)) => Some(arred(cbs + ibs, 6)),
+        None => fatia_cbs_ibs(anexo, faixa),
+    }
+}
+
+/// (CBS, IBS) da partilha do DAS de 2027 e 2028, em frações do DAS: Res. CGSN 140/2018, Anexos I a V, na
+/// redação da Res. CGSN 196/2026 (o V na da 199/2026), lidos célula por célula no Diário Oficial em
+/// 31/12/2026 ([`crate::simples::reparticao_2027`]). Da 1ª à 5ª faixa a soma é a de Cofins + PIS/Pasep de
+/// hoje; na 6ª faixa o IBS não entra (traço na tabela) e a CBS é menor (Anexo I: 34,02%, contra 34,40%).
 pub fn cbs_e_ibs_2027(anexo: &str, faixa: usize) -> Option<(f64, f64)> {
-    let cbs = match (anexo, faixa) {
-        ("I", 1..=5) => 0.1533,
-        ("I", 6) => 0.3402,
-        ("III", 1) => 0.1543,
-        _ => return None,
-    };
-    let soma = fatia_cbs_ibs(anexo, faixa)?;
-    Some((cbs, arred(soma - cbs, 6)))
+    let p = crate::simples::reparticao_2027(anexo, faixa)?;
+    Some((p[crate::simples::CBS] as f64 / 10_000.0, p[crate::simples::IBS] as f64 / 10_000.0))
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -153,20 +154,32 @@ pub fn simular(i: &Insumos) -> Result<Simulacao, String> {
         return Err("sem receita nos últimos 12 meses para simular".into());
     }
     let rbt12 = Fracao::de_reais(i.rbt12);
-    // a tabela do ano simulado: em 2027 e 2028 a 6ª faixa tem a nominal 0,1 ponto menor (Res. CGSN 196/2026)
-    let Some(aliquota) = Aliquota::na_competencia(i.anexo, rbt12, &format!("{}-01", i.parametros.ano)) else {
+    // a tabela do ano simulado, a de março: em 2027 e 2028 a 6ª faixa tem a nominal 0,1 ponto menor (Res. CGSN
+    // 196/2026), e janeiro e fevereiro de 2027 seguem a tabela de 2026 (Res. CGSN 200/2026)
+    let Some(aliquota) = Aliquota::na_competencia(i.anexo, rbt12, &format!("{}-03", i.parametros.ano)) else {
         return Err("anexo inválido ou receita acima do limite do Simples".into());
     };
     let (faixa, ef) = (aliquota.faixa, arred(aliquota.valor(), 6));
-    let fatia = fatia_cbs_ibs(i.anexo, faixa).ok_or("anexo inválido")?;
     let p = i.parametros;
+    // pesos da partilha em centésimos de ponto: (CBS + IBS, ISS) e a divisão, quando a tabela do ano foi lida
+    let (peso, iss, divisao) = match crate::simples::reparticao_2027(i.anexo, faixa).filter(|_| (2027..=2028).contains(&p.ano)) {
+        Some(t) => (t[crate::simples::CBS] + t[crate::simples::IBS], t[crate::simples::ISS], Some(t)),
+        None => {
+            let t = crate::simples::reparticao_centesimos(i.anexo, faixa).ok_or("anexo inválido")?;
+            (t[crate::simples::COFINS] + t[crate::simples::PIS], t[crate::simples::ISS], None)
+        }
+    };
+    let no_teto = aliquota.iss_no_teto(iss);
+    // fatia do DAS: com o ISS no teto de 5%, a sobra vai em proporção para os outros (o DAS não muda)
+    let fatia = if no_teto { arred(peso as f64 / 10_000.0 * (1.0 - crate::simples::TETO_ISS / aliquota.valor()) / (1.0 - iss as f64 / 10_000.0), 6) } else { peso as f64 / 10_000.0 };
     let aliq = p.cbs + p.ibs;
     let b2b = i.fracao_b2b.clamp(0.0, 1.0);
     let compras = i.compras_creditaveis.max(0.0);
 
     // o DAS sai da fração exata; `ef` é só para mostrar
     let das = aliquota.sobre(rbt12.num as i64) as f64 / 100.0;
-    let no_das = arred(das * fatia, 2);
+    // RBT12 × efetiva × fatia, arredondado uma vez só (LC 123/2006, art. 18, § 1º-B)
+    let no_das = aliquota.parte_sobre(peso, iss, rbt12.num as i64) as f64 / 100.0;
     let credito_dentro = arred(no_das * b2b, 2);
 
     let das_sem = arred(das - no_das, 2);
@@ -182,18 +195,29 @@ pub fn simular(i: &Insumos) -> Result<Simulacao, String> {
     let passos = vec![
         format!("Receita dos últimos 12 meses (RBT12) = {}; Anexo {}, faixa {faixa}, alíquota efetiva {} (LC 123/2006, art. 18).", brl(i.rbt12), i.anexo, pct(ef, 4)),
         format!("DAS de 12 meses = {} × {} = {}.", brl(i.rbt12), pct(ef, 4), brl(das)),
-        match cbs_e_ibs_2027(i.anexo, faixa).filter(|_| (2027..=2028).contains(&p.ano)) {
-            Some((cbs, ibs)) => format!(
-                "Fatia de CBS+IBS dentro do DAS nesta faixa = CBS {} + IBS {} = {} (no lugar de PIS e Cofins; Res. CGSN 140/2018, Anexo {}, na redação da Res. CGSN 196/2026) → {} × {} = {}.",
-                pct(cbs, 2),
-                pct(ibs, 2),
-                pct(fatia, 2),
-                i.anexo,
-                brl(das),
-                pct(fatia, 2),
-                brl(no_das)
-            ),
-            None => format!("Fatia de CBS+IBS dentro do DAS nesta faixa = {} (no lugar de PIS e Cofins; LC 214/2025, art. 519) → {} × {} = {}.", pct(fatia, 2), brl(das), pct(fatia, 2), brl(no_das)),
+        {
+            let teto = if no_teto { format!("; com o ISS no teto de 5% da receita, a sobra vai em proporção aos outros tributos e a fatia fica em {}", pct(fatia, 2)) } else { String::new() };
+            match divisao {
+                Some(t) if t[crate::simples::IBS] == 0 => format!(
+                    "Fatia de CBS dentro do DAS nesta faixa = {} (no lugar de PIS e Cofins; na {faixa}ª faixa o IBS não entra na partilha; Res. CGSN 140/2018, Anexo {}, na redação da Res. CGSN 196/2026){teto} → {} × {} = {}.",
+                    pct(t[crate::simples::CBS] as f64 / 10_000.0, 2),
+                    i.anexo,
+                    brl(das),
+                    pct(fatia, 2),
+                    brl(no_das)
+                ),
+                Some(t) => format!(
+                    "Fatia de CBS+IBS dentro do DAS nesta faixa = CBS {} + IBS {} = {} (no lugar de PIS e Cofins; Res. CGSN 140/2018, Anexo {}, na redação da Res. CGSN 196/2026){teto} → {} × {} = {}.",
+                    pct(t[crate::simples::CBS] as f64 / 10_000.0, 2),
+                    pct(t[crate::simples::IBS] as f64 / 10_000.0, 2),
+                    pct(peso as f64 / 10_000.0, 2),
+                    i.anexo,
+                    brl(das),
+                    pct(fatia, 2),
+                    brl(no_das)
+                ),
+                None => format!("Fatia de CBS+IBS dentro do DAS nesta faixa = {} (no lugar de PIS e Cofins; LC 214/2025, art. 519){teto} → {} × {} = {}.", pct(peso as f64 / 10_000.0, 2), brl(das), pct(fatia, 2), brl(no_das)),
+            }
         },
         format!("Ficando no DAS, os clientes empresa ({} das vendas) tomam crédito só desse valor: {} × {} = {} (LC 214/2025, art. 47, § 9º).", pct(b2b, 0), brl(no_das), pct(b2b, 0), brl(credito_dentro)),
         format!("Optando por fora (LC 214/2025, art. 41, § 3º), o DAS perde essa fatia: {} − {} = {}.", brl(das), brl(no_das), brl(das_sem)),
@@ -212,11 +236,11 @@ pub fn simular(i: &Insumos) -> Result<Simulacao, String> {
 
     let premissas = vec![
         format!("Alíquotas de {}: CBS {} e IBS {} (parâmetros editáveis; referência da CBS de 2027 em 10,5%, fixada pelo Senado em dez/2026).", p.ano, pct(p.cbs, 2), pct(p.ibs, 2)),
-        "Fatia de CBS+IBS no DAS = fatias de Cofins + PIS/Pasep da partilha de 2026 (LC 123/2006), igual à soma da partilha de 2027 da Res. CGSN 196/2026, cujos outros tributos conferiram número a número. A divisão entre CBS e IBS só foi lida no Anexo I e na 1ª faixa do Anexo III; na 6ª faixa do Anexo I a CBS é 34,02% e o IBS (0,38%) é o que falta para 100%.".into(),
+        "Fatia de CBS+IBS no DAS de 2027 e 2028 = a da partilha da Res. CGSN 196/2026 (Anexos I a V; o V na redação da Res. CGSN 199/2026), conferida célula por célula em 31/12/2026: da 1ª à 5ª faixa, igual à soma de Cofins + PIS/Pasep de hoje; na 6ª faixa, só a CBS, um pouco menor (Anexo I: 34,02% em vez de 34,40%), e o IBS fica fora da partilha. Em outro ano, a soma de Cofins + PIS/Pasep de hoje. Vale de março de 2027 em diante: em janeiro e fevereiro de 2027 seguem a tabela e o PIS/Cofins de 2026 (Res. CGSN 200/2026).".into(),
         crate::simples::AVISO_TABELA_2026.into(),
         "Receita e compras dos próximos 12 meses iguais às dos últimos 12.".into(),
         "Crédito integral das compras; fornecedores do Simples transferem crédito menor e reduzem esse valor.".into(),
-        "Não trata o teto de 5% do ISS na faixa 5, receitas de mais de um anexo, imunidades nem reduções de alíquota por setor.".into(),
+        "Com o ISS no teto de 5% da receita (5ª faixa dos Anexos III e IV), a fatia de CBS+IBS sobe na proporção, como na nota dos anexos. Não trata o sublimite de R$ 3,6 milhões, receitas de mais de um anexo, imunidades nem reduções de alíquota por setor.".into(),
         "Conferir com um especialista tributário antes de recomendar a opção ao cliente.".into(),
     ];
 
@@ -810,28 +834,61 @@ mod testes {
         assert!(fatia_cbs_ibs("VI", 1).is_none());
     }
 
-    /// Res. CGSN 140/2018, Anexo I na redação da Res. CGSN 196/2026: na 6ª faixa de 2027 a CBS é 34,02%
-    /// do DAS (não 34,40%, que é a soma com o IBS), e a nominal é 0,1 ponto menor.
+    /// Res. CGSN 140/2018, Anexos I a V na redação da Res. CGSN 196/2026 (o V na da 199/2026), lidos célula
+    /// por célula em 31/12/2026: na 6ª faixa de 2027 e 2028 o IBS não entra na partilha (traço na coluna
+    /// IBS) e a coluna CBS é menor que Cofins + PIS/Pasep de hoje; a nominal é 0,1 ponto menor.
     #[test]
     fn sexta_faixa_de_2027_com_a_cbs_do_texto() {
-        assert_eq!(cbs_e_ibs_2027("I", 6), Some((0.3402, 0.0038)));
+        // coluna CBS da 6ª faixa de cada anexo; coluna IBS com traço
+        assert_eq!(cbs_e_ibs_2027("I", 6), Some((0.3402, 0.0)));
+        assert_eq!(cbs_e_ibs_2027("II", 6), Some((0.2522, 0.0)));
+        assert_eq!(cbs_e_ibs_2027("III", 6), Some((0.1929, 0.0)));
+        assert_eq!(cbs_e_ibs_2027("IV", 6), Some((0.247, 0.0)));
+        assert_eq!(cbs_e_ibs_2027("V", 6), Some((0.1978, 0.0)));
+        // colunas CBS e IBS de outras faixas
         assert_eq!(cbs_e_ibs_2027("I", 3), Some((0.1533, 0.0017)));
-        assert_eq!(cbs_e_ibs_2027("III", 1), Some((0.1543, 0.0017)));
-        assert_eq!(cbs_e_ibs_2027("IV", 6), None);
-        // a soma das duas partes é a de Cofins + PIS em todas as células lidas
-        for (a, f) in [("I", 1), ("I", 5), ("I", 6), ("III", 1)] {
-            let (cbs, ibs) = cbs_e_ibs_2027(a, f).unwrap();
-            assert!((cbs + ibs - fatia_cbs_ibs(a, f).unwrap()).abs() < 1e-9);
+        assert_eq!(cbs_e_ibs_2027("II", 1), Some((0.1385, 0.0015)));
+        assert_eq!(cbs_e_ibs_2027("III", 2), Some((0.1691, 0.0019)));
+        assert_eq!(cbs_e_ibs_2027("IV", 1), Some((0.2126, 0.0024)));
+        assert_eq!(cbs_e_ibs_2027("V", 3), Some((0.1795, 0.002)));
+        assert_eq!(cbs_e_ibs_2027("VI", 1), None);
+        // da 1ª à 5ª faixa a soma é a de Cofins + PIS/Pasep de hoje; na 6ª, menor
+        for a in ["I", "II", "III", "IV", "V"] {
+            for f in 1..=5 {
+                assert!((fatia_cbs_ibs_no_ano(a, f, 2027).unwrap() - fatia_cbs_ibs(a, f).unwrap()).abs() < 1e-9, "Anexo {a}, {f}ª faixa");
+            }
+            assert!(fatia_cbs_ibs_no_ano(a, 6, 2028).unwrap() < fatia_cbs_ibs(a, 6).unwrap());
         }
-        // RBT12 de R$ 4,2 milhões no Anexo I: DAS de 12 meses = 4.200.000 × 18,9% − 378.000 = 415.800,00
-        // (pela tabela de 2026 seriam 420.000,00); CBS 34,02% + IBS 0,38% = 34,40% → 143.035,20
-        let s = simular(&ins("I", 4_200_000.0, 0.0, 0.0)).unwrap();
-        assert_eq!((s.faixa, s.dentro.custo_empresa), (6, 415_800.0));
-        assert!(s.passos.iter().any(|p| p.contains("CBS 34,02% + IBS 0,38% = 34,40%") && p.contains("R$ 143.035,20")), "{:?}", s.passos);
-        // de 2029 em diante a 6ª faixa volta à nominal da tabela e a divisão não aparece
+        assert_eq!(fatia_cbs_ibs_no_ano("I", 6, 2029), Some(0.344));
+        // RBT12 de R$ 4,2 milhões no Anexo I: DAS de 12 meses = 4.200.000 × 18,9% − 378.000 = 415.800,00 (pela
+        // tabela de 2026 seriam 420.000,00); só CBS de 34,02% → 141.455,16 (a V8 somava IBS de 0,38%: 143.035,20)
+        let s = simular(&ins("I", 4_200_000.0, 0.0, 1.0)).unwrap();
+        assert_eq!((s.faixa, s.dentro.custo_empresa, s.fatia_cbs_ibs, s.dentro.credito_clientes), (6, 415_800.0, 0.3402, 141_455.16));
+        assert!(s.passos.iter().any(|p| p.contains("Fatia de CBS dentro do DAS nesta faixa = 34,02%") && p.contains("o IBS não entra") && p.contains("R$ 141.455,16")), "{:?}", s.passos);
+        // Anexo II, 6ª faixa: 4.200.000 × 29,9% − 720.000 = 535.800,00; CBS 25,22% → 135.128,76 (com 25,50%, 136.629,00)
+        let s = simular(&ins("II", 4_200_000.0, 0.0, 1.0)).unwrap();
+        assert_eq!((s.dentro.custo_empresa, s.dentro.credito_clientes), (535_800.0, 135_128.76));
+        // de 2029 em diante a 6ª faixa volta à nominal da tabela e a divisão de 2027 não aparece
         let s = simular(&Insumos { parametros: Parametros { ano: 2029, ..Parametros::default() }, ..ins("I", 4_200_000.0, 0.0, 0.0) }).unwrap();
         assert_eq!(s.dentro.custo_empresa, 420_000.0);
         assert!(!s.passos.iter().any(|p| p.contains("CBS 34,02%")));
+    }
+
+    /// Notas da 5ª faixa dos Anexos III e IV (Res. CGSN 196/2026; LC 123/2006, art. 18, § 1º-B, I): o ISS
+    /// para em 5% da receita e a sobra vai em proporção para os tributos federais e o IBS.
+    #[test]
+    fn fatia_com_o_iss_no_teto() {
+        // Anexo III, RBT12 de R$ 3 milhões: efetiva de 16,812%; DAS de 504.360,00; CBS + IBS = (16,812% − 5%)
+        // × 15,60 ÷ 66,50 da receita = 83.128,06 (sem o teto, 15,60% do DAS: 78.680,16)
+        let s = simular(&ins("III", 3_000_000.0, 0.0, 1.0)).unwrap();
+        assert_eq!((s.faixa, s.dentro.custo_empresa, s.dentro.credito_clientes, s.fatia_cbs_ibs), (5, 504_360.0, 83_128.06, 0.164819));
+        assert!(s.passos.iter().any(|p| p.contains("CBS 15,43% + IBS 0,17% = 15,60%") && p.contains("teto de 5%") && p.contains("16,48%")), "{:?}", s.passos);
+        // Anexo IV, RBT12 de R$ 3 milhões: efetiva de 15,874%; 22,00 ÷ 60,00 de 10,874% da receita = 119.614,00
+        let s = simular(&ins("IV", 3_000_000.0, 0.0, 1.0)).unwrap();
+        assert_eq!((s.dentro.custo_empresa, s.dentro.credito_clientes, s.fatia_cbs_ibs), (476_220.0, 119_614.0, 0.251174));
+        // abaixo do teto nada muda: Anexo III, 4ª faixa
+        let s = simular(&ins("III", 1_000_000.0, 0.0, 1.0)).unwrap();
+        assert!(!s.passos.iter().any(|p| p.contains("teto de 5%")) && (s.fatia_cbs_ibs - 0.166).abs() < 1e-12);
     }
 
     #[test]

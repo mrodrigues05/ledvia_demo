@@ -52,6 +52,19 @@ O corte do fator R, o 0,28, o 0,01, a "venda cancelada" e o arredondamento só n
 `esperado_lei` ainda difere em 4 casos (136, 150, 356 e 363): empresa nova com mês vazio depois da abertura. A lei divide
 por todos os meses desde a abertura; o sistema não guarda essa data, usa só os meses com receita e avisa.
 
+## Tabela de partilha de 2027 e 2028 (demanda V9, 31/12/2026)
+
+410 casos, 410 iguais em tudo. `das.py` ganhou `PARTILHA_2027`, digitada da Res. CGSN 196/2026 (DOU), do Anexo V da
+199/2026 e dos Anexos XVIII a XXII da LC 214 (Senado), na ordem das colunas de cada anexo, e `reforma(caso)`: a fatia de
+CBS + IBS dentro do DAS de 12 meses com a alíquota de março de 2027, com a sobra do ISS no teto de 5% passada aos outros
+tributos (LC 123, art. 18, § 1º-B, I). Caso com `"reforma": true` compara a faixa, o DAS de 12 meses e o valor no DAS
+com a rota `/clientes/{id}/reforma` (`comparar.py`).
+
+- 15 casos novos (396 a 410, "partilha 2027"): os 5 anexos, faixas 1 a 6, e o ISS no teto nos Anexos III e IV.
+- Res. CGSN 200/2026 (art. 1º, § 1º, III): janeiro e fevereiro de 2027 seguem a tabela de 2026. A 6ª faixa 0,1 ponto
+  menor agora vale de 03/2027 a 12/2028; os casos 374 e 375 (6ª faixa em 01/2027) passaram a esperar R$ 35.000,00 e
+  R$ 61.500,00.
+
 # Revisão do Lucro Presumido, do INSS e da comparação de regimes (demanda R2)
 
 A mesma ideia para os itens 40 a 43 e 47 a 49. A conta e os casos foram gravados antes de abrir o motor.

@@ -1,0 +1,21 @@
+{
+  "sobre": "Normas-chave e listas que o vigia (vigia.py) baixa toda semana, além das fontes oficiais citadas em docs/regras/regras.json. 'chaves' liga a fonte às regras: uma regra depende da fonte quando alguma fonte dela tem o mesmo link ou cita uma das chaves no nome. 'regras' soma números fixos.",
+  "normas": [
+    {"nome": "LC 123/2006, compilada (Senado)", "url": "https://legis.senado.leg.br/norma/572878/publicacao/34621013", "chaves": ["LC 123"]},
+    {"nome": "LC 214/2025, publicação original (Senado)", "url": "https://legis.senado.leg.br/norma/40180341/publicacao/40181429", "chaves": ["LC 214"]},
+    {"nome": "LC 214/2025, Anexo XVIII (Anexo I do Simples de 2027)", "url": "https://legis.senado.leg.br/norma/40180341/publicacao/40181079", "regras": [19, 22]},
+    {"nome": "LC 214/2025, Anexo XIX (Anexo II do Simples de 2027)", "url": "https://legis.senado.leg.br/norma/40180341/publicacao/40181111", "regras": [19, 22]},
+    {"nome": "LC 214/2025, Anexo XX (Anexo III do Simples de 2027)", "url": "https://legis.senado.leg.br/norma/40180341/publicacao/40181117", "regras": [19, 22, 32]},
+    {"nome": "LC 214/2025, Anexo XXI (Anexo IV do Simples de 2027)", "url": "https://legis.senado.leg.br/norma/40180341/publicacao/40181123", "regras": [19, 22, 32]},
+    {"nome": "LC 214/2025, Anexo XXII (Anexo V do Simples de 2027)", "url": "https://legis.senado.leg.br/norma/40180341/publicacao/40181129", "regras": [19, 22]},
+    {"nome": "LC 227/2026 (Senado)", "url": "https://legis.senado.leg.br/norma/42042119/publicacao/42256084", "chaves": ["LC 227"], "regras": [22]},
+    {"nome": "Res. CGSN 140/2018, texto original (DOU)", "url": "https://www.in.gov.br/web/dou/-/resolucao-n-140-de-22-de-maio-de-2018-15742358", "chaves": ["CGSN 140", "Res. 140"]},
+    {"nome": "Res. CGSN 190/2026 (DOU)", "url": "https://www.in.gov.br/web/dou/-/resolucao-cgsn-n-190-de-4-de-agosto-de-2026-724454118", "chaves": ["CGSN 190", "Res. 190"]},
+    {"nome": "Res. CGSN 196/2026 (DOU)", "url": "https://www.in.gov.br/web/dou/-/resolucao-cgsn-n-196-de-16-de-novembro-de-2026-745832719", "chaves": ["CGSN 196", "Res. 196"], "regras": [19, 22, 32]},
+    {"nome": "Res. CGSN 199/2026 (DOU)", "url": "https://www.in.gov.br/web/dou/-/resolucao-cgsn-n-199-de-18-de-dezembro-de-2026-752249777", "chaves": ["CGSN 199", "Res. 199"], "regras": [19, 22]},
+    {"nome": "Res. CGSN 200/2026 (DOU): suspende janeiro e fevereiro de 2027", "url": "https://www.in.gov.br/web/dou/-/resolucao-cgsn-n-200-de-28-de-dezembro-de-2026-753087811", "chaves": ["CGSN 200", "Res. 200"], "regras": [19, 22, 27, 60]}
+  ],
+  "listas": [
+    {"nome": "Diário Oficial: atos mais recentes com \"Resolução CGSN\"", "url": "https://www.in.gov.br/consulta/-/buscar/dou?q=%22Resolu%C3%A7%C3%A3o+CGSN%22&s=todos&exactDate=all&sortType=0", "tipo": "busca_dou", "filtro": "CGSN", "chaves": ["CGSN"]}
+  ]
+}

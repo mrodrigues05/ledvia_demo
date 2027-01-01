@@ -446,7 +446,7 @@ pub fn exemplo(n: u32) -> Option<String> {
         }
         22 => {
             let (d, a) = das("I", 600_000, "2027-03", 50_000);
-            let fatia = motor::reforma::fatia_cbs_ibs("I", a.faixa)?;
+            let fatia = motor::reforma::fatia_cbs_ibs_no_ano("I", a.faixa, 2027)?;
             format!(
                 "Anexo I, RBT12 de R$ 600.000,00, venda de R$ 50.000,00 em 03/2027: DAS de {}; a fatia de CBS + IBS dentro dele é {} do DAS, {}.",
                 r(d),

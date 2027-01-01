@@ -58,3 +58,5 @@ node scripts/regras/situacao.cjs --hoje=2027-03-01  # como estará em outra data
 ```
 
 Ele começa pelas vencidas e pelas que vencem em 30 dias, pesquisa cada `gatilho` e atualiza as datas.
+
+Vigia semanal da lei (o que mudou nas fontes oficiais e como ler o relatório): [vigia.md](vigia.md).

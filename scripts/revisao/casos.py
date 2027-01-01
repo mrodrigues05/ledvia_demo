@@ -30,8 +30,10 @@ def historico(total, pa=PA, n=12, pular=()):
     return [[m, "venda", "Vendas", v] for m, v in zip(meses, dividir(total, len(meses)))]
 
 
-def caso(grupo, nome, anexo, lancamentos, pa=PA, fator_r=False, notas=None, obs=None, abertura=None):
+def caso(grupo, nome, anexo, lancamentos, pa=PA, fator_r=False, notas=None, obs=None, abertura=None, reforma=False):
     c = {"id": f"{len(casos) + 1:03d}", "grupo": grupo, "nome": nome, "anexo": anexo, "fator_r": fator_r, "competencia": pa}
+    if reforma:
+        c["reforma"] = True
     if abertura:
         c["abertura"] = abertura
     if obs:
@@ -256,6 +258,19 @@ for anexo in ("I", "III"):
     linhas = [venda(8_000_000, somar_meses("2027-03", -i)) for i in range(1, 14)] + [venda(10_000_000, "2027-03"), ["2027-03", "devolucao", "Devolução de vendas", 500_000]]
     caso("devolução 2027 de venda 2026", f"Anexo {anexo}, devolução de R$ 5 mil em 03/2027", anexo, linhas, pa="2027-03", abertura="2020-01")
     casos[-1]["aviso"] = "Olhe aqui"
+
+
+# V9 (31/12/2026): fatia de CBS + IBS no DAS de 2027 (item 22), pela partilha da Res. CGSN 196/2026 lida
+# célula por célula. 6ª faixa sem IBS e com CBS menor; ISS no teto de 5% na 5ª faixa dos Anexos III e IV.
+for anexo, rbts in (("I", (600_000, 4_200_000)), ("II", (1_000_000, 4_200_000)), ("III", (300_000, 1_000_000, 3_000_000, 4_200_000)),
+                    ("IV", (200_000, 1_900_000, 2_000_000, 4_200_000)), ("V", (500_000, 1_200_000, 4_200_000))):
+    for rbt in rbts:
+        pa = "2026-12" if rbt == 1_000_000 else "2027-03"
+        mes = rbt * 100 // 12
+        rotulo = f"{mes * 12 // 100:,}".replace(",", ".") + f",{mes * 12 % 100:02d}"
+        caso("partilha 2027", f"Anexo {anexo}, RBT12 de R$ {rotulo}, competência {pa}", anexo,
+             [venda(mes, somar_meses(pa, -i)) for i in range(0, 14)], pa=pa, abertura="2020-01", reforma=True,
+             obs="Simulação de 2027 com 100% das vendas a empresas: o DAS de 12 meses e a parte de CBS + IBS dentro dele.")
 
 
 def escrever(caminho):

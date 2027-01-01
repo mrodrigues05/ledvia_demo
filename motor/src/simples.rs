@@ -79,14 +79,19 @@ pub const JANELA_NOVA_DESDE: &str = "2027-01";
 /// parcelas iguais às de 2026 da 1ª à 5ª faixa; a 6ª faixa tem a nominal 0,1 ponto menor em 2027 e
 /// 2028 ([`Aliquota::na_competencia`]). A divisão entre os tributos muda (CBS e IBS no lugar de PIS e
 /// Cofins) e a conta ainda usa a de 2026 nessa divisão. Ver o item 19 das regras.
-pub const AVISO_TABELA_2026: &str = "DAS de 2027 com a tabela de 2026 na divisão por tributo: pela Resolução CGSN 196/2026 (conferida no Diário Oficial), o total não muda da 1ª à 5ª faixa e a 6ª faixa tem 0,1 ponto a menos em 2027 e 2028, o que a conta já usa; muda a divisão (CBS e um pouco de IBS no lugar de PIS e Cofins), que a conta ainda não usa.";
+pub const AVISO_TABELA_2026: &str = "DAS de 2027 com a tabela de 2026 na divisão por tributo: pela Resolução CGSN 196/2026 (conferida no Diário Oficial), o total não muda da 1ª à 5ª faixa e a 6ª faixa tem 0,1 ponto a menos de 03/2027 a 12/2028 (janeiro e fevereiro de 2027 seguem a tabela de 2026 inteira, pela Resolução CGSN 200/2026), o que a conta já usa; muda a divisão, que a conta ainda não usa: CBS e um pouco de IBS no lugar de PIS e Cofins (mesma soma da 1ª à 5ª faixa) e, na 6ª faixa, só a CBS, menor que PIS + Cofins, com IRPJ, CSLL, CPP e IPI um pouco maiores.";
 
+/// Primeira competência com as tabelas de 2027 e 2028 (Res. CGSN 196/2026): a Res. CGSN 200/2026 (DOU de
+/// 29/12/2026, lida em 31/12/2026), art. 1º, § 1º, III, suspende de 1º de janeiro a 28 de fevereiro de 2027
+/// a aplicação dos Anexos XVIII a XXIII da LC 214/2025 e mantém "o enquadramento das receitas nos Anexos I
+/// a V" e "a repartição dos tributos" de 31/12/2026. Janeiro e fevereiro de 2027 usam a tabela de 2026.
+pub const TABELA_2027_DESDE: &str = "2027-03";
 /// Último mês em que a 6ª faixa tem 0,1 ponto a menos (Res. CGSN 196/2026: 2027 e 2028).
 const SEXTA_FAIXA_MENOR_ATE: &str = "2028-12";
 
-/// A competência (AAAA-MM) é de 2027 ou 2028, quando a 6ª faixa tem a nominal 0,1 ponto menor.
+/// A competência (AAAA-MM) é de 03/2027 a 12/2028, quando a 6ª faixa tem a nominal 0,1 ponto menor.
 pub fn sexta_faixa_menor(competencia: &str) -> bool {
-    (JANELA_NOVA_DESDE..=SEXTA_FAIXA_MENOR_ATE).contains(&competencia)
+    (TABELA_2027_DESDE..=SEXTA_FAIXA_MENOR_ATE).contains(&competencia)
 }
 
 pub fn tabela(anexo: &str) -> Option<&'static [Faixa; 6]> {
@@ -153,6 +158,79 @@ const REPARTICAO_V: Reparticao = [
     [2300, 1250, 1410, 305, 2385, 0, 0, 2350],
     [3500, 1550, 1644, 356, 2950, 0, 0, 0],
 ];
+
+/// Colunas da partilha de 2027 e 2028, na ordem de [`reparticao_2027`]: CBS e IBS no lugar de Cofins e
+/// PIS/Pasep.
+pub const TRIBUTOS_2027: [&str; 8] = ["IRPJ", "CSLL", "CBS", "IBS", "CPP", "IPI", "ICMS", "ISS"];
+pub const CBS: usize = 2;
+pub const IBS: usize = 3;
+
+/// Repartição do DAS de 2027 e 2028, em centésimos de ponto percentual, na ordem de [`TRIBUTOS_2027`]:
+/// Res. CGSN 140/2018, Anexos I a V, "Para os anos-calendário 2027 e 2028", na redação da Res. CGSN
+/// 196/2026 (o Anexo V na da Res. CGSN 199/2026, com os mesmos números), lidos célula por célula no
+/// Diário Oficial em 31/12/2026; iguais aos Anexos XVIII a XXII da LC 214/2025 (o XX com a correção da
+/// LC 227/2026: CBS de 16,41% na 3ª e na 4ª faixa). "-" na tabela é 0: na 6ª faixa o ICMS, o ISS e o IBS
+/// não entram (a nota manda calcular os dois impostos pela 5ª faixa quando ainda são devidos no DAS).
+/// Ainda não é usada na divisão por tributo do DAS (ver [`AVISO_TABELA_2026`]): só na fatia de CBS + IBS
+/// da simulação da reforma.
+const REPARTICAO_2027: [Reparticao; 5] = [
+    // Anexo I: IRPJ, CSLL, CBS, IBS, CPP, -, ICMS, -
+    [
+        [550, 350, 1533, 17, 4150, 0, 3400, 0],
+        [550, 350, 1533, 17, 4150, 0, 3400, 0],
+        [550, 350, 1533, 17, 4200, 0, 3350, 0],
+        [550, 350, 1533, 17, 4200, 0, 3350, 0],
+        [550, 350, 1533, 17, 4200, 0, 3350, 0],
+        [1358, 1006, 3402, 0, 4234, 0, 0, 0],
+    ],
+    // Anexo II: IRPJ, CSLL, CBS, IBS, CPP, IPI, ICMS, -
+    [
+        [550, 350, 1385, 15, 3750, 750, 3200, 0],
+        [550, 350, 1385, 15, 3750, 750, 3200, 0],
+        [550, 350, 1385, 15, 3750, 750, 3200, 0],
+        [550, 350, 1385, 15, 3750, 750, 3200, 0],
+        [550, 350, 1385, 15, 3750, 750, 3200, 0],
+        [853, 753, 2522, 0, 2359, 3513, 0, 0],
+    ],
+    // Anexo III: IRPJ, CSLL, CBS, IBS, CPP, -, -, ISS
+    [
+        [400, 350, 1543, 17, 4340, 0, 0, 3350],
+        [400, 350, 1691, 19, 4340, 0, 0, 3200],
+        [400, 350, 1641, 19, 4340, 0, 0, 3250],
+        [400, 350, 1641, 19, 4340, 0, 0, 3250],
+        [400, 350, 1543, 17, 4340, 0, 0, 3350],
+        [3509, 1504, 1929, 0, 3058, 0, 0, 0],
+    ],
+    // Anexo IV: IRPJ, CSLL, CBS, IBS, -, -, -, ISS (a CPP fica fora do DAS)
+    [
+        [1880, 1520, 2126, 24, 0, 0, 0, 4450],
+        [1980, 1520, 2473, 27, 0, 0, 0, 4000],
+        [2080, 1520, 2374, 26, 0, 0, 0, 4000],
+        [1780, 1920, 2275, 25, 0, 0, 0, 4000],
+        [1880, 1920, 2176, 24, 0, 0, 0, 4000],
+        [5371, 2159, 2470, 0, 0, 0, 0, 0],
+    ],
+    // Anexo V: IRPJ, CSLL, CBS, IBS, CPP, -, -, ISS
+    [
+        [2500, 1500, 1696, 19, 2885, 0, 0, 1400],
+        [2300, 1500, 1696, 19, 2785, 0, 0, 1700],
+        [2400, 1500, 1795, 20, 2385, 0, 0, 1900],
+        [2100, 1500, 1894, 21, 2385, 0, 0, 2100],
+        [2300, 1250, 1696, 19, 2385, 0, 0, 2350],
+        [3510, 1554, 1978, 0, 2958, 0, 0, 0],
+    ],
+];
+
+/// Repartição de 2027 e 2028 (centésimos de ponto, na ordem de [`TRIBUTOS_2027`]).
+pub fn reparticao_2027(anexo: &str, faixa: usize) -> Option<[u32; 8]> {
+    let i = ["I", "II", "III", "IV", "V"].iter().position(|a| *a == anexo)?;
+    REPARTICAO_2027[i].get(faixa.checked_sub(1)?).copied()
+}
+
+/// Repartição de hoje (LC 123/2006) em centésimos de ponto, na ordem de [`TRIBUTOS`].
+pub fn reparticao_centesimos(anexo: &str, faixa: usize) -> Option<[u32; 8]> {
+    tabela_reparticao(anexo)?.get(faixa.checked_sub(1)?).copied()
+}
 
 /// Fatia de cada tributo no DAS (frações na ordem de [`TRIBUTOS`]), como está na tabela.
 pub fn reparticao(anexo: &str, faixa: usize) -> Option<[f64; 8]> {
@@ -272,17 +350,26 @@ impl Aliquota {
     /// ISS (a sobra vai, em proporção, para os outros tributos). Cada tributo é arredondado sozinho.
     pub fn tributo_sobre(&self, anexo: &str, tributo: usize, base_centavos: i64) -> Option<i64> {
         let pesos = tabela_reparticao(anexo)?.get(self.faixa - 1)?;
-        let (peso, iss) = (pesos[tributo] as i128, pesos[ISS] as i128);
-        let base = base_centavos.max(0) as i128;
+        Some(if tributo == ISS && self.iss_no_teto(pesos[ISS]) { dividir(base_centavos.max(0) as i128, 20) } else { self.parte_sobre(pesos[tributo], pesos[ISS], base_centavos) })
+    }
+
+    /// A fatia do ISS (centésimos de ponto) passaria de 5% da receita: o ISS para em 5% e a sobra vai,
+    /// em proporção, para os outros tributos (LC 123/2006, art. 18, § 1º-B, I; notas dos Anexos III e IV).
+    pub fn iss_no_teto(&self, iss: u32) -> bool {
+        // iss/10.000 × a/b > 5/100
+        20 * iss as i128 * self.num > 10_000 * self.den
+    }
+
+    /// A parte de um peso da partilha (centésimos de ponto; não o ISS) no imposto sobre a base, com o
+    /// teto do ISS da mesma faixa (`iss`, também em centésimos). Arredondada só aqui.
+    pub fn parte_sobre(&self, peso: u32, iss: u32, base_centavos: i64) -> i64 {
+        let (peso, base) = (peso as i128, base_centavos.max(0) as i128);
         let (a, b) = (self.num, self.den);
-        // ISS acima do teto: iss/10.000 × a/b > 5/100
-        Some(if 20 * iss * a <= 10_000 * b {
-            dividir(base * peso * a, 10_000 * b)
-        } else if tributo == ISS {
-            dividir(base, 20)
+        if self.iss_no_teto(iss) {
+            dividir(base * peso * (20 * a - b), (10_000 - iss as i128) * 20 * b)
         } else {
-            dividir(base * peso * (20 * a - b), (10_000 - iss) * 20 * b)
-        })
+            dividir(base * peso * a, 10_000 * b)
+        }
     }
 }
 
@@ -858,8 +945,8 @@ pub fn calcular_regra(i: &InsumosDas, janela_nova: bool) -> Result<EstimativaDas
     if sexta_faixa_nova {
         // 0,1 ponto a menos na nominal, com a mesma parcela, é 0,1% da receita do mês
         avisos.push(format!(
-            "6ª faixa em {}: a alíquota nominal é 0,1 ponto menor em 2027 e 2028 (Resolução CGSN 196/2026, conferida no Diário Oficial), e a conta já usa essa tabela: são cerca de {} a menos que pela tabela de 2026.",
-            &competencia[..4],
+            "6ª faixa em {}: a alíquota nominal é 0,1 ponto menor de 03/2027 a 12/2028 (Resolução CGSN 196/2026; janeiro e fevereiro de 2027 seguem a tabela de 2026 pela Resolução CGSN 200/2026, ambas conferidas no Diário Oficial), e a conta já usa essa tabela: são cerca de {} a menos que pela tabela de 2026.",
+            mes_br(competencia),
             real((receita_mes_c + 500) / 1000)
         ));
     }
@@ -974,6 +1061,56 @@ mod testes {
         assert!(e_folha("Salários e ordenados") && e_folha("Pró-labore") && e_folha("FGTS") && e_folha("13º salário"));
         assert!(!e_folha("Aluguel") && !e_folha("Energia elétrica"));
         assert_eq!(brl(1234567.8), "R$ 1.234.567,80");
+    }
+
+    /// Partilha de 2027 e 2028 (Res. CGSN 140/2018, Anexos I a V na redação da Res. CGSN 196/2026; Anexo V
+    /// na da 199/2026), conferida célula por célula no Diário Oficial em 31/12/2026.
+    #[test]
+    fn partilha_de_2027_e_2028_do_texto() {
+        for anexo in ["I", "II", "III", "IV", "V"] {
+            for faixa in 1..=6 {
+                let novo = reparticao_2027(anexo, faixa).unwrap();
+                let hoje = reparticao_centesimos(anexo, faixa).unwrap();
+                assert_eq!(novo.iter().sum::<u32>(), 10_000, "Anexo {anexo}, {faixa}ª faixa: soma 100%");
+                if faixa < 6 {
+                    // 1ª a 5ª faixa: CBS + IBS = Cofins + PIS/Pasep de hoje e as outras colunas iguais
+                    assert_eq!(novo[CBS] + novo[IBS], hoje[COFINS] + hoje[PIS], "Anexo {anexo}, {faixa}ª faixa, CBS + IBS");
+                    for k in [0, 1, 4, 5, 6, 7] {
+                        assert_eq!(novo[k], hoje[k], "Anexo {anexo}, {faixa}ª faixa, {}", TRIBUTOS_2027[k]);
+                    }
+                    assert!(novo[IBS] > 0);
+                } else {
+                    // 6ª faixa: sem IBS, ICMS e ISS; a CBS é menor que Cofins + PIS/Pasep
+                    assert_eq!((novo[IBS], novo[ICMS], novo[ISS]), (0, 0, 0), "Anexo {anexo}, 6ª faixa");
+                    assert!(novo[CBS] < hoje[COFINS] + hoje[PIS]);
+                }
+            }
+        }
+        // células da 6ª faixa, como estão no texto (IRPJ, CSLL, CBS, CPP, IPI)
+        assert_eq!(reparticao_2027("I", 6).unwrap()[..5], [1358, 1006, 3402, 0, 4234]);
+        assert_eq!(reparticao_2027("II", 6).unwrap()[..6], [853, 753, 2522, 0, 2359, 3513]);
+        assert_eq!(reparticao_2027("III", 6).unwrap()[..5], [3509, 1504, 1929, 0, 3058]);
+        assert_eq!(reparticao_2027("IV", 6).unwrap()[..3], [5371, 2159, 2470]);
+        assert_eq!(reparticao_2027("V", 6).unwrap()[..5], [3510, 1554, 1978, 0, 2958]);
+        // Anexo III, 3ª e 4ª faixa: CBS de 16,41% (LC 214 dizia 16,42%; a LC 227/2026 corrigiu)
+        assert_eq!(reparticao_2027("III", 3).unwrap()[CBS], 1641);
+        assert_eq!(reparticao_2027("VI", 1), None);
+        assert_eq!(reparticao_2027("I", 7), None);
+        // notas da 5ª faixa de 2027 (ISS fixo em 5%): Anexo III 6,02 / 5,26 / 23,20 / 0,26 / 65,26 e
+        // Anexo IV 31,33 / 32,00 / 36,27 / 0,40 do que passa de 5%: é a divisão proporcional, em 2 casas
+        for (anexo, nota) in [("III", [602, 526, 2320, 26, 6526]), ("IV", [3133, 3200, 3627, 40, 0])] {
+            let p = reparticao_2027(anexo, 5).unwrap();
+            for (k, n) in nota.iter().enumerate() {
+                let proporcional = p[k] as f64 / (10_000 - p[ISS]) as f64 * 10_000.0;
+                assert!((proporcional - *n as f64).abs() <= 0.5, "Anexo {anexo}, nota da 5ª faixa, {}: {proporcional}", TRIBUTOS_2027[k]);
+            }
+        }
+        // a parte de um peso com o ISS no teto: Anexo III, 5ª faixa, RBT12 de R$ 3 milhões (efetiva de
+        // 16,812%): CBS + IBS = (16,812% − 5%) × 15,60 ÷ 66,50 da receita
+        let a = Aliquota::na_competencia("III", Fracao::inteira(300_000_000), "2027-03").unwrap();
+        assert!(a.iss_no_teto(3350));
+        assert_eq!(a.parte_sobre(1560, 3350, 300_000_000), 8_312_806);
+        assert_eq!(a.tributo_sobre("III", COFINS, 300_000_000).unwrap() + a.tributo_sobre("III", PIS, 300_000_000).unwrap(), 8_312_806);
     }
 
     /// 12 meses de R$ 50.000 (RBT12 de R$ 600.000).
@@ -1133,10 +1270,16 @@ mod testes {
         }
         // 6ª faixa: Anexo III, R$ 350.000 por mês, RBT12 de 4.200.000 → (4.200.000 × 33% − 648.000) ÷ 4.200.000
         // = 17,5714…% → 61.500,00 em 2026. Em 2027 e 2028 a nominal é 32,90% (Res. CGSN 140/2018,
-        // Anexo III, na redação da Res. CGSN 196/2026, conferida no DOU): 61.150,00, 350,00 a menos.
-        let e = calcular(&com("2027-01", "III", &historico("2027-01", 12, 35_000_000), 35_000_000, None)).unwrap();
+        // Anexo III, na redação da Res. CGSN 196/2026, conferida no DOU): 61.150,00, 350,00 a menos. Começa em
+        // 03/2027: a Res. CGSN 200/2026, art. 1º, § 1º, III, suspende janeiro e fevereiro (tabela de 2026).
+        let e = calcular(&com("2027-03", "III", &historico("2027-03", 12, 35_000_000), 35_000_000, None)).unwrap();
         assert_eq!((e.faixa, e.aliquota_nominal, e.das_estimado), (6, 0.329, 61_150.0));
-        assert!(e.avisos.iter().any(|a| a.starts_with("6ª faixa em 2027") && a.contains("R$ 350,00")), "{:?}", e.avisos);
+        assert!(e.avisos.iter().any(|a| a.starts_with("6ª faixa em 03/2027") && a.contains("R$ 350,00")), "{:?}", e.avisos);
+        for comp in ["2027-01", "2027-02"] {
+            let e = calcular(&com(comp, "III", &historico(comp, 12, 35_000_000), 35_000_000, None)).unwrap();
+            assert_eq!((e.faixa, e.aliquota_nominal, e.das_estimado), (6, 0.33, 61_500.0), "{comp}: Res. CGSN 200/2026");
+            assert!(!e.avisos.iter().any(|a| a.contains("6ª faixa em")));
+        }
         let e = calcular(&com("2026-12", "III", &historico("2026-12", 12, 35_000_000), 35_000_000, None)).unwrap();
         assert_eq!(e.das_estimado, 61_500.0);
         assert!(!e.avisos.iter().any(|a| a.contains("6ª faixa em")));
@@ -1147,10 +1290,14 @@ mod testes {
 
     #[test]
     fn regra_19_so_afeta_a_sexta_faixa_e_a_industria_de_2027() {
-        // os mesmos casos de cima: a 6ª faixa de 2027 e 2028 já com a nominal menor
+        // os mesmos casos de cima: a 6ª faixa de 03/2027 a 12/2028 já com a nominal menor (Res. CGSN 200/2026:
+        // janeiro e fevereiro de 2027 com a tabela de 2026, fora do caso)
         let caso = |comp: &str, anexo: &str, mes_c: i64| calcular(&com(comp, anexo, &historico(comp, 12, mes_c), mes_c, None)).unwrap();
-        let e = caso("2027-01", "III", 35_000_000);
+        let e = caso("2027-03", "III", 35_000_000);
         assert_eq!((e.faixa, e.das_estimado, e.regras_afetadas.as_slice()), (6, 61_150.0, &[19][..]));
+        let e = caso("2027-02", "III", 35_000_000);
+        assert_eq!((e.faixa, e.das_estimado), (6, 61_500.0));
+        assert!(e.regras_afetadas.is_empty());
         let e = caso("2028-12", "III", 35_000_000);
         assert_eq!(e.regras_afetadas, [19]);
         // faixa 3 em 2027, 6ª faixa em 2026 e em 2029: fora do caso
