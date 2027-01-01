@@ -87,7 +87,8 @@ export function Layout() {
     });
   }, [pathname, cliente?.id, clientes.length]);
 
-  const principal = visiveis(ehCliente ? CLIENTE_FINAL : ESCRITORIO, socio, LOCAL);
+  const honorarios = socio || (usuario.papel === "analista" && !!usuario.ve_honorarios);
+  const principal = visiveis(ehCliente ? CLIENTE_FINAL : ESCRITORIO, socio, LOCAL, honorarios);
   const abas = ehCliente ? [] : visiveis(DO_CLIENTE, socio, LOCAL);
   const grupo = grupoDe(principal, pathname);
   const aba = grupoDe(abas, pathname);

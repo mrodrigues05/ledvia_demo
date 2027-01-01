@@ -75,6 +75,16 @@ function EquipeSocio() {
     }
   }
 
+  async function permitirHonorarios(id: number, pode: boolean) {
+    setErro(null);
+    try {
+      await api.permissaoHonorarios(id, pode);
+      equipe.recarregar();
+    } catch (e) {
+      setErro(textoErro(e));
+    }
+  }
+
   async function zerar(id: number, nome: string) {
     setErro(null);
     try {
@@ -145,6 +155,11 @@ function EquipeSocio() {
                   <td>
                     {!m.ativo ? <Badge tom="neutro">Desativado</Badge> : m.convite_pendente ? <Badge tom={situacaoConvite(m.convite_envio, envios.dados?.email_ligado).tom}>{situacaoConvite(m.convite_envio, envios.dados?.email_ligado).rotulo}</Badge> : <Badge tom="bom">Ativo</Badge>}
                     {m.segundo_fator && <> <Badge tom="neutro">2FA</Badge></>}
+                    {m.papel === "analista" && m.ativo && (
+                      <label className="honor-permissao" title="Vê a carteira de honorários e marca envio e pagamento. Cadastrar valores continua só com o sócio.">
+                        <input type="checkbox" checked={!!m.ve_honorarios} onChange={(e) => void permitirHonorarios(m.id, e.target.checked)} /> Vê honorários
+                      </label>
+                    )}
                   </td>
                   <td className="num">
                     <div className="acoes-linha fim">

@@ -24,6 +24,8 @@ pub mod rotinas;
 pub mod tokens_api;
 pub mod totp;
 pub mod obrigacoes;
+pub mod pgdas;
+pub mod honorarios;
 pub mod whatsapp;
 
 use std::path::Path;

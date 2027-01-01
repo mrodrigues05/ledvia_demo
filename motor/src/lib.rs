@@ -39,6 +39,7 @@ pub mod respostas;
 pub mod segregacao;
 pub mod simples;
 pub mod oportunidades;
+pub mod pgdas;
 pub mod simulacao;
 pub mod transicao;
 pub mod util;

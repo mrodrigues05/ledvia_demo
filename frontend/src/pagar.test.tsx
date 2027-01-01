@@ -14,13 +14,19 @@ const fechamento = {
 } as unknown as Fechamento;
 let aprovados: Fechamento[] = [];
 let imposto: unknown = null;
+let cobrancas: unknown = null;
 
 vi.mock("./estado", () => ({ useEstado: () => ({ cliente: { id: 1, nome: "Padaria", regime_tributario: "lucro_presumido" } }) }));
 vi.mock("./components/Acesso", () => ({ useAcesso: () => ({ usuario: { papel: "cliente" } }) }));
 vi.mock("./hooks", () => ({
   // a lista de fechamentos depende de [ehCliente, id]; o resumo, de [id, pronto, ultimo]
   // o imposto do regime (["imposto", id, regime, comp]) vem de `imposto`
-  useAssincrono: (buscar: unknown, deps: unknown[]) => ({ dados: !buscar ? null : deps[0] === "imposto" ? imposto : deps.length === 2 ? aprovados : resumo, erro: null, recarregar: () => {} }),
+  // as cobranças de honorários dependem só de [id] (número)
+  useAssincrono: (buscar: unknown, deps: unknown[]) => ({
+    dados: !buscar ? null : deps[0] === "imposto" ? imposto : deps.length === 2 ? aprovados : deps.length === 1 && typeof deps[0] === "number" ? cobrancas : resumo,
+    erro: null,
+    recarregar: () => {},
+  }),
 }));
 
 const tela = () => renderToStaticMarkup(<MemoryRouter><Pagar /></MemoryRouter>).replace(/ /g, " ");
@@ -48,5 +54,21 @@ describe("tela Pagar do cliente", () => {
     expect(t).toContain("R$ 4.500,00");
     expect(t).toContain("já sem as retenções");
     imposto = null;
+  });
+  it("honorários do escritório: a cobrança em aberto abre o Pix; a paga só informa", () => {
+    aprovados = [];
+    const base = { cliente_id: 1, cliente: "Padaria", mensal_centavos: 120000, extras_centavos: 0, conta: "", txid: "LV1C202612", enviada_em: null, enviada_por: null, paga_por: null, whatsapp_url: null, extras: [] };
+    cobrancas = [
+      { ...base, id: 2, competencia: "2026-12", vencimento: "2026-12-10", valor_centavos: 150000, paga_em: null, situacao: "atrasado", pix: "000201...6304ABCD", qr_svg: "<svg></svg>" },
+      { ...base, id: 1, competencia: "2026-11", vencimento: "2026-11-10", valor_centavos: 120000, paga_em: "2026-11-09 10:00:00", situacao: "pago", pix: null, qr_svg: null },
+    ];
+    const t = tela();
+    expect(t).toContain("Honorários do escritório");
+    expect(t).toContain("R$ 1.500,00");
+    expect(t).toContain("em atraso · toque para pagar com Pix");
+    expect(t).toContain("R$ 1.200,00");
+    expect(t).toContain("paga");
+    expect(t).not.toContain("Marcar pago");
+    cobrancas = null;
   });
 });

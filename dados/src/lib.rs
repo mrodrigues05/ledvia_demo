@@ -55,6 +55,8 @@ pub mod retencao;
 pub mod revisao;
 pub mod saude_dados;
 pub mod papeis;
+pub mod pgdas;
+pub mod honorarios;
 pub mod pedidos;
 pub mod plano_contas;
 pub mod afetados;

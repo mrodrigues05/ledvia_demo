@@ -281,6 +281,20 @@ fictício. Conferir na primeira chamada de homologação (`NOTAS_GOV_AMBIENTE=ho
   aceita os dois), se 404 quer dizer "nenhum documento" e qual intervalo o ADN pede (usamos 1 hora, como na NF-e).
 - **NFS-e, cobertura:** só aparecem notas de municípios que mandam a NFS-e ao Ambiente Nacional. A tela avisa.
 
+## Memória do PGDAS-D e rascunho da DEFIS (Demanda L6)
+
+A memória mostra, campo a campo, o que se digita no PGDAS-D do mês, com a conta do motor (`motor/src/pgdas.rs`).
+Mês não aprovado sai como **PRÉVIA** na tela, no Excel e no PDF. Texto lido: Res. CGSN 140/2018 no DOU (publicação
+original, sem as mudanças posteriores); o manual do PGDAS-D e o da DEFIS **não foram abertos** (o portal da Receita
+só carrega com JavaScript), então os nomes dos campos estão **a confirmar**.
+
+| # | Regra de hoje | Confere? Como fazemos aqui |
+|---|---|---|
+| 72 | **Receita por atividade:** a receita do mês é informada separada por atividade e marcação: revenda com **ICMS-ST** já recolhido, revenda **monofásica** (PIS e Cofins na indústria), **exportação**, **serviço com ISS retido** pelo tomador, produção própria e demais. O tributo já recolhido antes fica **zero** no DAS daquela parcela (Res. CGSN 140/2018, art. 25, § 1º, e LC 123/2006, art. 18, § 4º-A). A separação vem das notas com itens; sem notas com itens, vai tudo como "demais vendas" e a tela avisa. **Ainda não separa** (o escritório preenche): receita de **filial** (outro estabelecimento), **ISS devido a outro município**, isenção ou redução de ISS ou ICMS, **ISS fixo** (sociedade de profissionais), imunidade, **antecipação de ICMS** sem código na nota, **locação de bens móveis**, dois serviços em **anexos diferentes** no mesmo mês, **regime de caixa**, exportação com RBT12 próprio, **sublimite** de R$ 3,6 milhões para ICMS e ISS, e PIS/Cofins monofásico depois de 02/2027. | |
+| 73 | **DAS tributo a tributo:** cada tributo (IRPJ, CSLL, Cofins, PIS, CPP, IPI, ICMS, ISS) é receita × alíquota efetiva × partilha, **arredondado ao centavo em cada tributo e em cada atividade**; o total é a soma. A diferença de centavos para a tela de Impostos (que arredonda o total) aparece como "arredondamento". Confirmar se o PGDAS-D arredonda assim. | |
+| 74 | **DEFIS:** entrega até **31/03** do ano seguinte; em **situação especial** (extinção, fusão, cisão, incorporação), até 30/06 se o evento for no primeiro quadrimestre, senão até o último dia do mês seguinte ao evento (Res. CGSN 140/2018, art. 72, §§ 1º e 2º). Os nomes e a ordem dos quadros seguem o que conhecemos do programa da DEFIS: **confirmar** no manual. No **rascunho**, a Ledvia preenche só o que tem (receita e devoluções por mês, folha, DAS e IRPJ no DAS da memória, resultado do ano, distribuição lançada). **Ganho de capital, estoque inicial e final, saldo de caixa e banco, doações, número de empregados, dados por estabelecimento** e mudanças no quadro societário ficam "preencher no escritório". Mês não aprovado deixa a DEFIS inteira como prévia. | |
+| 75 | **Lucro isento dos sócios na DEFIS:** sem escrituração contábil, o limite isento é a receita × presunção do IRPJ (**8%** comércio e indústria, **32%** serviços; Lei 9.249/1995, art. 15) **menos o IRPJ** pago no DAS; com escrituração, vale o lucro contábil (Res. CGSN 140/2018, art. 145, §§ 1º e 2º). A Ledvia mostra os dois números e o que já foi lançado como distribuição; o escritório decide qual usar. Serviço com presunção de 16% (transporte) ainda entra como 32%: **confirmar**. | |
+
 ## Conferido no texto oficial em 29/12/2026 (demanda V7)
 
 Cada regra de lei foi comparada com o texto aberto nesta data. **Igual**: o código faz o que o texto diz.

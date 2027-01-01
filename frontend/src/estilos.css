@@ -2291,3 +2291,57 @@ p.erro-acesso > .icone { flex-shrink: 0; margin-top: 2px; }
   .l9-colunas .l9-select { min-width: 0; }
 }
 /* fim da seção L9 */
+/* Seção: L6 L8. Memória do PGDAS-D e rascunho da DEFIS (L6); honorários do escritório com Pix (L8). */
+.pgdas-abas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 14px; }
+.pgdas-abas [role=tab] { min-height: 36px; padding: 6px 12px; border: 1px solid var(--borda); border-radius: var(--raio); background: var(--superficie); color: var(--texto-2); font: inherit; font-size: var(--letra-2); cursor: pointer; }
+.pgdas-abas [role=tab].ativo { background: var(--pri-suave); color: var(--texto); border-color: var(--borda-forte); font-weight: 500; }
+.pgdas-baixar { display: inline-flex; gap: 6px; margin-left: auto; }
+.pgdas-baixar .btn { display: inline-flex; align-items: center; gap: 6px; }
+.pgdas-aprovado { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: var(--letra-2); }
+.pgdas-campos { list-style: none; margin: 0; padding: 0; }
+.pgdas-campos li { padding: 8px 0; border-bottom: 1px solid var(--borda); }
+.pgdas-campos li:last-child { border-bottom: 0; }
+.pgdas-campos li.total .pgdas-linha { font-weight: 600; }
+.pgdas-linha { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.pgdas-linha > span:first-child { min-width: 0; }
+.pgdas-linha .num { white-space: nowrap; }
+.pgdas-campos details { margin-top: 2px; font-size: var(--letra-1); color: var(--texto-2); }
+.pgdas-campos details summary { cursor: pointer; color: var(--ligacao); min-height: 24px; }
+.pgdas-campos details p { margin: 4px 0 2px; max-width: 90ch; }
+.pgdas-atividades td { vertical-align: top; }
+.pgdas-ativ { font-weight: 500; }
+.pgdas-lista { margin: 6px 0 10px; padding-left: 18px; font-size: var(--letra-2); }
+.pgdas-lista li + li { margin-top: 4px; }
+.honor-tiles { margin-bottom: 14px; }
+.honor-tabela td, .honor-clientes td { vertical-align: top; }
+.honor-tabela { min-width: 720px; }
+.honor-clientes { min-width: 760px; }
+.pgdas-atividades { min-width: 900px; }
+.honor-tabela tr.honor-atrasada td { background: var(--critico-suave); }
+.honor-situacao { display: grid; gap: 2px; justify-items: start; }
+.honor-situacao small { font-size: var(--letra-1); }
+.honor-acoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.honor-acoes .btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.honor-conta { font-size: var(--letra-1); color: var(--texto-2); text-align: left; }
+.honor-conta summary { cursor: pointer; color: var(--ligacao); }
+.honor-conta p { margin: 4px 0 0; max-width: 40ch; white-space: normal; }
+.honor-cadastro { display: block; font-size: var(--letra-2); margin-bottom: 4px; }
+.honor-futuros h3 { margin: 14px 0 6px; font-size: var(--letra-3); font-weight: 600; }
+.honor-futuros ul { list-style: none; margin: 0; padding: 0; }
+.honor-futuros li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--borda); font-size: var(--letra-2); }
+.honor-futuros li > span:first-child { flex: 1; min-width: 0; }
+.honor-pix { display: grid; gap: 12px; justify-items: stretch; }
+.honor-pix p { margin: 0; }
+.honor-pix textarea { width: 100%; font-family: var(--mono); font-size: var(--letra-1); word-break: break-all; resize: vertical; }
+.honor-qr { justify-self: center; width: 220px; max-width: 100%; height: auto; border: 1px solid var(--borda); border-radius: var(--raio); }
+.honor-form { display: grid; gap: 12px; }
+.honor-form p { margin: 0; }
+.honor-permissao { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; font-size: var(--letra-1); cursor: pointer; }
+.honor-portal h2 { margin: 0 0 8px; }
+.honor-portal svg { vertical-align: -2px; }
+@media (max-width: 860px) {
+  .pgdas-baixar { margin-left: 0; width: 100%; }
+  .pgdas-baixar .btn, .honor-acoes .btn { min-height: 44px; }
+  .honor-acoes { flex-wrap: nowrap; }
+}
+/* fim da seção L6 L8 */

@@ -2157,6 +2157,98 @@
    "vale_ate": null,
    "gatilho": "O contador preferir outro critério de atraso.",
    "motivo_sem_validade": "Escolha nossa: não vence por lei."
+  },
+  {
+   "numero": 72,
+   "titulo": "Memória do PGDAS-D: receita por atividade, tributo já recolhido e o que ainda não separa",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/pgdas.rs",
+    "motor/src/segregacao.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "Res. CGSN 140/2018, texto original no DOU",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-n-140-de-22-de-maio-de-2018-15742358",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "LC 123/2006, compilada até 22/10/2026",
+     "url": "https://legis.senado.leg.br/norma/572878/publicacao/34621013",
+     "tipo": "oficial"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "Resolução nova mudar a segregação, o manual do PGDAS-D usar outros nomes, ou a Ledvia passar a separar um caso da lista.",
+   "motivo_sem_validade": "Regra de lei: muda só com lei ou resolução nova.",
+   "observacao": "L6: Res. 140 lida no DOU (publicação original, sem as alterações); o manual do PGDAS-D não abriu. Nomes das atividades a confirmar.",
+   "pesquisada_em": "2026-12-31"
+  },
+  {
+   "numero": 73,
+   "titulo": "DAS arredondado tributo a tributo",
+   "tipo": "metodo",
+   "onde": [
+    "motor/src/pgdas.rs"
+   ],
+   "fontes": [],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "O PGDAS-D mostrar outro total no mesmo mês.",
+   "motivo_sem_validade": "Escolha nossa até comparar com um PGDAS-D transmitido."
+  },
+  {
+   "numero": 74,
+   "titulo": "DEFIS: prazo, situação especial e o que a Ledvia preenche",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/pgdas.rs",
+    "dados/src/pgdas.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "Res. CGSN 140/2018, texto original no DOU",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-n-140-de-22-de-maio-de-2018-15742358",
+     "tipo": "oficial"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "Resolução nova mudar o prazo ou os quadros da DEFIS.",
+   "motivo_sem_validade": "Prazo legal: muda só com lei ou resolução nova.",
+   "observacao": "L6: art. 72 lido no DOU (publicação original). Quadros da DEFIS a confirmar no manual.",
+   "pesquisada_em": "2026-12-31"
+  },
+  {
+   "numero": 75,
+   "titulo": "Lucro isento dos sócios na DEFIS",
+   "tipo": "lei",
+   "onde": [
+    "motor/src/pgdas.rs"
+   ],
+   "fontes": [
+    {
+     "nome": "Res. CGSN 140/2018, texto original no DOU",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-n-140-de-22-de-maio-de-2018-15742358",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Lei 9.249/1995",
+     "url": "https://legis.senado.leg.br/norma/551125/publicacao/34619641",
+     "tipo": "oficial"
+    }
+   ],
+   "conferida_em": null,
+   "situacao": "a_confirmar",
+   "vale_ate": null,
+   "gatilho": "Lei ou resolução nova mudar a presunção ou a isenção dos lucros.",
+   "motivo_sem_validade": "Regra de lei: muda só com lei ou resolução nova.",
+   "observacao": "L6: Res. 140, art. 145, §§ 1º e 2º, lido no DOU. Presunção de 16% (transporte) e de 1,6% (combustível) ainda não entra.",
+   "pesquisada_em": "2026-12-31"
   }
  ]
 }

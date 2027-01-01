@@ -339,6 +339,19 @@ pub fn rotas(estado: AppEstado) -> Router {
         .route("/api/clientes/{id}/guias", get(crate::obrigacoes::rota_do_cliente).post(crate::obrigacoes::rota_enviar).layer(DefaultBodyLimit::max(dados::pedidos::MAX_ANEXO + 64 * 1024)))
         .route("/api/clientes/{id}/guias/{guia}/paga", post(crate::obrigacoes::rota_paga))
         .route("/api/clientes/{id}/guias/{guia}/arquivo", get(crate::obrigacoes::rota_arquivo))
+        .route("/api/clientes/{id}/pgdas", get(crate::pgdas::rota_memoria))
+        .route("/api/clientes/{id}/pgdas/exportar", get(crate::pgdas::rota_exportar_memoria))
+        .route("/api/clientes/{id}/defis", get(crate::pgdas::rota_defis))
+        .route("/api/clientes/{id}/defis/exportar", get(crate::pgdas::rota_exportar_defis))
+        .route("/api/honorarios", get(crate::honorarios::rota_carteira))
+        .route("/api/honorarios/pix", put(crate::honorarios::rota_pix))
+        .route("/api/clientes/{id}/honorario", put(crate::honorarios::rota_cadastro))
+        .route("/api/clientes/{id}/honorario/extras", post(crate::honorarios::rota_extra))
+        .route("/api/clientes/{id}/honorario/extras/{extra}", delete(crate::honorarios::rota_remover_extra))
+        .route("/api/clientes/{id}/cobrancas", get(crate::honorarios::rota_do_cliente))
+        .route("/api/clientes/{id}/cobrancas/{cobranca}/enviada", post(crate::honorarios::rota_enviada))
+        .route("/api/clientes/{id}/cobrancas/{cobranca}/paga", post(crate::honorarios::rota_paga))
+        .route("/api/usuarios/{id}/honorarios", put(crate::honorarios::rota_permissao))
         .route("/api/clientes/{id}/pedidos", get(listar_pedidos).post(criar_pedido))
         .route("/api/clientes/{id}/pedidos/rascunho", get(rascunho_pedido))
         .route("/api/clientes/{id}/pedidos/versao", get(versao_pedidos))
@@ -1262,7 +1275,7 @@ async fn sugestoes_conciliacao(State(e): State<AppEstado>, Path(id): Path<i64>) 
 
 // ---------- número com recibo, ponte, Simples e simulação ----------
 
-async fn competencia_ou_padrao(pool: &SqlitePool, id: i64, c: Option<String>) -> Result<String, ErroApi> {
+pub(crate) async fn competencia_ou_padrao(pool: &SqlitePool, id: i64, c: Option<String>) -> Result<String, ErroApi> {
     match c.filter(|c| !c.trim().is_empty()) {
         Some(c) if dados::util::parse_competencia(&c).is_none() => Err(ErroApi::requisicao("competência inválida; use AAAA-MM")),
         Some(c) => Ok(c),
