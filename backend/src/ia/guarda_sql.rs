@@ -51,6 +51,8 @@ const FUNCOES_PERMITIDAS: &[&str] = &[
 
 pub const LIMITE_LINHAS: usize = 200;
 const LIMITE_TEMPO: Duration = Duration::from_secs(8);
+/// Teto do resultado inteiro (texto das células somado). Passou, o resto fica de fora (`truncado`).
+pub const LIMITE_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Debug, thiserror::Error, PartialEq)]
 pub enum ErroSql {
@@ -272,31 +274,44 @@ pub async fn executar(pool_leitura: &SqlitePool, sql: &str, clientes: &[i64]) ->
         let prazo = Instant::now() + LIMITE_TEMPO;
         conn.lock_handle().await?.set_progress_handler(10_000, move || Instant::now() < prazo);
         sqlx::query("BEGIN").execute(&mut *conn).await?;
-        let linhas = sqlx::query(sqlx::AssertSqlSafe(final_sql.clone())).fetch_all(&mut *conn).await;
+        // linha a linha, parando no teto de linhas ou de bytes: o resultado nunca fica inteiro na memória
+        let lidas = async {
+            use futures::TryStreamExt;
+            let mut colunas: Vec<String> = Vec::new();
+            let mut linhas: Vec<Vec<serde_json::Value>> = Vec::new();
+            let (mut bytes, mut truncado) = (0usize, false);
+            let mut fluxo = sqlx::query(sqlx::AssertSqlSafe(final_sql.clone())).fetch(&mut *conn);
+            while let Some(r) = fluxo.try_next().await? {
+                if colunas.is_empty() {
+                    colunas = r.columns().iter().map(|c| c.name().to_string()).collect();
+                }
+                let linha: Vec<serde_json::Value> = (0..r.len()).map(|i| valor_json(&r, i)).collect();
+                bytes += linha.iter().map(|v| v.as_str().map_or(8, str::len)).sum::<usize>();
+                if linhas.len() == LIMITE_LINHAS || bytes > LIMITE_BYTES {
+                    truncado = true;
+                    break;
+                }
+                linhas.push(linha);
+            }
+            Ok::<_, sqlx::Error>((colunas, linhas, truncado))
+        }
+        .await;
         sqlx::query("ROLLBACK").execute(&mut *conn).await.ok();
         conn.lock_handle().await?.remove_progress_handler();
-        linhas
+        lidas
     };
-    let linhas = tokio::time::timeout(LIMITE_TEMPO + Duration::from_secs(2), consulta)
+    let (colunas, linhas, truncado) = tokio::time::timeout(LIMITE_TEMPO + Duration::from_secs(2), consulta)
         .await
         .map_err(|_| "a consulta excedeu o tempo limite; simplifique-a".to_string())?
         .map_err(|e| {
             if e.to_string().contains("interrupt") {
                 "a consulta excedeu o tempo limite de 8 segundos; simplifique-a".to_string()
+            } else if e.to_string().contains("too big") {
+                "a consulta gera um texto grande demais; peça menos colunas ou resuma".to_string()
             } else {
                 format!("erro ao executar o SQL: {e}")
             }
         })?;
-    let colunas: Vec<String> = linhas
-        .first()
-        .map(|r| r.columns().iter().map(|c| c.name().to_string()).collect())
-        .unwrap_or_default();
-    let truncado = linhas.len() > LIMITE_LINHAS;
-    let linhas = linhas
-        .iter()
-        .take(LIMITE_LINHAS)
-        .map(|r| (0..r.len()).map(|i| valor_json(r, i)).collect())
-        .collect();
     Ok(ResultadoSql { sql: final_sql, colunas, linhas, truncado })
 }
 
@@ -414,6 +429,22 @@ mod testes {
         for t in TABELAS_PERMITIDAS {
             executar(&leitura, &format!("SELECT * FROM {t}"), &[1]).await.unwrap_or_else(|e| panic!("{t}: {e}"));
         }
+        // texto grande demais numa célula: recusado pelo banco, sem subir a memória
+        let r9 = (0..9).fold("'a'".to_string(), |x, _| format!("replace({x},'a','aaaaaaaaaa')"));
+        let e = executar(&leitura, &format!("SELECT length({r9}) AS n FROM lancamentos"), &[1]).await.unwrap_err();
+        assert!(e.contains("grande demais"), "{e}");
+        // o resultado inteiro tem teto: linhas de 50 KB param antes de 2 MB, marcadas como truncadas
+        for i in 0..60 {
+            sqlx::query("INSERT INTO lancamentos (cliente_id, tipo, valor, data_competencia, status, fonte_id, id_externo) VALUES (1, 'receita', 1, '2026-11-02', 'quitado', 1, ?)")
+                .bind(format!("x{i}"))
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let r4 = (0..4).fold("'a'".to_string(), |x, _| format!("replace({x},'a','aaaaaaaaaa')"));
+        let r = executar(&leitura, &format!("SELECT {r4} || {r4} || {r4} || {r4} || {r4} AS t FROM lancamentos"), &[1]).await.unwrap();
+        assert!(r.truncado && r.linhas.len() < 45, "{} linhas", r.linhas.len());
+        assert!(r.linhas.iter().map(|l| l[0].as_str().unwrap().len()).sum::<usize>() <= LIMITE_BYTES);
         // com a guarda fora do caminho, o banco nega
         for sql in ["SELECT email FROM usuarios", "SELECT config_cifrada FROM fontes", "SELECT 1 IN usuarios"] {
             assert!(sqlx::query(sql).fetch_all(&leitura).await.is_err(), "{sql}");

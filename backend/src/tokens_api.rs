@@ -16,6 +16,18 @@ use crate::api::ErroApi;
 pub const PREFIXO: &str = "ldv_";
 const MAX_ATIVAS: i64 = 10;
 const MAX_NOME: usize = 60;
+/// Validade de uma chave, contada da criação. Vencida, deixa de valer; basta criar outra.
+pub const VALIDADE_DIAS: i64 = 90;
+
+/// Condição SQL (tabela `t` = `tokens_api`) de chave ainda dentro da validade.
+pub fn sql_vigente() -> String {
+    format!("t.revogado_em IS NULL AND t.criado_em > datetime('now', '-{VALIDADE_DIAS} days')")
+}
+
+/// Colunas devolvidas na lista, com o fim da validade.
+fn sql_colunas() -> String {
+    format!("t.id, t.nome, t.prefixo, t.criado_em, t.ultimo_uso, datetime(t.criado_em, '+{VALIDADE_DIAS} days') AS expira_em")
+}
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
 pub struct TokenApi {
@@ -25,6 +37,8 @@ pub struct TokenApi {
     pub prefixo: String,
     pub criado_em: String,
     pub ultimo_uso: Option<String>,
+    /// Até quando a chave vale (UTC).
+    pub expira_em: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -47,12 +61,13 @@ pub fn chave_do_cabecalho(valor: Option<&str>) -> Option<String> {
     (resto.len() == 64 && resto.chars().all(|c| c.is_ascii_hexdigit())).then(|| t.to_string())
 }
 
-/// GET /api/tokens-api — as chaves ativas do próprio usuário.
+/// GET /api/tokens-api — as chaves ativas (não revogadas e na validade) do próprio usuário.
 pub async fn rota_listar(State(e): State<AppEstado>, Extension(u): Extension<Usuario>) -> Result<Json<Vec<TokenApi>>, ErroApi> {
-    let lista = sqlx::query_as(
-        "SELECT id, nome, prefixo, criado_em, ultimo_uso FROM tokens_api
-         WHERE usuario_id = ? AND revogado_em IS NULL ORDER BY id DESC",
-    )
+    let lista = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {} FROM tokens_api t WHERE t.usuario_id = ? AND {} ORDER BY t.id DESC",
+        sql_colunas(),
+        sql_vigente()
+    )))
     .bind(u.id)
     .fetch_all(&e.pool)
     .await?;
@@ -65,7 +80,7 @@ pub async fn rota_criar(State(e): State<AppEstado>, Extension(u): Extension<Usua
     if nome.is_empty() || nome.chars().count() > MAX_NOME {
         return Err(ErroApi::requisicao(format!("dê um nome à chave (até {MAX_NOME} caracteres), por exemplo \"Claude Code do notebook\"")));
     }
-    let ativas: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tokens_api WHERE usuario_id = ? AND revogado_em IS NULL")
+    let ativas: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM tokens_api t WHERE t.usuario_id = ? AND {}", sql_vigente())))
         .bind(u.id)
         .fetch_one(&e.pool)
         .await?;
@@ -81,11 +96,20 @@ pub async fn rota_criar(State(e): State<AppEstado>, Extension(u): Extension<Usua
         .bind(&prefixo)
         .fetch_one(&e.pool)
         .await?;
-    let token = sqlx::query_as("SELECT id, nome, prefixo, criado_em, ultimo_uso FROM tokens_api WHERE id = ?")
+    let token = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {} FROM tokens_api t WHERE t.id = ?", sql_colunas())))
         .bind(id)
         .fetch_one(&e.pool)
         .await?;
     Ok(Json(TokenCriado { token, chave }))
+}
+
+/// Revoga todas as chaves de um usuário (troca de senha, segundo fator zerado, acesso desativado).
+pub async fn revogar_todas<'e, E: sqlx::SqliteExecutor<'e>>(executor: E, usuario_id: i64) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE tokens_api SET revogado_em = datetime('now') WHERE usuario_id = ? AND revogado_em IS NULL")
+        .bind(usuario_id)
+        .execute(executor)
+        .await?;
+    Ok(())
 }
 
 /// DELETE /api/tokens-api/{id} — revoga na hora (só as próprias chaves).

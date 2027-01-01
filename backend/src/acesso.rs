@@ -105,12 +105,13 @@ async fn usuario_da_sessao(pool: &SqlitePool, token: &str) -> Result<Option<Usua
 }
 
 /// Usuário dono de uma chave de acesso pessoal (servidor MCP): chave não
-/// revogada e usuário ativo. Marca o último uso (no máximo uma vez por minuto).
+/// revogada, dentro da validade, e usuário ativo. Marca o último uso (no máximo uma vez por minuto).
 pub(crate) async fn usuario_do_token_api(pool: &SqlitePool, token: &str) -> Result<Option<Usuario>, sqlx::Error> {
     let hash = hash_token(token);
     let u: Option<Usuario> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{SELECT_USUARIO} JOIN tokens_api t ON t.usuario_id = u.id
-         WHERE t.token_hash = ? AND t.revogado_em IS NULL AND u.ativo = 1"
+         WHERE t.token_hash = ? AND {} AND u.ativo = 1",
+        crate::tokens_api::sql_vigente()
     )))
     .bind(&hash)
     .fetch_optional(pool)
@@ -443,6 +444,30 @@ pub async fn login(State(e): State<AppEstado>, Json(l): Json<Login>) -> Result<R
     Ok(Json(Sessao { token, usuario: obter_usuario(&e.pool, id).await? }).into_response())
 }
 
+/// Tentativa errada de senha ou código fora do login (desativar o segundo fator, gerar códigos):
+/// conta no mesmo limite de tentativas do login.
+pub(crate) async fn registrar_falha(pool: &SqlitePool, id: i64) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE usuarios SET falhas_login = CASE WHEN falhas_login + 1 >= ?1 THEN 0 ELSE falhas_login + 1 END,
+                             bloqueado_ate = CASE WHEN falhas_login + 1 >= ?1 THEN datetime('now', ?2) ELSE bloqueado_ate END WHERE id = ?3",
+    )
+    .bind(MAX_FALHAS)
+    .bind(format!("+{BLOQUEIO_MINUTOS} minutes"))
+    .bind(id)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Recusa (429) enquanto o acesso está bloqueado por tentativas erradas.
+pub(crate) async fn exigir_desbloqueado(pool: &SqlitePool, id: i64) -> Result<(), ErroApi> {
+    let bloqueado: bool = sqlx::query_scalar("SELECT COALESCE(bloqueado_ate > datetime('now'), 0) FROM usuarios WHERE id = ?").bind(id).fetch_one(pool).await?;
+    if bloqueado {
+        return Err(ErroApi { status: StatusCode::TOO_MANY_REQUESTS, mensagem: format!("muitas tentativas; tente de novo em {BLOQUEIO_MINUTOS} minutos") });
+    }
+    Ok(())
+}
+
 pub async fn logout(State(e): State<AppEstado>, req: Request) -> Result<StatusCode, ErroApi> {
     if let Some(t) = token_do_pedido(&req) {
         sqlx::query("DELETE FROM sessoes WHERE token_hash = ?").bind(hash_token(&t)).execute(&e.pool).await?;
@@ -578,6 +603,7 @@ pub async fn alterar_ativo(
     }
     if !a.ativo {
         sqlx::query("DELETE FROM sessoes WHERE usuario_id = ?").bind(id).execute(&e.pool).await?;
+        crate::tokens_api::revogar_todas(&e.pool, id).await?;
     }
     Ok(StatusCode::NO_CONTENT)
 }

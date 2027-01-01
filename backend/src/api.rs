@@ -67,8 +67,9 @@ impl IntoResponse for ErroApi {
 
 impl From<sqlx::Error> for ErroApi {
     fn from(e: sqlx::Error) -> Self {
+        // o detalhe (SQL, nome de tabela, restrição) fica no registro do servidor, não vai para quem pediu
         tracing::error!("erro de banco: {e}");
-        ErroApi { status: StatusCode::INTERNAL_SERVER_ERROR, mensagem: format!("erro de banco de dados: {e}") }
+        ErroApi { status: StatusCode::INTERNAL_SERVER_ERROR, mensagem: "erro interno ao consultar os dados; tente de novo em instantes".into() }
     }
 }
 
@@ -381,12 +382,55 @@ pub fn rotas(estado: AppEstado) -> Router {
         let index = dist.join("index.html");
         app = app.fallback_service(ServeDir::new(&dist).fallback(ServeFile::new(index)));
     }
-    app.layer(axum::middleware::from_fn(cache_estatico))
-        .layer(CompressionLayer::new())
-        .layer(CorsLayer::permissive())
-        .layer(TraceLayer::new_for_http())
+    let app = app.layer(axum::middleware::from_fn(cache_estatico)).layer(axum::middleware::from_fn(cabecalhos_de_seguranca)).layer(CompressionLayer::new());
+    // CORS: o front-end é servido daqui (ou pelo proxy do Vite), da mesma origem. Outra origem
+    // só se for listada em CORS_ORIGENS (separadas por vírgula).
+    let app = match cors_do_ambiente() {
+        Some(cors) => app.layer(cors),
+        None => app,
+    };
+    app.layer(TraceLayer::new_for_http())
         // um pânico numa rota vira 500 com JSON (e vai para o log), em vez de derrubar a conexão
         .layer(tower_http::catch_panic::CatchPanicLayer::custom(resposta_ao_panico))
+}
+
+fn cors_do_ambiente() -> Option<CorsLayer> {
+    let origens: Vec<axum::http::HeaderValue> =
+        std::env::var("CORS_ORIGENS").unwrap_or_default().split(',').map(str::trim).filter(|o| !o.is_empty()).filter_map(|o| o.parse().ok()).collect();
+    (!origens.is_empty()).then(|| {
+        CorsLayer::new()
+            .allow_origin(origens)
+            .allow_methods([axum::http::Method::GET, axum::http::Method::POST, axum::http::Method::PUT, axum::http::Method::PATCH, axum::http::Method::DELETE])
+            .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
+    })
+}
+
+/// Política de conteúdo das telas: só scripts daqui (e o motor em WebAssembly), nada de ser
+/// aberto dentro de outro site. O assistente da versão no navegador fala direto com a Anthropic.
+const CSP_TELAS: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; \
+img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://api.anthropic.com; worker-src 'self' blob:; \
+object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+
+/// Cabeçalhos de segurança em toda resposta (tipo, moldura, referência, política de conteúdo).
+/// HSTS quando o endereço público (`APP_URL`) é https.
+async fn cabecalhos_de_seguranca(req: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
+    use axum::http::HeaderValue;
+    let api = req.uri().path().starts_with("/api/") || req.uri().path() == "/mcp";
+    let mut resposta = next.run(req).await;
+    let h = resposta.headers_mut();
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    h.insert("permissions-policy", HeaderValue::from_static("camera=(), microphone=(), geolocation=(), payment=()"));
+    if !h.contains_key(header::CONTENT_SECURITY_POLICY) {
+        let csp = if api { "default-src 'none'; frame-ancestors 'none'" } else { CSP_TELAS };
+        h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(csp));
+    }
+    static HTTPS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *HTTPS.get_or_init(|| crate::contas::app_url().starts_with("https://")) {
+        h.insert(header::STRICT_TRANSPORT_SECURITY, HeaderValue::from_static("max-age=31536000; includeSubDomains"));
+    }
+    resposta
 }
 
 /// Arquivos de `/assets/` têm o hash no nome: o navegador guarda por um ano. O `index.html`
@@ -584,6 +628,9 @@ async fn criar_fonte(
     Path(id): Path<i64>,
     Json(f): Json<NovaFonte>,
 ) -> Result<(StatusCode, Json<pipeline::Fonte>), ErroApi> {
+    if let Some(c) = &f.config {
+        fontes::http::conferir_enderecos(c).map_err(ErroApi::requisicao)?;
+    }
     let fonte = pipeline::criar_fonte(&e.pool, &e.cofre, id, &f.tipo, &f.nome, f.config.as_ref()).await?;
     Ok((StatusCode::CREATED, Json(fonte)))
 }

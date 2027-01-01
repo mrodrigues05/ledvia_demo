@@ -28,6 +28,11 @@ const TABELAS: &[&str] = &[
     "vw_titulos_abertos",
 ];
 
+/// Maior texto que uma consulta pode montar (bytes). Os campos das tabelas acima são curtos.
+pub const LIMITE_TEXTO: i32 = 100_000;
+/// Mais colunas que uma consulta pode pedir.
+pub const LIMITE_COLUNAS: i32 = 200;
+
 /// `fontes` guarda credenciais cifradas: só as colunas que `vw_lancamentos` mostra.
 /// O nome vazio é como o SQLite avisa que a tabela entrou na conta sem nenhuma coluna ser lida.
 const COLUNAS_DE_FONTES: &[&str] = &["", "id", "tipo", "nome"];
@@ -55,7 +60,16 @@ pub async fn ligar(conn: &mut SqliteConnection) -> Result<(), sqlx::Error> {
     let mut trava = conn.lock_handle().await?;
     // SAFETY: a conexão está aberta e travada por nós; a função é estática e não usa dado do chamador.
     let r = unsafe { ffi::sqlite3_set_authorizer(trava.as_raw_handle().as_ptr(), Some(autorizar), std::ptr::null_mut()) };
-    if r == ffi::SQLITE_OK { Ok(()) } else { Err(sqlx::Error::Protocol("não consegui ligar a trava de leitura".into())) }
+    if r != ffi::SQLITE_OK {
+        return Err(sqlx::Error::Protocol("não consegui ligar a trava de leitura".into()));
+    }
+    // tetos de memória da consulta: texto de uma célula e colunas por linha
+    // SAFETY: mesma conexão aberta e travada acima.
+    unsafe {
+        ffi::sqlite3_limit(trava.as_raw_handle().as_ptr(), ffi::SQLITE_LIMIT_LENGTH, LIMITE_TEXTO);
+        ffi::sqlite3_limit(trava.as_raw_handle().as_ptr(), ffi::SQLITE_LIMIT_COLUMN, LIMITE_COLUNAS);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -77,6 +91,13 @@ mod testes {
             }
         }
         assert_eq!(abertas.len(), super::TABELAS.len() * 2, "toda tabela da lista existe: {abertas:?}");
+        // teto de texto: uma consulta não monta texto de megabytes na memória
+        let grande = "SELECT length(replace(replace(replace(replace(replace(replace('a','a','aaaaaaaaaa'),'a','aaaaaaaaaa'),'a','aaaaaaaaaa'),'a','aaaaaaaaaa'),'a','aaaaaaaaaa'),'a','aaaaaaaaaa'))";
+        let e = sqlx::query_scalar::<_, i64>(grande).fetch_one(&leitura).await.unwrap_err();
+        assert!(e.to_string().contains("too big"), "{e}");
+        assert_eq!(sqlx::query_scalar::<_, i64>("SELECT length(replace(replace('a','a','aaaaaaaaaa'),'a','aaaaaaaaaa'))").fetch_one(&leitura).await.unwrap(), 100);
+        let colunas = (0..=super::LIMITE_COLUNAS).map(|i| i.to_string()).collect::<Vec<_>>().join(", ");
+        assert!(sqlx::query(sqlx::AssertSqlSafe(format!("SELECT {colunas}"))).fetch_all(&leitura).await.is_err(), "colunas demais");
         for sql in ["SELECT 1 IN usuarios", "SELECT name FROM sqlite_master", "SELECT name FROM pragma_table_info('usuarios')",
                     "SELECT config_cifrada FROM fontes", "SELECT rowid FROM usuarios", "PRAGMA query_only = OFF", "ATTACH ':memory:' AS x", "PRAGMA table_info(usuarios)"] {
             assert!(sqlx::query(sql).fetch_all(&leitura).await.is_err(), "{sql}");

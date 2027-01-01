@@ -497,3 +497,440 @@ async fn mcp_diz_previa_em_mes_aberto() {
     let desde = json!({"sql": format!("SELECT SUM(valor) FROM lancamentos WHERE cliente_id = {c1} AND data_competencia >= '2026-10-01'")});
     assert!(aviso(&pedir("consultar_sql", desde).await).starts_with("Prévia: "), "consulta aberta: novembro entra na soma");
 }
+
+// ---------- varredura de todas as rotas registradas ----------
+
+/// Rotas e métodos de `api::rotas`, lidos do próprio código: rota nova entra na varredura sozinha.
+fn rotas_registradas() -> Vec<(String, Vec<&'static str>)> {
+    let fonte = include_str!("../src/api.rs");
+    let ini = fonte.find("pub fn rotas(").expect("pub fn rotas");
+    let fim = ini + fonte[ini..].find("let mut app").expect("fim do router");
+    let mut v = vec![];
+    for parte in fonte[ini..fim].split(".route(").skip(1) {
+        let Some(resto) = parte.trim_start().strip_prefix('"') else { continue };
+        let caminho = &resto[..resto.find('"').unwrap()];
+        let depois = &resto.as_bytes()[caminho.len() + 1..];
+        let mut metodos = vec![];
+        for (m, nome) in [("GET", "get("), ("POST", "post("), ("PUT", "put("), ("PATCH", "patch("), ("DELETE", "delete("), ("GET", "any(")] {
+            let achou = (0..depois.len().saturating_sub(nome.len() - 1))
+                .any(|i| depois[i..].starts_with(nome.as_bytes()) && (i == 0 || !(depois[i - 1].is_ascii_alphanumeric() || depois[i - 1] == b'_')));
+            if achou && !metodos.contains(&m) {
+                metodos.push(m);
+            }
+        }
+        assert!(!metodos.is_empty(), "rota sem método reconhecido: {caminho}");
+        v.push((caminho.to_string(), metodos));
+    }
+    v
+}
+
+/// Rotas que respondem sem sessão. Rota pública nova precisa entrar aqui de propósito.
+fn publica(caminho: &str) -> bool {
+    caminho.starts_with("/api/publico/")
+        || ["/api/saude", "/api/formulas", "/api/login", "/api/configuracao-inicial", "/api/cadastro", "/api/senha/esqueci", "/api/senha/redefinir", "/api/senha/token"].contains(&caminho)
+}
+
+/// Um id de linha de `tabela` que pertence à vítima (`filtro` em SQL), ou um id que não existe.
+async fn id_alheio(est: &Estado, tabela: &str, filtro: &str) -> (i64, bool) {
+    let sql = format!("SELECT MAX(id) FROM {tabela} WHERE {filtro}");
+    match sqlx::query_scalar::<_, Option<i64>>(sqlx::AssertSqlSafe(sql)).fetch_one(&est.pool).await.unwrap() {
+        Some(id) => (id, true),
+        None => (987_654, false),
+    }
+}
+
+/// Estado do escritório A que nenhum ataque pode mudar.
+async fn retrato(est: &Estado, esc: i64) -> Vec<String> {
+    let consultas = [
+        "SELECT group_concat(id || ativo || totp_ativo || senha_hash || papel, ',') FROM usuarios WHERE escritorio_id = ?1",
+        "SELECT group_concat(id || nome || COALESCE(cnpj, '') || COALESCE(whatsapp, ''), ',') FROM clientes WHERE escritorio_id = ?1",
+        "SELECT group_concat(id || COALESCE(revogado_em, ''), ',') FROM tokens_api WHERE usuario_id IN (SELECT id FROM usuarios WHERE escritorio_id = ?1 AND papel = 'socio')",
+        "SELECT group_concat(id || texto, ',') FROM anotacoes WHERE cliente_id IN (SELECT id FROM clientes WHERE escritorio_id = ?1)",
+        "SELECT group_concat(id || status || COALESCE(resposta, ''), ',') FROM pedidos_pendencia WHERE cliente_id IN (SELECT id FROM clientes WHERE escritorio_id = ?1)",
+        "SELECT group_concat(id || titulo || status || COALESCE(nota, ''), ',') FROM checklist_itens WHERE cliente_id IN (SELECT id FROM clientes WHERE escritorio_id = ?1)",
+        "SELECT group_concat(id || ativa || nome, ',') FROM rotinas WHERE escritorio_id = ?1",
+        "SELECT group_concat(id || estado, ',') FROM acoes_propostas WHERE escritorio_id = ?1",
+        "SELECT COUNT(*) || ':' || total(valor) || ':' || group_concat(DISTINCT status) FROM lancamentos WHERE cliente_id IN (SELECT id FROM clientes WHERE escritorio_id = ?1)",
+        "SELECT group_concat(id || COALESCE(grupo_dre, ''), ',') FROM categorias WHERE cliente_id IN (SELECT id FROM clientes WHERE escritorio_id = ?1)",
+        "SELECT group_concat(id || COALESCE(lancamento_id, ''), ',') FROM movimentos_bancarios WHERE cliente_id IN (SELECT id FROM clientes WHERE escritorio_id = ?1)",
+        "SELECT group_concat(id || competencia || status, ',') FROM fechamentos WHERE cliente_id IN (SELECT id FROM clientes WHERE escritorio_id = ?1)",
+        "SELECT group_concat(id || nome, ',') FROM fontes WHERE cliente_id IN (SELECT id FROM clientes WHERE escritorio_id = ?1)",
+        "SELECT group_concat(id || COALESCE(paga_em, '') || COALESCE(aberta_em, ''), ',') FROM guias WHERE cliente_id IN (SELECT id FROM clientes WHERE escritorio_id = ?1)",
+        "SELECT group_concat(id || decisao, ',') FROM duplicidades WHERE cliente_id IN (SELECT id FROM clientes WHERE escritorio_id = ?1)",
+        "SELECT group_concat(id || aplicada || COALESCE(desfeita_em, ''), ',') FROM exclusoes_origem WHERE cliente_id IN (SELECT id FROM clientes WHERE escritorio_id = ?1)",
+        "SELECT group_concat(id || COALESCE(desfeito_em, ''), ',') FROM ajustes_contabeis WHERE cliente_id IN (SELECT id FROM clientes WHERE escritorio_id = ?1)",
+        "SELECT group_concat(id || estado, ',') FROM importacoes WHERE escritorio_id = ?1",
+        "SELECT group_concat(id, ',') FROM leituras_memorizadas WHERE escritorio_id = ?1",
+        "SELECT group_concat(id, ',') FROM papeis_itens WHERE papel_id IN (SELECT id FROM papeis_trabalho WHERE cliente_id IN (SELECT id FROM clientes WHERE escritorio_id = ?1))",
+        "SELECT group_concat(id, ',') FROM arquivos_enviados WHERE escritorio_id = ?1",
+    ];
+    let mut v = vec![];
+    for c in consultas {
+        let r: Option<String> = sqlx::query_scalar(c).bind(esc).fetch_one(&est.pool).await.unwrap_or_else(|e| panic!("{c}: {e}"));
+        v.push(r.unwrap_or_default());
+    }
+    v
+}
+
+/// Cada rota registrada, com cada método, chamada por: ninguém (sem login), um sócio de outro
+/// escritório e o acesso de cliente de outra empresa do mesmo escritório. Nenhum deles pode ler,
+/// mudar ou apagar o que não é seu. Rota nova sem trava quebra este teste.
+#[tokio::test]
+async fn todas_as_rotas_recusam_quem_nao_e_dono() {
+    let (est, _d) = estado(None).await;
+    let app = rotas(est.clone());
+    let a = configurar(&app).await;
+    let (_, demo) = req(&app, "POST", "/api/demo", Some(&a), None).await;
+    let clientes: Vec<i64> = demo["clientes"].as_array().unwrap().iter().map(|c| c["id"].as_i64().unwrap()).collect();
+    let (c1, c2) = (clientes[0], clientes[1]);
+    let esc_a: i64 = sqlx::query_scalar("SELECT escritorio_id FROM clientes WHERE id = ?").bind(c1).fetch_one(&est.pool).await.unwrap();
+    // objetos do escritório A em nome da segunda empresa, para existirem ids de outro dono
+    let comp = "2026-11";
+    for (m, u, corpo) in [
+        ("POST", format!("/api/clientes/{c2}/anotacoes"), json!({"competencia": comp, "texto": "nota interna"})),
+        ("POST", format!("/api/clientes/{c2}/checklist"), json!({"competencia": comp, "titulo": "conferir"})),
+        ("POST", format!("/api/clientes/{c2}/pedidos"), json!({"assunto": "Extrato", "corpo": "mande o extrato"})),
+        ("POST", "/api/preparos".to_string(), json!({"competencia": comp})),
+        ("POST", "/api/tokens-api".to_string(), json!({"nome": "minha chave"})),
+        ("POST", "/api/piloto/linha-de-base".to_string(), json!({"cliente_id": c2, "competencia": comp, "minutos_por_fechamento": 60})),
+        ("POST", format!("/api/clientes/{c2}/fechamentos"), json!({"competencia": comp})),
+    ] {
+        let (s, v) = req(&app, m, &u, Some(&a), Some(corpo)).await;
+        assert!(s.is_success(), "preparo do teste {m} {u}: {s} {v}");
+    }
+    sqlx::query("INSERT INTO rotinas (escritorio_id, nome, texto_original, plano, criada_por) VALUES (?, 'rotina de A', 'x', '{}', 'Ana')").bind(esc_a).execute(&est.pool).await.unwrap();
+    // o que a API não cria sem IA, arquivo ou cliente respondendo: direto no banco
+    let (l1, l2): (i64, i64) = sqlx::query_as("SELECT MIN(id), MAX(id) FROM lancamentos WHERE cliente_id = ?").bind(c2).fetch_one(&est.pool).await.unwrap();
+    let fonte: i64 = sqlx::query_scalar("SELECT MIN(id) FROM fontes WHERE cliente_id = ?").bind(c2).fetch_one(&est.pool).await.unwrap();
+    let pedido: i64 = sqlx::query_scalar("SELECT MAX(id) FROM pedidos_pendencia WHERE cliente_id = ?").bind(c2).fetch_one(&est.pool).await.unwrap();
+    for sql in [
+        format!("INSERT INTO guias (cliente_id, obrigacao, competencia, vencimento, enviada_em, arquivo_nome, arquivo_tipo, arquivo) VALUES ({c2}, 'das', '{comp}', '2026-12-20', datetime('now'), 'das.pdf', 'application/pdf', x'255044462d')"),
+        format!("INSERT INTO pedido_respostas (pedido_id, cliente_id, canal, anexo_nome, anexo_tipo, anexo_bytes) VALUES ({pedido}, {c2}, 'portal', 'extrato.pdf', 'application/pdf', x'255044462d')"),
+        format!("INSERT INTO duplicidades (cliente_id, lancamento_id, outro_id, decisao) VALUES ({c2}, {l1}, {l2}, 'manter')"),
+        format!("INSERT INTO exclusoes_origem (cliente_id, fonte_id, lancamento_id, entidade, id_externo, status_anterior, centavos, aplicada) VALUES ({c2}, {fonte}, {l1}, 'x', 'x', 'quitado', 100, 0)"),
+        format!("INSERT INTO ajustes_contabeis (cliente_id, competencia, especie, descricao, aprovado_por) VALUES ({c2}, '{comp}', 'definir_conta', 'ajuste de A', 'Ana')"),
+        format!("INSERT INTO arquivos_enviados (escritorio_id, nome, sha256, tamanho, bytes, impressao) VALUES ({esc_a}, 'a.csv', 'abc', 1, x'61', 'imp')"),
+        format!("INSERT INTO arquivo_clientes (arquivo_id, cliente_id) VALUES ((SELECT MAX(id) FROM arquivos_enviados), {c2})"),
+        format!("INSERT INTO importacoes (escritorio_id, cliente_id, arquivo_id, nome, estado) VALUES ({esc_a}, {c2}, (SELECT MAX(id) FROM arquivos_enviados), 'a.csv', 'revisao')"),
+        format!("INSERT INTO leituras_memorizadas (escritorio_id, impressao, mapeamento, origem) VALUES ({esc_a}, 'imp', '{{}}', 'contador')"),
+        format!("INSERT INTO lotes_fechamento (escritorio_id, competencia, origem) VALUES ({esc_a}, '{comp}', 'manual')"),
+        format!("INSERT INTO papeis_trabalho (cliente_id, competencia, conta) VALUES ({c2}, '{comp}', '1.1.1.01')"),
+        "INSERT INTO papeis_itens (papel_id, descricao, centavos, criado_por, criado_em) VALUES ((SELECT MAX(id) FROM papeis_trabalho), 'item de A', 100, 'Ana', datetime('now'))".to_string(),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(sql.clone())).execute(&est.pool).await.unwrap_or_else(|e| panic!("{sql}: {e}"));
+    }
+    let (s, v) = req(&app, "POST", "/api/usuarios", Some(&a), Some(json!({"nome": "Carla", "email": "carla@padaria.com.br", "senha": "senha-da-carla-1", "papel": "cliente", "cliente_id": c1}))).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    let (_, sessao) = req(&app, "POST", "/api/login", None, Some(json!({"email": "carla@padaria.com.br", "senha": "senha-da-carla-1"}))).await;
+    let carla = sessao["token"].as_str().unwrap().to_string();
+    let b = escritorio_b(&est, &app).await;
+    let (s, cli_b) = req(&app, "POST", "/api/clientes", Some(&b), Some(json!({"nome": "Mercado do Bruno"}))).await;
+    assert_eq!(s, StatusCode::CREATED, "{cli_b}");
+    let cb = cli_b["id"].as_i64().unwrap();
+
+    let nomes = |filtro: String| {
+        let pool = est.pool.clone();
+        async move {
+            let v: Vec<(String, Option<String>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT nome, cnpj FROM clientes WHERE {filtro}"))).fetch_all(&pool).await.unwrap();
+            v.into_iter().flat_map(|(n, c)| [Some(n), c.filter(|c| c.len() > 5)]).flatten().collect::<Vec<String>>()
+        }
+    };
+    let rotas_api = rotas_registradas();
+    assert!(rotas_api.len() > 150, "o leitor do router parou cedo: {}", rotas_api.len());
+    let antes = retrato(&est, esc_a).await;
+
+    struct Atacante<'a> {
+        nome: &'a str,
+        token: Option<&'a str>,
+        /// O `{id}` de `/api/clientes/{id}`: um cliente que o atacante alcança.
+        meu_cliente: i64,
+        /// Filtro SQL das linhas da vítima, por coluna de dono.
+        vitima_cliente: String,
+        vitima_escritorio: String,
+        cliente_vitima: i64,
+        marcas: Vec<String>,
+    }
+    let todos_de_a = format!("cliente_id IN (SELECT id FROM clientes WHERE escritorio_id = {esc_a})");
+    let atacantes = [
+        Atacante {
+            nome: "sem login",
+            token: None,
+            meu_cliente: c1,
+            vitima_cliente: todos_de_a.clone(),
+            vitima_escritorio: format!("escritorio_id = {esc_a}"),
+            cliente_vitima: c1,
+            marcas: vec![],
+        },
+        Atacante {
+            nome: "sócio do escritório B",
+            token: Some(&b),
+            meu_cliente: cb,
+            vitima_cliente: todos_de_a.clone(),
+            vitima_escritorio: format!("escritorio_id = {esc_a}"),
+            cliente_vitima: c1,
+            marcas: [nomes(format!("escritorio_id = {esc_a}")).await, vec!["ana@a.com.br".into(), "carla@padaria.com.br".into(), "nota interna".into(), "ajuste de A".into(), "item de A".into()]].concat(),
+        },
+        Atacante {
+            nome: "acesso de cliente da empresa 1",
+            token: Some(&carla),
+            meu_cliente: c1,
+            vitima_cliente: format!("cliente_id = {c2}"),
+            vitima_escritorio: format!("escritorio_id = {esc_a}"),
+            cliente_vitima: c2,
+            marcas: [nomes(format!("escritorio_id = {esc_a} AND id <> {c1}")).await, vec!["ana@a.com.br".into(), "nota interna".into(), "ajuste de A".into(), "item de A".into()]].concat(),
+        },
+    ];
+    let mut falhas: Vec<String> = vec![];
+    let mut sem_objeto: Vec<String> = vec![];
+    // primeiro todas as URLs, com os ids da vítima de antes do ataque; depois as chamadas
+    let mut chamadas: Vec<(&str, usize, String, String, bool)> = vec![];
+    // DELETE por último: apagar o próprio cliente antes deixaria o resto passar por 404
+    for fase in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+        for (n, at) in atacantes.iter().enumerate() {
+            for (caminho, metodos) in &rotas_api {
+                if !metodos.contains(&fase) {
+                    continue;
+                }
+                // sair encerraria a sessão do atacante; a demo cria dados do próprio B
+                if caminho == "/api/logout" || caminho == "/api/demo" {
+                    continue;
+                }
+                let partes: Vec<&str> = caminho.trim_start_matches('/').split('/').collect();
+                let mut url = String::new();
+                let mut alheio = false;
+                for (i, p) in partes.iter().enumerate() {
+                    let anterior = if i > 0 { partes[i - 1] } else { "" };
+                    let valor = if let Some(nome) = p.strip_prefix('{').and_then(|x| x.strip_suffix('}')) {
+                        let alvo = |t: &'static str, por_cliente: bool| (t, por_cliente);
+                        let tabela = match (anterior, nome) {
+                            ("clientes", "id") => None,
+                            (_, "competencia") => Some(Err(comp.to_string())),
+                            (_, "token") => Some(Err("ab".repeat(32))),
+                            (_, "*resto") => Some(Err("qualquer".into())),
+                            ("papeis", "conta") => Some(Err("1.1.1.01".into())),
+                            ("fontes", "id") => Some(Ok(alvo("fontes", true))),
+                            ("importacoes", "id") => Some(Ok(alvo("importacoes", false))),
+                            ("preparos", "id") => Some(Ok(alvo("preparos", false))),
+                            ("rotinas", "id") => Some(Ok(alvo("rotinas", false))),
+                            ("acoes", "id") | (_, "proposta") => Some(Ok(alvo("acoes_propostas", true))),
+                            ("leituras", "id") => Some(Ok(alvo("leituras_memorizadas", false))),
+                            ("arquivos-enviados", "id") | (_, "arquivo") => Some(Ok(alvo("arquivos_enviados", false))),
+                            ("linha-de-base", "id") => Some(Ok(alvo("piloto_linha_de_base", false))),
+                            ("tokens-api", "id") => Some(Ok(alvo("tokens_api", false))),
+                            ("usuarios", "id") => Some(Ok(alvo("usuarios", false))),
+                            (_, "lote") => Some(Ok(alvo("lotes_fechamento", false))),
+                            (_, "decisao") => Some(Ok(alvo("duplicidades", true))),
+                            ("contas-bancarias", "conta") => Some(Ok(alvo("contas_bancarias", true))),
+                            (_, "exclusao") => Some(Ok(alvo("exclusoes_origem", true))),
+                            (_, "categoria") => Some(Ok(alvo("categorias", true))),
+                            (_, "movimento") => Some(Ok(alvo("movimentos_bancarios", true))),
+                            (_, "lanc") => Some(Ok(alvo("lancamentos", true))),
+                            ("checklist", "item") => Some(Ok(alvo("checklist_itens", true))),
+                            ("itens", "item") => Some(Ok(alvo("papeis_itens", false))),
+                            (_, "ajuste") => Some(Ok(alvo("ajustes_contabeis", true))),
+                            (_, "anotacao") => Some(Ok(alvo("anotacoes", true))),
+                            (_, "guia") => Some(Ok(alvo("guias", true))),
+                            (_, "pedido") => Some(Ok(alvo("pedidos_pendencia", true))),
+                            (_, "resposta") => Some(Ok(alvo("pedido_respostas", true))),
+                            outro => panic!("parâmetro sem alvo no teste: {outro:?} em {caminho}; diga a que tabela ele aponta"),
+                        };
+                        match tabela {
+                            None => at.meu_cliente.to_string(),
+                            Some(Err(texto)) => texto,
+                            Some(Ok((t, por_cliente))) => {
+                                let filtro = match (t, por_cliente) {
+                                    (_, true) => at.vitima_cliente.clone(),
+                                    ("usuarios" | "rotinas" | "preparos" | "piloto_linha_de_base" | "lotes_fechamento" | "leituras_memorizadas" | "arquivos_enviados", false) => at.vitima_escritorio.clone(),
+                                    ("importacoes", false) => format!("{} OR {}", at.vitima_escritorio, at.vitima_cliente),
+                                    ("tokens_api", false) => format!("usuario_id IN (SELECT id FROM usuarios WHERE {})", at.vitima_escritorio),
+                                    ("papeis_itens", false) => format!("papel_id IN (SELECT id FROM papeis_trabalho WHERE {})", at.vitima_cliente),
+                                    _ => unreachable!("{t}"),
+                                };
+                                let (id, existe) = id_alheio(&est, t, &filtro).await;
+                                if !existe && at.token.is_some() {
+                                    sem_objeto.push(format!("{t} ({})", at.nome));
+                                }
+                                alheio = true;
+                                id.to_string()
+                            }
+                        }
+                    } else {
+                        p.to_string()
+                    };
+                    url.push('/');
+                    url.push_str(&valor);
+                }
+                chamadas.push((fase, n, caminho.clone(), format!("{url}?competencia={comp}&cliente_id={}", at.cliente_vitima), alheio));
+            }
+        }
+    }
+    for (fase, n, caminho, url, alheio) in chamadas {
+        let at = &atacantes[n];
+        let caminho = caminho.as_str();
+        let corpo = json!({
+            "competencia": comp, "cliente_id": at.cliente_vitima, "nome": "x", "titulo": "x", "texto": "x", "ativo": true,
+            "paga": true, "valor": 1.0, "resposta": "x", "respostas": [], "acao": "preparar", "grupo": null, "assunto": "x",
+            "corpo": "x", "itens": [], "agendamento": "diaria", "whatsapp": "11999998888", "confirmar": true,
+            "mensagens": [{"role": "user", "content": "oi"}], "codigo": "123456", "senha": "senha-errada-1",
+        });
+        let (s, v) = req(&app, fase, &url, at.token, Some(corpo)).await;
+        let quem = at.nome;
+        if at.token.is_none() {
+            // /mcp tem a própria chave: sem ela, 401 (POST) ou 405 (GET e DELETE, sem fluxo)
+            let ok = s == StatusCode::UNAUTHORIZED || (caminho == "/mcp" && s == StatusCode::METHOD_NOT_ALLOWED);
+            if !publica(caminho) && !ok {
+                falhas.push(format!("[{quem}] {fase} {caminho}: {s}, esperado 401"));
+            }
+            continue;
+        }
+        if alheio && s.is_success() {
+            falhas.push(format!("[{quem}] {fase} {url}: {s} com id de outro dono; {}", v.to_string().chars().take(200).collect::<String>()));
+            continue;
+        }
+        let texto = v.to_string();
+        if s.is_success()
+            && let Some(m) = at.marcas.iter().find(|m| texto.contains(m.as_str()))
+        {
+            falhas.push(format!("[{quem}] {fase} {url}: {s} e a resposta traz \"{m}\""));
+        }
+    }
+    sem_objeto.sort();
+    sem_objeto.dedup();
+    eprintln!("tabelas sem linha da vítima (o ataque usou um id que não existe): {sem_objeto:?}");
+    assert!(falhas.is_empty(), "{} falha(s):\n{}", falhas.len(), falhas.join("\n"));
+    let depois = retrato(&est, esc_a).await;
+    for (i, (x, y)) in antes.iter().zip(&depois).enumerate() {
+        assert_eq!(x, y, "um ataque mudou dado do escritório A (consulta {i} do retrato)");
+    }
+}
+
+/// Errar a senha ao desativar o segundo fator conta no mesmo limite de tentativas do login.
+#[tokio::test]
+async fn senha_errada_com_sessao_tambem_bloqueia() {
+    let (est, _d) = estado(None).await;
+    let app = rotas(est);
+    let a = configurar(&app).await;
+    for _ in 0..5 {
+        let (s, v) = req(&app, "POST", "/api/2fa/desativar", Some(&a), Some(json!({"senha": "chute-errado-1", "codigo": "123456"}))).await;
+        assert_eq!(s, StatusCode::UNAUTHORIZED, "{v}");
+    }
+    let (s, v) = req(&app, "POST", "/api/2fa/desativar", Some(&a), Some(json!({"senha": "senha-da-ana-123", "codigo": "123456"}))).await;
+    assert_eq!(s, StatusCode::TOO_MANY_REQUESTS, "a senha certa não passa durante o bloqueio: {v}");
+    let (s, _) = req(&app, "POST", "/api/login", None, Some(json!({"email": "ana@a.com.br", "senha": "senha-da-ana-123"}))).await;
+    assert_eq!(s, StatusCode::TOO_MANY_REQUESTS, "o login fica bloqueado junto");
+}
+
+/// Cabeçalhos de segurança em toda resposta, e nenhuma outra origem lê a API.
+#[tokio::test]
+async fn cabecalhos_de_seguranca_e_cors() {
+    let (est, _d) = estado(None).await;
+    let app = rotas(est);
+    for caminho in ["/api/saude", "/api/clientes", "/qualquer-tela"] {
+        let r = app.clone().oneshot(Request::builder().uri(caminho).body(Body::empty()).unwrap()).await.unwrap();
+        let h = r.headers();
+        assert_eq!(h["x-content-type-options"], "nosniff", "{caminho}");
+        assert_eq!(h["x-frame-options"], "DENY", "{caminho}");
+        assert_eq!(h["referrer-policy"], "no-referrer", "{caminho}");
+        let csp = h["content-security-policy"].to_str().unwrap();
+        assert!(csp.contains("frame-ancestors 'none'"), "{caminho}: {csp}");
+        if !caminho.starts_with("/api/") {
+            assert!(csp.contains("script-src 'self'") && csp.contains("object-src 'none'"), "{csp}");
+        }
+    }
+    // pré-voo de outro site: sem Access-Control-Allow-Origin
+    let r = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("OPTIONS")
+                .uri("/api/clientes")
+                .header("origin", "https://site-qualquer.example")
+                .header("access-control-request-method", "GET")
+                .header("access-control-request-headers", "authorization")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(r.headers().get("access-control-allow-origin").is_none(), "{:?}", r.headers());
+    // erro de banco não vai com o SQL para quem pediu
+    let e = backend::api::ErroApi::from(sqlx::Error::Protocol("SELECT segredo FROM tabela_interna".into()));
+    assert!(!e.mensagem.contains("tabela_interna"), "{}", e.mensagem);
+}
+
+/// Trocar a senha pelo "esqueci" encerra tudo que dava acesso: sessões e chaves do MCP.
+#[tokio::test]
+async fn nova_senha_revoga_chaves_de_acesso() {
+    let (est, _d) = estado(None).await;
+    let app = rotas(est.clone());
+    let a = configurar(&app).await;
+    let (_, criada) = req(&app, "POST", "/api/tokens-api", Some(&a), Some(json!({"nome": "notebook"}))).await;
+    let chave = criada["chave"].as_str().unwrap().to_string();
+    assert_eq!(mcp(&app, &chave, "tools/list", json!({})).await.0, StatusCode::OK);
+    assert_eq!(req(&app, "POST", "/api/senha/esqueci", None, Some(json!({"email": "ana@a.com.br"}))).await.0, StatusCode::ACCEPTED);
+    let corpo: String = sqlx::query_scalar("SELECT corpo FROM emails_sistema WHERE tipo = 'redefinir_senha' ORDER BY id DESC LIMIT 1").fetch_one(&est.pool).await.unwrap();
+    let i = corpo.find("token=").unwrap() + 6;
+    let token = &corpo[i..i + 64];
+    let (s, v) = req(&app, "POST", "/api/senha/redefinir", None, Some(json!({"token": token, "senha": "senha-nova-da-ana-1"}))).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(req(&app, "GET", "/api/eu", Some(&a), None).await.0, StatusCode::UNAUTHORIZED, "sessão antiga encerrada");
+    assert_eq!(mcp(&app, &chave, "tools/list", json!({})).await.0, StatusCode::UNAUTHORIZED, "chave antiga revogada");
+}
+
+/// A chave do MCP tem validade; e deixa de valer quando o sócio zera o segundo fator da pessoa
+/// ou desativa o acesso dela (e não volta ao reativar).
+#[tokio::test]
+async fn chave_de_acesso_vence_e_cai_com_o_acesso() {
+    let (est, _d) = estado(None).await;
+    let app = rotas(est.clone());
+    let a = configurar(&app).await;
+    let esc: i64 = sqlx::query_scalar("SELECT escritorio_id FROM usuarios WHERE email = 'ana@a.com.br'").fetch_one(&est.pool).await.unwrap();
+    let hash = backend::acesso::hash_senha("senha-da-bia-1234").unwrap();
+    let bia: i64 = sqlx::query_scalar("INSERT INTO usuarios (escritorio_id, nome, email, senha_hash, papel) VALUES (?, 'Bia', 'bia@a.com.br', ?, 'analista') RETURNING id")
+        .bind(esc)
+        .bind(hash)
+        .fetch_one(&est.pool)
+        .await
+        .unwrap();
+    let (s, v) = req(&app, "POST", "/api/login", None, Some(json!({"email": "bia@a.com.br", "senha": "senha-da-bia-1234"}))).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let b = v["token"].as_str().unwrap().to_string();
+    let nova = |t: String| {
+        let app = app.clone();
+        async move {
+            let (s, v) = req(&app, "POST", "/api/tokens-api", Some(&t), Some(json!({"nome": "notebook"}))).await;
+            assert_eq!(s, StatusCode::OK, "{v}");
+            v
+        }
+    };
+
+    // validade: 90 dias a partir da criação, informada na lista
+    let v = nova(a.clone()).await;
+    let chave = v["chave"].as_str().unwrap().to_string();
+    let (criado, expira): (String, String) = sqlx::query_as("SELECT criado_em, datetime(criado_em, '+90 days') FROM tokens_api WHERE id = ?").bind(v["id"].as_i64()).fetch_one(&est.pool).await.unwrap();
+    assert_eq!(v["expira_em"], json!(expira), "criada em {criado}");
+    assert_eq!(mcp(&app, &chave, "tools/list", json!({})).await.0, StatusCode::OK);
+    sqlx::query("UPDATE tokens_api SET criado_em = datetime('now', '-91 days') WHERE id = ?").bind(v["id"].as_i64()).execute(&est.pool).await.unwrap();
+    let (s, r) = mcp(&app, &chave, "tools/list", json!({})).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED, "chave vencida: {r}");
+    let (_, lista) = req(&app, "GET", "/api/tokens-api", Some(&a), None).await;
+    assert_eq!(lista.as_array().unwrap().len(), 0, "vencida sai da lista: {lista}");
+    // a vencida não ocupa vaga no limite de chaves ativas
+    for _ in 0..10 {
+        nova(a.clone()).await;
+    }
+
+    // sócio zera o segundo fator da Bia: a chave dela cai
+    let chave_b = nova(b.clone()).await["chave"].as_str().unwrap().to_string();
+    assert_eq!(mcp(&app, &chave_b, "tools/list", json!({})).await.0, StatusCode::OK);
+    assert_eq!(req(&app, "DELETE", &format!("/api/usuarios/{bia}/2fa"), Some(&a), None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(mcp(&app, &chave_b, "tools/list", json!({})).await.0, StatusCode::UNAUTHORIZED, "2FA zerado revoga");
+
+    // sócio desativa e reativa a Bia: a chave criada antes não volta a valer
+    let (_, v) = req(&app, "POST", "/api/login", None, Some(json!({"email": "bia@a.com.br", "senha": "senha-da-bia-1234"}))).await;
+    let b = v["token"].as_str().unwrap().to_string();
+    let chave_b = nova(b).await["chave"].as_str().unwrap().to_string();
+    assert_eq!(req(&app, "PATCH", &format!("/api/usuarios/{bia}"), Some(&a), Some(json!({"ativo": false}))).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(req(&app, "PATCH", &format!("/api/usuarios/{bia}"), Some(&a), Some(json!({"ativo": true}))).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(mcp(&app, &chave_b, "tools/list", json!({})).await.0, StatusCode::UNAUTHORIZED, "desativar revoga");
+}

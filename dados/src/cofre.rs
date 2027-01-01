@@ -27,6 +27,25 @@ pub enum ErroCofre {
     Io(#[from] std::io::Error),
 }
 
+/// Em produção (endereço público em https) a chave vem do ambiente e é guardada fora do servidor;
+/// a chave em arquivo é só para desenvolvimento.
+pub fn chave_obrigatoria(app_url: Option<&str>) -> bool {
+    app_url.is_some_and(|u| u.trim().to_ascii_lowercase().starts_with("https://"))
+}
+
+/// Arquivo legível só pelo dono do processo (0600 no Unix).
+fn gravar_so_dono(caminho: &Path, conteudo: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut op = std::fs::OpenOptions::new();
+    op.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        op.mode(0o600);
+    }
+    op.open(caminho)?.write_all(conteudo)
+}
+
 impl Cofre {
     pub fn com_chave(chave: &[u8; 32]) -> Self {
         Cofre { cifra: ChaCha20Poly1305::new(Key::from_slice(chave)) }
@@ -37,12 +56,17 @@ impl Cofre {
         if let Ok(b64) = std::env::var("CHAVE_CREDENCIAIS") {
             return Self::de_base64(b64.trim());
         }
+        if chave_obrigatoria(std::env::var("APP_URL").ok().as_deref()) {
+            return Err(ErroCofre::ChaveInvalida(
+                "CHAVE_CREDENCIAIS não definida com APP_URL em https (produção): defina a chave (32 bytes em base64) e guarde uma cópia fora do servidor".into(),
+            ));
+        }
         if arquivo_dev.exists() {
             let conteudo = std::fs::read_to_string(arquivo_dev)?;
             return Self::de_base64(conteudo.trim());
         }
         let chave = ChaCha20Poly1305::generate_key(&mut OsRng);
-        std::fs::write(arquivo_dev, B64.encode(chave))?;
+        gravar_so_dono(arquivo_dev, B64.encode(chave).as_bytes())?;
         tracing::warn!(
             "CHAVE_CREDENCIAIS não definida: gerei uma chave de desenvolvimento em {}. \
              Em produção, defina CHAVE_CREDENCIAIS (32 bytes em base64).",
@@ -112,5 +136,18 @@ mod testes {
         let b = Cofre::do_ambiente(&arq).unwrap();
         let c = a.cifrar(&serde_json::json!({"x": 1}));
         assert_eq!(b.decifrar(&c).unwrap()["x"], 1);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&arq).unwrap().permissions().mode() & 0o777, 0o600, "só o dono lê a chave");
+        }
+    }
+
+    #[test]
+    fn producao_exige_a_chave_no_ambiente() {
+        assert!(chave_obrigatoria(Some("https://app.ledvia.com.br")));
+        assert!(chave_obrigatoria(Some(" HTTPS://app.ledvia.com.br/")));
+        assert!(!chave_obrigatoria(Some("http://localhost:8080")));
+        assert!(!chave_obrigatoria(None));
     }
 }

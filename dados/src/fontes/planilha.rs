@@ -55,12 +55,15 @@ pub fn ler_csv(bytes: &[u8]) -> Result<Vec<Vec<String>>, ErroFonte> {
 /// Lê a primeira aba de um XLSX/XLS.
 pub fn ler_xlsx(bytes: &[u8]) -> Result<Vec<Vec<String>>, ErroFonte> {
     use calamine::{Data, Reader};
+    // planilha grande demais: recusa antes de montar a aba na memória
+    motor::planilha::conferir_tamanho(bytes).map_err(ErroFonte::Arquivo)?;
     let mut livro = calamine::open_workbook_auto_from_rs(Cursor::new(bytes.to_vec()))
         .map_err(|e| ErroFonte::Arquivo(format!("planilha Excel inválida: {e}")))?;
     let aba = livro
         .worksheet_range_at(0)
         .ok_or_else(|| ErroFonte::Arquivo("planilha sem abas".into()))?
         .map_err(|e| ErroFonte::Arquivo(format!("erro lendo a aba: {e}")))?;
+    motor::planilha::conferir_grade("1", &aba).map_err(ErroFonte::Arquivo)?;
     let num = |f: f64| {
         if f.fract() == 0.0 { format!("{f:.0}") } else { format!("{f:.2}") }
     };
