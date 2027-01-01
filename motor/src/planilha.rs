@@ -99,6 +99,162 @@ fn farejar_delimitador(texto: &str) -> u8 {
         .unwrap_or(b';')
 }
 
+/// Teto do conteúdo descompactado de um .xlsx/.ods (todas as partes do zip somadas).
+#[cfg(feature = "xlsx")]
+pub const MAX_DESCOMPACTADO: u64 = 200 * 1024 * 1024;
+/// Teto de células por aba, contadas de A1 até a última usada (linhas x colunas).
+/// 100 mil linhas com 20 colunas cabem.
+pub const MAX_CELULAS_ABA: u64 = 2_000_000;
+#[cfg(feature = "xlsx")]
+const MAX_PARTES_ZIP: usize = 5_000;
+
+#[cfg(feature = "xlsx")]
+fn grande_demais(o_que: &str) -> String {
+    format!("planilha grande demais ({o_que}); divida o arquivo ou exporte só o período que interessa")
+}
+
+/// Confere, antes de abrir, que a planilha cabe na memória: o conteúdo descompactado fica
+/// abaixo de [`MAX_DESCOMPACTADO`] e cada aba, de A1 até a última célula usada, abaixo de
+/// [`MAX_CELULAS_ABA`]. Vale para qualquer arquivo enviado.
+#[cfg(feature = "xlsx")]
+pub fn conferir_tamanho(bytes: &[u8]) -> Result<(), String> {
+    use std::io::Read;
+    if !bytes.starts_with(b"PK") {
+        return Ok(());
+    }
+    let mut z = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("não consegui abrir a planilha: {e}"))?;
+    if z.len() > MAX_PARTES_ZIP {
+        return Err(grande_demais(&format!("{} partes dentro do arquivo", z.len())));
+    }
+    let mut total: u64 = 0;
+    for i in 0..z.len() {
+        let parte = z.by_index(i).map_err(|e| format!("não consegui abrir a planilha: {e}"))?;
+        // lê de verdade (o tamanho declarado no zip pode mentir), até o que falta do teto
+        let resto = MAX_DESCOMPACTADO - total;
+        let lidos = std::io::copy(&mut parte.take(resto + 1), &mut std::io::sink()).map_err(|e| format!("planilha corrompida: {e}"))?;
+        total += lidos;
+        if total > MAX_DESCOMPACTADO {
+            return Err(grande_demais(&format!("mais de {} MB descompactada", MAX_DESCOMPACTADO / 1024 / 1024)));
+        }
+    }
+    // .xlsx e .xlsb: mede cada aba pelas células usadas, sem montar a grade
+    let aba_grande = |nome: &str| grande_demais(&format!("a aba \"{nome}\" vai além de {MAX_CELULAS_ABA} células"));
+    if let Ok(mut x) = calamine::open_workbook_from_rs::<calamine::Xlsx<_>, _>(Cursor::new(bytes)) {
+        for nome in x.sheet_names() {
+            let Ok(mut leitor) = x.worksheet_cells_reader(&nome) else { continue };
+            let mut medida = Medida::default();
+            while let Ok(Some(c)) = leitor.next_cell() {
+                if !medida.celula(c.get_position()) {
+                    return Err(aba_grande(&nome));
+                }
+            }
+        }
+    } else if let Ok(mut x) = calamine::open_workbook_from_rs::<calamine::Xlsb<_>, _>(Cursor::new(bytes)) {
+        for nome in x.sheet_names() {
+            let Ok(mut leitor) = x.worksheet_cells_reader(&nome) else { continue };
+            let mut medida = Medida::default();
+            while let Ok(Some(c)) = leitor.next_cell() {
+                if !medida.celula(c.get_position()) {
+                    return Err(aba_grande(&nome));
+                }
+            }
+        }
+    } else if let Ok(conteudo) = z.by_name("content.xml") {
+        // .ods: as repetições de linha e coluna contam como as células que viram
+        if let Some(nome) = medir_ods(std::io::BufReader::new(conteudo)) {
+            return Err(aba_grande(&nome));
+        }
+    }
+    Ok(())
+}
+
+/// Extensão usada de uma aba (de A1 até a última célula), medida célula a célula.
+#[cfg(feature = "xlsx")]
+#[derive(Default)]
+struct Medida {
+    linhas: u64,
+    colunas: u64,
+}
+
+#[cfg(feature = "xlsx")]
+impl Medida {
+    /// Registra um bloco usado que termina em (linha, coluna), contadas a partir de 1.
+    /// `false` quando a aba passa do teto.
+    fn ate(&mut self, linha: u64, coluna: u64) -> bool {
+        self.linhas = self.linhas.max(linha);
+        self.colunas = self.colunas.max(coluna);
+        self.linhas.saturating_mul(self.colunas) <= MAX_CELULAS_ABA
+    }
+
+    fn celula(&mut self, (l, c): (u32, u32)) -> bool {
+        self.ate(l as u64 + 1, c as u64 + 1)
+    }
+}
+
+/// Lê o `content.xml` de um .ods em fluxo e devolve o nome da primeira aba que passa do teto.
+#[cfg(feature = "xlsx")]
+fn medir_ods<R: std::io::BufRead>(fonte: R) -> Option<String> {
+    use quick_xml::events::{BytesStart, Event};
+    let repeticoes = |e: &BytesStart, atributo: &str| -> u64 {
+        e.try_get_attribute(atributo)
+            .ok()
+            .flatten()
+            .and_then(|a| a.value.trim().parse().ok())
+            .unwrap_or(1)
+    };
+    let mut r = quick_xml::Reader::from_reader(fonte);
+    let mut buf = Vec::new();
+    let (mut aba, mut medida) = (String::new(), Medida::default());
+    let (mut linha, mut rep_linha, mut coluna) = (0u64, 1u64, 0u64);
+    loop {
+        let (evento, vazio) = match r.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) => (Some(e.into_owned()), false),
+            Ok(Event::Empty(e)) => (Some(e.into_owned()), true),
+            Ok(Event::End(e)) => {
+                if e.local_name().as_ref() == "table-row" {
+                    linha = linha.saturating_add(rep_linha);
+                }
+                (None, false)
+            }
+            Ok(Event::Eof) | Err(_) => return None,
+            _ => (None, false),
+        };
+        buf.clear();
+        let Some(e) = evento else { continue };
+        match e.local_name().as_ref() {
+            "table" => {
+                aba = e.try_get_attribute("table:name").ok().flatten().map(|a| a.value.into_owned()).unwrap_or_default();
+                (medida, linha) = (Medida::default(), 0);
+            }
+            "table-row" => {
+                (rep_linha, coluna) = (repeticoes(&e, "table:number-rows-repeated"), 0);
+                if vazio {
+                    linha = linha.saturating_add(rep_linha);
+                }
+            }
+            "table-cell" | "covered-table-cell" => {
+                let rep = repeticoes(&e, "table:number-columns-repeated");
+                let com_valor = !vazio || e.try_get_attribute("office:value-type").ok().flatten().is_some();
+                coluna = coluna.saturating_add(rep);
+                if com_valor && !medida.ate(linha.saturating_add(rep_linha), coluna) {
+                    return Some(aba);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A grade que a leitura monta (de A1 até a última célula) cabe no teto.
+#[cfg(feature = "xlsx")]
+pub fn conferir_grade<T: calamine::CellType>(nome: &str, range: &calamine::Range<T>) -> Result<(), String> {
+    let Some((l, c)) = range.end() else { return Ok(()) };
+    if (l as u64 + 1) * (c as u64 + 1) > MAX_CELULAS_ABA {
+        return Err(grande_demais(&format!("a aba \"{nome}\" vai além de {MAX_CELULAS_ABA} células")));
+    }
+    Ok(())
+}
+
 /// Abre o arquivo e devolve todas as abas como texto.
 pub fn ler(nome: &str, bytes: &[u8]) -> Result<Arquivo, String> {
     let ext = nome.rsplit('.').next().unwrap_or("").to_lowercase();
@@ -118,10 +274,12 @@ pub fn ler(nome: &str, bytes: &[u8]) -> Result<Arquivo, String> {
         _ => return Err("esta compilação do motor lê só CSV".into()),
         #[cfg(feature = "xlsx")]
         _ => {
+            conferir_tamanho(bytes)?;
             let mut wb = open_workbook_auto_from_rs(Cursor::new(bytes.to_vec())).map_err(|e| format!("não consegui abrir a planilha: {e}"))?;
             let mut abas = Vec::new();
             for nome_aba in wb.sheet_names() {
                 let Ok(range) = wb.worksheet_range(&nome_aba) else { continue };
+                conferir_grade(&nome_aba, &range)?;
                 // o range começa na primeira célula usada: recoloca as linhas/colunas vazias do início
                 let (l0, c0) = range.start().map(|(l, c)| (l as usize, c as usize)).unwrap_or((0, 0));
                 let mut linhas: Vec<Vec<String>> = vec![Vec::new(); l0];
@@ -1601,5 +1759,104 @@ mod testes_cabecalho {
         // o mesmo arquivo: nada muda
         let mut m3 = sugerir(&com_titulo);
         assert!(acertar_cabecalho(&com_titulo, &mut m3).is_empty());
+    }
+}
+
+#[cfg(all(test, feature = "xlsx"))]
+mod testes_tamanho {
+    use std::io::Write;
+
+    use super::*;
+
+    /// Parte extra dentro do zip: nome e quem escreve o conteúdo.
+    type Extra<'a> = (&'a str, &'a dyn Fn(&mut dyn Write));
+
+    /// Um .xlsx mínimo com uma aba e as células numéricas dadas (linha e coluna a partir de 1),
+    /// e partes extras dentro do zip.
+    fn xlsx(celulas: &[(u32, usize)], extras: &[Extra]) -> Vec<u8> {
+        let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let op = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let mut parte = |nome: &str, texto: &str| {
+            z.start_file(nome, op).unwrap();
+            z.write_all(texto.as_bytes()).unwrap();
+        };
+        parte("[Content_Types].xml", r#"<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>"#);
+        parte("_rels/.rels", r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#);
+        parte("xl/workbook.xml", r#"<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Caixa" sheetId="1" r:id="rId1"/></sheets></workbook>"#);
+        parte("xl/_rels/workbook.xml.rels", r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#);
+        let linhas: String = celulas.iter().map(|(l, c)| format!(r#"<row r="{l}"><c r="{}{l}"><v>{l}</v></c></row>"#, letra(*c))).collect();
+        parte("xl/worksheets/sheet1.xml", &format!(r#"<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{linhas}</sheetData></worksheet>"#));
+        for (nome, escrever) in extras {
+            z.start_file(*nome, op).unwrap();
+            escrever(&mut z);
+        }
+        z.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn planilha_normal_continua_abrindo() {
+        let a = ler("caixa.xlsx", &xlsx(&[(1, 1), (2, 1), (300, 40)], &[])).unwrap();
+        assert_eq!(a.abas[0].linhas.len(), 300);
+        assert_eq!(a.abas[0].linhas[299][39], "300");
+    }
+
+    #[test]
+    fn duas_celulas_distantes_nao_montam_uma_grade_gigante() {
+        // A1 e a linha 2.500 na coluna 2.001: a grade passa do teto
+        let e = ler("caixa.xlsx", &xlsx(&[(1, 1), (2_500, 2_001)], &[])).unwrap_err();
+        assert!(e.contains("grande demais"), "{e}");
+        // a célula solta lá no fim também é barrada (a grade começa em A1)
+        let e = ler("caixa.xlsx", &xlsx(&[(1_048_576, 16_384)], &[])).unwrap_err();
+        assert!(e.contains("grande demais"), "{e}");
+    }
+
+    /// Um .ods mínimo com o `content.xml` dado (só a aba).
+    fn ods(tabela: &str) -> Vec<u8> {
+        let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let guardado = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        z.start_file("mimetype", guardado).unwrap();
+        z.write_all(b"application/vnd.oasis.opendocument.spreadsheet").unwrap();
+        let normal = zip::write::SimpleFileOptions::default();
+        z.start_file("META-INF/manifest.xml", normal).unwrap();
+        z.write_all(br#"<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>"#).unwrap();
+        z.start_file("content.xml", normal).unwrap();
+        write!(z, r#"<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2"><office:body><office:spreadsheet><table:table table:name="Caixa">{tabela}</table:table></office:spreadsheet></office:body></office:document-content>"#).unwrap();
+        z.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn ods_com_repeticoes_gigantes_e_recusado() {
+        let celula = r#"<table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>"#;
+        // o que o LibreOffice grava no fim de toda aba (repetições vazias) não conta
+        let normal = format!(
+            r#"<table:table-row>{celula}{celula}<table:table-cell table:number-columns-repeated="16382"/></table:table-row><table:table-row table:number-rows-repeated="1048575"><table:table-cell table:number-columns-repeated="16384"/></table:table-row>"#
+        );
+        let a = ler("caixa.ods", &ods(&normal)).unwrap();
+        assert_eq!(a.abas[0].linhas, vec![vec!["1".to_string(), "1".to_string()]]);
+        // poucos bytes que pedem milhões de células com valor
+        let bomba = r#"<table:table-row table:number-rows-repeated="6000"><table:table-cell table:number-columns-repeated="16384" office:value-type="float" office:value="1"/></table:table-row>"#;
+        let bytes = ods(bomba);
+        assert!(bytes.len() < 4096, "{}", bytes.len());
+        assert!(conferir_tamanho(&bytes).is_err(), "barrado antes de abrir, sem montar a grade");
+        let e = ler("caixa.ods", &bytes).unwrap_err();
+        assert!(e.contains("grande demais") && e.contains("Caixa"), "{e}");
+        // uma célula só, longe de A1, também
+        let longe = r#"<table:table-row table:number-rows-repeated="5000"><table:table-cell table:number-columns-repeated="1000"/></table:table-row><table:table-row><table:table-cell table:number-columns-repeated="999"/><table:table-cell office:value-type="float" office:value="1"/></table:table-row>"#;
+        assert!(ler("caixa.ods", &ods(longe)).unwrap_err().contains("grande demais"));
+    }
+
+    #[test]
+    fn conteudo_descompactado_grande_e_recusado() {
+        // poucos KB compactados que passam de 200 MB descompactados
+        let zeros = |w: &mut dyn Write| {
+            let bloco = vec![b' '; 1 << 20];
+            for _ in 0..=MAX_DESCOMPACTADO / (1 << 20) {
+                w.write_all(&bloco).unwrap();
+            }
+        };
+        let bytes = xlsx(&[(1, 1)], &[("xl/media/espaco.xml", &zeros)]);
+        assert!(bytes.len() < 2 * 1024 * 1024, "{}", bytes.len());
+        let e = ler("caixa.xlsx", &bytes).unwrap_err();
+        assert!(e.contains("grande demais") && e.contains("200 MB"), "{e}");
     }
 }

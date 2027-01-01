@@ -726,16 +726,20 @@ async fn agendamento_e_saude_das_fontes() {
     let (s, _) = json_de(&app, "PUT", &format!("/api/fontes/{arquivo}/agendamento"), Some(json!({"agendamento": "horaria"}))).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
 
-    // fonte de API apontando para um endereço que recusa conexão
-    let (s, f) = json_de(
-        &app,
-        "POST",
-        &format!("/api/clientes/{id}/fontes"),
-        Some(json!({"tipo": "omie", "nome": "Omie", "config": {"app_key": "k", "app_secret": "s", "base_url": "http://127.0.0.1:9"}})),
-    )
-    .await;
-    assert_eq!(s, StatusCode::CREATED, "{f}");
-    let api_id = f["id"].as_i64().unwrap();
+    // pela API, o endereço da fonte só pode ser o servidor oficial do ERP (nada de rede interna)
+    for url in ["http://127.0.0.1:9", "http://169.254.169.254/latest/meta-data/", "https://localhost"] {
+        let (s, f) = json_de(
+            &app,
+            "POST",
+            &format!("/api/clientes/{id}/fontes"),
+            Some(json!({"tipo": "omie", "nome": "Omie", "config": {"app_key": "k", "app_secret": "s", "base_url": url}})),
+        )
+        .await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{url}: {f}");
+    }
+    // fonte de API apontando para um endereço que recusa conexão (gravada direto, como num teste de homologação)
+    let config = json!({"app_key": "k", "app_secret": "s", "base_url": "http://127.0.0.1:9"});
+    let api_id = dados::pipeline::criar_fonte(&est.pool, &est.cofre, id, "omie", "Omie", Some(&config)).await.unwrap().id;
     let (s, _) = json_de(&app, "PUT", &format!("/api/fontes/{api_id}/agendamento"), Some(json!({"agendamento": "semanal"}))).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     let (s, f) = json_de(&app, "PUT", &format!("/api/fontes/{api_id}/agendamento"), Some(json!({"agendamento": "horaria"}))).await;

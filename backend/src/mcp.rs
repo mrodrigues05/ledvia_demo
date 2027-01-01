@@ -112,7 +112,7 @@ pub async fn receber(State(e): State<AppEstado>, cab: HeaderMap, corpo: Bytes) -
     };
     let u = match acesso::usuario_do_token_api(&e.pool, &chave).await {
         Ok(Some(u)) => u,
-        Ok(None) => return nao_autorizado("chave inválida ou revogada"),
+        Ok(None) => return nao_autorizado("chave inválida, revogada ou vencida; crie outra em Minha conta"),
         Err(err) => return ErroApi::from(err).into_response(),
     };
     if u.e_socio() && !u.segundo_fator && crate::contas::exigir_2fa_socio() {

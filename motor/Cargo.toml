@@ -15,11 +15,15 @@ schemars = ["dep:schemars"]
 # (`decisao`) desliga esta feature para levar só a conta da reforma.
 interface-wasm = ["xlsx"]
 # Leitura de xlsx/xls/ods (calamine, que traz zip e wasm-bindgen no navegador).
-xlsx = ["dep:calamine"]
+xlsx = ["dep:calamine", "dep:zip", "dep:quick-xml"]
 
 [dependencies]
 schemars = { version = "1.2.3", optional = true }
 calamine = { version = "0.40.0", optional = true }
+# a mesma versão que o calamine usa: confere o tamanho descompactado antes de abrir
+zip = { version = "9.10.0", default-features = false, features = ["deflate"], optional = true }
+# a mesma versão que o calamine usa: mede as abas de um .ods antes de abrir
+quick-xml = { version = "0.42.0", optional = true }
 chrono = { version = "0.4.46", default-features = false, features = ["serde", "alloc"] }
 csv = "1.4.0"
 serde = { version = "1.0.230", features = ["derive"] }

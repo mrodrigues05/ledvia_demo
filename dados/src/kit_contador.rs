@@ -983,6 +983,7 @@ impl Kit {
 /// Lê a planilha devolvida: todas as respostas marcadas ou escritas, das duas abas.
 pub fn ler_respostas(bytes: &[u8]) -> Result<Vec<Resposta>, String> {
     use calamine::{Data, Reader, Xlsx, open_workbook_from_rs};
+    motor::planilha::conferir_tamanho(bytes)?;
     let mut wb: Xlsx<_> = open_workbook_from_rs(Cursor::new(bytes.to_vec())).map_err(|e| format!("não é uma planilha .xlsx: {e}"))?;
     let mut v = Vec::new();
     for (aba, col_assunto) in [(ABA_TOPO, "Pergunta"), (ABA_REGRAS, "Assunto")] {

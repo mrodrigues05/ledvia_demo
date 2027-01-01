@@ -143,7 +143,7 @@ pub struct Redefinicao {
     pub senha: String,
 }
 
-/// Define a nova senha (redefinição ou convite). Encerra as sessões abertas.
+/// Define a nova senha (redefinição ou convite). Encerra as sessões abertas e revoga as chaves de acesso.
 /// Com segundo fator ativo, a pessoa ainda precisa do código para entrar.
 pub async fn redefinir_senha(State(e): State<AppEstado>, Json(r): Json<Redefinicao>) -> Result<Json<Value>, ErroApi> {
     acesso::validar_senha(&r.senha)?;
@@ -162,8 +162,10 @@ pub async fn redefinir_senha(State(e): State<AppEstado>, Json(r): Json<Redefinic
     }
     sqlx::query("UPDATE usuarios SET senha_hash = ?, falhas_login = 0, bloqueado_ate = NULL WHERE id = ?").bind(hash).bind(uid).execute(&mut *tx).await?;
     sqlx::query("DELETE FROM sessoes WHERE usuario_id = ?").bind(uid).execute(&mut *tx).await?;
+    // a troca de senha também revoga as chaves de acesso pessoais (MCP)
+    crate::tokens_api::revogar_todas(&mut *tx, uid).await?;
     tx.commit().await?;
-    Ok(Json(json!({"mensagem": "Senha definida. Entre com o seu e-mail e a nova senha."})))
+    Ok(Json(json!({"mensagem": "Senha definida. Entre com o seu e-mail e a nova senha. As chaves de acesso (MCP) foram revogadas; crie novas se precisar."})))
 }
 
 /// Sócio reenvia o convite de quem ainda não definiu a senha.
@@ -221,11 +223,16 @@ pub struct CodigoSegundoFator {
 /// Código do aplicativo ou, sem o celular, um código de recuperação (gasta e avisa por e-mail).
 async fn conferir_codigo_ou_recuperacao(e: &AppEstado, uid: i64, codigo: &str, para: &str) -> Result<(), ErroApi> {
     if !crate::recuperacao::e_de_recuperacao(codigo) {
-        return conferir_codigo(e, uid, codigo).await;
+        let r = conferir_codigo(e, uid, codigo).await;
+        if r.is_err() {
+            acesso::registrar_falha(&e.pool, uid).await?;
+        }
+        return r;
     }
-    let restantes = crate::recuperacao::usar(&e.pool, uid, codigo)
-        .await?
-        .ok_or_else(|| ErroApi::requisicao("código de recuperação inválido ou já usado"))?;
+    let Some(restantes) = crate::recuperacao::usar(&e.pool, uid, codigo).await? else {
+        acesso::registrar_falha(&e.pool, uid).await?;
+        return Err(ErroApi::requisicao("código de recuperação inválido ou já usado"));
+    };
     crate::recuperacao::avisar(&e.pool, uid, "Código de recuperação usado", &format!("Um código de recuperação foi usado para {para}. Restam {restantes}.")).await?;
     Ok(())
 }
@@ -272,8 +279,10 @@ pub async fn gerar_codigos(State(e): State<AppEstado>, Extension(u): Extension<U
 }
 
 async fn conferir_senha(e: &AppEstado, uid: i64, senha: Option<&str>) -> Result<(), ErroApi> {
+    acesso::exigir_desbloqueado(&e.pool, uid).await?;
     let hash: String = sqlx::query_scalar("SELECT senha_hash FROM usuarios WHERE id = ?").bind(uid).fetch_one(&e.pool).await?;
     if !senha.is_some_and(|s| acesso::senha_confere(s, &hash)) {
+        acesso::registrar_falha(&e.pool, uid).await?;
         return Err(ErroApi { status: StatusCode::UNAUTHORIZED, mensagem: "senha incorreta".into() });
     }
     Ok(())
@@ -296,7 +305,8 @@ pub async fn zerar_2fa(State(e): State<AppEstado>, Extension(u): Extension<Usuar
     }
     crate::recuperacao::apagar(&e.pool, id).await?;
     sqlx::query("DELETE FROM sessoes WHERE usuario_id = ?").bind(id).execute(&e.pool).await?;
-    crate::recuperacao::avisar(&e.pool, id, "Segundo fator zerado", &format!("{} zerou o segundo fator do seu acesso. No próximo login, configure o aplicativo autenticador de novo.", u.nome)).await?;
+    crate::tokens_api::revogar_todas(&e.pool, id).await?;
+    crate::recuperacao::avisar(&e.pool, id, "Segundo fator zerado", &format!("{} zerou o segundo fator do seu acesso. No próximo login, configure o aplicativo autenticador de novo. As chaves de acesso (MCP) foram revogadas.", u.nome)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

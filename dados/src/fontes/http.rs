@@ -122,3 +122,65 @@ impl OAuth {
         unreachable!("o laço sempre retorna")
     }
 }
+
+/// Servidores que as fontes de API podem chamar quando a config troca o endereço padrão.
+const HOSTS_DAS_FONTES: &[&str] = &["app.omie.com.br", "api-v2.contaazul.com", "api.contaazul.com", "auth.contaazul.com", "api.bling.com.br", "www.bling.com.br"];
+
+/// Endereços que vêm da config da fonte (`base_url`, `token_url`, qualquer chave `*url`) só podem
+/// apontar para o servidor oficial do ERP, em HTTPS, sem porta nem usuário no endereço.
+/// `FONTES_HOSTS_EXTRAS` (separados por vírgula) libera outros, para homologação.
+pub fn conferir_enderecos(config: &Value) -> Result<(), String> {
+    let Some(mapa) = config.as_object() else { return Ok(()) };
+    let extras = std::env::var("FONTES_HOSTS_EXTRAS").unwrap_or_default();
+    for (chave, valor) in mapa {
+        if !chave.to_ascii_lowercase().contains("url") {
+            continue;
+        }
+        let recusa = || format!("o endereço em '{chave}' não é aceito: use o servidor oficial do sistema, em https");
+        let Some(texto) = valor.as_str().map(str::trim).filter(|t| !t.is_empty()) else {
+            if valor.is_null() || valor.as_str().is_some() {
+                continue;
+            }
+            return Err(recusa());
+        };
+        let url = reqwest::Url::parse(texto).map_err(|_| recusa())?;
+        let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+        let conhecido = HOSTS_DAS_FONTES.contains(&host.as_str()) || extras.split(',').map(str::trim).any(|h| !h.is_empty() && h.eq_ignore_ascii_case(&host));
+        let porta_padrao = url.port().is_none_or(|p| p == 443);
+        if url.scheme() != "https" || !porta_padrao || !url.username().is_empty() || url.password().is_some() || !conhecido {
+            return Err(recusa());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod testes_enderecos {
+    use serde_json::json;
+
+    use super::conferir_enderecos;
+
+    #[test]
+    fn so_o_servidor_oficial_em_https() {
+        assert!(conferir_enderecos(&json!({"app_key": "k"})).is_ok());
+        assert!(conferir_enderecos(&json!({"base_url": "https://app.omie.com.br/api/v1"})).is_ok());
+        assert!(conferir_enderecos(&json!({"token_url": "https://auth.contaazul.com/oauth2/token"})).is_ok());
+        for ruim in [
+            "http://169.254.169.254/latest/meta-data/",
+            "http://127.0.0.1:9",
+            "https://127.0.0.1",
+            "https://localhost/",
+            "http://app.omie.com.br/api/v1",
+            "https://app.omie.com.br:8443/api",
+            "https://app.omie.com.br@10.0.0.1/",
+            "https://usuario:senha@app.omie.com.br/",
+            "https://app.omie.com.br.atacante.com/",
+            "file:///etc/passwd",
+            "nao e url",
+        ] {
+            assert!(conferir_enderecos(&json!({"base_url": ruim})).is_err(), "{ruim}");
+            assert!(conferir_enderecos(&json!({"token_url": ruim})).is_err(), "{ruim}");
+        }
+        assert!(conferir_enderecos(&json!({"base_url": 7})).is_err());
+    }
+}
