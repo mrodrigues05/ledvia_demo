@@ -51,6 +51,11 @@
   outra empresa** (só o nome dele é listado).
 - **Excluir** (`DELETE /api/clientes/:id`, só o sócio; a tela pede para digitar o nome): apaga a empresa numa transação.
   O que sai e o que fica está em [`retencao.md`](retencao.md#depois-de-excluir-uma-empresa).
+- **Migração da carteira** (`/importar-carteira`): a lista de clientes do sistema anterior é lida na hora e **não é guardada**.
+  Entram no cadastro da empresa inscrições, município/UF, código no sistema anterior e o **contato do responsável (nome, e-mail
+  e telefone), que é dado pessoal**: sai na exportação da empresa e é apagado com ela. Cada importação guarda, por empresa, os
+  valores de antes e depois para desfazer (`carteira_importacao_clientes`, apagada com a empresa); do lote ficam só o nome do
+  arquivo, quem importou e as contagens (o nome do arquivo e o da estrutura lembrada são limpos se citarem a empresa excluída).
 - **Nenhuma tabela esquecida**: `dados/src/lgpd/inventario.rs` diz, tabela por tabela, se exporta e se apaga, com o motivo.
   Um teste lê o banco real e falha quando surge uma tabela sem essa decisão.
 - **Backups**: `ledvia-backup` mantém as últimas N cópias (14 por padrão). **Um dado excluído continua

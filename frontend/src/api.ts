@@ -1573,6 +1573,99 @@ export type RegraAfetados = {
 export type Afetado = { cliente_id: number; nome: string; efeito: EfeitoRegra };
 export type PainelAfetados = { competencia: string; clientes_olhados: number; regras: RegraAfetados[] };
 
+// ---------- migração da carteira (L9) ----------
+
+export type CampoCarteira =
+  | "codigo" | "nome" | "fantasia" | "documento" | "inscricao_estadual" | "inscricao_municipal" | "regime" | "anexo" | "fator_r"
+  | "cnae" | "segmento" | "municipio_uf" | "municipio" | "uf" | "abertura" | "folha" | "situacao" | "responsavel" | "email" | "telefone";
+export type RegimeChave = "simples_nacional" | "lucro_presumido" | "lucro_real" | "mei";
+export interface MapeamentoCarteira {
+  colunas: Partial<Record<CampoCarteira, number>>;
+  /** Nome de regime do arquivo (normalizado) → regime; "" = entra sem regime (vira pendência). */
+  regimes: Record<string, RegimeChave | "">;
+}
+export type ExistentesCarteira = "atualizar" | "pular";
+export type AcaoCarteira = "novo" | "atualizar" | "igual" | "pular" | "erro" | "ignorar";
+export interface LinhaCarteiraImportada {
+  linha: number;
+  acao: AcaoCarteira;
+  nome: string;
+  documento: string | null;
+  regime: RegimeChave | null;
+  cliente_id: number | null;
+  mudancas: string[];
+  erros: string[];
+  avisos: string[];
+  falta: string[];
+}
+export interface TotaisCarteira {
+  linhas: number;
+  novos: number;
+  atualizar: number;
+  iguais: number;
+  pular: number;
+  erros: number;
+  ignoradas: number;
+}
+export interface PreviaCarteira {
+  arquivo: string;
+  aba: string;
+  linha_cabecalho: number;
+  impressao: string;
+  lembrada: { exemplo: string | null; usos: number } | null;
+  colunas: { indice: number; titulo: string; campo: CampoCarteira | null; exemplos: string[] }[];
+  campos: { campo: CampoCarteira; rotulo: string }[];
+  mapeamento: MapeamentoCarteira;
+  regimes: { valor: string; chave: string; linhas: number; regime: RegimeChave | null; origem: "lido" | "escolhido" | "desconhecido" }[];
+  existentes: ExistentesCarteira;
+  totais: TotaisCarteira;
+  pendencias: { item: string; clientes: number }[];
+  avisos: string[];
+  linhas: LinhaCarteiraImportada[];
+}
+export interface PendenciaCadastro {
+  cliente_id: number;
+  nome: string;
+  documento: string | null;
+  falta: string[];
+}
+export interface CarteiraImportada {
+  importacao_id: number;
+  criados: number;
+  atualizados: number;
+  mantidos: number;
+  erros: number;
+  ignoradas: number;
+  pendencias: PendenciaCadastro[];
+}
+export interface ImportacaoCarteira {
+  id: number;
+  arquivo: string;
+  criados: number;
+  atualizados: number;
+  criada_em: string;
+  desfeita_em: string | null;
+  por: string | null;
+}
+export interface CarteiraDesfeita {
+  importacao_id: number;
+  apagados: number;
+  restaurados: number;
+  mantidos: { cliente_id: number; nome: string; motivo: string }[];
+}
+export interface PedidoCarteira {
+  mapeamento?: MapeamentoCarteira;
+  existentes: ExistentesCarteira;
+}
+
+function envioCarteira(arquivo: File, pedido: PedidoCarteira, esperado?: { novos: number; atualizar: number }): FormData {
+  const fd = new FormData();
+  fd.append("pedido", JSON.stringify(pedido));
+  if (esperado) fd.append("esperado", JSON.stringify(esperado));
+  fd.append("arquivo", arquivo);
+  return fd;
+}
+
 async function req<T>(caminho: string, init?: RequestInit): Promise<T> {
   abertas++;
   try {
@@ -2420,6 +2513,13 @@ export const api = {
     req<Fechamento>(`/api/clientes/${id}/fechamentos/${competencia}/revisao`, { method: "DELETE" }),
 
   carteira: () => req<LinhaCarteira[]>("/api/carteira"),
+  /** Migração da carteira: a prévia não grava nada; a tela manda o mesmo arquivo a cada ajuste. */
+  previaCarteira: (arquivo: File, pedido: PedidoCarteira) => req<PreviaCarteira>("/api/carteira/importar/previa", { method: "POST", body: envioCarteira(arquivo, pedido) }),
+  importarCarteira: (arquivo: File, pedido: PedidoCarteira, esperado: { novos: number; atualizar: number }) =>
+    req<CarteiraImportada>("/api/carteira/importar", { method: "POST", body: envioCarteira(arquivo, pedido, esperado) }),
+  importacoesCarteira: () => req<ImportacaoCarteira[]>("/api/carteira/importacoes"),
+  desfazerCarteira: (id: number) => req<CarteiraDesfeita>(`/api/carteira/importacoes/${id}/desfazer`, { method: "POST" }),
+  cadastroPendente: () => req<PendenciaCadastro[]>("/api/carteira/cadastro-pendente"),
   avisosDaCarteira: () => semGravacao(req<ResumoAvisos[]>("/api/avisos-do-mes")),
   avisosDoMes: (id: number) => semGravacao(req<AvisosDoMes>(`/api/clientes/${id}/avisos-do-mes`)),
   sugestoesCategoria: (id: number) => req<SugestaoCategoria[]>(`/api/clientes/${id}/sugestoes/categorias`),

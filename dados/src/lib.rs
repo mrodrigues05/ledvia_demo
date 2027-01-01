@@ -35,6 +35,7 @@ pub mod benchmark;
 pub use motor::calculadora;
 pub mod formulas;
 pub mod higiene;
+pub mod importar_carteira;
 mod indices;
 pub mod lgpd;
 pub mod contabil;

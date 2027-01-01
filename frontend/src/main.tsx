@@ -46,6 +46,7 @@ if (typeof window !== "undefined") {
 }
 // A ordem é a da fila de download: primeiro o caminho do trabalho, por último a mais pesada.
 const Carteira = pagina("/carteira", () => import("./pages/Carteira").then((m) => m.Carteira));
+const ImportarCarteira = pagina("/importar-carteira", () => import("./pages/ImportarCarteira").then((m) => m.ImportarCarteira));
 const Painel = pagina("/resumo", () => import("./pages/Painel").then((m) => m.Painel));
 const Fechamento = pagina("/fechamento", () => import("./pages/Fechamento").then((m) => m.Fechamento));
 const FilaFechamentos = pagina("/fila", () => import("./pages/FilaFechamentos").then((m) => m.FilaFechamentos));
@@ -136,6 +137,7 @@ function App() {
           <Route path="papeis" element={<Papeis />} />
           <Route path="ajustes" element={<Ajustes />} />
           <Route path="carteira" element={<SoEscritorio><Carteira /></SoEscritorio>} />
+          {!LOCAL && <Route path="importar-carteira" element={<SoEscritorio><ImportarCarteira /></SoEscritorio>} />}
           <Route path="oportunidades" element={<SoEscritorio><Oportunidades /></SoEscritorio>} />
           <Route path="afetados" element={<SoEscritorio><Afetados /></SoEscritorio>} />
           <Route path="diagnostico" element={<Diagnostico />} />

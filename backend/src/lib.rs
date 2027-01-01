@@ -6,6 +6,7 @@ pub mod observabilidade;
 pub mod recuperacao;
 pub mod avaliacao_leitura;
 pub mod api;
+pub mod carteira_importar;
 pub mod contas;
 pub mod diagnostico;
 pub mod dominio;

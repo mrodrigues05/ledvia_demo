@@ -2236,3 +2236,58 @@ p.erro-acesso > .icone { flex-shrink: 0; margin-top: 2px; }
   .pacote-acoes .btn { min-height: 44px; }
 }
 /* fim da seção pacote */
+/* Seção: L9. Migração da carteira: importar a lista de clientes do sistema anterior em três passos (enviar, conferir, importar). */
+.l9-pagina > .cartao + .cartao, .l9-conferir > .cartao { margin-top: 16px; }
+.l9-passos { display: flex; flex-wrap: wrap; gap: 8px 24px; list-style: none; margin: 4px 0 18px; padding: 0; counter-reset: none; }
+.l9-passos li { display: inline-flex; align-items: center; gap: 8px; color: var(--texto-3); font-size: var(--letra-3); font-weight: 500; }
+.l9-passos li.atual { color: var(--texto); font-weight: 600; }
+.l9-passos li.feito { color: var(--texto-2); }
+.l9-passo-num { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; border: 1px solid var(--borda-forte); background: var(--superficie); font-size: var(--letra-1); font-variant-numeric: tabular-nums; }
+.l9-passos li.atual .l9-passo-num { background: var(--pri); border-color: var(--pri); color: var(--pri-texto); }
+.l9-passos li.feito .l9-passo-num { background: var(--pri-suave); border-color: var(--pri-suave); color: var(--ligacao); }
+.l9-exemplos { margin-top: 14px; font-size: var(--letra-2); }
+.l9-exemplos ul { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.l9-exemplos button.link { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-weight: 600; color: var(--ligacao); }
+.l9-anteriores { list-style: none; margin: 0; padding: 0; }
+.l9-anteriores li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 0; border-bottom: 1px solid var(--borda); }
+.l9-anteriores li:last-child { border-bottom: 0; }
+.l9-anteriores li > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.l9-desfazer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; font-size: var(--letra-2); max-width: 100%; }
+.l9-totais { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.l9-totais .kpi.tom-bom .kpi-valor { color: var(--bom); }
+.l9-totais .kpi.tom-critico .kpi-valor { color: var(--critico); }
+.l9-origem { margin: 12px 0 0; font-size: var(--letra-2); }
+.l9-aviso { margin: 12px 0 0; padding: 10px 12px; border-radius: var(--raio); background: var(--atencao-suave); color: var(--texto); font-size: var(--letra-2); }
+.l9-select { width: 100%; min-width: 180px; padding: 6px 8px; border: 1px solid var(--borda-forte); border-radius: var(--raio); background: var(--superficie); color: var(--texto); font: inherit; font-size: var(--letra-2); }
+.l9-select:focus-visible { outline: 2px solid var(--foco); outline-offset: 1px; }
+.l9-colunas td { vertical-align: middle; }
+.l9-exemplos-col { max-width: 340px; overflow-wrap: anywhere; }
+.l9-grupos { margin-bottom: 10px; }
+.l9-linhas td:nth-child(2) { min-width: 180px; }
+.l9-linhas .badge { margin-top: 3px; }
+.l9-doc { font-family: var(--mono); font-size: var(--letra-1); white-space: nowrap; }
+.l9-detalhe { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; min-width: 200px; }
+.l9-detalhe .texto-erro { margin-top: 0; }
+.l9-rodape { justify-content: flex-end; margin-top: 18px; }
+.l9-feito { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 6px; font-size: var(--letra-3); }
+.l9-feito .icone, .l9-feito svg { color: var(--bom); flex: none; margin-top: 1px; }
+.l9-pend-resumo { margin: 0 0 10px; font-size: var(--letra-2); }
+.l9-pend-tabela { max-height: 420px; overflow-y: auto; margin-bottom: 10px; }
+.l9-onde { margin: 10px 0 0; font-size: var(--letra-1); }
+.l9-pendentes { display: inline-block; margin-top: 4px; background: none; border: 0; padding: 0; cursor: pointer; font-family: var(--sans); }
+@media (max-width: 860px) {
+  .l9-totais { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .l9-rodape .btn, .l9-desfazer .btn { min-height: 44px; }
+  .l9-rodape .btn { flex: 1 1 auto; }
+  .l9-select { min-width: 150px; }
+}
+/* no celular, cada coluna do arquivo vira um bloco: título, exemplos numa linha e a escolha embaixo */
+@media (max-width: 600px) {
+  .tabela.l9-colunas, .l9-colunas tbody { display: block; }
+  .l9-colunas thead { display: none; }
+  .l9-colunas tbody tr { display: grid; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--borda); }
+  .tabela.l9-colunas td { display: block; padding: 0; border: 0; }
+  .tabela.l9-colunas .l9-exemplos-col { max-width: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--letra-1); }
+  .l9-colunas .l9-select { min-width: 0; }
+}
+/* fim da seção L9 */

@@ -82,6 +82,24 @@ Prioridade = 3 × críticos + 1 × atenção (regras em `dados/src/carteira.rs::
 - `GET /api/avisos-do-mes` → `[{cliente_id, competencia, ate, qtd, maior: {titulo, centavos}|null}]`, dos clientes visíveis. À parte
   de `/api/carteira`, que não espera por ela.
 
+**Migração da carteira (L9)** (escritório; o papel cliente recebe 403). Leitura e gravação em `dados/src/importar_carteira.rs`; sem IA.
+O arquivo (xlsx, xls, ods, csv) não é guardado: a tela manda o mesmo arquivo a cada ajuste da prévia e na gravação. Limite de 10 MB e 20 mil linhas.
+- `POST /api/carteira/importar/previa` (multipart `arquivo` e, opcional, `pedido` = JSON `{mapeamento?: {colunas: {campo: índice}, regimes:
+  {nome normalizado: "simples_nacional"|"lucro_presumido"|"lucro_real"|"mei"|""}}, existentes: "pular"|"atualizar"}`) → `{arquivo, aba,
+  linha_cabecalho, impressao, lembrada: {exemplo, usos}|null, colunas: [{indice, titulo, campo|null, exemplos}], campos: [{campo, rotulo}], mapeamento,
+  regimes: [{valor, chave, linhas, regime|null, origem: "lido"|"escolhido"|"desconhecido"}], existentes, totais: {linhas, novos, atualizar, iguais,
+  pular, erros, ignoradas}, pendencias: [{item, clientes}], avisos, linhas: [{linha, acao: "novo"|"atualizar"|"igual"|"pular"|"erro"|"ignorar",
+  nome, documento, regime, cliente_id, mudancas, erros, avisos, falta}]}`. Nada é gravado. Sem `mapeamento`: o lembrado para o mesmo
+  cabeçalho, ou o dos títulos (sinônimos). `regimes[...] = ""` = entra sem regime (vira pendência). Campo vazio no arquivo nunca apaga.
+- `POST /api/carteira/importar` (o mesmo envio e `esperado` = JSON `{novos, atualizar}` da prévia) → 201 `{importacao_id, criados, atualizados,
+  mantidos, erros, ignoradas, pendencias: [{cliente_id, nome, documento, falta}]}`. Uma transação; 409 se a carteira mudou desde a prévia;
+  lembra o mapeamento para o próximo arquivo com o mesmo cabeçalho.
+- `GET /api/carteira/importacoes` → as 20 últimas `[{id, arquivo, criados, atualizados, criada_em, desfeita_em, por}]`.
+- `POST /api/carteira/importacoes/:id/desfazer` → `{importacao_id, apagados, restaurados, mantidos: [{cliente_id, nome, motivo}]}`. Cliente criado
+  que já tem trabalho (fonte, fechamento, guia, acesso…) fica; campo atualizado que alguém mudou depois fica. Só uma vez.
+- `GET /api/carteira/cadastro-pendente` → `[{cliente_id, nome, documento, falta: ["CNPJ"|"regime"|"anexo do Simples"|"atividade do MEI"|
+  "data de abertura"|"CNAE"]}]` (o "fator R" só a prévia sabe dizer, porque o banco não guarda se foi informado).
+
 ## Clientes (empresas atendidas pelo escritório)
 - `GET /api/clientes` → `[Cliente]`
 - `POST /api/clientes` `{nome, cnpj?, regime_tributario?, segmento?}` → `Cliente`. 400: nome vazio, regime fora de
