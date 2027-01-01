@@ -606,7 +606,8 @@ async fn papeis_de_trabalho_conciliam_e_exigem_duas_pessoas() {
 #[tokio::test]
 async fn agente_de_fechamento_propoe_e_o_escritorio_aprova() {
     let (app, _d, socio, cli, _cliente) = preparar().await;
-    let (_, b) = req(&app, "GET", &format!("/api/clientes/{cli}/contabil/balancete"), &socio, None).await;
+    // mês fixo da demo (a tarifa está no extrato até novembro); sem ?ate o padrão muda com a data de hoje
+    let (_, b) = req(&app, "GET", &format!("/api/clientes/{cli}/contabil/balancete?ate=2026-11"), &socio, None).await;
     let comp = b["ate"].as_str().unwrap().to_string();
     let base = format!("/api/clientes/{cli}/ajustes");
     let (s, p) = req(&app, "GET", &format!("{base}?competencia={comp}"), &socio, None).await;

@@ -239,6 +239,11 @@ async fn das_com_receitas_separadas() {
     assert_eq!((m["situacao"].as_str(), v("cheio_centavos") - v("fora_centavos")), (Some("pago_a_mais"), v("separado_centavos")), "{m}");
     let a_mais = d["historico"]["a_mais_centavos"].as_i64().unwrap();
     assert!(a_mais > 100_000, "{}", d["historico"]);
+    // a carteira usa o último mês fechado, que depende da data de hoje: compara com o histórico desse mês
+    let (_, b) = json_de(&app, "GET", "/api/clientes/1/contabil/balancete", None).await;
+    let padrao = b["ate"].as_str().unwrap().to_string();
+    let (_, dp) = json_de(&app, "GET", &format!("/api/clientes/1/simples/separado?competencia={padrao}"), None).await;
+    let a_mais = dp["historico"]["a_mais_centavos"].as_i64().unwrap();
     let (_, l) = json_de(&app, "GET", "/api/oportunidades", None).await;
     let o = l["itens"].as_array().unwrap().iter().find(|o| o["tipo"] == "das_a_mais").unwrap();
     assert_eq!((o["valor_centavos"].as_i64(), l["totais"]["imposto_centavos"].as_i64()), (Some(a_mais), Some(a_mais)));
