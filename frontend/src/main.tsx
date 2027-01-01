@@ -50,6 +50,8 @@ const Painel = pagina("/resumo", () => import("./pages/Painel").then((m) => m.Pa
 const Fechamento = pagina("/fechamento", () => import("./pages/Fechamento").then((m) => m.Fechamento));
 const FilaFechamentos = pagina("/fila", () => import("./pages/FilaFechamentos").then((m) => m.FilaFechamentos));
 const Obrigacoes = pagina("/obrigacoes", () => import("./pages/Obrigacoes").then((m) => m.Obrigacoes));
+const Pgdas = pagina("/pgdas", () => import("./pages/Pgdas").then((m) => m.Pgdas));
+const Honorarios = pagina("/honorarios", () => import("./pages/Honorarios").then((m) => m.Honorarios));
 const Importar = pagina("/fontes", () => import("./pages/Importar").then((m) => m.Importar));
 const MeuMes = pagina("/", () => import("./pages/MeuMes").then((m) => m.MeuMes));
 const DiaADia = pagina("/dia-a-dia", () => import("./pages/DiaADia").then((m) => m.DiaADia));
@@ -142,6 +144,8 @@ function App() {
           <Route path="conta" element={<Conta />} />
           <Route path="fila" element={<SoEscritorio><FilaFechamentos /></SoEscritorio>} />
           <Route path="obrigacoes" element={<SoEscritorio><Obrigacoes /></SoEscritorio>} />
+          {!LOCAL && <Route path="pgdas" element={<SoEscritorio><Pgdas /></SoEscritorio>} />}
+          {!LOCAL && <Route path="honorarios" element={<SoEscritorio><Honorarios /></SoEscritorio>} />}
           <Route path="pendencias" element={<Pendencias />} />
           <Route path="notas" element={<SoEscritorio><Notas /></SoEscritorio>} />
           <Route path="cenarios" element={<Cenarios />} />

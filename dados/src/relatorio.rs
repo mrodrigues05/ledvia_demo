@@ -15,7 +15,9 @@ use motor::explicacao::{Explicacao, Severidade};
 
 pub(crate) mod guia;
 mod pacote;
+mod pgdas;
 pub use pacote::{ABAS_GUIA, Pacote, Ponto, carregar as carregar_pacote};
+pub use pgdas::nome_documento;
 
 /// Aparece em todas as abas (e em todas as páginas impressas) do mês não aprovado.
 pub const PREVIA: &str = "Prévia, ainda não revisada pelo contador";

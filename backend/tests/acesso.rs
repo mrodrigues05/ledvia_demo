@@ -497,3 +497,60 @@ async fn mcp_diz_previa_em_mes_aberto() {
     let desde = json!({"sql": format!("SELECT SUM(valor) FROM lancamentos WHERE cliente_id = {c1} AND data_competencia >= '2026-10-01'")});
     assert!(aviso(&pedir("consultar_sql", desde).await).starts_with("Prévia: "), "consulta aberta: novembro entra na soma");
 }
+
+/// Honorários (L8): o sócio cadastra, o analista só vê com a permissão, o cliente vê e paga pelo Pix
+/// no portal, sem marcar como pago. Memória do PGDAS-D e DEFIS: só o escritório.
+#[tokio::test]
+async fn honorarios_por_papel_e_portal_do_cliente() {
+    let (est, _d) = estado(None).await;
+    let app = rotas(est.clone());
+    let a = configurar(&app).await;
+    let (_, demo) = req(&app, "POST", "/api/demo", Some(&a), None).await;
+    let c1 = demo["clientes"][0]["id"].as_i64().unwrap();
+    let login = |email: &'static str, senha: &'static str| {
+        let app = app.clone();
+        async move { req(&app, "POST", "/api/login", None, Some(json!({"email": email, "senha": senha}))).await.1["token"].as_str().unwrap().to_string() }
+    };
+    let (_, analista) = req(&app, "POST", "/api/usuarios", Some(&a), Some(json!({"nome": "Davi", "email": "davi@a.com.br", "senha": "senha-do-davi-12", "papel": "analista"}))).await;
+    req(&app, "POST", "/api/usuarios", Some(&a), Some(json!({"nome": "Carla", "email": "carla@padaria.com.br", "senha": "senha-da-carla-1", "papel": "cliente", "cliente_id": c1}))).await;
+    let (d, c) = (login("davi@a.com.br", "senha-do-davi-12").await, login("carla@padaria.com.br", "senha-da-carla-1").await);
+
+    let pix = json!({"chave": "00000000-0000-4000-8000-000000000001", "recebedor": "Escritório A", "cidade": "Curitiba"});
+    assert_eq!(req(&app, "PUT", "/api/honorarios/pix", Some(&d), Some(pix.clone())).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(req(&app, "PUT", "/api/honorarios/pix", Some(&a), Some(pix)).await.0, StatusCode::OK);
+    let cadastro = json!({"valor": "1.250,00", "dia_vencimento": 10, "inicio": "2026-01", "reajuste": "fixo", "percentual": "5", "mes_reajuste": 1});
+    assert_eq!(req(&app, "PUT", &format!("/api/clientes/{c1}/honorario"), Some(&d), Some(cadastro.clone())).await.0, StatusCode::FORBIDDEN);
+    let (s, v) = req(&app, "PUT", &format!("/api/clientes/{c1}/honorario"), Some(&a), Some(cadastro)).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+
+    // sem a permissão o analista não vê; com ela, vê e marca o pagamento, mas não cadastra
+    assert_eq!(req(&app, "GET", "/api/honorarios", Some(&d), None).await.0, StatusCode::FORBIDDEN);
+    let id = analista["id"].as_i64().unwrap();
+    assert_eq!(req(&app, "PUT", &format!("/api/usuarios/{id}/honorarios"), Some(&a), Some(json!({"ve_honorarios": true}))).await.0, StatusCode::OK);
+    let (s, carteira) = req(&app, "GET", "/api/honorarios", Some(&d), None).await;
+    assert_eq!(s, StatusCode::OK, "{carteira}");
+    let b = carteira["cobrancas"].as_array().unwrap().iter().find(|b| b["cliente_id"] == c1).unwrap().clone();
+    assert!(b["pix"].as_str().unwrap().starts_with("000201"));
+    assert!(b["whatsapp_url"].as_str().unwrap().starts_with("https://wa.me/"));
+
+    // o cliente vê a cobrança com o QR code e não marca como pago
+    let (s, minhas) = req(&app, "GET", &format!("/api/clientes/{c1}/cobrancas"), Some(&c), None).await;
+    assert_eq!(s, StatusCode::OK, "{minhas}");
+    assert!(minhas[0]["qr_svg"].as_str().is_some_and(|q| q.contains("<svg")));
+    assert!(minhas[0]["whatsapp_url"].is_null());
+    let paga = format!("/api/clientes/{c1}/cobrancas/{}/paga", b["id"]);
+    assert_eq!(req(&app, "POST", &paga, Some(&c), Some(json!({"paga": true}))).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(req(&app, "GET", "/api/honorarios", Some(&c), None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(req(&app, "POST", &paga, Some(&d), Some(json!({"paga": true}))).await.0, StatusCode::OK);
+
+    // memória do PGDAS-D e DEFIS: o escritório baixa, o cliente final não
+    let (s, m) = req(&app, "GET", &format!("/api/clientes/{c1}/pgdas?competencia=2026-11"), Some(&d), None).await;
+    assert_eq!(s, StatusCode::OK, "{m}");
+    assert_eq!(m["previa"], true);
+    assert!(m["campos"].as_array().is_some_and(|c| c.iter().any(|x| x["campo"] == "Total do DAS")));
+    for u in [format!("/api/clientes/{c1}/pgdas?competencia=2026-11"), format!("/api/clientes/{c1}/defis/exportar?ano=2026")] {
+        assert_eq!(req(&app, "GET", &u, Some(&c), None).await.0, StatusCode::FORBIDDEN, "{u}");
+    }
+    let (s, _) = req(&app, "GET", &format!("/api/clientes/{c1}/defis/exportar?ano=2026&formato=pdf"), Some(&a), None).await;
+    assert_eq!(s, StatusCode::OK);
+}

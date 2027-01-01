@@ -22,6 +22,8 @@ export interface Usuario {
   papel: Papel;
   cliente_id: number | null;
   segundo_fator?: boolean;
+  /** Analista com permissão de ver os honorários do escritório (o sócio sempre vê). */
+  ve_honorarios?: boolean;
 }
 
 export interface Sessao {
@@ -41,6 +43,7 @@ export interface MembroEquipe {
   /** E-mail do último convite na caixa de saída: só "enviado" quando saiu de fato. */
   convite_envio?: "pendente" | "enviado" | "falhou" | null;
   segundo_fator?: boolean;
+  ve_honorarios?: boolean;
 }
 
 /** Mensagem que ainda não saiu da caixa de saída. */
@@ -2526,6 +2529,33 @@ export const api = {
   enviarGuia: (id: number, form: FormData) => req<{ guia_id: number }>(`/api/clientes/${id}/guias`, { method: "POST", body: form }),
   marcarGuiaPaga: (id: number, guia: number, paga: boolean) => req<{ paga: boolean }>(`/api/clientes/${id}/guias/${guia}/paga`, json("POST", { paga })),
   guiasDoCliente: (id: number) => req<GuiaPortal[]>(`/api/clientes/${id}/guias`),
+  memoriaPgdas: (id: number, competencia?: string) => req<MemoriaPgdas>(`/api/clientes/${id}/pgdas${consulta({ competencia })}`),
+  defis: (id: number, ano?: number) => req<RascunhoDefis>(`/api/clientes/${id}/defis${consulta({ ano: ano ? String(ano) : undefined })}`),
+  /** Excel ou PDF da memória do PGDAS-D (`pgdas`) ou do rascunho da DEFIS (`defis`). */
+  baixarPgdas: async (id: number, qual: "pgdas" | "defis", periodo: string, formato: "xlsx" | "pdf") => {
+    const headers = new Headers();
+    const t = token();
+    if (t) headers.set("Authorization", `Bearer ${t}`);
+    const filtro = qual === "pgdas" ? { competencia: periodo, formato } : { ano: periodo, formato };
+    const res = await fetch(`/api/clientes/${id}/${qual}/exportar${consulta(filtro)}`, { headers });
+    if (!res.ok) throw new ErroApi(await mensagemDeErro(res), res.status);
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? `${qual}-${periodo}.${formato}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
+  honorarios: (mes?: string) => req<CarteiraHonorarios>(`/api/honorarios${consulta({ mes })}`),
+  salvarPix: (p: PixEscritorio) => req<PixEscritorio>("/api/honorarios/pix", json("PUT", p)),
+  salvarHonorario: (id: number, c: NovoHonorario) => req<{ cadastro: CadastroHonorario | null }>(`/api/clientes/${id}/honorario`, json("PUT", c)),
+  incluirExtra: (id: number, competencia: string, descricao: string, valor: string) =>
+    req<{ extra_id: number }>(`/api/clientes/${id}/honorario/extras`, json("POST", { competencia, descricao, valor })),
+  removerExtra: (id: number, extra: number) => req<void>(`/api/clientes/${id}/honorario/extras/${extra}`, { method: "DELETE" }),
+  cobrancasDoCliente: (id: number) => req<Cobranca[]>(`/api/clientes/${id}/cobrancas`),
+  cobrancaEnviada: (id: number, cobranca: number) => req<{ ok: boolean }>(`/api/clientes/${id}/cobrancas/${cobranca}/enviada`, { method: "POST" }),
+  cobrancaPaga: (id: number, cobranca: number, paga: boolean) => req<{ paga: boolean }>(`/api/clientes/${id}/cobrancas/${cobranca}/paga`, json("POST", { paga })),
+  permissaoHonorarios: (usuario: number, ve_honorarios: boolean) => req<{ ve_honorarios: boolean }>(`/api/usuarios/${usuario}/honorarios`, json("PUT", { ve_honorarios })),
   /** Abre o PDF numa aba. Aberto pelo cliente, o servidor registra a abertura. */
   abrirGuia: async (id: number, guia: number) => {
     const aba = window.open("", "_blank");
@@ -2813,4 +2843,199 @@ export interface GuiaPortal {
   enviada_em: string | null;
   aberta_em: string | null;
   paga_em: string | null;
+}
+
+/** Memória do PGDAS-D (L6): os campos como se preenchem, todos calculados pelo motor (`motor::pgdas`). */
+export interface CampoPgdas {
+  grupo: string;
+  campo: string;
+  centavos: number | null;
+  texto: string | null;
+  conta: string;
+  origem: string;
+}
+
+export interface TributoPgdas {
+  tributo: string;
+  centavos: number;
+  /** Já recolhido antes (ST, monofásico, ISS retido...): não entra no DAS. */
+  fora: boolean;
+}
+
+export interface AtividadePgdas {
+  descricao: string;
+  marcacoes: string[];
+  anexo: string;
+  separacao: string;
+  receita_centavos: number;
+  externo: boolean;
+  faixa: number;
+  aliquota_efetiva: number;
+  tributos: TributoPgdas[];
+  das_centavos: number;
+  conta: string;
+}
+
+export interface MesPgdas {
+  mes: string;
+  vendas_centavos: number;
+  devolucoes_centavos: number;
+  receita_centavos: number;
+  folha_centavos: number | null;
+}
+
+interface CabecalhoDocumento {
+  cliente: string;
+  cnpj: string | null;
+  escritorio: string;
+  /** [quem, quando]; null = prévia. */
+  aprovado: [string, string] | null;
+  previa: boolean;
+}
+
+export interface MemoriaPgdas extends CabecalhoDocumento {
+  competencia: string;
+  anexo: string;
+  separada: boolean;
+  receita_interna_centavos: number;
+  receita_externa_centavos: number;
+  rbt12_centavos: number;
+  meses_base: number;
+  rba_centavos: number | null;
+  meses: MesPgdas[];
+  folha_12m_centavos: number | null;
+  atividades: AtividadePgdas[];
+  por_tributo: TributoPgdas[];
+  das_centavos: number;
+  das_estimado_centavos: number;
+  das_separado_centavos: number | null;
+  arredondamento_centavos: number;
+  campos: CampoPgdas[];
+  a_conferir: string[];
+  nao_separa: string[];
+  avisos: string[];
+}
+
+export interface LinhaDefis {
+  campo: string;
+  centavos: number | null;
+  texto: string | null;
+  quem: "ledvia" | "escritorio";
+  conta: string;
+}
+
+export interface MesDefis {
+  mes: string;
+  receita_centavos: number;
+  devolucoes_centavos: number;
+  folha_centavos: number;
+  das_centavos: number | null;
+  irpj_centavos: number;
+  presumido_centavos: number;
+  exportacao_centavos: number;
+  aprovado: boolean;
+}
+
+export interface RascunhoDefis extends CabecalhoDocumento {
+  ano: number;
+  prazo: string;
+  prazo_regra: string;
+  meses_aprovados: number;
+  meses: MesDefis[];
+  quadros: { titulo: string; linhas: LinhaDefis[] }[];
+  avisos: string[];
+}
+
+/** Honorários do escritório (L8). Valores em centavos; a conta sai de `dados::honorarios`. */
+export interface PixEscritorio {
+  chave: string;
+  recebedor: string;
+  cidade: string;
+}
+
+export interface CadastroHonorario {
+  valor_centavos: number;
+  dia_vencimento: number;
+  inicio: string;
+  reajuste: "nenhum" | "indice" | "fixo";
+  indice: string | null;
+  /** Centésimos de ponto: 450 = 4,50%. */
+  reajuste_pontos: number | null;
+  mes_reajuste: number | null;
+  ultimo_reajuste: string | null;
+  ativo: boolean;
+}
+
+export interface NovoHonorario {
+  valor: string;
+  dia_vencimento: number;
+  inicio: string;
+  reajuste: "nenhum" | "indice" | "fixo";
+  indice?: string | null;
+  percentual?: string | null;
+  mes_reajuste?: number | null;
+  ativo?: boolean;
+}
+
+export interface ExtraHonorario {
+  id: number;
+  cliente_id: number;
+  competencia: string;
+  descricao: string;
+  valor_centavos: number;
+  criado_por: string | null;
+}
+
+export type SituacaoCobranca = "a_receber" | "enviado" | "pago" | "atrasado";
+
+export interface Cobranca {
+  id: number;
+  cliente_id: number;
+  cliente: string;
+  competencia: string;
+  vencimento: string;
+  mensal_centavos: number;
+  extras_centavos: number;
+  valor_centavos: number;
+  conta: string;
+  txid: string;
+  enviada_em: string | null;
+  enviada_por: string | null;
+  paga_em: string | null;
+  paga_por: string | null;
+  situacao: SituacaoCobranca;
+  /** Pix copia e cola (BR Code). null = o escritório ainda não cadastrou a chave, ou já pago. */
+  pix: string | null;
+  whatsapp_url: string | null;
+  qr_svg: string | null;
+  extras: ExtraHonorario[];
+}
+
+export interface HonorarioDoCliente {
+  cliente_id: number;
+  cliente: string;
+  whatsapp: string | null;
+  cadastro: CadastroHonorario | null;
+  reajuste_pendente: boolean;
+  aberto_centavos: number;
+  atrasado_centavos: number;
+  atrasadas: number;
+  vencido_centavos: number;
+  inadimplencia_pontos: number | null;
+}
+
+export interface CarteiraHonorarios {
+  mes: string;
+  hoje: string;
+  pix: PixEscritorio | null;
+  cobrancas: Cobranca[];
+  extras_futuros: ExtraHonorario[];
+  clientes: HonorarioDoCliente[];
+  a_receber_mes_centavos: number;
+  recebido_mes_centavos: number;
+  em_aberto_mes_centavos: number;
+  atrasado_centavos: number;
+  vencido_centavos: number;
+  inadimplencia_pontos: number | null;
+  sem_cadastro: number;
 }

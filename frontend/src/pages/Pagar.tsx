@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { api, textoErro } from "../api";
+import { api, textoErro, type Cobranca } from "../api";
 import { useEstado } from "../estado";
 import { useAssincrono } from "../hooks";
 import { competenciaLonga, data, horaLocal, moeda } from "../format";
 import { toast } from "sonner";
-import { FileText } from "lucide-react";
+import { Copy, FileText, QrCode } from "lucide-react";
 import { AvisoPrevia, comoAprovado, useMesAprovado } from "../components/MesAprovado";
 import { CaixaErro, Modal, Skeleton } from "../components/ui";
 import { SeloRegra } from "../components/AvisoRegra";
@@ -24,6 +24,8 @@ export function Pagar() {
   const comp = resumo?.competencia ?? "";
   const [versao, setVersao] = useState(0);
   const guias = useAssincrono(id !== null ? () => api.guiasDoCliente(id) : null, [`${id}-${versao}`]);
+  const cobrancas = useAssincrono(id !== null ? () => api.cobrancasDoCliente(id) : null, [id]);
+  const [pix, setPix] = useState<Cobranca | null>(null);
   const das = useAssincrono(id !== null && simples && comp ? () => api.simples(id, comp) : null, [id, simples, comp]);
   const outro = useImpostoDoRegime(id, cliente?.regime_tributario, comp);
   const [contaOutro, setContaOutro] = useState(false);
@@ -95,8 +97,64 @@ export function Pagar() {
             </ul>
           </section>
         )}
+        {Array.isArray(cobrancas.dados) && cobrancas.dados.length > 0 && (
+          <section className="cartao honor-portal">
+            <h2>Honorários do escritório</h2>
+            <ul className="meu-lista">
+              {cobrancas.dados.map((b) => (
+                <li key={b.id}>
+                  {b.pix && !b.paga_em ? (
+                    <button type="button" onClick={() => setPix(b)}>
+                      <span>
+                        <strong><QrCode size={15} aria-hidden="true" /> {competenciaLonga(b.competencia)}</strong>
+                        <small>vence {data(b.vencimento)}{b.situacao === "atrasado" ? " · em atraso" : ""} · toque para pagar com Pix</small>
+                      </span>
+                      <span className="num">{moeda(b.valor_centavos / 100)}</span>
+                    </button>
+                  ) : (
+                    <div>
+                      <span>
+                        {competenciaLonga(b.competencia)}
+                        <small>{b.paga_em ? "paga" : `vence ${data(b.vencimento)} · peça o Pix ao seu escritório`}</small>
+                      </span>
+                      <span className="num">{moeda(b.valor_centavos / 100)}</span>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <p className="suave">A estimativa serve para você se programar. A guia, com o valor final e o vencimento, é a que o seu escritório envia. Dúvida? <Link className="link" to="/assistente">Pergunte</Link>.</p>
       </div>
+      {pix && (
+        <Modal titulo={`Honorários · ${competenciaLonga(pix.competencia)}`} aoFechar={() => setPix(null)}>
+          <div className="honor-pix">
+            {pix.qr_svg && <img className="honor-qr" src={`data:image/svg+xml;utf8,${encodeURIComponent(pix.qr_svg)}`} alt="QR code do Pix" />}
+            <p><strong>{moeda(pix.valor_centavos / 100)}</strong> · vence {data(pix.vencimento)}</p>
+            <p className="suave">{pix.conta}</p>
+            <label className="campo">
+              <span>Pix copia e cola</span>
+              <textarea readOnly rows={4} value={pix.pix ?? ""} onFocus={(e) => e.currentTarget.select()} />
+            </label>
+            <button
+              type="button"
+              className="btn btn-pri"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(pix.pix ?? "");
+                  toast.success("Código Pix copiado. Cole no app do seu banco.");
+                } catch {
+                  toast.error("Não deu para copiar. Selecione o código e copie à mão.");
+                }
+              }}
+            >
+              <Copy size={15} aria-hidden="true" /> Copiar código
+            </button>
+            <p className="suave">Depois de pagar, o seu escritório confere no extrato e dá baixa.</p>
+          </div>
+        </Modal>
+      )}
       {contaOutro && outro.imposto && (
         <Modal titulo={outro.imposto.titulo} aoFechar={() => setContaOutro(false)}>
           <ContaDoImposto i={outro.imposto} />

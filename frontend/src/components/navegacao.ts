@@ -1,7 +1,8 @@
 // O menu em dois níveis: o escritório (a carteira toda) e, dentro dele, um cliente.
 // O cliente final tem o próprio menu, com as palavras dele.
 
-export type Tela = { para: string; rotulo: string; soSocio?: boolean };
+/** `soHonorarios`: o sócio e o analista com a permissão de ver os honorários. */
+export type Tela = { para: string; rotulo: string; soSocio?: boolean; soHonorarios?: boolean };
 export type Grupo = { rotulo: string; icone?: string; telas: Tela[] };
 
 /** Nível do escritório: vale para a carteira inteira. */
@@ -12,6 +13,7 @@ export const ESCRITORIO: Grupo[] = [
   {
     rotulo: "Escritório",
     telas: [
+      { para: "/honorarios", rotulo: "Honorários", soHonorarios: true },
       { para: "/equipe", rotulo: "Equipe e acesso", soSocio: true },
       { para: "/marca-relatorio", rotulo: "Marca do relatório", soSocio: true },
       { para: "/piloto", rotulo: "Resultados", soSocio: true },
@@ -34,7 +36,7 @@ export const DO_CLIENTE: Grupo[] = [
       { para: "/checklist", rotulo: "Checklist" },
     ],
   },
-  { rotulo: "Impostos", telas: [{ para: "/cenarios", rotulo: "Impostos e cenários" }] },
+  { rotulo: "Impostos", telas: [{ para: "/cenarios", rotulo: "Impostos e cenários" }, { para: "/pgdas", rotulo: "PGDAS-D e DEFIS" }] },
   { rotulo: "Planejamento", telas: [{ para: "/fpa", rotulo: "Planejamento" }] },
   { rotulo: "Contabilidade", telas: [{ para: "/contabilidade", rotulo: "Balancete e razão" }, { para: "/plano-contas", rotulo: "Plano de contas" }] },
   { rotulo: "Documentos", telas: [{ para: "/fontes", rotulo: "Fontes de dados" }, { para: "/notas", rotulo: "Notas fiscais" }] },
@@ -58,12 +60,12 @@ export const CLIENTE_FINAL: Grupo[] = [
   { rotulo: "Perguntar", icone: "assistente", telas: [{ para: "/assistente", rotulo: "Perguntar" }] },
 ];
 
-const SO_SERVIDOR = new Set(["/dia-a-dia", "/saude-dados", "/fila", "/pendencias", "/equipe", "/marca-relatorio", "/agentes", "/piloto", "/oportunidades", "/afetados", "/diagnostico", "/memoria", "/notas"]);
+const SO_SERVIDOR = new Set(["/dia-a-dia", "/saude-dados", "/fila", "/pendencias", "/equipe", "/marca-relatorio", "/agentes", "/piloto", "/oportunidades", "/afetados", "/diagnostico", "/memoria", "/notas", "/pgdas", "/honorarios"]);
 
 /** Tira o que o papel não vê e o que a versão no navegador não tem. */
-export function visiveis(grupos: Grupo[], socio: boolean, local: boolean): Grupo[] {
+export function visiveis(grupos: Grupo[], socio: boolean, local: boolean, honorarios = socio): Grupo[] {
   return grupos
-    .map((g) => ({ ...g, telas: g.telas.filter((t) => (socio || !t.soSocio) && !(local && SO_SERVIDOR.has(t.para))) }))
+    .map((g) => ({ ...g, telas: g.telas.filter((t) => (socio || !t.soSocio) && (honorarios || !t.soHonorarios) && !(local && SO_SERVIDOR.has(t.para))) }))
     .filter((g) => g.telas.length > 0);
 }
 

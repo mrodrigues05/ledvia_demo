@@ -9,6 +9,9 @@
 //! - `socio`: tudo no próprio escritório, inclusive equipe, auditoria, exportação e exclusão de dados (LGPD);
 //! - `analista`: tudo no próprio escritório, menos equipe, auditoria, exportação e exclusão;
 //! - `cliente`: só a própria empresa — painel, FP&A, fechamentos prontos, chat, envio de arquivos e orçamento.
+//!
+//! Permissão à parte: honorários do escritório (L8). O sócio cadastra e vê; o analista só vê (e marca
+//! envio e pagamento) se o sócio deu a permissão `ve_honorarios`; o cliente vê as próprias cobranças.
 
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
@@ -40,9 +43,15 @@ pub struct Usuario {
     pub cliente_id: Option<i64>,
     /// Segundo fator (aplicativo autenticador) ativo.
     pub segundo_fator: bool,
+    /// Analista com permissão de ver os honorários (o sócio sempre vê).
+    pub ve_honorarios: bool,
 }
 
 impl Usuario {
+    /// Vê a carteira de honorários: o sócio, ou o analista com a permissão.
+    pub fn ve_honorarios(&self) -> bool {
+        self.e_socio() || (self.papel == "analista" && self.ve_honorarios)
+    }
     pub fn e_cliente(&self) -> bool {
         self.papel == "cliente"
     }
@@ -91,7 +100,7 @@ pub(crate) fn validar_email(email: &str) -> Result<String, ErroApi> {
 // ---------- consultas ----------
 
 const SELECT_USUARIO: &str = "SELECT u.id, u.escritorio_id, e.nome AS escritorio, u.nome, u.email, u.papel, u.cliente_id,
-                                     u.totp_ativo = 1 AS segundo_fator
+                                     u.totp_ativo = 1 AS segundo_fator, u.ve_honorarios = 1 AS ve_honorarios
                               FROM usuarios u JOIN escritorios e ON e.id = u.escritorio_id";
 
 async fn usuario_da_sessao(pool: &SqlitePool, token: &str) -> Result<Option<Usuario>, sqlx::Error> {
@@ -202,6 +211,7 @@ async fn cliente_da_rota(pool: &SqlitePool, partes: &[&str]) -> Result<Option<Op
 fn permitido(u: &Usuario, metodo: &Method, partes: &[&str]) -> Result<(), &'static str> {
     let so_socio = "só o sócio do escritório pode fazer isso";
     let so_escritorio = "acesso de cliente não permite essa ação; fale com o seu escritório";
+    let sem_honorarios = "os honorários só aparecem para o sócio e para quem ele der a permissão";
     match partes {
         ["api", "usuarios", ..] | ["api", "auditoria", ..] | ["api", "operacao"] if !u.e_socio() => Err(so_socio),
         ["api", "clientes", _, "exportar" | "exclusao"] if !u.e_socio() => Err(so_socio),
@@ -213,6 +223,10 @@ fn permitido(u: &Usuario, metodo: &Method, partes: &[&str]) -> Result<(), &'stat
         ["api", "escritorio", "marca", ..] if *metodo != Method::GET && !u.e_socio() => Err(so_socio),
         ["api", "checklist", "modelo"] if *metodo != Method::GET && !u.e_socio() => Err(so_socio),
         ["api", "clientes", _] if *metodo == Method::DELETE && !u.e_socio() => Err(so_socio),
+        // honorários (L8): cadastro e chave Pix só do sócio; a carteira, de quem tem a permissão
+        ["api", "honorarios", "pix"] | ["api", "clientes", _, "honorario", ..] if !u.e_socio() => Err(so_socio),
+        ["api", "honorarios", ..] if !u.ve_honorarios() => Err(sem_honorarios),
+        ["api", "clientes", _, "cobrancas", ..] if !u.e_cliente() && !u.ve_honorarios() => Err(sem_honorarios),
         _ if !u.e_cliente() => Ok(()),
         // a partir daqui: papel cliente
         ["api", "clientes", _, "resumo" | "fpa" | "saude-fontes" | "ingestoes" | "fontes"] if *metodo == Method::GET => Ok(()),
@@ -226,6 +240,8 @@ fn permitido(u: &Usuario, metodo: &Method, partes: &[&str]) -> Result<(), &'stat
         ["api", "clientes", _, "pedidos"] if *metodo == Method::GET => Ok(()),
         // guias enviadas pelo escritório: o cliente lista e abre (a abertura fica registrada)
         ["api", "clientes", _, "guias"] | ["api", "clientes", _, "guias", _, "arquivo"] if *metodo == Method::GET => Ok(()),
+        // a cobrança de honorários dele, com o Pix (marcar como paga é do escritório)
+        ["api", "clientes", _, "cobrancas"] if *metodo == Method::GET => Ok(()),
         ["api", "clientes", _, "pedidos", _, "resposta"] if *metodo == Method::POST => Ok(()),
         ["api", "clientes", _, "orcamento"] if *metodo == Method::PUT => Ok(()),
         ["api", "clientes", _, "orcamento", "importar"] if *metodo == Method::POST => Ok(()),
@@ -471,13 +487,14 @@ pub struct MembroEquipe {
     /// "Enviado" só quando saiu de fato.
     pub convite_envio: Option<String>,
     pub segundo_fator: bool,
+    pub ve_honorarios: bool,
 }
 
 const SELECT_MEMBRO: &str = "SELECT id, nome, email, papel, cliente_id, ativo = 1 AS ativo, criado_em,
                                     senha_hash = '!convite' AS convite_pendente,
                                     (SELECT m.status FROM emails_sistema m WHERE m.usuario_id = usuarios.id AND m.tipo = 'convite'
                                      ORDER BY m.id DESC LIMIT 1) AS convite_envio,
-                                    totp_ativo = 1 AS segundo_fator FROM usuarios";
+                                    totp_ativo = 1 AS segundo_fator, ve_honorarios = 1 AS ve_honorarios FROM usuarios";
 
 pub async fn listar_equipe(State(e): State<AppEstado>, axum::Extension(u): axum::Extension<Usuario>) -> Result<Json<Vec<MembroEquipe>>, ErroApi> {
     Ok(Json(
@@ -619,7 +636,46 @@ mod testes {
             papel: papel.into(),
             cliente_id: (papel == "cliente").then_some(3),
             segundo_fator: false,
+            ve_honorarios: false,
         }
+    }
+
+    #[test]
+    fn honorarios_so_socio_cadastra_e_equipe_ve_com_permissao() {
+        let pode = |us: &Usuario, m: Method, c: &str| permitido(us, &m, &c.trim_matches('/').split('/').collect::<Vec<_>>()).is_ok();
+        let socio = u("socio");
+        let analista = u("analista");
+        let com = Usuario { ve_honorarios: true, ..u("analista") };
+        let cliente = u("cliente");
+        // carteira do mês
+        assert!(pode(&socio, Method::GET, "/api/honorarios"));
+        assert!(!pode(&analista, Method::GET, "/api/honorarios"));
+        assert!(pode(&com, Method::GET, "/api/honorarios"));
+        assert!(!pode(&cliente, Method::GET, "/api/honorarios"));
+        // cadastro, avulsos e chave Pix: só o sócio, mesmo com a permissão
+        for (m, c) in [(Method::PUT, "/api/clientes/3/honorario"), (Method::POST, "/api/clientes/3/honorario/extras"), (Method::DELETE, "/api/clientes/3/honorario/extras/9"), (Method::PUT, "/api/honorarios/pix")] {
+            assert!(pode(&socio, m.clone(), c), "{c}");
+            assert!(!pode(&com, m.clone(), c), "{c}");
+            assert!(!pode(&cliente, m, c), "{c}");
+        }
+        // envio e pagamento: quem vê a carteira
+        for c in ["/api/clientes/3/cobrancas/7/paga", "/api/clientes/3/cobrancas/7/enviada"] {
+            assert!(pode(&socio, Method::POST, c));
+            assert!(pode(&com, Method::POST, c));
+            assert!(!pode(&analista, Method::POST, c));
+            assert!(!pode(&cliente, Method::POST, c), "o cliente não marca como pago");
+        }
+        // o cliente vê as próprias cobranças no portal; o analista sem permissão, não
+        assert!(pode(&cliente, Method::GET, "/api/clientes/3/cobrancas"));
+        assert!(!pode(&analista, Method::GET, "/api/clientes/3/cobrancas"));
+        assert!(pode(&com, Method::GET, "/api/clientes/3/cobrancas"));
+        // a permissão é dada pelo sócio
+        assert!(pode(&socio, Method::PUT, "/api/usuarios/4/honorarios"));
+        assert!(!pode(&com, Method::PUT, "/api/usuarios/4/honorarios"));
+        // memória do PGDAS-D e DEFIS: escritório, não o cliente final
+        assert!(pode(&analista, Method::GET, "/api/clientes/3/pgdas/exportar"));
+        assert!(!pode(&cliente, Method::GET, "/api/clientes/3/pgdas"));
+        assert!(!pode(&cliente, Method::GET, "/api/clientes/3/defis/exportar"));
     }
 
     #[test]

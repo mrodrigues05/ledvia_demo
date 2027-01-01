@@ -10,4 +10,12 @@ describe("menu", () => {
     const ve = (socio: boolean, local: boolean) => visiveis(ESCRITORIO, socio, local).some((g) => g.telas.some((t) => t.para === "/marca-relatorio"));
     expect([ve(true, false), ve(false, false), ve(true, true)]).toEqual([true, false, false]);
   });
+  it("Honorários: o sócio vê; o analista só com a permissão; o cliente final nunca", () => {
+    const ve = (grupos: typeof ESCRITORIO, socio: boolean, honorarios?: boolean) => visiveis(grupos, socio, false, honorarios).some((g) => g.telas.some((t) => t.para === "/honorarios"));
+    expect([ve(ESCRITORIO, true), ve(ESCRITORIO, false), ve(ESCRITORIO, false, true), ve(CLIENTE_FINAL, false, true)]).toEqual([true, false, true, false]);
+  });
+  it("PGDAS-D e DEFIS ficam no cliente aberto, não no menu do cliente final", () => {
+    const tem = (grupos: typeof DO_CLIENTE) => grupos.some((g) => g.telas.some((t) => t.para === "/pgdas"));
+    expect([tem(DO_CLIENTE), tem(CLIENTE_FINAL), tem(visiveis(DO_CLIENTE, true, true))]).toEqual([true, false, false]);
+  });
 });

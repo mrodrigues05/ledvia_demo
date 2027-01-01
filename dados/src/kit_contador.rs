@@ -37,7 +37,7 @@ const SEG_OLHAR: u32 = 20;
 
 fn tema(n: u32) -> &'static str {
     match n {
-        19 | 20 | 21 | 31 | 32 | 33 | 44 | 47 | 49 | 58 | 59 => "Simples",
+        19 | 20 | 21 | 31 | 32 | 33 | 44 | 47 | 49 | 58 | 59 | 72..=75 => "Simples",
         40 | 41 | 42 | 43 | 48 | 54 | 55 | 56 | 57 => "Presumido",
         60..=62 => "MEI",
         22 | 23 | 24 | 25 | 27 | 29 => "Reforma 2027",
@@ -291,7 +291,7 @@ fn categoria(v: &str) -> &'static str {
     }
 }
 
-/// As 71 regras, na ordem da planilha: por tema e, dentro dele, as que têm ponto em aberto primeiro.
+/// As regras (hoje 75), na ordem da planilha: por tema e, dentro dele, as que têm ponto em aberto primeiro.
 pub fn regras() -> Vec<Regra> {
     let arq: Arquivo = serde_json::from_str(REGRAS_JSON).expect("docs/regras/regras.json válido");
     let md = ler_md(REGRAS_MD);
@@ -1041,10 +1041,10 @@ mod testes {
     #[test]
     fn todas_as_regras_do_documento_entram() {
         let r = regras();
-        assert_eq!(r.len(), 71);
+        assert_eq!(r.len(), 75);
         let mut ns: Vec<u32> = r.iter().map(|x| x.numero).collect();
         ns.sort();
-        assert_eq!(ns, (1..=71).collect::<Vec<_>>());
+        assert_eq!(ns, (1..=75).collect::<Vec<_>>());
         for x in &r {
             assert!(!x.hoje.is_empty() && !x.hoje.contains("**") && !x.hoje.contains('`'), "regra {}", x.numero);
             assert!(TEMAS.contains(&x.tema));

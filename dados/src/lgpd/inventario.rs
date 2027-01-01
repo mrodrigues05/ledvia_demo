@@ -82,6 +82,10 @@ pub const TABELAS: &[Tabela] = &[
     t("pedidos_pendencia", DELA, Apaga),
     t("pedido_respostas", DELA, Apaga),
     t("guias", DELA, Apaga),
+    // honorários do escritório com a empresa (L8): a cobrança é da relação com ela
+    t("honorarios", DELA, Apaga),
+    t("honorarios_extras", DELA, Apaga),
+    t("cobrancas", DELA, Apaga),
     t("pedido_devolucoes", DELA, Apaga),
     t("avisos", DELA, Apaga),
     t("usuarios", DELA, Apaga),
@@ -130,6 +134,7 @@ pub const TABELAS: &[Tabela] = &[
     t("escritorios", DO_ESCRITORIO, ESCRITORIO),
     t("marca_escritorio", DO_ESCRITORIO, ESCRITORIO),
     t("configuracao_escritorio", DO_ESCRITORIO, ESCRITORIO),
+    t("pix_escritorio", DO_ESCRITORIO, ESCRITORIO),
     t("piloto_configuracao", MEDICAO, ESCRITORIO),
     // do sistema
     t("benchmark_referencia", CONTROLE, SEM_DADO),

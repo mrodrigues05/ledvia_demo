@@ -134,6 +134,16 @@ impl Base {
         meses.into_iter().map(|m| (m.clone(), self.receitas.get(m).copied().unwrap_or(0), self.devolucoes.get(m).copied().unwrap_or(0))).collect()
     }
 
+    /// (mês, folha) de cada mês da janela do RBT12 com folha lançada, em centavos. Vazio sem fator R.
+    pub fn folha_por_mes(&self, competencia: &str) -> Vec<(String, i64)> {
+        let Some((ini, fim)) = janela_12m_regra(competencia, competencia >= JANELA_NOVA_DESDE) else { return Vec::new() };
+        let mut por: BTreeMap<String, i64> = BTreeMap::new();
+        for (m, _, c) in self.folha.iter().filter(|(m, ..)| *m >= ini && *m <= fim) {
+            *por.entry(m.clone()).or_default() += c;
+        }
+        por.into_iter().collect()
+    }
+
     /// (vendas, devoluções) do próprio mês, em centavos.
     pub fn vendas_do_mes(&self, competencia: &str) -> (i64, i64) {
         (self.receitas.get(competencia).copied().unwrap_or(0), self.devolucoes.get(competencia).copied().unwrap_or(0))
