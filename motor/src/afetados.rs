@@ -325,8 +325,9 @@ mod testes {
 
     #[test]
     fn sem_o_outro_lado_fica_afetado_com_o_motivo() {
-        let meses: Vec<(String, i64)> = (0..12).map(|k| (somar_meses("2025-12", k).unwrap(), 35_000_000)).collect();
-        let com = calcular(&insumos("2027-01", "I", &meses, 35_000_000)).unwrap();
+        // 03/2027: a 6ª faixa menor começa aqui (Res. CGSN 200/2026 suspende janeiro e fevereiro)
+        let meses: Vec<(String, i64)> = (0..12).map(|k| (somar_meses("2026-02", k).unwrap(), 35_000_000)).collect();
+        let com = calcular(&insumos("2027-03", "I", &meses, 35_000_000)).unwrap();
         assert_eq!(com.faixa, 6);
         let e = do_das(Ok(&com), Ok(&com), None, None);
         assert_eq!(e[0].caso, "sexta_faixa");

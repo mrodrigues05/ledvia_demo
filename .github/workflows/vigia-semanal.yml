@@ -1,0 +1,55 @@
+# Vigia semanal da lei (V5): baixa as fontes oficiais das regras (docs/regras/regras.json e scripts/vigia/fontes.json),
+# compara com o resumo guardado em docs/regras/vigia.json e falha o job quando alguma fonte mudou, com o relatório
+# no resumo da execução e o vigia.json novo como artefato. Não abre issue, não faz commit, não manda e-mail nem
+# mensagem, não usa segredo. Como ler o relatório: docs/regras/vigia.md.
+name: Vigia semanal da lei
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # segunda-feira, 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vigia-semanal
+  cancel-in-progress: false
+
+jobs:
+  vigia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Baixar as fontes e comparar
+        id: vigia
+        run: |
+          set +e
+          python3 -I scripts/vigia/vigia.py --relatorio "$RUNNER_TEMP/relatorio.md"
+          echo "saida=$?" >> "$GITHUB_OUTPUT"
+      - name: Relatório no resumo da execução
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/relatorio.md" ]; then
+            cat "$RUNNER_TEMP/relatorio.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "O vigia não gerou relatório: veja o log do passo anterior." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Enviar o vigia.json novo
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vigia-${{ github.run_id }}
+          path: |
+            docs/regras/vigia.json
+            ${{ runner.temp }}/relatorio.md
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Falhar se alguma fonte mudou
+        if: steps.vigia.outputs.saida != '0'
+        run: |
+          echo "::error::Fonte oficial mudou (ou o vigia deu erro). Leia o resumo da execução e docs/regras/vigia.md."
+          exit 1

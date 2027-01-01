@@ -155,6 +155,11 @@ def rodar(c):
     if s.get("fator_r") is not None:
         veio["simples"]["fator_r"] = s["fator_r"]["razao"]
     bruto = {"simples": s}
+    if "reforma" in c["esperado"]:
+        # item 22: simulação de 2027 com 100% das vendas a empresas; o crédito "no DAS" é a parte de CBS + IBS
+        f = api("GET", f"/clientes/{cli}/reforma?competencia={pa}&b2b=100")
+        bruto["reforma"] = f
+        veio["reforma"] = {"faixa": f["faixa"], "das12_centavos": cent(f["dentro"]["custo_empresa"]), "no_das_centavos": cent(f["dentro"]["credito_clientes"])}
     if c.get("notas"):
         p = api("GET", f"/clientes/{cli}/simples/separado?competencia={pa}")
         bruto["separado"] = p and p["mes"]

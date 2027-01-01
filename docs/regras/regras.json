@@ -453,6 +453,11 @@
      "nome": "Res. CGSN 199/2026 no DOU",
      "url": "https://www.in.gov.br/web/dou/-/resolucao-cgsn-n-199-de-18-de-dezembro-de-2026-752249777",
      "tipo": "oficial"
+    },
+    {
+     "nome": "Res. CGSN 200/2026 no DOU (suspende janeiro e fevereiro de 2027)",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-cgsn-n-200-de-28-de-dezembro-de-2026-753087811",
+     "tipo": "oficial"
     }
    ],
    "conferida_em": null,
@@ -460,7 +465,7 @@
    "vale_ate": "2027-01-31",
    "gatilho": "Abrir o texto oficial das Resoluções CGSN 196 e 199/2026 (tabelas de 2027 e 2028), nova regra dos 12 meses ou novo sublimite.",
    "pesquisada_em": "2026-12-29",
-   "observacao": "V7: tabelas, fórmula, RBT12, início de atividade, janela de 2027 e fator R conferem. Corrigido: 6ª faixa de 2027 e 2028 com nominal 0,1 ponto menor (Res. 196). V8 (30/12/2026), corrigido: o saldo de devolução maior que a venda abate os meses seguintes e a conta diz de que mês veio (Res. 140, art. 17, II); RBT12 acima de R$ 4,8 milhões com o ano em curso dentro do limite usa a última faixa em vez de recusar (Res. 140, art. 22, § 5º, como lido na V7; a LC 123 não tem esse texto: o art. 22 dela trata de repasses). Devolução em 2027 com venda em 2026 (art. 144-C, § 2º): a conta não muda e mostra \"Olhe aqui\" com o valor e a regra, para o contador decidir de qual venda é. De 01/2027 em diante a conta já usa os 12 meses anteriores ao mês anterior e a 1ª faixa no 1º e no 2º mês de atividade (Resolução CGSN 190/2026, só por resumo de busca). O DAS de 2027 usa a tabela de 2026, e a tela avisa. Pelas fontes secundárias (nenhuma abriu), a Resolução CGSN 196/2026 mantém nominais e parcelas das faixas 1 a 5 e só troca PIS e Cofins por CBS e um pouco de IBS na divisão; na 6ª faixa, 2027 e 2028 têm 0,1 ponto a menos (Anexo V: 30,40% ou 30,50%, fontes discordam), o que só aparece como aviso. Indústria no Anexo I: fontes discordam, não aplicado. A Resolução CGSN 199/2026 troca o Anexo V de 2027 e o Anexo I de 2029. O fator R é cortado em duas casas (manual do PGDAS-D). Confirmar: textos oficiais e fator sem folha nem receita. Virada de 2027 (28/12/2026): estendida só até 31/01/2027. Em janeiro o DAS calculado é o da competência de dezembro de 2026, com a tabela de 2026, que está certa para ela. O primeiro DAS com a tabela de 2027 é o de janeiro, apurado em fevereiro (vence 20/02/2027). Da 1ª à 5ª faixa, as fontes secundárias dão o mesmo total; na 6ª faixa a conta fica cerca de 0,1% da receita acima (a tela avisa) e a indústria no Anexo I não está na conta. Nova: a Resolução CGSN 196/2026 (resumo de busca) diz que devolução feita de 2027 em diante de venda tributada até 31/12/2026 ajusta o período de 2026; o código abate no mês em que a devolução acontece. Para renovar até 31/12/2027: abrir no DOU as Resoluções CGSN 196 e 199/2026 e conferir que as faixas 1 a 5 não mudam o total. Sem isso, vence de propósito em 01/02/2027. O aviso deveria aparecer só para quem está na 6ª faixa ou é indústria: isso pede código (demanda). Nova (29/12/2026): com a data de abertura no cadastro do cliente, a empresa no 1º ano de atividade usa a média de todos os meses desde a abertura (contando o mês da abertura e os meses sem venda) × 12 (LC 123, art. 18, §§ 1º-2º); aberta antes dos 12 meses, é a soma. Sem a data, segue a regra antiga (média dos meses com venda) e a tela pede a data. A validar com o contador: se o mês da abertura conta como mês inteiro."
+   "observacao": "V7: tabelas, fórmula, RBT12, início de atividade, janela de 2027 e fator R conferem. Corrigido: 6ª faixa de 2027 e 2028 com nominal 0,1 ponto menor (Res. 196). V8 (30/12/2026), corrigido: o saldo de devolução maior que a venda abate os meses seguintes e a conta diz de que mês veio (Res. 140, art. 17, II); RBT12 acima de R$ 4,8 milhões com o ano em curso dentro do limite usa a última faixa em vez de recusar (Res. 140, art. 22, § 5º, como lido na V7; a LC 123 não tem esse texto: o art. 22 dela trata de repasses). Devolução em 2027 com venda em 2026 (art. 144-C, § 2º): a conta não muda e mostra \"Olhe aqui\" com o valor e a regra, para o contador decidir de qual venda é. De 01/2027 em diante a conta já usa os 12 meses anteriores ao mês anterior e a 1ª faixa no 1º e no 2º mês de atividade (Resolução CGSN 190/2026, só por resumo de busca). O DAS de 2027 usa a tabela de 2026, e a tela avisa. Pelas fontes secundárias (nenhuma abriu), a Resolução CGSN 196/2026 mantém nominais e parcelas das faixas 1 a 5 e só troca PIS e Cofins por CBS e um pouco de IBS na divisão; na 6ª faixa, 2027 e 2028 têm 0,1 ponto a menos (Anexo V: 30,40% ou 30,50%, fontes discordam), o que só aparece como aviso. Indústria no Anexo I: fontes discordam, não aplicado. A Resolução CGSN 199/2026 troca o Anexo V de 2027 e o Anexo I de 2029. O fator R é cortado em duas casas (manual do PGDAS-D). Confirmar: textos oficiais e fator sem folha nem receita. Virada de 2027 (28/12/2026): estendida só até 31/01/2027. Em janeiro o DAS calculado é o da competência de dezembro de 2026, com a tabela de 2026, que está certa para ela. O primeiro DAS com a tabela de 2027 é o de janeiro, apurado em fevereiro (vence 20/02/2027). Da 1ª à 5ª faixa, as fontes secundárias dão o mesmo total; na 6ª faixa a conta fica cerca de 0,1% da receita acima (a tela avisa) e a indústria no Anexo I não está na conta. Nova: a Resolução CGSN 196/2026 (resumo de busca) diz que devolução feita de 2027 em diante de venda tributada até 31/12/2026 ajusta o período de 2026; o código abate no mês em que a devolução acontece. Para renovar até 31/12/2027: abrir no DOU as Resoluções CGSN 196 e 199/2026 e conferir que as faixas 1 a 5 não mudam o total. Sem isso, vence de propósito em 01/02/2027. O aviso deveria aparecer só para quem está na 6ª faixa ou é indústria: isso pede código (demanda). Nova (29/12/2026): com a data de abertura no cadastro do cliente, a empresa no 1º ano de atividade usa a média de todos os meses desde a abertura (contando o mês da abertura e os meses sem venda) × 12 (LC 123, art. 18, §§ 1º-2º); aberta antes dos 12 meses, é a soma. Sem a data, segue a regra antiga (média dos meses com venda) e a tela pede a data. A validar com o contador: se o mês da abertura conta como mês inteiro. V9 (31/12/2026): as 480 células das tabelas de 2026 e de 2027-2028 conferem no texto oficial. Res. CGSN 200/2026 (DOU): em 01 e 02/2027 vale a tabela de 2026 inteira, e a 6ª faixa menor começa em 03/2027 (corrigido). A mesma resolução suspende em janeiro e fevereiro a janela nova do RBT12 (arts. 21, 22 e 26 da Res. 140), que a conta ainda usa desde 01/2027: confirmar."
   },
   {
    "numero": 20,
@@ -629,14 +634,34 @@
      "nome": "Res. CGSN 196/2026 no DOU",
      "url": "https://www.in.gov.br/web/dou/-/resolucao-cgsn-n-196-de-16-de-novembro-de-2026-745832719",
      "tipo": "oficial"
+    },
+    {
+     "nome": "LC 214/2025, Anexos XVIII a XXII (Simples de 2027 com CBS e IBS), Senado",
+     "url": "https://legis.senado.leg.br/norma/40180341/publicacao/40181079",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "LC 227/2026 (corrige os Anexos XX e XXI da LC 214), Senado",
+     "url": "https://legis.senado.leg.br/norma/42042119/publicacao/42256084",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Res. CGSN 199/2026 no DOU (novo Anexo V)",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-cgsn-n-199-de-18-de-dezembro-de-2026-752249777",
+     "tipo": "oficial"
+    },
+    {
+     "nome": "Res. CGSN 200/2026 no DOU (suspende janeiro e fevereiro de 2027)",
+     "url": "https://www.in.gov.br/web/dou/-/resolucao-cgsn-n-200-de-28-de-dezembro-de-2026-753087811",
+     "tipo": "oficial"
     }
    ],
    "conferida_em": null,
    "situacao": "a_confirmar",
    "vale_ate": "2027-02-28",
    "gatilho": "Julgamento do STF, nova alíquota de referência ou nova partilha do Simples.",
-   "pesquisada_em": "2026-12-29",
-   "observacao": "V7: IBS de 0,1% e fatia CBS + IBS = PIS + Cofins conferem da 1ª à 5ª faixa; na 6ª faixa a CBS de 2027 é 34,02% (Anexo I). V8 (30/12/2026): a conta usava 34,40%, que é a soma CBS + IBS; agora mostra CBS 34,02% + IBS 0,38% (o IBS é o que falta para 100%, já que os outros tributos conferiram número a número; a célula do IBS não foi relida) e a simulação de 2027 usa a 6ª faixa 0,1 ponto menor. A divisão CBS × IBS dos Anexos II, IV e V e das faixas 2 a 6 do Anexo III não foi lida: a tela mostra só a soma. O DOU não abriu em 30/12/2026 (página de verificação), e a tabela inteira não pôde ser relida. A referência da CBS (10,5%) não foi lida. Ronda de 28/12/2026: referência da CBS de 10,5% para 2027 (Res. Senado 61/2026, várias fontes no resumo de busca); 10,4% cobrados, com 0,1 ponto a menos (uma fonte). IBS de 0,1% em 2027 não confirmado. Com o acordo no STF, a CBS e as novas alíquotas do IBS começam em 1º/03/2027; nenhuma norma do CGSN achada diz se o DAS de janeiro e fevereiro já reparte CBS e IBS. Falta conferir a partilha de 2027 (6ª faixa e indústria) e as reduções de 30% e 60% por atividade."
+   "pesquisada_em": "2026-12-31",
+   "observacao": "V7: IBS de 0,1% e fatia CBS + IBS = PIS + Cofins conferem da 1ª à 5ª faixa; na 6ª faixa a CBS de 2027 é 34,02% (Anexo I). V8 (30/12/2026): a conta usava 34,40%, que é a soma CBS + IBS; agora mostra CBS 34,02% + IBS 0,38% (o IBS é o que falta para 100%, já que os outros tributos conferiram número a número; a célula do IBS não foi relida) e a simulação de 2027 usa a 6ª faixa 0,1 ponto menor. A divisão CBS × IBS dos Anexos II, IV e V e das faixas 2 a 6 do Anexo III não foi lida: a tela mostra só a soma. O DOU não abriu em 30/12/2026 (página de verificação), e a tabela inteira não pôde ser relida. A referência da CBS (10,5%) não foi lida. Ronda de 28/12/2026: referência da CBS de 10,5% para 2027 (Res. Senado 61/2026, várias fontes no resumo de busca); 10,4% cobrados, com 0,1 ponto a menos (uma fonte). IBS de 0,1% em 2027 não confirmado. Com o acordo no STF, a CBS e as novas alíquotas do IBS começam em 1º/03/2027; nenhuma norma do CGSN achada diz se o DAS de janeiro e fevereiro já reparte CBS e IBS. Falta conferir a partilha de 2027 (6ª faixa e indústria) e as reduções de 30% e 60% por atividade. V9 (31/12/2026): tabela inteira relida célula a célula na Res. CGSN 196/2026 (DOU), na 199/2026 e nos Anexos XVIII a XXII da LC 214 (Senado): da 1ª à 5ª faixa, CBS + IBS = Cofins + PIS em todos os anexos; na 6ª faixa o IBS é \"-\" e a fatia é só a CBS (I 34,02%, II 25,22%, III 19,29%, IV 24,70%, V 19,78%); os 0,38% da V8 estavam errados. A simulação usa a divisão de cada anexo e faixa e, com o ISS no teto de 5%, passa a sobra aos outros tributos. Res. CGSN 200/2026 (DOU de 29/12/2026): janeiro e fevereiro de 2027 seguem a tabela e a repartição de 2026; a simulação usa a alíquota de março."
   },
   {
    "numero": 23,
