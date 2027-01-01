@@ -813,7 +813,7 @@
    "id": "L9",
    "titulo": "Migração da carteira do Domínio",
    "area": "lacunas",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Escritório começa no primeiro dia sem digitar clientes",
    "pronto": "Importa a lista de clientes exportada do Domínio"
   },
@@ -829,7 +829,7 @@
    "id": "SEG1",
    "titulo": "Revisão de segurança de ponta a ponta (agente de cibersegurança)",
    "area": "seguranca",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Dado fiscal e certificado A1 de clientes exigem que nenhum escritório veja o de outro e que nada vaze",
    "pronto": "Achados classificados por gravidade, os graves e médios corrigidos com teste, dependências auditadas, relatório em docs/seguranca/"
   },
@@ -837,7 +837,7 @@
    "id": "SEG2",
    "titulo": "Red team: atacar uma cópia local para provar o que dá para explorar",
    "area": "seguranca",
-   "estado": "fazendo",
+   "estado": "feito",
    "valor": "Saber o que um atacante consegue hoje antes de ir para o ar",
    "pronto": "Relatório com os 5 maiores gargalos, achados provados e suspeitas"
   },
